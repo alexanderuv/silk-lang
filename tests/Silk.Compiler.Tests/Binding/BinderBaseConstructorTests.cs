@@ -1,5 +1,6 @@
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
 using Silk.Testing;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -360,6 +361,28 @@ public sealed class BinderBaseConstructorTests
     }
 
     /// <summary>
+    /// A subclass can also override a <c>protected</c> member of a library, which is named as the program does.
+    /// </summary>
+    [Theory]
+    [InlineData("Level = 1; Print(self.Level)", "2:8 Level", "2:30 Level")]
+    [InlineData("Print(self[1]); self[1] = 2", "2:18 [", "2:28 [")]
+    [InlineData("Rank = 1; Print(Build(\"\"))", "2:8 Rank", "2:24 Build")]
+    [InlineData("Benches = 1; super.Level = 1")]
+    public void ProtectedMemberOfAnotherLanguage_IsAWarningDuringConstruction(string code, params string[] warnings)
+        => AssertWarnings($"import System; open class C : Workshop(\"\") {{\ninit {{ {code} }} }}{Main}", TestReferences.LoadCore(TestReferences.WithLibrary), warnings);
+
+    /// <summary>
+    /// The same is so for a library in Silk.
+    /// </summary>
+    [Fact]
+    public void ProtectedPropertyOfALibrary_IsAWarningDuringConstruction()
+    {
+        using var library = new SilkLibrary("Lib", "public open class Base() { protected open var Level: Int = 1; public open var Open: Int = 1 }; func Main() { }");
+
+        AssertWarnings($"open class C : Base() {{\ninit {{ Level = 3; Print(self.Level + Open) }} }}{Main}", TestReferences.LoadCore(library.Options), "2:8 Level", "2:30 Level", "2:38 Open");
+    }
+
+    /// <summary>
     /// The setter that stores a changed copy back is not written in the source, and what is reported is the property.
     /// </summary>
     [Fact]
@@ -421,9 +444,11 @@ public sealed class BinderBaseConstructorTests
             "SILK2143 2:14: Property 'A' must be assigned before it is used",
             "SILK2144 6:8: 'F' cannot be used until property 'B' is assigned");
 
-    private static void AssertWarnings(string source, params string[] expected)
+    private static void AssertWarnings(string source, params string[] expected) => AssertWarnings(source, TestReferences.Core, expected);
+
+    private static void AssertWarnings(string source, CoreTypes core, params string[] expected)
     {
-        var (_, diagnostics, text) = Analyze(source);
+        var (_, diagnostics, text) = Analyze(source, core);
         Assert.All(diagnostics, static diagnostic =>
         {
             Assert.Equal("SILK2245", diagnostic.Descriptor.Id);

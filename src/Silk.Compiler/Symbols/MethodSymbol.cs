@@ -60,11 +60,8 @@ internal sealed class MethodSymbol(
     /// <inheritdoc/>
     public override DeclaredTypeSymbol EnclosingType => DeclaringType;
 
-    /// <summary>
-    /// Gets the name of a method that the program declares to implement one of an interface explicitly, or
-    /// <see langword="null"/> for any other.
-    /// </summary>
-    public ExplicitName? ExplicitName { get; } = explicitName;
+    /// <inheritdoc/>
+    public override ExplicitName? ExplicitName { get; } = explicitName;
 
     /// <inheritdoc/>
     public override string MetadataName => ExplicitName is { } known ? known.InMetadata(known.Member) : Name;
@@ -111,12 +108,12 @@ internal sealed class MethodSymbol(
     /// </summary>
     public bool IsFinal => HasModifier(Declaration, ModifierKind.Final) && !IsOpen && !IsAbstract;
 
-    /// <summary>
-    /// Gets whether a subclass can override the method, or a class implement it if it is one of an interface.
+    /// <inheritdoc/>
+    /// <remarks>
     /// One that overrides or implements another counts as an <c>override</c> even where that modifier is missing, which is
     /// an error.
-    /// </summary>
-    public bool CanBeOverridden
+    /// </remarks>
+    public override bool CanBeOverridden
         => (IsOpen || IsAbstract || IsOverride || Overridden is not null || !Implemented.IsEmpty || IsPublicInInterface) && !IsFinal;
 
     /// <inheritdoc/>

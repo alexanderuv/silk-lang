@@ -33,6 +33,4 @@ internal sealed class ConstructorDeclaration(
         => TextSpan.FromBounds(Modifiers.Length > 0 ? Modifiers[0].Span.Start : InitKeyword.Span.Start, Body.Span.End);
 
     public override string Description => "constructor declaration";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitConstructorDeclaration(this);
 }

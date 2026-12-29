@@ -18,6 +18,4 @@ internal sealed class TypeParameterList(
     public override TextSpan Span => TextSpan.FromBounds(LessThan.Span.Start, GreaterThan.Span.End);
 
     public override string Description => "type parameter list";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTypeParameterList(this);
 }

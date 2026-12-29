@@ -22,6 +22,4 @@ internal sealed class InitializerBlock(ImmutableArray<Modifier> modifiers, Token
         => TextSpan.FromBounds(Modifiers.Length > 0 ? Modifiers[0].Span.Start : InitKeyword.Span.Start, Body.Span.End);
 
     public override string Description => "initializer block";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInitializerBlock(this);
 }

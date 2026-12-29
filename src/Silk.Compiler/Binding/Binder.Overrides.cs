@@ -132,7 +132,7 @@ internal sealed partial class Binder
         if (overridden is null && inherited is not null && IsOfOtherLanguage(inherited) && toImplement.All(IsOfOtherLanguage))
             toImplement = [];
 
-        Implement(method, type, toImplement.Where(static other => DeclarationObstacleOf(other) is null), overridden);
+        Implement(method, type, toImplement.Where(static other => other.DeclarationObstacle is null), overridden);
         var isValid = !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
             && CheckOverride(method, type, overridden);
         CheckDefaultValues(method);
@@ -159,7 +159,7 @@ internal sealed partial class Binder
     private bool BindOverrideInStruct(MethodSymbol method, DeclaredTypeSymbol type)
     {
         var toImplement = FindMembersToImplement(method, type);
-        Implement(method, type, toImplement.Where(static other => DeclarationObstacleOf(other) is null), compared: null);
+        Implement(method, type, toImplement.Where(static other => other.DeclarationObstacle is null), compared: null);
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && MemberSignatures.HaveSameParameters(common, method));
         var isValid = !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
             && CheckOverrideInStruct(method, DeclarationOf(method), replaced);
@@ -287,7 +287,7 @@ internal sealed partial class Binder
     /// Gets the .NET classes that <paramref name="type"/> is or extends, whose type arguments the methods that it inherits are compared
     /// with, or <see langword="null"/> if there are none.
     /// </summary>
-    private static LookupLevels? LevelsOf(NamedTypeSymbol type) => (type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass)?.LookupLevels;
+    private static LookupLevels? LevelsOf(NamedTypeSymbol type) => DotNetPartOf(type)?.LookupLevels;
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out,
@@ -369,11 +369,11 @@ internal sealed partial class Binder
         ImmutableArray<FunctionSymbol> inherited = [.. InheritedMethodsOf(type, method.Name), .. InterfaceMembersOf(type, method.Name).OfType<FunctionSymbol>()];
 
         // It cannot be declared like a .NET one with a 'ref' parameter, a type parameter or the like.
-        var alike = inherited.Where(other => other.Parameters.Count == method.Parameters.Count).ToLookup(static other => DeclarationObstacleOf(other) is null);
+        var alike = inherited.Where(other => other.Parameters.Count == method.Parameters.Count).ToLookup(static other => other.DeclarationObstacle is null);
         if (!alike[true].Any()
-            && alike[false].FirstOrDefault(static other => other is MetadataMethod { IsVirtual: true, IsFinal: false, IsStatic: false }) is { } undeclarable)
+            && alike[false].FirstOrDefault(static other => other.CanBeOverridden) is { } undeclarable)
         {
-            HeldErrorsOf(method).Report(DiagnosticDescriptors.Binder.CannotOverride, span, OwnerNameOf(undeclarable, type), method.Name, DeclarationObstacleOf(undeclarable)!);
+            HeldErrorsOf(method).Report(DiagnosticDescriptors.Binder.CannotOverride, span, OwnerNameOf(undeclarable, type), method.Name, undeclarable.DeclarationObstacle!);
             return;
         }
 
@@ -388,7 +388,7 @@ internal sealed partial class Binder
 
         var closest = inherited.FirstOrDefault(other => other == meant || HasSameTypesButForNull(other))
             ?? inherited.MinBy(other => (
-                IsStatic(other) ? 1 : 0,
+                other.IsStatic ? 1 : 0,
                 HasSilkSignature(other) ? 0 : 1,
                 other.Parameters.Count == method.Parameters.Count ? 0 : 1,
                 FindReasonNotToOverride(other) is null ? 0 : 1));
@@ -408,7 +408,7 @@ internal sealed partial class Binder
 
         // The '?' of a value type counts as well, though .NET can tell those methods apart.
         bool HasSameTypesButForNull(FunctionSymbol inherited)
-            => !IsStatic(inherited) && MemberSignatures.AreAlikeButForNull(inherited, method);
+            => !inherited.IsStatic && MemberSignatures.AreAlikeButForNull(inherited, method);
 
         static bool HasSilkSignature(FunctionSymbol inherited) => inherited is not MetadataMethod { HasParameterWithoutSilkType: true };
     }
@@ -535,13 +535,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the type that declares <paramref name="member"/>, a method or a property.
     /// </summary>
-    private static TypeSymbol OwnerOf(ValueSymbol member) => member switch
-    {
-        PropertySymbol { DeclaringType: { } type } => type,
-        MetadataProperty property => property.DeclaringType.SilkType,
-        FunctionSymbol method => DeclaringTypeOf(method).Single(),
-        _ => throw new UnreachableException($"No type declares '{member.Name}'."),
-    };
+    private static TypeSymbol OwnerOf(ValueSymbol member)
+        => member.ContainingType?.SilkType ?? throw new UnreachableException($"No type declares '{member.Name}'.");
 
     private static bool IsTypeInferred(ValueSymbol member) => member is FunctionSymbol { IsReturnTypeInferred: true } or PropertySymbol { IsTypeInferred: true };
 
@@ -550,7 +545,7 @@ internal sealed partial class Binder
     private static ValueSymbol? OverriddenBy(ValueSymbol member) => member switch
     {
         FunctionSymbol function => function.Overridden,
-        PropertySymbol property => property.Overridden,
+        ValueMemberSymbol property => property.Overridden,
         _ => null,
     };
 
@@ -723,7 +718,7 @@ internal sealed partial class Binder
         if (outermost?.BaseType is MetadataTypeSymbol dotNet)
         {
             // An override may be one of another override of a property, which has only one of the accessors.
-            foreach (var property in overridden.OfType<MetadataProperty>().ToList())
+            foreach (var property in overridden.OfType<ValueMemberSymbol>().ToList())
             {
                 for (var next = property.Overridden; next is not null; next = next.Overridden)
                     overridden.Add(next);

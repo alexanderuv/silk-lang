@@ -10,4 +10,7 @@ internal sealed class ArraySubscript(ArrayTypeSymbol array)
 {
     /// <inheritdoc/>
     public override string DisplayName { get; } = $"{array.Name}.subscript";
+
+    /// <inheritdoc/>
+    public override bool IsStatic => false;
 }

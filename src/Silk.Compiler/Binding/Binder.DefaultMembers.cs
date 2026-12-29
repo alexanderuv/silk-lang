@@ -67,7 +67,7 @@ internal sealed partial class Binder
         MethodSymbol method => IsVisible(method, site),
         PropertySymbol property => IsVisible(property, site),
         // Those of .NET interfaces are all public, but a class can list a 'protected' one that is nested in it.
-        MetadataMethod or MetadataProperty => IsVisible((MetadataTypeSymbol)member.ContainingType!, site.Scope),
+        { ContainingType: MetadataTypeSymbol library } => IsVisible(library, site.Scope),
         _ => throw new UnreachableException($"'{member.Name}' is a member of an interface."),
     };
 
@@ -176,7 +176,7 @@ internal sealed partial class Binder
     {
         ImmutableArray<FunctionSymbol> members = [.. candidates.Levels
             .SelectMany(static level => level)
-            .Where(static member => member is MetadataFunction { DeclaringType.IsInterface: true, Hiders.IsEmpty: true } && !IsStatic(member))];
+            .Where(static member => member is MetadataFunction { DeclaringType.IsInterface: true, Hiders.IsEmpty: true } && !member.IsStatic)];
         return members.Length < 2 ? candidates : candidates with
         {
             Levels = [.. candidates.Levels.Select(level => WithoutRepeated([.. level], AreDistinct).ToImmutableArray())],
@@ -262,7 +262,7 @@ internal sealed partial class Binder
     private bool MayHaveFittingMember(NamedTypeSymbol type, FunctionSymbol method)
     {
         if (type is not (ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Assembly.IsSilk: true })
-            || ClosestOutsideSilk(type)?.Supertypes.Types.Contains(method.ContainingType) is true)
+            || ClosestOutsideSilk(type)?.HasSupertype(method.ContainingType) is true)
         {
             return true;
         }
@@ -336,7 +336,7 @@ internal sealed partial class Binder
     /// <remarks>Whether a class that is not from Silk has the interface makes no difference (see <see cref="LacksImplementation"/>).</remarks>
     private bool IsReportedForMember(DeclaredTypeSymbol type, ValueSymbol member)
         => type is not ClassSymbol { IsAbstract: true }
-            && DeclarationObstacleOf(member) is null
+            && member.DeclarationObstacle is null
             && MembersLike(type, member).FirstOrDefault() is { } closest
             && (FindMemberLikeThatIsNotPublic(type, member) is not null || CanCompareTypes([closest, member]) && FindFittingMember(type, member) is null)
             && CheckedLibraryClassOf(type)?.AllInterfaces.Contains(member.ContainingType) is not true
@@ -350,7 +350,7 @@ internal sealed partial class Binder
     /// is not compared.
     /// </summary>
     private bool LacksImplementation(DeclaredTypeSymbol type, FunctionSymbol method)
-        => ClosestOutsideSilk(type)?.Supertypes.Types.Contains(method.ContainingType) is not true && IsReportedForMember(type, method);
+        => ClosestOutsideSilk(type)?.HasSupertype(method.ContainingType) is not true && IsReportedForMember(type, method);
 
     /// <summary>
     /// Gets whether a base class of <paramref name="type"/> in the program leaves out <paramref name="member"/>, one of an
@@ -540,7 +540,7 @@ internal sealed partial class Binder
     /// methods of interfaces are separate ones.
     /// </summary>
     private bool AreOfSeveralInterfaces(ImmutableArray<FunctionSymbol> methods)
-        => methods.All(method => method.ContainingType is { IsInterface: true } && !IsStatic(method) && MemberSignatures.AreSame(method, methods[0]));
+        => methods.All(method => method.ContainingType is { IsInterface: true } && !method.IsStatic && MemberSignatures.AreSame(method, methods[0]));
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="property"/> on <c>super</c>, whose members are those of
@@ -639,8 +639,7 @@ internal sealed partial class Binder
             return DefaultsRepeatedBy(first).Contains(declared);
 
         // A Silk class below the C# one can have the interface too, but does not repeat its default values.
-        return declared.ContainingType is MetadataTypeSymbol @interface
-            && (type as ClassSymbol)?.DotNetBaseClass?.ClosestOutsideSilk?.Supertypes.Types.Contains(@interface) is true;
+        return ClosestOutsideSilk(type)?.HasSupertype(declared.ContainingType) is true;
     }
 
     /// <summary>
@@ -928,7 +927,7 @@ internal sealed partial class Binder
     {
         return HasMemberLike(type, member)
             && !IsOnlyInInterface(type, member)
-            && (DeclarationObstacleOf(member) is null
+            && (member.DeclarationObstacle is null
                 || IsReportedItself()
                 || IsImplementedByDotNet(type, member)
                 || MethodsOf(member).All(IsMatched) && (!HasDotNetInterface(type, member.ContainingType) || IsMatchedAgain()));

@@ -54,7 +54,7 @@ internal sealed partial class Binder
         bool HasBridgeInBase(FunctionSymbol slot, InterfaceDefault @default)
             => BaseClassOf(type) is { } baseClass
                 ? (baseClass.IsOrImplements(slot.ContainingType!) || HasDotNetInterface(type, slot.ContainingType)) && FindDefault(baseClass, slot) == @default
-                : HasDotNetInterface(type, @default.Declaring) && type.DotNetBaseClass!.HasBodyFor((MetadataMethod)slot);
+                : HasDotNetInterface(type, @default.Declaring) && type.DotNetBaseClass!.HasBodyFor(slot);
     }
 
     /// <summary>
@@ -95,7 +95,7 @@ internal sealed partial class Binder
         // What overrides the abstract method runs, and is what the program can see. An explicit implementation is no override of it.
         FunctionSymbol FindOverrideOf(FunctionSymbol abstractMethod)
         {
-            var leftOutMember = MemberWith(abstractMethod);
+            var leftOutMember = abstractMethod.AccessedMember;
             var overriding = leftOutMember is FunctionSymbol method
                 ? type.Methods.Where(own => own.Name == method.Name)
                     .Concat(InheritedMethodsOf(type, method.Name))
@@ -107,7 +107,7 @@ internal sealed partial class Binder
 
         IEnumerable<MetadataMethod> WithoutBridge(ClassSymbol current)
             => DefaultsWhere(current, slot => Array.Exists(leftOut, own => IsMatched(current, own, slot)
-                    && (IsAccessor(own) != IsAccessor(slot) || slot is MetadataMethod method && FindNamedMember(method.DeclaringType, method) is null)))
+                    && (own.IsSpecialName != slot.IsSpecialName || slot is MetadataMethod method && FindNamedMember(method.DeclaringType, method) is null)))
                 .Where(other => other.Default.Body is null && !HasDotNetInterface(current, other.Default.Declaring))
                 .Select(static other => (MetadataMethod)other.Slot);
     }
@@ -126,7 +126,7 @@ internal sealed partial class Binder
         return type.AllInterfaces.SelectMany(PublicMembersOf)
             .Where(member => dotNetBase.LeftOutMembers.Any(leftOut => leftOut is FunctionSymbol == member is FunctionSymbol && StandsInDotNetFor(leftOut, member))
                 // One that no class can implement is reported itself.
-                && DeclarationObstacleOf(member) is null
+                && member.DeclarationObstacle is null
                 && !IsInConflict(type, member)
                 && HasUnnamedBody(@class, member)
                 && !(checkedBase is not null && HasUnnamedBody(checkedBase, member)));
@@ -136,7 +136,7 @@ internal sealed partial class Binder
         bool HasUnnamedBody(ClassSymbol current, ValueSymbol member)
             => MethodsOf(member).Any(slot => FindDefault(current, slot) is { Body: null } body
                 && !(HasDotNetInterface(current, body.Declaring)
-                    && (body.Declaring is MetadataTypeSymbol { IsSilkInterface: true } || dotNetBase.HasBodyFor((MetadataMethod)slot))));
+                    && (body.Declaring.IsFromSilk || dotNetBase.HasBodyFor(slot))));
     }
 
     /// <summary>
@@ -153,7 +153,7 @@ internal sealed partial class Binder
                 .Any(slot => MethodsOf(main).Any(own => IsMatched(type, own, slot))
                     && IsImplementedByDotNet(type, slot)
                     && !alike.Any(member => MethodsOf(member)
-                        .Any(method => method.CalledThrough.Contains(slot) && DiffersInNull(type, slot, member.ContainingType!, MemberFit.IsNeverNull(method)))));
+                        .Any(method => method.CalledThrough.Contains(slot) && DiffersInNull(type, slot, member.ContainingType!, method.IsNeverNull))));
 
     /// <summary>
     /// Finds the methods and accessors of interfaces that <paramref name="isIncluded"/> is true for and that run a default in the
@@ -176,7 +176,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets what <see cref="IsMatched"/> does, if only one of the two is an accessor.
     /// </summary>
-    private bool IsMatchedOfOtherKind(ClassSymbol type, FunctionSymbol own, FunctionSymbol slot) => IsAccessor(own) != IsAccessor(slot) && IsMatched(type, own, slot);
+    private bool IsMatchedOfOtherKind(ClassSymbol type, FunctionSymbol own, FunctionSymbol slot) => own.IsSpecialName != slot.IsSpecialName && IsMatched(type, own, slot);
 
     /// <summary>
     /// Finds the default that runs for <paramref name="slot"/>, a method or accessor of an interface, in the objects of
@@ -186,7 +186,7 @@ internal sealed partial class Binder
     {
         var declaring = slot.ContainingType!;
         var dotNet = slot as MetadataMethod;
-        var member = dotNet is not null ? FindNamedMember(dotNet.DeclaringType, dotNet) : MemberWith(slot);
+        var member = dotNet is not null ? FindNamedMember(dotNet.DeclaringType, dotNet) : slot.AccessedMember;
         if (dotNet is not null && IsImplementedByDotNet(type, dotNet)
             || member is not null && type.AllInterfaces.Contains(declaring)
                 && (FindImplementation(type, member) is not null || FindExplicitImplementation(type, member) is { ContainingType.IsInterface: false }))
@@ -195,7 +195,7 @@ internal sealed partial class Binder
         }
 
         // No program can name the body that an interface of C# gives to the member of another.
-        if (dotNet is not null && OverridesInInterfacesOf(type, dotNet).Find(static other => !other.IsAbstract).Interface is MetadataTypeSymbol { IsSilkInterface: false } settling)
+        if (dotNet is not null && OverridesInInterfacesOf(type, dotNet).Find(static other => !other.IsAbstract).Interface is { IsFromSilk: false } settling)
             return new InterfaceDefault(settling, Body: null);
         if (member is null)
             return slot.IsAbstract ? null : new InterfaceDefault(declaring, Body: null);
@@ -206,9 +206,7 @@ internal sealed partial class Binder
             || MethodsToMatch(member, running).FirstOrDefault(pair => pair.Member == slot).Implementation is not { } body)
             return null;
 
-        return new InterfaceDefault(running.ContainingType!, IsHidden(declaring) || IsHidden(running.ContainingType!) ? null : body);
-
-        static bool IsHidden(NamedTypeSymbol type) => type is MetadataTypeSymbol { IsVisibleToSubclasses: false };
+        return new InterfaceDefault(running.ContainingType!, declaring.CanBeNamed && running.ContainingType!.CanBeNamed ? body : null);
     }
 
     /// <summary>The body in an interface that runs for a method or accessor of an interface.</summary>

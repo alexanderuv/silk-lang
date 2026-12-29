@@ -33,7 +33,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         MetadataTypeSymbol? declaringType,
         string @namespace,
         string metadataName,
-        int arity)
+        int arity,
+        Visibility visibility,
+        bool isReadOnly)
         : base(@namespace, WithoutArity(metadataName), arity)
     {
         _references = references;
@@ -41,6 +43,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         Assembly = assembly;
         DeclaringType = declaringType;
         MetadataName = metadataName;
+        Visibility = visibility;
+        IsReadOnly = isReadOnly;
     }
 
     /// <summary>
@@ -48,22 +52,17 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </summary>
     public ReferenceAssembly Assembly { get; }
 
-    /// <summary>
-    /// Gets the type this one is nested in, or <see langword="null"/>. A nested type has the
-    /// namespace of the type around it.
-    /// </summary>
-    public MetadataTypeSymbol? DeclaringType { get; }
+    /// <inheritdoc/>
+    /// <remarks>A nested type has the namespace of the type around it.</remarks>
+    public override MetadataTypeSymbol? DeclaringType { get; }
 
     /// <summary>
     /// Gets the type's name in metadata, which for a generic type ends with its arity, such as <c>List`1</c>.
     /// </summary>
     public string MetadataName { get; }
 
-    /// <summary>
-    /// Gets the type that values of this one have in Silk, such as <c>Int</c> for
-    /// <c>System.Int32</c>: the primitive type it represents, or else the type itself.
-    /// </summary>
-    public TypeSymbol SilkType => (TypeSymbol?)CoreTypes.FindPrimitive(this) ?? this;
+    /// <inheritdoc/>
+    public override TypeSymbol SilkType => (TypeSymbol?)CoreTypes.FindPrimitive(this) ?? this;
 
     /// <summary>
     /// Gets the name the type has in Silk, such as <c>Int</c> for <c>System.Int32</c>.
@@ -76,6 +75,15 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <inheritdoc/>
     public override bool IsInterface => Kind == MetadataTypeKind.Interface;
 
+    /// <inheritdoc/>
+    public override bool IsEnum => Kind == MetadataTypeKind.Enum;
+
+    /// <inheritdoc/>
+    public override bool IsAbstract => Kind == MetadataTypeKind.AbstractClass;
+
+    /// <inheritdoc/>
+    public override bool IsFromSilk => Assembly.IsSilk;
+
     /// <summary>
     /// Gets what the type is declared as.
     /// </summary>
@@ -86,26 +94,26 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </summary>
     public bool IsSealed { get; private init; }
 
-    /// <summary>
-    /// Gets whether only subclasses of <see cref="DeclaringType"/> can use the type, as <see cref="MetadataMethod.IsProtected"/>
-    /// says of a method.
-    /// </summary>
-    public bool IsProtected { get; private init; }
+    /// <inheritdoc/>
+    public override bool MayBeExtended => !IsSealed;
 
-    /// <summary>
-    /// Gets whether the type, and every type around it, is public or visible in the subclasses of the one around it.
-    /// </summary>
-    public bool IsVisibleToSubclasses { get; private init; }
+    /// <inheritdoc/>
+    public override Visibility Visibility { get; }
+
+    /// <inheritdoc/>
+    public override bool CanBeNamed => Visibility is Visibility.Public or Visibility.Protected && DeclaringType is null or { CanBeNamed: true };
+
+    /// <inheritdoc/>
+    public override bool CanUse(NamedTypeSymbol other) => other.CanBeNamed;
 
     /// <summary>
     /// Gets whether every program can use the type: it is <c>public</c>, and so are the types that it is nested in.
     /// </summary>
-    public bool IsPublicType { get; private init; }
+    public bool IsPublicType => Visibility == Visibility.Public && DeclaringType is null or { IsPublicType: true };
 
-    /// <summary>
-    /// Gets whether this is a struct none of whose members changes it, a <c>readonly</c> one in C#.
-    /// </summary>
-    public bool IsReadOnly { get; private init; }
+    /// <inheritdoc/>
+    /// <remarks>C# marks it <c>readonly</c>.</remarks>
+    public override bool IsReadOnly { get; }
 
     /// <summary>
     /// Gets whether the type itself declares members that are <c>required</c> in C#.
@@ -175,24 +183,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private InterfaceOverrides Overrides
         => field ??= IsSilkInterface ? InterfaceOverrides.Find(this, [.. DeclaredMethods, .. InaccessibleMethods]) : InterfaceOverrides.None;
 
-    /// <summary>
-    /// Gets the methods and properties of a type of a Silk assembly that implement those of interfaces explicitly.
-    /// They are not among its other members.
-    /// </summary>
-    public ImmutableArray<ValueSymbol> ExplicitMembers
-    {
-        get
-        {
-            if (field.IsDefault)
-            {
-                field = IsSilkInterface ? Overrides.ExplicitMembers
-                    : InheritedInterfaces.IsEmpty ? []
-                    : InterfaceOverrides.FindExplicitInClass(this, [.. DeclaredMethods, .. InaccessibleMethods]);
-            }
+    /// <inheritdoc/>
+    public override IEnumerable<ValueSymbol> ExplicitMembers => field ??= FindExplicitMembers();
 
-            return field;
-        }
-    }
+    private ImmutableArray<ValueSymbol> FindExplicitMembers()
+        => IsSilkInterface ? Overrides.ExplicitMembers
+            : InheritedInterfaces.IsEmpty ? []
+            : InterfaceOverrides.FindExplicitInClass(this, [.. DeclaredMethods, .. InaccessibleMethods]);
 
     /// <summary>
     /// Gets the <see cref="ExplicitMembers"/> of this class or struct and of those that it extends, up to the first that is not
@@ -249,10 +246,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private bool Lists(MetadataTypeSymbol @interface)
         => Assembly.Read(ResolveInterfaces).Any(listed => listed.Type == @interface || listed.Type?.ExtendedInterfaces.Contains(@interface) is true);
 
-    /// <summary>
-    /// Gets the public methods and properties that are used on an object of the type.
-    /// </summary>
-    public IEnumerable<ValueSymbol> InstanceMembers
+    /// <inheritdoc/>
+    public override IEnumerable<ValueSymbol> InstanceMembers
         => Methods.Where(static method => method is { IsStatic: false, IsSpecialName: false }).Concat<ValueSymbol>(Properties);
 
     /// <summary>
@@ -415,7 +410,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <remarks>
     /// Those of a class or struct are the ones that it and its base classes list, with all that these extend, up to the first
     /// class that is not from Silk, because C# lets no type inherit the members. Those that other assemblies
-    /// cannot use are there too (see <see cref="IsVisibleToSubclasses"/>), because they can override members of the others.
+    /// cannot use are there too (see <see cref="CanBeNamed"/>), because they can override members of the others.
     /// <see cref="Supertypes"/> has all.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> AllInterfaces => IsInterface ? ExtendedInterfaces : InheritedInterfaces;
@@ -486,11 +481,26 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         get
         {
             if (field.IsDefault)
+                field = [.. ReadProperties(static access => access == MethodAttributes.Public).Where(static property => !property.IsStatic)];
+            return field;
+        }
+    }
+
+    /// <summary>
+    /// Gets every property and indexer that the type itself declares and that a type of another assembly can use, also the
+    /// static ones, but not the explicit implementations.
+    /// </summary>
+    private ImmutableArray<MetadataProperty> AccessibleProperties
+    {
+        get
+        {
+            if (field.IsDefault)
             {
-                var names = Assembly.Read(reader => ImmutableArray.CreateRange(reader.GetTypeDefinition(_handle).GetProperties()
-                    .Where(handle => !HasParameters(reader, handle) && AccessOf(reader, handle) == MethodAttributes.Public)
-                    .Select(handle => reader.GetString(reader.GetPropertyDefinition(handle).Name))));
-                field = [.. names.Union(Overrides.Properties.Select(static property => property.Name)).Select(FindValueMember).OfType<MetadataProperty>().Where(static property => !property.IsStatic)];
+                field =
+                [
+                    .. ReadProperties(static access => access == MethodAttributes.Public || IsProtectedAccess(access)),
+                    .. Indexers.Concat(ProtectedIndexers).Select(static indexer => indexer.Property),
+                ];
             }
 
             return field;
@@ -560,14 +570,15 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         => Assembly.IsSilk ? [.. Assembly.Read(reader => ReadMethodImplementations(reader, body => isIncluded(reader, body))).Select(static own => own.Overridden)] : [];
 
     /// <summary>
-    /// Gets whether this class, or one that it extends, implements <paramref name="method"/>, a method or accessor of an
-    /// interface, itself. A public method that says something else about null does not implement it, unless the class that has
-    /// the interface is not from Silk (see <see cref="DiffersInNull(MetadataMethod)"/>). This class may also leave one with a body
-    /// to the interface, and an abstract class one without to its subclasses (see <see cref="LeavesOut"/>).
+    /// Gets whether this class, or one that it extends, implements <paramref name="slot"/>, a method or accessor of an
+    /// interface, itself. A public method that says something else about null does not implement it, unless the class that has the
+    /// interface is not from Silk (see <see cref="DiffersInNull(MetadataMethod)"/>). This class may also leave one with a body to
+    /// the interface, and an abstract class one without to its subclasses (see <see cref="LeavesOut"/>). No class of a library has
+    /// an interface of the program, so the answer for a method of one is always <see langword="false"/>.
     /// </summary>
-    public bool Implements(MetadataMethod method)
+    public bool Implements(FunctionSymbol slot)
     {
-        if (!Supertypes.Types.Contains(method.DeclaringType))
+        if (slot is not MetadataMethod method || !Supertypes.Types.Contains(method.DeclaringType))
             return false;
 
         // A public method implements it only for a class that lists the interface and is, or extends, the declaring one.
@@ -601,12 +612,15 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets whether this class, one that is not from Silk, runs <paramref name="own"/>, a public method or accessor of it, for
-    /// <paramref name="method"/>, one of an interface that it <see cref="Implements"/>, and not one that it declares explicitly,
-    /// unless that one only calls the public one.
+    /// Gets whether this class, one that is not from Silk, runs <paramref name="implementation"/>, a public method or accessor
+    /// of it, for <paramref name="slot"/>, one of an interface that it <see cref="Implements"/>, and not one that it declares
+    /// explicitly, unless that one only calls the public one. It runs nothing of the program.
     /// </summary>
-    public bool Runs(MetadataMethod own, MetadataMethod method)
+    public bool Runs(FunctionSymbol implementation, FunctionSymbol slot)
     {
+        if ((implementation, slot) is not (MetadataMethod own, MetadataMethod method))
+            return false;
+
         var isListed = false;
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
         {
@@ -726,18 +740,20 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets whether the runtime does not look for what runs for <paramref name="method"/>, a method or accessor of an interface,
+    /// Gets whether the runtime does not look for what runs for <paramref name="slot"/>, a method or accessor of an interface,
     /// in a class that extends this one and does not list the interface: a class <see cref="Implements"/> it, or has a bridge
-    /// to what it inherits. The runtime does not know what a method says about null.
+    /// to what it inherits. The runtime does not know what a method says about null. No class here has a body for one of the
+    /// program.
     /// </summary>
     /// <remarks>
     /// A method that is too general (see <see cref="IsTooGeneral"/>) does not count, although the runtime keeps it. A subclass that
     /// can be created must implement the member and its override anew, so it looks like one below a class without any method.
     /// </remarks>
-    public bool HasBodyFor(MetadataMethod method)
-        => Implements(method)
-            || DiffersInNull(method)
-            || SilkClasses.Any(declaring => declaring.LeavingBridges.Contains(method) || declaring.ListedBridges.Contains(method));
+    public bool HasBodyFor(FunctionSymbol slot)
+        => slot is MetadataMethod method
+            && (Implements(method)
+                || DiffersInNull(method)
+                || SilkClasses.Any(declaring => declaring.LeavingBridges.Contains(method) || declaring.ListedBridges.Contains(method)));
 
     /// <summary>
     /// Gets whether no class implements <paramref name="method"/>, an abstract method or accessor of an interface that this
@@ -767,7 +783,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </summary>
     private bool HasSilkMemberFor(MetadataMethod method)
     {
-        var property = method.DeclaringType.FindPropertyWith(method);
+        var property = method.Property;
         // Its subclasses keep what it implements the interface member with.
         var first = SilkClasses.LastOrDefault(declaring => declaring.HasInterfaceOf(method));
         return first?.SilkClasses.Any(HasMemberLike) is true;
@@ -1032,6 +1048,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public Supertypes Supertypes => _supertypes ??= FindSupertypes();
 
     /// <summary>
+    /// Gets whether <paramref name="type"/> is one of the <see cref="Supertypes"/>.
+    /// </summary>
+    public bool HasSupertype(NamedTypeSymbol? type) => type is MetadataTypeSymbol library && Supertypes.Types.Contains(library);
+
+    /// <summary>
     /// Gets each type <c>T</c> whose <c>IComparable&lt;T&gt;</c> this type itself implements or
     /// extends, as <see cref="SignatureType.Type"/> gives it.
     /// </summary>
@@ -1066,16 +1087,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                     ? MemberObstacle.UnknownFeature
                     : null;
 
-            return new MetadataTypeSymbol(references, assembly, handle, declaringType, @namespace, name, arity)
+            var visibility = VisibilityOf(definition.Attributes);
+            var isReadOnly = MetadataAttributes.HasReadOnly(reader, attributes);
+            return new MetadataTypeSymbol(references, assembly, handle, declaringType, @namespace, name, arity, visibility, isReadOnly)
             {
                 Kind = GetKind(definition.Attributes, baseType, (@namespace, name)),
                 IsSealed = definition.Attributes.HasFlag(TypeAttributes.Sealed),
-                IsProtected = (definition.Attributes & TypeAttributes.VisibilityMask) is TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem,
-                IsPublicType = (definition.Attributes & TypeAttributes.VisibilityMask) is TypeAttributes.Public or TypeAttributes.NestedPublic
-                    && declaringType is null or { IsPublicType: true },
-                IsVisibleToSubclasses = (definition.Attributes & TypeAttributes.VisibilityMask) is TypeAttributes.Public or TypeAttributes.NestedPublic or TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem
-                    && declaringType is null or { IsVisibleToSubclasses: true },
-                IsReadOnly = MetadataAttributes.HasReadOnly(reader, attributes),
                 HasRequiredMembers = MetadataAttributes.HasRequiredMembers(reader, attributes),
                 UnknownFeatureObstacle = unknownFeature,
                 Obstacle = unknownFeature ?? (@namespace, name) switch
@@ -1086,6 +1103,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 },
             };
         });
+
+    private static Visibility VisibilityOf(TypeAttributes attributes) => (attributes & TypeAttributes.VisibilityMask) switch
+    {
+        TypeAttributes.Public or TypeAttributes.NestedPublic => Visibility.Public,
+        TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem => Visibility.Protected,
+        TypeAttributes.NestedPrivate => Visibility.Private,
+        _ => Visibility.Internal,
+    };
 
     /// <summary>
     /// Gets the name of a type without the arity that <paramref name="metadataName"/>, for a
@@ -1238,6 +1263,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .OfType<MetadataProperty>()
             .Where(static property => property.IsVisibleToDerivedTypes);
 
+    /// <inheritdoc/>
+    public override MetadataProperty? FindProperty(string name) => Properties.FirstOrDefault(property => property.Name == name);
+
     /// <summary>
     /// Finds the method that a program calls to run <paramref name="method"/> on an object of this class: that one, or the
     /// closest one that it overrides if no program can use it.
@@ -1260,7 +1288,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </returns>
     public MetadataMethod? FindMatchFor(MetadataMethod method)
     {
-        var property = method.DeclaringType.FindPropertyWith(method);
+        var property = method.Property;
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
         {
             var typeArguments = LookupLevels.TypeArgumentsOf(declaring);
@@ -1391,10 +1419,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Finds the public property or indexer of this type that <paramref name="method"/> is an accessor of.
+    /// Finds the property or indexer of this type that <paramref name="method"/>, one that the type declares, is an accessor of.
+    /// It finds none for an accessor that no other assembly can use, or for one that implements a member explicitly in another
+    /// language.
     /// </summary>
     public MetadataProperty? FindPropertyWith(MetadataMethod method)
-        => Properties.Concat(Indexers.Select(static indexer => indexer.Property)).FirstOrDefault(property => property.GetMethod == method || property.SetMethod == method);
+        => (method.ExplicitName is null ? AccessibleProperties : ExplicitMembers.OfType<MetadataProperty>())
+            .FirstOrDefault(property => property.GetMethod == method || property.SetMethod == method);
 
     /// <summary>
     /// Gets whether this class declares a property or indexer of the same name, parameters and type as
@@ -1685,12 +1716,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         // One that is 'protected' is visible in the subclasses of the class around it, like this class beside it.
         bool IsVisibleWithThis(MetadataTypeSymbol type)
         {
-            if (!type.IsVisibleToSubclasses)
+            if (!type.CanBeNamed)
                 return false;
 
             for (var around = type; around is not null; around = around.DeclaringType)
             {
-                if (around.IsProtected && !IsBeside(around))
+                if (around.Visibility == Visibility.Protected && !IsBeside(around))
                     return false;
             }
 
@@ -1701,7 +1732,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             for (var around = this; around is not null; around = around.DeclaringType)
             {
-                if (around.IsProtected && around.DeclaringType == type.DeclaringType)
+                if (around.Visibility == Visibility.Protected && around.DeclaringType == type.DeclaringType)
                     return true;
             }
 
@@ -1710,12 +1741,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets whether this class has neither an implementation nor a default for <paramref name="method"/>, a method or accessor
-    /// of one of its interfaces, so that a subclass must implement it.
+    /// Gets whether this class has neither an implementation nor a default for <paramref name="slot"/>, a method or accessor
+    /// of one of its interfaces, so that a subclass must implement it. No class of a library has an interface of the program, so
+    /// the answer for a method of one is always <see langword="false"/>.
     /// </summary>
-    public bool LeavesToSubclasses(MetadataMethod method)
+    public bool LeavesToSubclasses(FunctionSymbol slot)
     {
-        if (Implements(method))
+        if (slot is not MetadataMethod method || Implements(method))
             return false;
 
         // An override without a body takes the default away, and a subclass must also override the member if another one has a
@@ -1850,9 +1882,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Finds the method of this type that a <c>MethodImpl</c> row names for <paramref name="method"/>, one of an interface
-    /// or of a base class. In Visual Basic it can be a public one, of any name.
+    /// or of a base class. In Visual Basic it can be a public one, of any name. There is none for a method of the program.
     /// </summary>
-    public MetadataMethod? FindBodyOf(MetadataMethod method) => Assembly.Read(reader => reader.GetTypeDefinition(_handle).GetMethodImplementations()
+    public MetadataMethod? FindBodyOf(FunctionSymbol method) => Assembly.Read(reader => reader.GetTypeDefinition(_handle).GetMethodImplementations()
         .Select(reader.GetMethodImplementation)
         .Where(row => row.MethodBody.Kind == HandleKind.MethodDefinition && FindDeclaration(reader, row.MethodDeclaration) == method)
         .Select(row => FindMethod((MethodDefinitionHandle)row.MethodBody))
@@ -1900,6 +1932,18 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         }
 
         return methods.DrainToImmutable();
+    }
+
+    /// <summary>
+    /// Reads the properties that the type itself declares and whose access <paramref name="isIncluded"/> accepts, in metadata
+    /// order, without the indexers, and then those that override others in an interface.
+    /// </summary>
+    private IEnumerable<MetadataProperty> ReadProperties(Func<MethodAttributes, bool> isIncluded)
+    {
+        var names = Assembly.Read(reader => ImmutableArray.CreateRange(reader.GetTypeDefinition(_handle).GetProperties()
+            .Where(handle => !HasParameters(reader, handle) && isIncluded(AccessOf(reader, handle)))
+            .Select(handle => reader.GetString(reader.GetPropertyDefinition(handle).Name))));
+        return names.Union(Overrides.Properties.Select(static property => property.Name)).Select(FindValueMember).OfType<MetadataProperty>();
     }
 
     private ImmutableArray<MetadataIndexer> ReadIndexers(MetadataReader reader, Func<MethodAttributes, bool> isIncluded)

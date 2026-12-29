@@ -93,7 +93,7 @@ internal sealed partial class Parser
         // Parse conditions (comma-separated)
         var conditions = ImmutableArray.CreateBuilder<WhenCondition>();
         var commas = ImmutableArray.CreateBuilder<Token>();
-        var start = _position;
+        var start = _tokens.Position;
         conditions.Add(ParseWhenCondition());
 
         while (Check(TokenKind.Comma) && !IsArrowNext())
@@ -158,7 +158,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();
 
-        var statement = WithEntryBodyAt(BracketDepth, ParseStatement);
+        var statement = WithEntryBodyAt(_tokens.BracketDepth, ParseStatement);
         return statement is ExpressionStatement expressionStatement ? expressionStatement.Expression : statement;
     }
 
@@ -397,75 +397,27 @@ internal sealed partial class Parser
         return new LambdaExpression(openBrace, parameters, arrowTokens, statements, semicolons, closeBrace);
     }
 
+    /// <summary>
+    /// Whether the body of a lambda, which starts at the current token, starts with parameters: with a <c>-></c>, a name and a
+    /// <c>-></c>, or a name, a <c>,</c> or <c>:</c>, and a <c>-></c> before the end of the body.
+    /// </summary>
     private bool IsLambdaStart()
     {
-        // Save position for lookahead
-        var savedPos = _position;
-
-        // Check patterns:
-        // identifier ->
-        // identifier, ...
-        // identifier: Type ->
-        // ->
-
-        // Check for immediate arrow
         if (IsArrowNext())
             return true;
+        if (!IsAtIdentifier())
+            return false;
+        if (IsArrowNext(1))
+            return true;
+        if (Peek(1).Kind is not (TokenKind.Comma or TokenKind.Colon))
+            return false;
 
-        // Check for identifier patterns
-        if (IsAtIdentifier())
+        for (var offset = 2; !IsBodyEnd(Peek(offset).Kind); offset++)
         {
-            Advance();
-
-            // identifier ->
-            if (IsArrowNext())
-            {
-                _position = savedPos;
+            if (IsArrowNext(offset))
                 return true;
-            }
-
-            // identifier, ... -> (multiple params)
-            if (Check(TokenKind.Comma))
-            {
-                // Skip ahead to find ->
-                while (!IsAtBodyEnd)
-                {
-                    if (IsArrowNext())
-                    {
-                        _position = savedPos;
-                        return true;
-                    }
-                    Advance();
-                }
-                _position = savedPos;
-                return false;
-            }
-
-            // identifier: Type ->
-            if (Check(TokenKind.Colon))
-            {
-                // Skip type and check for ->
-                Advance(); // :
-                while (!IsAtBodyEnd)
-                {
-                    if (IsArrowNext())
-                    {
-                        _position = savedPos;
-                        return true;
-                    }
-                    if (Check(TokenKind.Comma))
-                    {
-                        Advance();
-                        continue;
-                    }
-                    Advance();
-                }
-                _position = savedPos;
-                return false;
-            }
         }
 
-        _position = savedPos;
         return false;
     }
 

@@ -1,6 +1,6 @@
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax;
 
@@ -9,14 +9,22 @@ namespace Silk.Compiler.Syntax;
 /// Uses recursive descent for declarations and Pratt parsing for expressions.
 /// Implementation is split across <c>Parser.*.cs</c> partials by topic.
 /// </summary>
-/// <param name="lexer">The lexer that supplies the tokens to parse.</param>
-internal sealed partial class Parser(Lexer.Lexer lexer)
+internal sealed partial class Parser
 {
-    private readonly Lexer.Lexer _lexer = lexer;
-    private readonly List<Token> _tokens = [];
+    private readonly SourceText _source;
+    private readonly TokenCursor _tokens;
     private readonly DiagnosticBag _diagnostics = new();
-    private int _position;
-    private bool _tokensInitialized;
+
+    /// <summary>
+    /// Creates a parser of the source of <paramref name="lexer"/>, whose diagnostics become the first of the parser.
+    /// </summary>
+    public Parser(Lexer.Lexer lexer)
+    {
+        _source = lexer.Source;
+        _tokens = new TokenCursor([.. lexer.Tokenize()]);
+        _diagnostics.AddRange(lexer.Diagnostics);
+        _lexerErrorStarts = [.. lexer.Diagnostics.Select(static diagnostic => diagnostic.Span.Start).Order()];
+    }
 
     /// <summary>
     /// Gets the diagnostics collected during parsing.
@@ -28,23 +36,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// </summary>
     public CompilationUnit Parse()
     {
-        EnsureTokensInitialized();
         var unit = ParseCompilationUnit();
         return IsStructureUnknown ? new CompilationUnit(unit.Source, null, [], [], [WholeFile()], unit.EndOfFile) : unit;
-    }
-
-    /// <summary>
-    /// Ensures tokens are loaded from the lexer.
-    /// </summary>
-    private void EnsureTokensInitialized()
-    {
-        if (_tokensInitialized)
-            return;
-
-        _tokens.AddRange(_lexer.Tokenize());
-
-        _diagnostics.AddRange(_lexer.Diagnostics);
-        _lexerErrorStarts = [.. _lexer.Diagnostics.Select(static diagnostic => diagnostic.Span.Start).Order()];
-        _tokensInitialized = true;
     }
 }

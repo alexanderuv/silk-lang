@@ -15,6 +15,4 @@ internal sealed class ParenthesizedTypeSyntax(Token openParen, TypeSyntax innerT
     public override TextSpan Span => TextSpan.FromBounds(OpenParen.Span.Start, CloseParen.Span.End);
 
     public override string Description => "parenthesized type";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitParenthesizedTypeSyntax(this);
 }

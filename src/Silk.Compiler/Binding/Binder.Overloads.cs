@@ -325,17 +325,15 @@ internal sealed partial class Binder
     /// one that does not. <c>Print</c> takes every value, also null.
     /// </summary>
     private static TypeSymbol ArgumentType(FunctionSymbol function, ParameterSymbol parameter)
-        => function.Intrinsic == Intrinsic.Print ? new NullableTypeSymbol(parameter.Type)
-            : function is MetadataFunction { DeclaringType: var declaring } ? TypeTakenBy(declaring, parameter.Type)
-            : parameter.Type;
+        => function.Intrinsic == Intrinsic.Print ? new NullableTypeSymbol(parameter.Type) : TypeTakenBy(function, parameter.Type);
 
     /// <summary>
-    /// Gets the type that a value converts to when a member of <paramref name="declaring"/> takes it as one of type
-    /// <paramref name="type"/>, in an argument or an assignment. In a Silk library, that is <paramref name="type"/> itself.
+    /// Gets the type that a value converts to when <paramref name="member"/> takes it as one of type
+    /// <paramref name="type"/>, in an argument or an assignment. In Silk, that is <paramref name="type"/> itself.
     /// </summary>
-    private static TypeSymbol TypeTakenBy(MetadataTypeSymbol declaring, TypeSymbol type) => type switch
+    private static TypeSymbol TypeTakenBy(ValueSymbol member, TypeSymbol type) => type switch
     {
-        _ when declaring.Assembly.IsSilk => type,
+        _ when !IsOfOtherLanguage(member) => type,
         ArrayTypeSymbol array => array.ForArgument,
         NullableTypeSymbol { UnderlyingType: ArrayTypeSymbol array } => new NullableTypeSymbol(array.ForArgument),
         _ => type,
@@ -532,14 +530,14 @@ internal sealed partial class Binder
             .Select(FittingHider)
             .FirstOrDefault(static hider => hider is not null);
         if (hider is not null)
-            return new(null, [], Unusable: hider is MetadataFunction { Obstacle: not null } blocking ? blocking : null, Hider: hider);
+            return new(null, [], Unusable: hider.Obstacle is null ? null : hider, Hider: hider);
         var unusableFitting = FittingByArityAndNames(unusable, names);
         var unusableAccepting = unusableFitting
             .Where(fit => indices.All(i => Accepts(fit, i) || IsArrayForParams(fit, i, boundArguments[i])))
             .ToList();
         if ((unusableAccepting.Count > 0 || fitting.Count > 0 ? unusableAccepting : unusableFitting) is { Count: > 0 } blocked)
         {
-            return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataFunction)fit.Function)),
+            return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => fit.Function)),
                 IsApplicable: unusableAccepting.Count > 0);
         }
 
@@ -614,17 +612,17 @@ internal sealed partial class Binder
         return [.. closest.Where(i => !closest.Exists(other => ComesBeforeStatic(methods[other], applicable[i].Function))).Select(i => applicable[i])];
 
         bool IsExtended(FunctionSymbol declaration)
-            => declarations.Exists(others => others.Exists(other => IsStatic(other) == IsStatic(declaration) && IsInExtending(other, declaration)));
+            => declarations.Exists(others => others.Exists(other => other.IsStatic == declaration.IsStatic && IsInExtending(other, declaration)));
 
         bool IsExtendedByStatic(List<FunctionSymbol> ofObjects)
-            => applicable.Exists(other => IsStatic(other.Function)
+            => applicable.Exists(other => other.Function.IsStatic
                 && other.Function.ContainingType is { IsInterface: true } type
-                && ofObjects.TrueForAll(method => !IsStatic(method) && method.ContainingType is { } declaring && type.AllInterfaces.Contains(declaring)));
+                && ofObjects.TrueForAll(method => !method.IsStatic && method.ContainingType is { } declaring && type.AllInterfaces.Contains(declaring)));
 
         static bool ComesBeforeStatic(List<FunctionSymbol> ofObjects, FunctionSymbol function)
-            => IsStatic(function)
+            => function.IsStatic
                 && function.ContainingType is { IsInterface: true } type
-                && ofObjects.TrueForAll(method => !IsStatic(method) && method.ContainingType is { IsInterface: true } declaring && declaring != type);
+                && ofObjects.TrueForAll(method => !method.IsStatic && method.ContainingType is { IsInterface: true } declaring && declaring != type);
 
         static bool IsInExtending(FunctionSymbol function, FunctionSymbol other) => (function, other) switch
         {
@@ -648,7 +646,7 @@ internal sealed partial class Binder
         if (function.ContainingType is not { IsInterface: true })
             return [];
 
-        List<FunctionSymbol> methods = function.Visibility == Visibility.Private || IsStatic(function) || function is MetadataFunction { Hiders.IsEmpty: false }
+        List<FunctionSymbol> methods = function.Visibility == Visibility.Private || function.IsStatic || function is MetadataFunction { Hiders.IsEmpty: false }
             ? []
             : [.. candidates.InterfaceMembers.Where(member => MemberSignatures.AreSame(member, function))];
         if (candidates.IsSuper && methods.Exists(static member => !member.IsAbstract))
@@ -784,7 +782,7 @@ internal sealed partial class Binder
         }
 
         var callable = declarations.FindAll(declaration
-            => declaration is not MetadataFunction { Obstacle: not null } && FitsAll(declaration, declarations));
+            => declaration.Obstacle is null && FitsAll(declaration, declarations));
         if (callable.Count == 0)
             callable.Add(function);
 
@@ -874,7 +872,7 @@ internal sealed partial class Binder
     /// Gets the one of <paramref name="functions"/>, which no program can use, that is closest
     /// to being usable, the first if there are several.
     /// </summary>
-    private static MetadataFunction LeastBlocked(IEnumerable<MetadataFunction> functions)
+    private static FunctionSymbol LeastBlocked(IEnumerable<FunctionSymbol> functions)
         => functions.MinBy(static function => function.Obstacle?.Rank ?? throw new UnreachableException("An unusable function has an obstacle."))
             ?? throw new UnreachableException("There is an unusable function.");
 
@@ -1149,13 +1147,7 @@ internal sealed partial class Binder
     /// <paramref name="typeNames"/> gives it.
     /// </summary>
     private static string NameOf(FunctionSymbol function, TypeNames typeNames)
-        => function switch
-        {
-            MetadataFunction dotNet => dotNet.NameWith(typeNames.Of(dotNet.DeclaringType.SilkType)),
-            ConstructorSymbol constructor => typeNames.Of(constructor.DeclaringType),
-            MethodSymbol method => $"{typeNames.Of(method.DeclaringType)}.{method.Name}",
-            _ => function.DisplayName,
-        };
+        => function.ContainingType is { } type ? function.NameWith(typeNames.Of(type.SilkType)) : function.DisplayName;
 
     /// <summary>Renders <c>F(Int, vararg String)</c>.</summary>
     private static string SignatureWithTypes(FunctionSymbol function)
@@ -1170,7 +1162,7 @@ internal sealed partial class Binder
     /// </summary>
     private static string SignatureInItsType(FunctionSymbol member)
     {
-        var typeParameters = member is MetadataMethod { Arity: > 0 } generic ? $"<{string.Join(", ", generic.TypeParameterNames)}>" : "";
+        var typeParameters = member.Arity > 0 ? $"<{string.Join(", ", member.TypeParameterNames)}>" : "";
         return $"{member.Name}{typeParameters}{ParameterTypes(member, new TypeNames(TypesIn(member)))}";
     }
 
@@ -1187,13 +1179,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the type that declares <paramref name="function"/>, or none for a top-level or built-in function.
     /// </summary>
-    private static IEnumerable<TypeSymbol> DeclaringTypeOf(FunctionSymbol function) => function switch
-    {
-        MetadataFunction dotNet => [dotNet.DeclaringType.SilkType],
-        ConstructorSymbol constructor => [constructor.DeclaringType],
-        MethodSymbol method => [method.DeclaringType],
-        _ => [],
-    };
+    private static IEnumerable<TypeSymbol> DeclaringTypeOf(FunctionSymbol function)
+        => function.ContainingType is { } type ? [type.SilkType] : [];
 
     private static string VarargPrefix(ParameterSymbol parameter) => parameter.IsVararg ? "vararg " : "";
 
@@ -1216,7 +1203,7 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="Levels">Those that can be used, by lookup level, innermost first, without empty levels.</param>
     /// <param name="Unusable">The .NET methods or indexers of the name that no program can use, which are not candidates.</param>
-    private readonly record struct Candidates(ImmutableArray<ImmutableArray<FunctionSymbol>> Levels, ImmutableArray<MetadataFunction> Unusable)
+    private readonly record struct Candidates(ImmutableArray<ImmutableArray<FunctionSymbol>> Levels, ImmutableArray<FunctionSymbol> Unusable)
     {
         /// <summary>
         /// Gets the type of the name when it is ambiguous, or when its import or declaration failed. The
@@ -1315,7 +1302,7 @@ internal sealed partial class Binder
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
         bool FollowsFromErrors = false,
-        MetadataFunction? Unusable = null,
+        FunctionSymbol? Unusable = null,
         FunctionSymbol? Hider = null,
         bool IsApplicable = true,
         bool DependsOnUnknownTypes = false,

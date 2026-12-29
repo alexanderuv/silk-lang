@@ -46,6 +46,4 @@ internal sealed class ObjectDeclaration(
     }
 
     public override string Description => "object declaration";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitObjectDeclaration(this);
 }

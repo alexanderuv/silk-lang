@@ -1,3 +1,5 @@
+using Silk.Compiler.Symbols;
+
 namespace Silk.Compiler.References;
 
 /// <summary>

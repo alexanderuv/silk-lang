@@ -22,6 +22,4 @@ internal sealed class SimpleTypeSyntax(Token name, TypeArgumentList? typeArgumen
     }
 
     public override string Description => "type name";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitSimpleTypeSyntax(this);
 }

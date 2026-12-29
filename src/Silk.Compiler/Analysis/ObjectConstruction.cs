@@ -189,30 +189,15 @@ internal sealed class ObjectConstruction(DiagnosticBag diagnostics, BoundDeclare
     /// </summary>
     private void WarnIfOverridable(BoundCallExpression call)
     {
-        if (!_mayRunOverrides || call.IsSuperCall)
+        if (!_mayRunOverrides || call.IsSuperCall || !call.Function.CanBeOverridden)
             return;
-
-        var name = call.Function switch
-        {
-            MethodSymbol { CanBeOverridden: true } method => method.Name,
-            AccessorSymbol { Property: { CanBeOverridden: true } property } => property.Name,
-            MetadataMethod { IsVirtual: true, IsFinal: false } method => IsAccessorOfIndexer(method) ? MetadataIndexer.SilkName
-                // The name of any other accessor is that of the property after 'get_' or 'set_'.
-                : method.IsSpecialName ? method.Name[4..]
-                : method.Name,
-            _ => null,
-        };
 
         // A call that the program does not write, such as that of the setter that stores a changed copy of a struct
         // back, or of 'ToString' in a string template, names something else.
-        if (name is null || FindMemberOfSelf(call.Syntax) is not ({ } used, var span) || used != name)
+        if (FindMemberOfSelf(call.Syntax) is not ({ } name, var span) || name != call.Function.AccessedMember.MemberName)
             return;
         if (!_reportedUses.Contains(span) && !_reportedUses.Contains(NameOf(call.Syntax).Span) && _reportedOverridable.Add(span))
             diagnostics.Report(DiagnosticDescriptors.Binder.OverridableMemberInConstruction, span, name);
-
-        // The accessors of an indexer also take its arguments, and a setter takes the value.
-        static bool IsAccessorOfIndexer(MetadataMethod method)
-            => method.IsSpecialName && method.Parameters.Count > (method.ReturnType == TypeSymbol.Unit ? 1 : 0);
     }
 
     /// <summary>

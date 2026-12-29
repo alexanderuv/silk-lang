@@ -66,17 +66,6 @@ internal static class MemberFit
         => FindInAccessors(member, other) | FindInTypes(member, type, other, isSubtype) | FindInNulls(member, type, other);
 
     /// <summary>
-    /// Gets whether <paramref name="member"/> says that its value is not null, so that one that may be null does not fit it. A
-    /// property without a getter gives no value, and a type with an error, which has been reported, says nothing.
-    /// </summary>
-    public static bool IsNeverNull(ValueSymbol member) => member switch
-    {
-        MetadataMethod method => method.IsNeverNull,
-        MetadataProperty property => property.GetMethod is MetadataMethod { IsNeverNull: true },
-        _ => InterfaceMembers.TypeOf(member) is not NullableTypeSymbol and var type && type != TypeSymbol.Error,
-    };
-
-    /// <summary>
     /// Gets the types that .NET has for <paramref name="type"/>, that of <paramref name="member"/>, and for the one of
     /// <paramref name="other"/>. <c>Nothing</c> counts only as itself, except where a .NET class has the interface already: for
     /// .NET, it is only an attribute on <c>void</c>.
@@ -85,7 +74,7 @@ internal static class MemberFit
     {
         var expected = InterfaceMembers.TypeOf(other);
         return (type == TypeSymbol.Nothing || expected == TypeSymbol.Nothing)
-                && !(member.ContainingType is MetadataTypeSymbol @class && other.ContainingType is MetadataTypeSymbol @interface && @class.Supertypes.Types.Contains(@interface))
+                && !(member.ContainingType is MetadataTypeSymbol @class && @class.HasSupertype(other.ContainingType))
             ? (type, expected)
             : (type.DotNetType, expected.DotNetType);
     }
@@ -133,7 +122,7 @@ internal static class MemberFit
         var expected = InterfaceMembers.TypeOf(other);
         if (expected == TypeSymbol.Error)
             return Misfits.None;
-        if (MayBeNull(member, type) && IsNeverNull(other))
+        if (InterfaceMembers.MayBeNull(member, type) && InterfaceMembers.IsNeverNull(other))
             return Misfits.Null;
 
         // Attributes can say something else about null for what is assigned than for what is read.
@@ -144,11 +133,4 @@ internal static class MemberFit
         var isCompared = InterfaceMembers.HasSetter(other) || InterfaceMembers.HasSetter(member) && !InterfaceMembers.IsOfOtherLanguage(member);
         return isCompared && type != expected && type.NonNullable == expected.NonNullable ? Misfits.SetterNull : Misfits.None;
     }
-
-    private static bool MayBeNull(ValueSymbol member, TypeSymbol type) => member switch
-    {
-        MetadataMethod method => method.MayReturnNull,
-        MetadataProperty property => property.MayBeNull,
-        _ => type is NullableTypeSymbol { IsValueType: false },
-    };
 }

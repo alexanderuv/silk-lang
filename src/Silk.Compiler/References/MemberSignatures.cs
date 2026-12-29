@@ -33,7 +33,7 @@ internal static class MemberSignatures
     /// <remarks>A generic method is like no other, because Silk cannot declare one yet that could take its place.</remarks>
     /// <inheritdoc cref="AreSame" path="/param"/>
     public static bool AreSameButForReferenceKinds(FunctionSymbol first, FunctionSymbol second, LookupLevels? levels = null)
-        => ArityOf(first) == 0 && HaveSameParameters(first, second, levels) && TakeSameNulls(first, second);
+        => first.Arity == 0 && HaveSameParameters(first, second, levels) && TakeSameNulls(first, second);
 
     /// <summary>
     /// Gets whether two members have the <see cref="HaveSameParameters">same parameters</see> for .NET, but do not
@@ -51,7 +51,7 @@ internal static class MemberSignatures
     /// <inheritdoc cref="AreSame" path="/param"/>
     public static bool HaveSameParameters(FunctionSymbol first, FunctionSymbol second, LookupLevels? levels = null)
     {
-        if (first.Parameters.Count != second.Parameters.Count || ArityOf(first) != ArityOf(second))
+        if (first.Parameters.Count != second.Parameters.Count || first.Arity != second.Arity)
             return false;
         if (ProviderFor(first, second) is not { } provider)
             return first.Parameters.Zip(second.Parameters).All(static pair => AreSameInDotNet(pair.First, pair.Second));
@@ -75,7 +75,7 @@ internal static class MemberSignatures
     public static bool HaveSameSlot(FunctionSymbol first, FunctionSymbol second, LookupLevels? levels = null)
     {
         return first.Name == second.Name
-            && IsStatic(first) == IsStatic(second)
+            && first.IsStatic == second.IsStatic
             && HaveSameParameters(first, second, levels)
             && (ProviderFor(first, second) is { } provider
                 ? Identify(first, provider) is { } type && type == Identify(second, provider)
@@ -91,7 +91,7 @@ internal static class MemberSignatures
     /// </summary>
     public static bool AreAlikeButForNull(FunctionSymbol first, FunctionSymbol second)
         => first.Parameters.Count == second.Parameters.Count
-            && ArityOf(first) == ArityOf(second)
+            && first.Arity == second.Arity
             && HaveSameReferenceKinds(first, second)
             && first.Parameters.Zip(second.Parameters).All(static pair =>
                 pair.First.IsVararg == pair.Second.IsVararg && AreSameInDotNet(pair.First.Type.NonNullable, pair.Second.Type.NonNullable));
@@ -133,10 +133,6 @@ internal static class MemberSignatures
 
     private static bool AreSameInDotNet(TypeSymbol first, TypeSymbol second)
         => first.NonNullable != TypeSymbol.Error && first.WithoutNulls == second.WithoutNulls;
-
-    private static int ArityOf(FunctionSymbol member) => member is MetadataMethod method ? method.Arity : 0;
-
-    private static bool IsStatic(FunctionSymbol member) => member is MetadataMethod { IsStatic: true };
 
     private static ImmutableArray<string> TypeArgumentsOf(MetadataFunction member, LookupLevels? levels)
         => levels?.TypeArgumentsOf(member.DeclaringType) ?? [];

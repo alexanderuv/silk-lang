@@ -27,6 +27,4 @@ internal sealed class ImportDirective(
     }
 
     public override string Description => "import directive";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitImportDirective(this);
 }

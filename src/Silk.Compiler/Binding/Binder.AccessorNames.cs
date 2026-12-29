@@ -82,7 +82,7 @@ internal sealed partial class Binder
     /// <see langword="null"/> if no program can implement it.
     /// </summary>
     private static ValueSymbol? FindNamedMember(MetadataTypeSymbol @interface, MetadataMethod slot)
-        => PublicMembersOf(@interface).FirstOrDefault(member => DeclarationObstacleOf(member) is null && IsOrHasAccessor(member, slot));
+        => PublicMembersOf(@interface).FirstOrDefault(member => member.DeclarationObstacle is null && IsOrHasAccessor(member, slot));
 
     /// <summary>
     /// Reports the members that <paramref name="type"/> declares and that .NET would take for those of the interfaces which only
@@ -170,7 +170,7 @@ internal sealed partial class Binder
         return null;
 
         bool IsReported()
-            => DeclarationObstacleOf(member) is not null || IsInConflict(type, member) || MayMeanFailedMember(type, member.Name);
+            => member.DeclarationObstacle is not null || IsInConflict(type, member) || MayMeanFailedMember(type, member.Name);
     }
 
     /// <summary>
@@ -201,11 +201,11 @@ internal sealed partial class Binder
     /// </summary>
     private FunctionSymbol? FindRunningOfOtherKind(DeclaredTypeSymbol type, FunctionSymbol slot)
     {
-        if (FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is not { } running || IsAccessor(running) == IsAccessor(slot))
+        if (FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is not { } running || running.IsSpecialName == slot.IsSpecialName)
             return null;
 
         // A type of the program cannot have both, which has been reported.
-        return running.EnclosingType is { } declaring && FunctionsNamed(declaring, slot.Name).Any(own => IsAccessor(own) == IsAccessor(slot) && MemberSignatures.HaveSameSlot(own, slot))
+        return running.EnclosingType is { } declaring && FunctionsNamed(declaring, slot.Name).Any(own => own.IsSpecialName == slot.IsSpecialName && MemberSignatures.HaveSameSlot(own, slot))
             ? null
             : running;
     }
@@ -216,9 +216,7 @@ internal sealed partial class Binder
     /// does not have to be virtual.
     /// </summary>
     private FunctionSymbol? FindClosestOfOtherKind(DeclaredTypeSymbol type, FunctionSymbol slot)
-        => FunctionsLike(type, slot).FirstOrDefault(own => IsAccessor(own) != IsAccessor(slot));
-
-    private static bool IsAccessor(FunctionSymbol function) => function is AccessorSymbol or MetadataMethod { IsSpecialName: true };
+        => FunctionsLike(type, slot).FirstOrDefault(own => own.IsSpecialName != slot.IsSpecialName);
 
     /// <summary>
     /// Gets the public methods and accessors of <paramref name="type"/> and its base classes, the closest first, that have the
@@ -275,7 +273,7 @@ internal sealed partial class Binder
     /// </param>
     private void ReportOtherKind(DeclaredTypeSymbol type, FunctionSymbol slot, FunctionSymbol found, ValueSymbol? member)
     {
-        var (own, ofInterface) = (MemberWith(found), MemberWith(slot));
+        var (own, ofInterface) = (found.AccessedMember, slot.AccessedMember);
         if (IsUnchecked(type, own.Name) || IsUnchecked(type, ofInterface.Name))
             return;
 
@@ -284,7 +282,7 @@ internal sealed partial class Binder
         var isDeclaredHere = OwnerOf(own) == type;
         var advice = (member is null ? null : AdviceToImplementExplicitly(type, member, member is FunctionSymbol ? "it" : "the property"))
             // Under another name, a class that must have the member would only be reported because it has none.
-            ?? (member is not null && IsAbstractIn(type, member) && type is not ClassSymbol { IsAbstract: true } ? null : $"give the {(IsAccessor(found) ? "property" : "method")} another name");
+            ?? (member is not null && IsAbstractIn(type, member) && type is not ClassSymbol { IsAbstract: true } ? null : $"give the {(found.IsSpecialName ? "property" : "method")} another name");
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.AccessorForMethod,
             isDeclaredHere && DeclaredAtOf(own) is { } declaredAt ? declaredAt : SpanOfListed(type, OwnerOf(ofInterface)),
@@ -295,20 +293,10 @@ internal sealed partial class Binder
 
         static string Describe(FunctionSymbol function, ValueSymbol member, string owner) => member switch
         {
-            ValueMemberSymbol property => $"{(function == property.SetMethod ? "setter" : "getter")} of '{owner}.{(property as MetadataValueMember)?.MemberName ?? property.Name}'",
+            ValueMemberSymbol property => $"{(function == property.SetMethod ? "setter" : "getter")} of '{owner}.{property.MemberName}'",
             // One of an event.
-            _ when IsAccessor(function) => $"accessor '{owner}.{function.Name}'",
+            _ when function.IsSpecialName => $"accessor '{owner}.{function.Name}'",
             _ => $"method '{owner}.{function.Name}'",
         };
     }
-
-    /// <summary>
-    /// Gets the property that <paramref name="function"/> is an accessor of, or the function itself if it is none.
-    /// </summary>
-    private static ValueSymbol MemberWith(FunctionSymbol function) => function switch
-    {
-        AccessorSymbol accessor => accessor.Property,
-        MetadataMethod { IsSpecialName: true } dotNet => (ValueSymbol?)dotNet.DeclaringType.FindPropertyWith(dotNet) ?? function,
-        _ => function,
-    };
 }

@@ -8,8 +8,8 @@ namespace Silk.Compiler.Tests.Symbols;
 /// </summary>
 public sealed class TypeEqualityTests
 {
-    private static readonly NamedTypeSymbol List = new("System.Collections.Generic", "List", arity: 1);
-    private static readonly NamedTypeSymbol Dictionary = new("System.Collections.Generic", "Dictionary", arity: 2);
+    private static readonly NamedTypeSymbol List = new PlainType("System.Collections.Generic", "List", arity: 1);
+    private static readonly NamedTypeSymbol Dictionary = new PlainType("System.Collections.Generic", "Dictionary", arity: 2);
 
     [Fact]
     public void PrimitiveTypes_AreEqualOnlyToThemselves()
@@ -29,7 +29,7 @@ public sealed class TypeEqualityTests
     [Fact]
     public void NamedTypes_CompareByIdentity()
     {
-        var sameName = new NamedTypeSymbol("System.Collections.Generic", "List", arity: 1);
+        var sameName = new PlainType("System.Collections.Generic", "List", arity: 1);
 
         Assert.True(AreEqual(List, List));
         Assert.False(List == sameName);
@@ -52,7 +52,7 @@ public sealed class TypeEqualityTests
     public void ConstructedTypes_DifferingInDefinitionOrArguments_AreNotEqual()
     {
         var listOfInt = new ConstructedTypeSymbol(List, [TypeSymbol.Int]);
-        var otherList = new NamedTypeSymbol("System.Collections.Generic", "List", arity: 1);
+        var otherList = new PlainType("System.Collections.Generic", "List", arity: 1);
 
         Assert.False(listOfInt == new ConstructedTypeSymbol(List, [TypeSymbol.Long]));
         Assert.False(listOfInt == new ConstructedTypeSymbol(otherList, [TypeSymbol.Int]));
@@ -79,7 +79,7 @@ public sealed class TypeEqualityTests
     [Fact]
     public void ConstructedType_NeedsAGenericDefinition()
     {
-        Assert.Throws<ArgumentException>(() => new ConstructedTypeSymbol(new NamedTypeSymbol("Acme", "Point"), []));
+        Assert.Throws<ArgumentException>(() => new ConstructedTypeSymbol(new PlainType("Acme", "Point"), []));
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class TypeEqualityTests
     [Fact]
     public void NamedType_RejectsANegativeArity()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new NamedTypeSymbol("Acme", "Point", arity: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PlainType("Acme", "Point", arity: -1));
     }
 
     [Fact]

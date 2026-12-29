@@ -39,6 +39,4 @@ internal sealed class Parameter(
     }
 
     public override string Description => "parameter";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitParameter(this);
 }

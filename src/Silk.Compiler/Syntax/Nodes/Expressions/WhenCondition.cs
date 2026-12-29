@@ -21,8 +21,6 @@ internal sealed class ExpressionWhenCondition(Expression expression) : WhenCondi
     public override TextSpan Span => Expression.Span;
 
     public override string Description => "'when' value condition";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitExpressionWhenCondition(this);
 }
 
 /// <summary>
@@ -45,8 +43,6 @@ internal sealed class InWhenCondition(Token? bangToken, Token inKeyword, Express
     }
 
     public override string Description => IsNegated ? "'!in' condition" : "'in' condition";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInWhenCondition(this);
 }
 
 /// <summary>
@@ -69,6 +65,4 @@ internal sealed class IsWhenCondition(Token? bangToken, Token isKeyword, TypeSyn
     }
 
     public override string Description => IsNegated ? "'!is' condition" : "'is' condition";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitIsWhenCondition(this);
 }

@@ -65,7 +65,7 @@ internal sealed partial class Binder
         var name = member.Name;
         var owner = TypeNames.Of(type, declaring).Second;
         var notes = NotesAt(declaredAt, owner, name);
-        if (hidden is PropertySymbol or MetadataProperty && member is PropertySymbol { Declaration: null, TypeSyntax: { } parameterType } property)
+        if (hidden is ValueMemberSymbol and not IFieldSymbol && member is PropertySymbol { Declaration: null, TypeSyntax: { } parameterType } property)
         {
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.ConstructorPropertyHidesInherited,
@@ -161,7 +161,7 @@ internal sealed partial class Binder
             {
                 if (declared.FindProperty(name) is { } property && IsInherited(property, type))
                 {
-                    return member is PropertySymbol && CanBeOverridden(property)
+                    return member is PropertySymbol && CanProgramOverride(property)
                         ? null
                         : (declared, property, property.KindName, property.DeclaredAt);
                 }
@@ -185,7 +185,7 @@ internal sealed partial class Binder
                     case MetadataMemberKind.Event:
                         return (owner.SilkType, null, EventKindName, null);
                     case MetadataMemberKind.PropertyOrField when owner.FindValueMember(name) is { } value && IsInheritedIfLeftOut(declaring, value):
-                        return member is PropertySymbol && CanBeOverridden(value) ? null : (owner.SilkType, value, value.KindName, null);
+                        return member is PropertySymbol && CanProgramOverride(value) ? null : (owner.SilkType, value, value.KindName, null);
                     case MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType when member is not TypeSymbol:
                         return (owner.SilkType, null, Type, null);
                 }

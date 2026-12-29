@@ -53,8 +53,6 @@ internal sealed class PropertyDeclaration(
     }
 
     public override string Description => "property declaration";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPropertyDeclaration(this);
 }
 
 /// <summary>
@@ -81,8 +79,6 @@ internal sealed class PropertyAccessors(
         => TextSpan.FromBounds((OpenBrace?.Span ?? Accessors[0].Span).Start, (CloseBrace?.Span ?? Accessors[^1].Span).End);
 
     public override string Description => "property accessor list";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPropertyAccessors(this);
 }
 
 /// <summary>
@@ -119,8 +115,6 @@ internal sealed class PropertyAccessor(
     }
 
     public override string Description => "property accessor";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPropertyAccessor(this);
 }
 
 /// <summary>
@@ -135,6 +129,4 @@ internal sealed class SetterParameter(Token name, Token? colon, TypeSyntax? type
     public override TextSpan Span => TextSpan.FromBounds(Name.Span.Start, Type?.Span.End ?? Name.Span.End);
 
     public override string Description => "setter parameter";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitSetterParameter(this);
 }

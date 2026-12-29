@@ -318,7 +318,7 @@ internal sealed partial class Binder
             return found.IsUsable && member.Kind == MetadataMemberKind.PropertyOrField;
         }
 
-        return MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !IsStatic(method)));
+        return MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !method.IsStatic));
     }
 
     /// <summary>
@@ -332,7 +332,7 @@ internal sealed partial class Binder
         var hasValue = owner.Type is DeclaredTypeSymbol declared
             ? declared.FindProperty(name) is not null
             : FindMember(owner, name, site) is { Member.Kind: MetadataMemberKind.PropertyOrField };
-        return !hasValue && MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !IsStatic(method)));
+        return !hasValue && MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !method.IsStatic));
     }
 
     /// <summary>
@@ -417,10 +417,10 @@ internal sealed partial class Binder
             VariableSymbol variable => variable.Type,
             ParameterSymbol parameter => parameter.Type,
             PropertySymbol property => TypeOf(property, syntax.Identifier.Span),
-            MetadataValueMember { Obstacle: null } member => member.Type,
             // Its type is not known, and reading it reports why it cannot be used.
-            MetadataValueMember => TypeSymbol.Error,
+            ValueMemberSymbol { Obstacle: not null } => TypeSymbol.Error,
             BackingFieldSymbol { Property: var property } => TypeOf(property, syntax.Identifier.Span),
+            ValueMemberSymbol member => member.Type,
             _ => null,
         };
         var lookup = LookUpType(name, context.Scope);
@@ -519,7 +519,7 @@ internal sealed partial class Binder
     /// Gets whether a call of <paramref name="name"/> after <paramref name="type"/> and a dot can mean a static method.
     /// </summary>
     private bool HasStaticMethod(NamedType type, string name, Scope scope)
-        => MethodsOf(type, name, isStatic: null, scope).Exists(static level => level.Any(IsStatic));
+        => MethodsOf(type, name, isStatic: null, scope).Exists(static level => level.Any(static method => method.IsStatic));
 
     /// <summary>
     /// Reports that what <paramref name="syntax"/> names, a type or a function with type

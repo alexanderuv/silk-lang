@@ -27,8 +27,6 @@ internal sealed class TypeConstraintClause(Token whereKeyword, SeparatedList<Typ
     }
 
     public override string Description => "'where' clause";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTypeConstraintClause(this);
 }
 
 /// <summary>
@@ -68,6 +66,4 @@ internal sealed class TypeConstraint(
     }
 
     public override string Description => "type constraint";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTypeConstraint(this);
 }

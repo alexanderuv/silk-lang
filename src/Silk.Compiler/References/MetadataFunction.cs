@@ -29,25 +29,12 @@ internal abstract class MetadataFunction(
     public override NamedTypeSymbol ContainingType => DeclaringType;
 
     /// <summary>
-    /// Gets the number of type parameters the member itself has.
-    /// </summary>
-    public abstract int Arity { get; }
-
-    /// <summary>
     /// Gets whether the member overrides one of a base type.
     /// </summary>
     public abstract bool IsOverride { get; }
 
-    /// <summary>
-    /// Gets why a program cannot use the member, or <see langword="null"/> if it can.
-    /// </summary>
-    public MemberObstacle? Obstacle { get; } = obstacle;
-
-    /// <summary>
-    /// Gets the name of the member in Silk, which for a constructor or an indexer is the
-    /// keyword that declares one.
-    /// </summary>
-    public abstract string MemberName { get; }
+    /// <inheritdoc/>
+    public override MemberObstacle? Obstacle { get; } = obstacle;
 
     /// <summary>
     /// Gets the name with that of the declaring type, such as <c>Math.Max</c>, or just the name of
@@ -64,11 +51,6 @@ internal abstract class MetadataFunction(
     /// <see langword="null"/> if they are its own.
     /// </summary>
     public MetadataFunction? NamedBy { get; protected init; }
-
-    /// <summary>
-    /// Gets the name of the member with <paramref name="typeName"/> for the declaring type.
-    /// </summary>
-    public virtual string NameWith(string typeName) => $"{typeName}.{MemberName}";
 
     /// <summary>
     /// Gets what tells the parameters from those of an overload, one text for each: its type (see

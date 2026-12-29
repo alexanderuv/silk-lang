@@ -25,6 +25,15 @@ internal class FunctionSymbol(
     /// </summary>
     public virtual string DisplayName => Name;
 
+    /// <inheritdoc/>
+    public override string MemberName => IsConstructor ? "init" : Name;
+
+    /// <summary>
+    /// Gets the name with <paramref name="typeName"/>, that of the type that declares the function, such as <c>Math.Max</c>. A
+    /// constructor is called by the name of the type alone.
+    /// </summary>
+    public string NameWith(string typeName) => IsConstructor ? typeName : $"{typeName}.{MemberName}";
+
     /// <summary>
     /// Gets the name of the method in .NET.
     /// </summary>
@@ -44,11 +53,32 @@ internal class FunctionSymbol(
     public bool HasDefaults => Parameters.Any(static parameter => parameter.HasDefault);
 
     /// <summary>
+    /// Gets whether the function says that it never returns a null reference (see <see cref="TypeSymbol.IsNeverNullReference"/>), so
+    /// that one that may does not fit it.
+    /// </summary>
+    public virtual bool IsNeverNull => ReturnType.IsNeverNullReference;
+
+    /// <summary>
+    /// Gets whether the function returns a reference that may be null (see <see cref="TypeSymbol.MayBeNullReference"/>).
+    /// </summary>
+    /// <param name="returnType">
+    /// Its return type, which for a function of the program may only just have been inferred. One of a library knows more than the
+    /// type says, and does not need it.
+    /// </param>
+    public virtual bool MayBeNull(TypeSymbol returnType) => returnType.MayBeNullReference;
+
+    /// <summary>
     /// Gets whether this is a <c>mutating</c> method or setter of a struct, or a generated setter, which
     /// counts as one, so that it is called only on a struct that may change. It is <see langword="false"/>
     /// for a method of any other .NET struct, which may change it without saying so.
     /// </summary>
     public virtual bool IsMutating => false;
+
+    /// <summary>
+    /// Gets whether a call may change the struct that the function belongs to, or is a default for. Silk says so with
+    /// <see cref="IsMutating"/>. A function of another language may, unless it is <c>readonly</c>.
+    /// </summary>
+    public virtual bool MayChangeStruct => IsMutating;
 
     /// <summary>
     /// Gets where the function can be used. A built-in or .NET function that is found is always <c>public</c>.
@@ -59,7 +89,49 @@ internal class FunctionSymbol(
     /// Gets the function of the closest base class that this one, a method or an accessor of a class, overrides, or
     /// <see langword="null"/> if there is none.
     /// </summary>
+    /// <remarks>
+    /// It is also <see langword="null"/> for a function of a library, which only says that it overrides one (see
+    /// <see cref="References.MetadataFunction.IsOverride"/>). Its property does say which one that overrides.
+    /// </remarks>
     public virtual FunctionSymbol? Overridden => null;
+
+    /// <summary>
+    /// Gets whether the function is called without an object. One that no type declares is static in .NET.
+    /// </summary>
+    public virtual bool IsStatic => ContainingType is null;
+
+    /// <summary>
+    /// Gets whether the function creates an object. Its <see cref="ReturnType"/> is then the type of that.
+    /// </summary>
+    public virtual bool IsConstructor => false;
+
+    /// <summary>
+    /// Gets whether .NET marks the function as one that is not called by its name: a constructor, an operator, or an accessor
+    /// of a property or event.
+    /// </summary>
+    public virtual bool IsSpecialName => IsConstructor;
+
+    /// <summary>
+    /// Gets the property that the function reads or assigns as one of its accessors, or that it stands for as an indexer.
+    /// It is <see langword="null"/> for every other function.
+    /// </summary>
+    public virtual ValueMemberSymbol? Property => null;
+
+    /// <summary>
+    /// Gets the member that the program names to use the function: the <see cref="Property"/> of an accessor, or the function
+    /// itself.
+    /// </summary>
+    public ValueSymbol AccessedMember => Property ?? (ValueSymbol)this;
+
+    /// <summary>
+    /// Gets the number of type parameters that the function itself has.
+    /// </summary>
+    public virtual int Arity => 0;
+
+    /// <summary>
+    /// Gets the names of the type parameters of the function itself, <see cref="Arity"/> of them.
+    /// </summary>
+    public virtual ImmutableArray<string> TypeParameterNames => [];
 
     /// <summary>
     /// Gets whether this is an <c>abstract</c> member, which has no body.
@@ -105,6 +177,13 @@ internal class FunctionSymbol(
     /// implements another.
     /// </summary>
     public virtual bool IsVirtual => false;
+
+    /// <summary>
+    /// Gets whether .NET lets a subclass override the function, or a class implement it if it is one of an interface. A program
+    /// may still have no way to declare a function like it, such as one with type parameters (see
+    /// <see cref="ValueSymbol.DeclarationObstacle"/>).
+    /// </summary>
+    public virtual bool CanBeOverridden => false;
 
     /// <summary>
     /// Gets the function of a base class that this overrides in .NET, but not in the program, because one of the two is of the

@@ -96,7 +96,7 @@ internal sealed partial class Binder
         => (type.Type is InterfaceSymbol extending ? InterfacesExtendedBy(extending) : type.Definition!.ExtendedInterfaces.Prepend(type.Definition))
             .OfType<MetadataTypeSymbol>()
             .Where(declaring => (withGeneric || declaring.FindOtherMember(name) is not { Kind: MetadataMemberKind.GenericNestedType })
-                && declaring.FindValueMember(name) is not MetadataProperty { Implemented.IsEmpty: false });
+                && declaring.FindValueMember(name) is not { Implemented.IsEmpty: false });
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="nested"/>, a type nested in <paramref name="outer"/>, if
@@ -150,7 +150,7 @@ internal sealed partial class Binder
         ImmutableArray<MetadataTypeSymbol> extended = [.. type.AllInterfaces.OfType<MetadataTypeSymbol>().Where(inherited => IsVisible(inherited, scope))];
         return new LookupLevels([[], extended], TypeArguments: [], Missing: null)
             .FindMembers(declaring => declaring.Methods.Where(method => IsNamed(method, name)))[LookupLevels.ExtendedInterfaces]
-            .Where(IsStatic);
+            .Where(static method => method.IsStatic);
     }
 
     /// <summary>

@@ -77,5 +77,5 @@ internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
     public bool NeedsTypeTest
         => Kind == CastKind.Checked
             && Type.NonNullable is var type
-            && (type.IsInteger || type == TypeSymbol.NInt || type == TypeSymbol.NUInt || type is MetadataTypeSymbol { Kind: MetadataTypeKind.Enum });
+            && (type.IsInteger || type == TypeSymbol.NInt || type == TypeSymbol.NUInt || type.IsEnum);
 }

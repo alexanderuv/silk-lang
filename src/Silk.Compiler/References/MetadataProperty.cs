@@ -57,17 +57,15 @@ internal sealed class MetadataProperty : MetadataValueMember
     /// <summary>Gets whether the property has parameters, and so is used through a <see cref="MetadataIndexer"/>.</summary>
     public bool IsIndexer { get; }
 
-    /// <summary>
-    /// Gets the property that this one overrides, or <see langword="null"/> if it overrides none
-    /// that a type of another assembly can see.
-    /// </summary>
-    public MetadataProperty? Overridden { get; }
+    /// <inheritdoc/>
+    /// <remarks>It has none if a type of another assembly cannot see the one that it overrides.</remarks>
+    public override MetadataProperty? Overridden { get; }
 
     /// <inheritdoc/>
     public override ImmutableArray<ValueMemberSymbol> Implemented { get; } = [];
 
-    /// <inheritdoc cref="MetadataMethod.ExplicitName"/>
-    public ExplicitName? ExplicitName { get; }
+    /// <inheritdoc/>
+    public override ExplicitName? ExplicitName { get; }
 
     /// <inheritdoc/>
     public override string MemberName => IsIndexer ? MetadataIndexer.SilkName : Name;
@@ -97,11 +95,9 @@ internal sealed class MetadataProperty : MetadataValueMember
     /// <inheritdoc cref="MetadataMethod.IsLeftOut"/>
     public bool IsLeftOut => (Getter ?? Setter)?.Method is { IsLeftOut: true } accessor && accessor.DeclaringType == DeclaringType;
 
-    /// <summary>
-    /// Gets why no property of Silk can override or implement this one, or <see langword="null"/> if one can (see
-    /// <see cref="UndeclarableMember"/>).
-    /// </summary>
-    public string? DeclarationObstacle => IsIndexer ? UndeclarableMember.Indexer
+    /// <inheritdoc/>
+    /// <remarks>It is one of <see cref="UndeclarableMember"/>.</remarks>
+    public override string? DeclarationObstacle => IsIndexer ? UndeclarableMember.Indexer
         : Setter?.Method?.DeclarationObstacle ?? Getter?.Method?.DeclarationObstacle ?? UndeclarableMember.Describe(Obstacle);
 
     /// <summary>
@@ -112,6 +108,9 @@ internal sealed class MetadataProperty : MetadataValueMember
 
     /// <inheritdoc/>
     public override ValueNullability Nullability => Getter?.Method?.ReturnNullability ?? ValueNullability.NotNull;
+
+    /// <inheritdoc/>
+    public override bool IsNeverNull => GetMethod is { IsNeverNull: true };
 
     /// <inheritdoc/>
     public override string KindName => "property";

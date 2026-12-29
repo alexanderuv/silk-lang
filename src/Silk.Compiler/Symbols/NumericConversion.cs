@@ -27,6 +27,9 @@ internal sealed class NumericConversion : FunctionSymbol
     /// </summary>
     public override string DisplayName => $"{Source.Name}.{Name}";
 
+    /// <inheritdoc/>
+    public override bool IsStatic => false;
+
     /// <summary>
     /// Gets the name of the member that converts to the numeric type <paramref name="target"/>.
     /// </summary>

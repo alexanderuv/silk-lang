@@ -23,6 +23,4 @@ internal sealed class IndexExpression(
     public override TextSpan Span => TextSpan.FromBounds(Target.Span.Start, CloseBracket.Span.End);
 
     public override string Description => "index access";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitIndexExpression(this);
 }

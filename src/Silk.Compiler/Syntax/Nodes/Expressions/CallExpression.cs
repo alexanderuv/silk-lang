@@ -29,8 +29,6 @@ internal sealed class CallExpression(
     }
 
     public override string Description => "call";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitCallExpression(this);
 }
 
 /// <summary>
@@ -60,6 +58,4 @@ internal sealed class Argument(Token? name, Token? colon, Token? ampersand, Expr
     }
 
     public override string Description => "argument";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitArgument(this);
 }

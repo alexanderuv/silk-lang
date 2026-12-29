@@ -20,8 +20,7 @@ internal sealed partial class Parser
     /// </remarks>
     public Expression ParseExpression(int minPrecedence = 0)
     {
-        EnsureTokensInitialized();
-        var (start, nesting) = (_position, _nesting);
+        var (start, nesting) = (_tokens.Position, _nesting);
         try
         {
             return ParseExpressionCore(minPrecedence, ExpressionContext.Default);
@@ -29,8 +28,8 @@ internal sealed partial class Parser
         catch (AbandonedSyntaxException abandoned)
         {
             _nesting = nesting;
-            Report(abandoned.Error, _tokens[start].Span.Start);
-            return new ErrorExpression(SpanFrom(start), abandoned.Message, TokensFrom(start));
+            Report(abandoned.Error, _tokens.SpanFrom(start).Start);
+            return new ErrorExpression(_tokens.SpanFrom(start), abandoned.Message, _tokens.TokensFrom(start));
         }
     }
 
@@ -41,15 +40,15 @@ internal sealed partial class Parser
     private Expression ParseExpressionCore(int minPrecedence, in ExpressionContext ctx)
     {
         var outer = EnterNested("expression");
-        var start = _position;
+        var start = _tokens.Position;
         var left = ParsePrefixExpression(ctx);
 
         while (NextInfixOperator(ctx) is { Parse: { } parse } op && (int)op.Precedence > minPrecedence)
         {
             NestParsed("expression", start);
-            var operatorStart = _position;
+            var operatorStart = _tokens.Position;
             left = parse(this, left, op, ctx);
-            Debug.Assert(_position > operatorStart, $"The infix form at {string.Join(" ", op.Tokens)} consumed no token.");
+            Debug.Assert(_tokens.Position > operatorStart, $"The infix form at {string.Join(" ", op.Tokens)} consumed no token.");
         }
 
         LeaveNested(outer);
@@ -120,10 +119,10 @@ internal sealed partial class Parser
         var kind = Current.Kind;
 
         // Loops are statements, so a loop or a label here is an error.
-        if (IsLoopKeyword(kind) || IsAtLabel())
+        if (Keywords.StartsLoop(kind) || IsAtLabel())
             throw LoopInExpressionPosition();
 
-        // A token added here must also be added to IsExpressionStart.
+        // A keyword added here must also be added to Keywords, and any other token to IsExpressionStart.
         return kind switch
         {
             // Literals
@@ -285,19 +284,14 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether a token of <paramref name="kind"/>, which is no identifier, can begin an
     /// expression: a prefix operator or any token <see cref="ParsePrimaryExpression"/> accepts.
-    /// Keep it in step with <see cref="ParsePrefixExpression"/> and <see cref="ParsePrimaryExpression"/>.
+    /// Keep it, and what <see cref="Keywords"/> says, in step with <see cref="ParsePrefixExpression"/> and <see cref="ParsePrimaryExpression"/>.
     /// A loop keyword is included: no expression is a loop, but a loop where one is
     /// expected is reported once, at its keyword, and abandons the statement.
     /// </summary>
-    internal static bool IsExpressionStart(TokenKind kind) => kind is
+    internal static bool IsExpressionStart(TokenKind kind) => Keywords.StartsExpression(kind) || Keywords.StartsLoop(kind) || kind is
         TokenKind.Plus or TokenKind.Minus or TokenKind.Bang or
         TokenKind.IntegerLiteral or TokenKind.LongLiteral or TokenKind.FloatLiteral or TokenKind.DoubleLiteral or
         TokenKind.CharacterLiteral or TokenKind.RawStringLiteral or TokenKind.StringStart or
-        TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword or
-        TokenKind.IfKeyword or TokenKind.WhenKeyword or TokenKind.TryKeyword or
-        TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword or TokenKind.ThrowKeyword or
-        TokenKind.ForKeyword or TokenKind.WhileKeyword or TokenKind.DoKeyword or
-        TokenKind.SelfKeyword or TokenKind.SuperKeyword or TokenKind.ObjectKeyword or TokenKind.StackallocKeyword or
         TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.OpenParen or TokenKind.Dot;
 
     /// <summary>
@@ -311,7 +305,7 @@ internal sealed partial class Parser
         {
             Advance(); // identifier
             Advance(); // @
-            if (!IsLoopKeyword(Current.Kind))
+            if (!Keywords.StartsLoop(Current.Kind))
                 return Expected(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel);
         }
 
@@ -472,7 +466,7 @@ internal sealed partial class Parser
         if (NextInfixOperator(ctx) is { Precedence: > Precedence.TypeCheck } op)
         {
             var spelling = TextSpan.FromBounds(Current.Span.Start, Peek(op.Tokens.Length - 1).Span.End);
-            throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "end of expression", $"'{_lexer.Source.GetText(spelling)}'");
+            throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "end of expression", $"'{_source.GetText(spelling)}'");
         }
 
         return new IsExpression(expression, bangToken, isKeyword, type);

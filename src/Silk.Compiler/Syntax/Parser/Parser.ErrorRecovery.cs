@@ -48,12 +48,12 @@ internal sealed partial class Parser
     /// <summary>
     /// Where the lexer found an error, in source order.
     /// </summary>
-    private ImmutableArray<int> _lexerErrorStarts = [];
+    private readonly ImmutableArray<int> _lexerErrorStarts;
 
     /// <summary>
     /// Whether the file has an error and its braces do not match up. What the code after the error belongs to is not known then.
     /// </summary>
-    private bool IsStructureUnknown => _diagnostics.HasErrors && Brackets.HasUnmatchedBrace;
+    private bool IsStructureUnknown => _diagnostics.HasErrors && _tokens.HasUnmatchedBrace;
 
     /// <summary>
     /// Returns the exception that abandons the statement or declaration around the current token, with <paramref name="descriptor"/> as its
@@ -86,7 +86,7 @@ internal sealed partial class Parser
     /// </summary>
     private void Report(Diagnostic error, int start)
     {
-        var startOfLine = start - (_lexer.Source.GetLineAndColumn(start).Column - 1);
+        var startOfLine = start - (_source.GetLineAndColumn(start).Column - 1);
         if (_lastErrorStart == error.Span.Start || HasLexerErrorIn(startOfLine, error.Span.Start) || IsStructureUnknown)
             return;
 
@@ -105,7 +105,7 @@ internal sealed partial class Parser
     /// </summary>
     private Statement ParseStatementOrRecover()
     {
-        var (start, nesting) = (_position, _nesting);
+        var (start, nesting) = (_tokens.Position, _nesting);
         try
         {
             return ParseStatement();
@@ -113,7 +113,7 @@ internal sealed partial class Parser
         catch (AbandonedSyntaxException abandoned) when (!AbandonsWholeDeclaration(abandoned))
         {
             _nesting = nesting;
-            Report(abandoned.Error, _tokens[start].Span.Start);
+            Report(abandoned.Error, _tokens.SpanFrom(start).Start);
             SkipToRecoveryPoint(start, RecoveryScope.Statement);
             return AbandonedStatement(start, abandoned.Message);
         }
@@ -124,20 +124,20 @@ internal sealed partial class Parser
     /// </summary>
     private ExpressionStatement SkipRestOfLine()
     {
-        var (start, found) = (_position, DescribeCurrent());
+        var (start, found) = (_tokens.Position, DescribeCurrent());
         SkipToRecoveryPoint(start, RecoveryScope.Statement);
-        return AbandonedStatement(start, Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(start), found));
+        return AbandonedStatement(start, Report(DiagnosticDescriptors.Parser.MissingSeparator, _tokens.SpanFrom(start), found));
     }
 
     private ExpressionStatement AbandonedStatement(int start, string message)
-        => new(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null);
+        => new(new ErrorExpression(_tokens.SpanFrom(start), message, _tokens.TokensFrom(start)), null);
 
     /// <summary>
     /// Parses a declaration or type member with <paramref name="parse"/>, or abandons it on its first error.
     /// </summary>
     private SyntaxNode ParseDeclarationOrRecover(Func<SyntaxNode> parse, RecoveryScope scope)
     {
-        var (start, nesting) = (_position, _nesting);
+        var (start, nesting) = (_tokens.Position, _nesting);
         try
         {
             return parse();
@@ -145,7 +145,7 @@ internal sealed partial class Parser
         catch (AbandonedSyntaxException abandoned) when (scope == RecoveryScope.TopLevel || !AbandonsWholeDeclaration(abandoned))
         {
             _nesting = nesting;
-            Report(abandoned.Error, _tokens[start].Span.Start);
+            Report(abandoned.Error, _tokens.SpanFrom(start).Start);
             SkipToRecoveryPoint(start, scope);
             return ErrorNodeFrom(start, abandoned.Message);
         }
@@ -155,7 +155,7 @@ internal sealed partial class Parser
     /// Whether <paramref name="error"/> abandons the whole declaration at the top level: nothing in it can be placed if the structure of the
     /// file is unknown, and after code that nests too deeply, each line that follows would nest too deeply as well.
     /// </summary>
-    private bool AbandonsWholeDeclaration(AbandonedSyntaxException error) => Brackets.HasUnmatchedBrace || error is NestingTooDeepException;
+    private bool AbandonsWholeDeclaration(AbandonedSyntaxException error) => _tokens.HasUnmatchedBrace || error is NestingTooDeepException;
 
     /// <summary>
     /// Skips a run of tokens that starts no declaration or member, as one error node with
@@ -163,18 +163,21 @@ internal sealed partial class Parser
     /// </summary>
     private ErrorNode SkipRun(RecoveryScope scope, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        var (start, found) = (_position, DescribeCurrent());
+        var (start, found) = (_tokens.Position, DescribeCurrent());
         SkipToRecoveryPoint(start, scope);
-        return ErrorNodeFrom(start, Report(descriptor, SpanFrom(start), [.. args, found]));
+        return ErrorNodeFrom(start, Report(descriptor, _tokens.SpanFrom(start), [.. args, found]));
     }
 
+    /// <summary>
+    /// The error node for the whole file, whose end is the current token.
+    /// </summary>
     private ErrorNode WholeFile()
     {
         var error = _diagnostics.First(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-        return new ErrorNode(TextSpan.FromBounds(_tokens[0].Span.Start, _tokens[^2].Span.End), error.Message, [.. _tokens.SkipLast(1)]);
+        return ErrorNodeFrom(0, error.Message);
     }
 
-    private ErrorNode ErrorNodeFrom(int start, string message) => new(SpanFrom(start), message, TokensFrom(start));
+    private ErrorNode ErrorNodeFrom(int start, string message) => new(_tokens.SpanFrom(start), message, _tokens.TokensFrom(start));
 
     /// <summary>
     /// Skips from the current token, where the construct that starts at token <paramref name="start"/> was abandoned, to the next one
@@ -183,10 +186,10 @@ internal sealed partial class Parser
     /// </summary>
     private void SkipToRecoveryPoint(int start, RecoveryScope scope)
     {
-        var error = Math.Max(_position, start + 1);
-        for (_position = start; !IsAtEnd && (_position < error || !IsAtRecoveryPoint(scope)); _position = Brackets.After(_position))
-        {
-        }
+        var error = Math.Max(_tokens.Position, start + 1);
+        _tokens.ReturnTo(start);
+        while (!IsAtEnd && (_tokens.Position < error || !IsAtRecoveryPoint(scope)))
+            _tokens.AdvancePastBrackets();
     }
 
     /// <summary>
@@ -197,7 +200,7 @@ internal sealed partial class Parser
     {
         RecoveryScope.Statement => IsAtBodyEnd || Check(TokenKind.Semicolon) || (IsAtStartOfLine() && CanStartStatement()),
         RecoveryScope.TypeMember => IsAtBodyEnd || (IsAfterSeparator() && IsAtMemberStart()),
-        _ => IsAfterSeparator() && (Current.Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword || IsAtTopLevelDeclarationStart()),
+        _ => IsAfterSeparator() && IsAtTopLevelStart(),
     };
 
     private bool IsAfterSeparator() => IsAtStartOfLine() || Peek(-1).Kind == TokenKind.Semicolon;
@@ -207,14 +210,4 @@ internal sealed partial class Parser
     /// opens the body, and a lambda that is not called would do nothing.
     /// </summary>
     private bool CanStartStatement() => !IsAtLineContinuation() && !Check(TokenKind.OpenBrace) && (CanStartExpression() || IsAtDeclarationStart());
-
-    /// <summary>
-    /// The span of the tokens from token <paramref name="start"/> to the current one, or an
-    /// empty span at the current token when there are none.
-    /// </summary>
-    private TextSpan SpanFrom(int start) => _position > start
-        ? TextSpan.FromBounds(_tokens[start].Span.Start, _tokens[_position - 1].Span.End)
-        : new TextSpan(Current.Span.Start, 0);
-
-    private ImmutableArray<Token> TokensFrom(int start) => [.. _tokens.GetRange(start, _position - start)];
 }

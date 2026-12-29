@@ -139,12 +139,7 @@ internal static class Places
     /// </summary>
     /// <param name="setter">The setter, one of the struct or a default one of its interfaces.</param>
     /// <param name="type">The type of the struct.</param>
-    public static bool ChangesOwner(FunctionSymbol setter, TypeSymbol type) => setter switch
-    {
-        MetadataMethod { DeclaringType: { IsInterface: true, Assembly.IsSilk: true } } => false,
-        MetadataMethod method => !method.IsReadOnly && type is not (StructSymbol { IsReadOnly: true } or MetadataTypeSymbol { IsReadOnly: true }),
-        _ => setter.IsMutating,
-    };
+    public static bool ChangesOwner(FunctionSymbol setter, TypeSymbol type) => setter.MayChangeStruct && type is not NamedTypeSymbol { IsReadOnly: true };
 
     /// <summary>
     /// Gets the setter of the property that <paramref name="read"/> reads, or <see langword="null"/>

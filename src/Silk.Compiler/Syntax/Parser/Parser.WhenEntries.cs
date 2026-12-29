@@ -8,23 +8,15 @@ namespace Silk.Compiler.Syntax;
 internal sealed partial class Parser
 {
     /// <summary>
-    /// The <see cref="BracketDepth"/> of the entry body being parsed, where the next line may start another
+    /// The <see cref="TokenCursor.BracketDepth"/> of the entry body being parsed, where the next line may start another
     /// entry, or <see langword="null"/> in no body. In any brackets of the body, the depth is another.
     /// </summary>
     private int? _entryBodyDepth;
 
     /// <summary>
-    /// The tokens that <see cref="LeadsToArrow"/> last read, the <see cref="BracketDepth"/> of the first, and its answer.
+    /// The tokens that <see cref="LeadsToArrow"/> last read, the <see cref="TokenCursor.BracketDepth"/> of the first, and its answer.
     /// </summary>
     private (int Start, int End, int Depth, bool LeadsToArrow) _entryScan;
-
-    /// <summary>
-    /// The number of brackets, braces, strings and interpolations open before the current token.
-    /// </summary>
-    private int BracketDepth => Brackets.DepthAt(_position);
-
-    private static bool IsCloser(TokenKind kind) => kind is TokenKind.CloseParen or TokenKind.CloseBracket
-        or TokenKind.CloseBrace or TokenKind.StringEnd or TokenKind.InterpolationEnd;
 
     /// <summary>
     /// Parses with <paramref name="parse"/> where <see cref="_entryBodyDepth"/> is <paramref name="depth"/>.
@@ -50,41 +42,41 @@ internal sealed partial class Parser
     /// <c>-></c> starts the next.
     /// </summary>
     private bool IsAtEntryWithLeadingDot()
-        => Check(TokenKind.Dot) && _entryBodyDepth is { } depth && depth == BracketDepth && IsAtStartOfLine() && LeadsToArrow(_position);
+        => Check(TokenKind.Dot) && _entryBodyDepth is { } depth && depth == _tokens.BracketDepth && IsAtStartOfLine() && LeadsToArrow();
 
     /// <summary>
-    /// Whether the line of the token at <paramref name="start"/> leads from it to a <c>-></c> outside any brackets
+    /// Whether the line of the current token leads from it to a <c>-></c> outside any brackets
     /// and type arguments. It goes on after a <c>,</c> at its end, and to a <c>-></c> that starts the next line.
     /// Tokens that were already read from an earlier one have the same answer (<see cref="_entryScan"/>).
     /// </summary>
-    private bool LeadsToArrow(int start)
+    private bool LeadsToArrow()
     {
-        var depth = Brackets.DepthAt(start);
+        var (start, depth) = (_tokens.Position, _tokens.BracketDepth);
         if (start < _entryScan.Start || start >= _entryScan.End || depth != _entryScan.Depth)
         {
-            var end = FindEndOfConditions(start);
-            _entryScan = (start, end, depth, IsArrowNext(end - _position));
+            var end = PeekPastConditions();
+            _entryScan = (start, start + end, depth, IsArrowNext(end));
         }
 
         return _entryScan.LeadsToArrow;
     }
 
     /// <summary>
-    /// The position of the <c>-></c> that the conditions of an entry from token <paramref name="start"/> on lead to,
+    /// The offset of the <c>-></c> that the conditions of an entry at the current token lead to,
     /// or of the token that ends them without one.
     /// </summary>
-    private int FindEndOfConditions(int start)
+    private int PeekPastConditions()
     {
         var open = new Stack<TokenKind>();
-        for (var offset = start - _position; ; offset++)
+        for (var offset = 0; ; offset++)
         {
             if (open.Count == 0)
             {
                 offset = SkipTypeArguments(offset);
                 if (IsArrowNext(offset)
                     || Peek(offset).Kind == TokenKind.Semicolon
-                    || (_position + offset > start && IsAtStartOfLine(offset) && Peek(offset - 1).Kind != TokenKind.Comma))
-                    return _position + offset;
+                    || (offset > 0 && IsAtStartOfLine(offset) && Peek(offset - 1).Kind != TokenKind.Comma))
+                    return offset;
             }
 
             var kind = Peek(offset).Kind;
@@ -92,8 +84,8 @@ internal sealed partial class Parser
                 open.Push(closer);
             else if (open.TryPeek(out var awaited) && awaited == kind)
                 open.Pop();
-            else if (kind == TokenKind.EndOfFile || IsCloser(kind))
-                return _position + offset;
+            else if (kind == TokenKind.EndOfFile || BracketPairs.IsCloser(kind))
+                return offset;
         }
     }
 
@@ -102,13 +94,5 @@ internal sealed partial class Parser
     /// <paramref name="offset"/> if none do.
     /// </summary>
     private int SkipTypeArguments(int offset)
-    {
-        if (Peek(offset).Kind != TokenKind.LessThan || !IsAttachedToPrevious(offset))
-            return offset;
-
-        _position += offset;
-        var length = PeekPastTypeArguments();
-        _position -= offset;
-        return offset + (length ?? 0);
-    }
+        => Peek(offset).Kind == TokenKind.LessThan && IsAttachedToPrevious(offset) ? PeekPastTypeArguments(offset) ?? offset : offset;
 }

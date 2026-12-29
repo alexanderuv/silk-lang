@@ -14,6 +14,4 @@ internal sealed class BinaryOperator(BinaryOperatorKind kind, TextSpan span, Imm
     public ImmutableArray<Token> Tokens { get; } = tokens;
 
     public override string Description => "binary operator";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitBinaryOperator(this);
 }

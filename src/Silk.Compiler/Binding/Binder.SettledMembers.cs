@@ -170,7 +170,7 @@ internal sealed partial class Binder
         bool IsTaken(ValueSymbol hidden)
             => FindSettlingInterface(type, hidden) is not null
                 && MethodsToMatch(hidden, member).Any(pair => MemberSignatures.HaveSameSlot(pair.Implementation, pair.Member)
-                    && (DeclarationObstacleOf(hidden) is not null || pair.Implementation.IsVirtual && IsMatchedIn(hidden.ContainingType!)));
+                    && (hidden.DeclarationObstacle is not null || pair.Implementation.IsVirtual && IsMatchedIn(hidden.ContainingType!)));
 
         // The runtime keeps what it found in the base class, unless the class lists the interface or the base class is abstract.
         bool IsMatchedIn(NamedTypeSymbol @interface)

@@ -32,6 +32,4 @@ internal sealed class TernaryExpression(
     public override TextSpan Span => TextSpan.FromBounds(Condition.Span.Start, WhenFalse.Span.End);
 
     public override string Description => "ternary expression";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTernaryExpression(this);
 }

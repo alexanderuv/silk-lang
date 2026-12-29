@@ -64,7 +64,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/>, a .NET class, has neither an implementation nor a default for
     /// <paramref name="member"/>, one of an interface.
     /// </summary>
-    private static bool IsLeftToSubclasses(MetadataTypeSymbol type, ValueSymbol member) => SlotsOf(member).OfType<MetadataMethod>().Any(type.LeavesToSubclasses);
+    private static bool IsLeftToSubclasses(MetadataTypeSymbol type, ValueSymbol member) => SlotsOf(member).Any(type.LeavesToSubclasses);
 
     private static bool IsLeftOut(ValueSymbol? member) => member is MetadataMethod { IsLeftOut: true } or MetadataProperty { IsLeftOut: true };
 
@@ -78,7 +78,7 @@ internal sealed partial class Binder
     {
         if (type is not ClassSymbol { DotNetBaseClass: { LeftOutInterfaces.IsEmpty: false } baseClass }
             || baseClass.AllInterfaces.Contains(member.ContainingType)
-            || !SlotsOf(member).All(slot => slot is MetadataMethod method && baseClass.Implements(method)))
+            || !SlotsOf(member).All(baseClass.Implements))
         {
             return false;
         }
@@ -347,7 +347,7 @@ internal sealed partial class Binder
     /// </summary>
     private static bool IsLookedUpIn(NamedTypeSymbol type, NamedTypeSymbol @interface)
         => type is MetadataTypeSymbol dotNet
-            ? dotNet.SilkBaseClass is not { Kind: not MetadataTypeKind.AbstractClass } || dotNet.ListedInterfaces.Contains(@interface)
+            ? dotNet.SilkBaseClass is not { IsAbstract: false } || dotNet.ListedInterfaces.Contains(@interface)
             : type is ClassSymbol { HasAbstractBaseClass: true } || ((DeclaredTypeSymbol)type).ReimplementedInterfaces.Any(listed => listed == @interface || listed.AllInterfaces.Contains(@interface));
 
     /// <summary>
@@ -439,7 +439,7 @@ internal sealed partial class Binder
             // A member of a class for it is matched like any other, and what the .NET base class has for it stays. No bridge can call
             // one of an interface that the type cannot use, so it is reported where .NET would need that (see 'FindHiddenRunWith'),
             // nor can one be for a member that Silk cannot declare (see 'CheckDefaultsLikeLeftOut').
-            if (DeclarationObstacleOf(member) is not null || IsImplementedByDotNet(type, member) || FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !CanUse(type, declaring))
+            if (member.DeclarationObstacle is not null || IsImplementedByDotNet(type, member) || FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !CanUse(type, declaring))
                 continue;
 
             var isInherited = BaseClassOf(type) is { } baseClass
@@ -484,7 +484,7 @@ internal sealed partial class Binder
     {
         List<ValueSymbol> remaining =
         [
-            .. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => DeclarationObstacleOf(member) is null
+            .. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.DeclarationObstacle is null
                 && IsKnownTo(type, member)
                 && FindRunning(type, member) is null
                 && !IsImplementedByDotNet(type, member)
@@ -557,7 +557,7 @@ internal sealed partial class Binder
             // A class that only inherits the abstract member would keep the implementation of the .NET base class, unless the
             // abstract member overrides that.
             bool IsKeptApart(FunctionSymbol method)
-                => overridden is null && method is MetadataMethod slot && type.DotNetBaseClass?.HasBodyFor(slot) is true;
+                => overridden is null && type.DotNetBaseClass?.HasBodyFor(method) is true;
         }
 
         // The class can leave out a member because a base class implements what that overrides with a member of .NET which does not
@@ -652,7 +652,7 @@ internal sealed partial class Binder
             return false;
 
         // .NET does not tell a method such as 'get_X' from the getter of 'X', and a class has only one of a signature.
-        if (MethodsOf(main).Any(method => FunctionsLike(type, method).Any(own => IsAccessor(own) != IsAccessor(method))
+        if (MethodsOf(main).Any(method => FunctionsLike(type, method).Any(own => own.IsSpecialName != method.IsSpecialName)
             || FunctionsNamed(type, method.Name).Any(own => MemberSignatures.HaveSameSlot(own, method))
             || type.LeftOutMembers.SelectMany(MethodsOf).Any(own => MemberSignatures.HaveSameSlot(own, method))))
         {
@@ -668,9 +668,9 @@ internal sealed partial class Binder
             => IsPublicInstanceMember(inherited)
                 && inherited switch
                 {
-                    MetadataMethod { Obstacle: not null } or MetadataProperty { Obstacle: not null } => false,
+                    { Obstacle: not null } => false,
                     FunctionSymbol method => FindReasonNotToOverride(method) is null,
-                    ValueMemberSymbol property => CanBeOverridden(property) && (!property.HasSetter || property.SetterVisibility == Visibility.Public),
+                    ValueMemberSymbol property => CanProgramOverride(property) && (!property.HasSetter || property.SetterVisibility == Visibility.Public),
                     _ => false,
                 }
                 && SaysAtLeast(main, inherited);
@@ -684,7 +684,7 @@ internal sealed partial class Binder
     private bool OverridesInDotNet(ClassSymbol type, FunctionSymbol own, FunctionSymbol method)
         => own is { IsVirtual: true, HasMoreSpecificReturnType: false }
             && own.Name == method.Name
-            && IsAccessor(own) == IsAccessor(method)
+            && own.IsSpecialName == method.IsSpecialName
             && (own.Overridden is not { } overridden || own.Name == overridden.Name)
             && IsClosestLike(type, own, method);
 

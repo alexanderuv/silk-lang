@@ -54,6 +54,4 @@ internal sealed class FunctionDeclaration(
     }
 
     public override string Description => "function declaration";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitFunctionDeclaration(this);
 }

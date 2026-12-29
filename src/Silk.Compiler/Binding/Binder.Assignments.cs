@@ -470,16 +470,16 @@ internal sealed partial class Binder
         if (!CheckAccessorOfSuper(name, member, receiver, static property => property.Setter))
             return false;
 
-        if (member is MetadataProperty { Setter.Method: { Obstacle: { } obstacle } blocked })
+        if (member.SetMethod is { Obstacle: { } obstacle, ContainingType: { } blocked })
         {
-            ReportObstacle(name, blocked.DeclaringType, member.MemberName, obstacle);
+            ReportObstacle(name, blocked, member.MemberName, obstacle);
             return false;
         }
 
         if (isRead && !CheckCanRead(name, member, receiver, context))
             return false;
 
-        if (MustChange(receiver, (member as MetadataProperty)?.Setter?.Method)
+        if (MustChange(receiver, member.SetMethod)
             && !CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, member.MemberName, syntax, receiver, context))
         {
             return false;
@@ -797,9 +797,7 @@ internal sealed partial class Binder
     {
         var (receiver, setter) = target switch
         {
-            MemberTarget { Member: PropertySymbol property } member => (member.Receiver, property.Setter),
-            MemberTarget { Member: MetadataProperty property } member => (member.Receiver, property.Setter?.Method),
-            MemberTarget member => (member.Receiver, null),
+            MemberTarget { Member.SetMethod: var ofMember } member => (member.Receiver, ofMember),
             IndexerTarget indexer => (indexer.Receiver, indexer.Property.Setter?.Method),
             _ => ((BoundExpression?)null, (FunctionSymbol?)null),
         };
@@ -847,7 +845,7 @@ internal sealed partial class Binder
     /// Returns a copy of <paramref name="receiver"/>, the place of a target, to read <paramref name="member"/> of.
     /// </summary>
     private static BoundExpression CopyReceiver(BoundExpression receiver, ValueMemberSymbol member, bool isInCopy)
-        => isInCopy && member is MetadataProperty { Getter.Method: { } getter }
+        => isInCopy && member.GetMethod is { } getter
             ? Places.ReceiverOfGetter(Places.Copy(receiver), getter)
             : Places.Copy(receiver);
 
@@ -858,10 +856,8 @@ internal sealed partial class Binder
     {
         VariableTarget { Variable: var variable } => new BoundAssignmentStatement(syntax, variable, value),
         SelfTarget { Struct: var type } => new BoundSelfAssignmentStatement(syntax, type, value),
-        MemberTarget { Member: PropertySymbol { Setter: { } setter }, Receiver: var receiver }
-            => new BoundExpressionStatement(syntax, new BoundCallExpression(syntax, setter, [value], receiver: receiver)),
         MemberTarget { Member: IFieldSymbol field, Receiver: var receiver } => new BoundFieldAssignmentStatement(syntax, field, receiver, value),
-        MemberTarget { Member: MetadataProperty { Setter.Method: { } setter }, Receiver: var receiver }
+        MemberTarget { Member.SetMethod: { } setter, Receiver: var receiver }
             => new BoundExpressionStatement(syntax, new BoundCallExpression(syntax, setter, [value], receiver: receiver)),
         ElementTarget { Array: var array, Index: var index } => new BoundElementAssignmentStatement(syntax, array, index, value),
         IndexerTarget { Property.Setter.Method: { } setter, Receiver: var receiver, Arguments: var arguments }
@@ -949,7 +945,7 @@ internal sealed partial class Binder
         public override TypeSymbol ReadType => Member.Type;
 
         /// <inheritdoc/>
-        public override TypeSymbol ConvertedType => Member is MetadataValueMember { DeclaringType: var declaring } ? TypeTakenBy(declaring, Type) : Type;
+        public override TypeSymbol ConvertedType => TypeTakenBy(Member, Type);
     }
 
     /// <summary>An element of an array.</summary>
@@ -969,7 +965,7 @@ internal sealed partial class Binder
         public override TypeSymbol ReadType => Property.Type;
 
         /// <inheritdoc/>
-        public override TypeSymbol ConvertedType => TypeTakenBy(Property.DeclaringType, Type);
+        public override TypeSymbol ConvertedType => TypeTakenBy(Indexer, Type);
 
         /// <summary>Gets the property that the indexer is in metadata.</summary>
         public MetadataProperty Property => Indexer.Property;

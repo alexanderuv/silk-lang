@@ -30,6 +30,4 @@ internal sealed class UnaryExpression(
     }
 
     public override string Description => "unary expression";
-
-    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitUnaryExpression(this);
 }

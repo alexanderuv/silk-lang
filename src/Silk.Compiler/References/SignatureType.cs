@@ -46,7 +46,7 @@ internal sealed record SignatureType(
     /// Gets the type that stands for every type that no value in a Silk program can have. No
     /// type converts to it.
     /// </summary>
-    public static NamedTypeSymbol Unrepresentable { get; } = new("", "?");
+    public static TypeSymbol Unrepresentable { get; } = new UnrepresentableTypeSymbol();
 
     /// <summary>
     /// Creates a type that no value can have, because of <paramref name="obstacle"/>.

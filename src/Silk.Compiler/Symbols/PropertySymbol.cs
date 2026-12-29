@@ -135,11 +135,8 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <inheritdoc/>
     public override string Name { get; }
 
-    /// <summary>
-    /// Gets the name of a property that implements one of an interface explicitly, or <see langword="null"/>
-    /// for any other.
-    /// </summary>
-    public ExplicitName? ExplicitName { get; }
+    /// <inheritdoc/>
+    public override ExplicitName? ExplicitName { get; }
 
     /// <summary>Gets the name of the property in .NET.</summary>
     public string MetadataName => MetadataNameOf("");
@@ -244,18 +241,19 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     // Only the interface itself uses a 'private' one.
     private bool IsPublicInInterface => DeclaringType is InterfaceSymbol && Visibility != Visibility.Private;
 
-    /// <summary>
-    /// Gets the property of the closest base class that this one, a property of a class, overrides, or one further out
-    /// where that has an error of its own. It is <see langword="null"/> if there is none, and until <see cref="Override"/>
-    /// has set it.
-    /// </summary>
-    /// <remarks>It is a <see cref="PropertySymbol"/> or a <see cref="References.MetadataProperty"/>.</remarks>
-    public ValueMemberSymbol? Overridden { get; private set; }
+    private ValueMemberSymbol? _overridden;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// It is that of the closest base class, or one further out where that has an error of its own, a <see cref="PropertySymbol"/>
+    /// or a <see cref="References.MetadataProperty"/>. There is none until <see cref="Override"/> has set it.
+    /// </remarks>
+    public override ValueMemberSymbol? Overridden => _overridden;
 
     /// <summary>
     /// Makes <paramref name="overridden"/> the property that this one overrides.
     /// </summary>
-    public void Override(ValueMemberSymbol overridden) => Overridden = overridden;
+    public void Override(ValueMemberSymbol overridden) => _overridden = overridden;
 
     private ImmutableArray<ValueMemberSymbol> _implemented = [];
 
@@ -396,8 +394,11 @@ internal sealed class AccessorSymbol(
     /// <summary>The name in .NET of the parameter of every setter.</summary>
     public const string ValueParameterName = "value";
 
-    /// <summary>Gets the property that the method reads or assigns.</summary>
-    public PropertySymbol Property { get; } = property;
+    /// <inheritdoc/>
+    public override PropertySymbol Property { get; } = property;
+
+    /// <inheritdoc/>
+    public override bool IsSpecialName => true;
 
     /// <inheritdoc/>
     public override string MetadataName { get; } = property.MetadataNameOf(prefix);
@@ -450,6 +451,9 @@ internal sealed class AccessorSymbol(
     public override bool IsVirtual
         => Property.ExplicitName is not null || (Property.IsOpen || Property.IsAbstract || Property.IsOverride || Property.DeclaringType is InterfaceSymbol)
             && (Overridden is not null || ImplementsAnother || !Property.IsFinal && Visibility != Visibility.Private);
+
+    /// <inheritdoc/>
+    public override bool CanBeOverridden => Property.CanBeOverridden;
 
     /// <inheritdoc/>
     public override DeclaredTypeSymbol? EnclosingType => Property.DeclaringType;

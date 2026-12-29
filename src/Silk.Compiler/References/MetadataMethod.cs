@@ -128,11 +128,9 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <inheritdoc/>
     public override string MetadataName => Body?.Name ?? Name;
 
-    /// <summary>
-    /// Gets the name of a member that a type of a Silk assembly declares to implement one of an interface explicitly,
-    /// or <see langword="null"/> for any other. An accessor has that of its property.
-    /// </summary>
-    public ExplicitName? ExplicitName { get; }
+    /// <inheritdoc/>
+    /// <remarks>Only a member of a Silk assembly has one. An accessor has that of its property.</remarks>
+    public override ExplicitName? ExplicitName { get; }
 
     /// <inheritdoc/>
     public override ImmutableArray<FunctionSymbol> Implemented { get; } = [];
@@ -163,14 +161,14 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <remarks>A <c>protected internal</c> one is <c>protected</c> to another assembly.</remarks>
     public override Visibility Visibility => IsProtected ? Visibility.Protected : Visibility.Public;
 
-    /// <summary>Gets whether the method is called without an instance.</summary>
-    public bool IsStatic { get; }
+    /// <inheritdoc/>
+    public override bool IsStatic { get; }
 
     /// <inheritdoc/>
     public override int Arity { get; }
 
-    /// <summary>Gets the names of the type parameters of the method itself, <see cref="Arity"/> of them.</summary>
-    public ImmutableArray<string> TypeParameterNames => DeclaringType.Assembly.Read(reader => ImmutableArray.CreateRange(
+    /// <inheritdoc/>
+    public override ImmutableArray<string> TypeParameterNames => DeclaringType.Assembly.Read(reader => ImmutableArray.CreateRange(
         reader.GetMethodDefinition(Handle).GetGenericParameters()
             .Select(handle => reader.GetString(reader.GetGenericParameter(handle).Name))));
 
@@ -199,6 +197,9 @@ internal sealed class MetadataMethod : MetadataFunction
     public bool IsFinal { get; }
 
     /// <inheritdoc/>
+    public override bool CanBeOverridden => IsVirtual && !IsFinal && !IsStatic;
+
+    /// <inheritdoc/>
     public override bool IsOverride { get; }
 
     /// <summary>
@@ -220,14 +221,16 @@ internal sealed class MetadataMethod : MetadataFunction
     public override bool IsMutating
         => DeclaringType is { Kind: MetadataTypeKind.Struct, Assembly.IsSilk: true } && !IsReadOnly && !IsStatic && !IsConstructor;
 
-    /// <summary>
-    /// Gets whether this is a constructor. Its <see cref="FunctionSymbol.ReturnType"/> is the
-    /// type it creates.
-    /// </summary>
-    public bool IsConstructor => Name == ConstructorName;
+    /// <inheritdoc/>
+    public override bool MayChangeStruct => DeclaringType switch
+    {
+        { Assembly.IsSilk: true } => IsMutating,
+        { IsValueType: true } or { IsInterface: true } => !IsReadOnly && !IsStatic && !IsConstructor,
+        _ => false,
+    };
 
-    /// <summary>Gets the name of the member in Silk, which is <c>init</c> for a constructor.</summary>
-    public override string MemberName => IsConstructor ? "init" : Name;
+    /// <inheritdoc/>
+    public override bool IsConstructor => Name == ConstructorName;
 
     /// <summary>
     /// Gets what the method says about null for the value it returns. What <c>ToString()</c> and
@@ -250,13 +253,13 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public ImmutableArray<AnnotatedType> AnnotatedParameters { get; }
 
-    /// <summary>Gets whether the method returns a reference that may be null.</summary>
-    public bool MayReturnNull => ReturnType.HasValue && ReturnNullability == ValueNullability.Nullable;
+    /// <inheritdoc/>
+    public override bool MayBeNull(TypeSymbol returnType) => IsMarkedNullable;
 
-    /// <summary>
-    /// Gets whether what the method returns is never null, as far as it says.
-    /// </summary>
-    public bool IsNeverNull => ReturnNullability == ValueNullability.NotNull;
+    private bool IsMarkedNullable => ReturnType.HasValue && ReturnNullability == ValueNullability.Nullable;
+
+    /// <inheritdoc/>
+    public override bool IsNeverNull => ReturnNullability == ValueNullability.NotNull;
 
     /// <summary>
     /// Gets whether the method may return null where it runs for <paramref name="member"/>, one of an interface with
@@ -265,7 +268,7 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <param name="member">The method or accessor of the interface.</param>
     /// <param name="valueType">The <see cref="AnnotatedValueType"/> with what the type arguments of the declaring type say about null.</param>
     public bool MayReturnNullFor(MetadataMethod member, AnnotatedType valueType)
-        => MayReturnNull
+        => IsMarkedNullable
             || ReturnType == TypeSymbol.Error
                 && member.ReturnType is { HasValue: true, IsValueType: false }
                 && valueType.Nullability == ValueNullability.Nullable;
@@ -284,7 +287,7 @@ internal sealed class MetadataMethod : MetadataFunction
         if (member.Obstacle is not null || member.IsInitOnly)
             return false;
 
-        var isSetter = member.IsSpecialName && member.DeclaringType.FindPropertyWith(member)?.SetMethod == member;
+        var isSetter = member.Property?.SetMethod == member;
         foreach (var (i, expected) in member.AnnotatedParameters.Index())
         {
             var kind = member.Parameters[i].ReferenceKind;
@@ -314,16 +317,14 @@ internal sealed class MetadataMethod : MetadataFunction
 
         // The getter decides, which can have an attribute or belong to a property that this one overrides. Without one, the type does.
         bool IsNeverNull(AnnotatedType assigned)
-            => (DeclaringType.FindPropertyWith(this)?.Getter?.Method is { } getter
+            => (Property?.Getter?.Method is { } getter
                 ? getter.AnnotatedValueType.WithNullsOf(getter.DeclaringType == DeclaringType ? typeArguments : []).Nullability
                 : assigned.Declared) == ValueNullability.NotNull;
     }
 
-    /// <summary>
-    /// Gets why no method of Silk can override or implement this one, or <see langword="null"/> if one can (see
-    /// <see cref="UndeclarableMember"/>).
-    /// </summary>
-    public string? DeclarationObstacle
+    /// <inheritdoc/>
+    /// <remarks>It is one of <see cref="UndeclarableMember"/>.</remarks>
+    public override string? DeclarationObstacle
     {
         get
         {
@@ -344,11 +345,15 @@ internal sealed class MetadataMethod : MetadataFunction
         }
     }
 
-    /// <summary>
-    /// Gets whether the method implements a constructor, an operator, or an accessor of a
-    /// property or event, and so is not called by its name.
-    /// </summary>
-    public bool IsSpecialName { get; }
+    /// <inheritdoc/>
+    public override bool IsSpecialName { get; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// It is also <see langword="null"/> for an accessor that no other assembly can use, and for one that implements a member
+    /// explicitly in another language.
+    /// </remarks>
+    public override MetadataProperty? Property => DeclaringType.FindPropertyWith(this);
 
     /// <summary>
     /// Gets whether this is a setter that runs only while the object is created, an <c>init</c> one in C#.
@@ -367,9 +372,6 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public bool HasParameterWithoutSilkType
         => Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error || parameter.Type == SignatureType.Unrepresentable);
-
-    /// <inheritdoc/>
-    public override string NameWith(string typeName) => IsConstructor ? typeName : base.NameWith(typeName);
 
     /// <summary>
     /// Reads the method <paramref name="handle"/> of <paramref name="declaringType"/>.

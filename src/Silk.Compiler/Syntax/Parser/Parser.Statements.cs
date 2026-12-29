@@ -34,14 +34,14 @@ internal sealed partial class Parser
 
         while (!IsAtBodyEnd)
         {
-            var positionBefore = _position;
+            var positionBefore = _tokens.Position;
             statements.Add(ParseStatementOrRecover());
             if (!Check(TokenKind.Semicolon) && !IsAtBodyEnd && !IsAtStartOfLine())
                 statements.Add(SkipRestOfLine());
 
             if (Check(TokenKind.Semicolon))
                 semicolons.Add(Advance());
-            Debug.Assert(_position > positionBefore, "A statement consumed no token.");
+            Debug.Assert(_tokens.Position > positionBefore, "A statement consumed no token.");
         }
 
         return (statements.ToImmutable(), semicolons.ToImmutable());
@@ -64,12 +64,12 @@ internal sealed partial class Parser
         if (IsAtDeclarationStart())
             return ParseDeclarationStatement();
 
-        if (IsLoopKeyword(Current.Kind))
+        if (Keywords.StartsLoop(Current.Kind))
             return ParseLoopStatement(null, null);
 
         // A label names the loop after it; a label with no loop is reported by
         // expression parsing, which abandons the statement.
-        if (IsAtLabel() && IsLoopKeyword(Peek(2).Kind))
+        if (IsAtLabel() && Keywords.StartsLoop(Peek(2).Kind))
         {
             var label = Advance(); // identifier
             var atToken = Advance(); // @
@@ -113,38 +113,40 @@ internal sealed partial class Parser
     {
         TokenKind.InfixKeyword => IsAtInfixOnDeclarationLine() || PeekPastModifiers() == TokenKind.FuncKeyword,
         TokenKind.ExtensionKeyword => ExtendedTypeOffset() is not null,
-        _ => IsDeclarationKeyword(PeekPastModifiers()),
+        _ => Keywords.StartsDeclaration(PeekPastModifiers()),
     };
 
     /// <summary>
-    /// Whether the current token starts a top-level declaration. No statement can start
+    /// Whether the current token starts a declaration or directive at the top level. No statement can start
     /// there, so an <c>infix</c> or <c>extension</c> that starts a line is no name.
     /// </summary>
-    private bool IsAtTopLevelDeclarationStart()
-        => IsAtDeclarationStart() || (IsAtStartOfLine() && IsDeclarationKeyword(PeekPastModifiers()));
+    private bool IsAtTopLevelStart()
+        => Current.Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword
+            || IsAtDeclarationStart() || (IsAtStartOfLine() && Keywords.StartsDeclaration(PeekPastModifiers()));
 
     /// <summary>
-    /// Whether the current <c>infix</c> has a declaration after it on its line, so that it is
-    /// a modifier, though one that applies only to a <c>func</c>.
+    /// Whether the <c>infix</c> <paramref name="offset"/> places after the current token has a declaration after it on its
+    /// line, so that it is a modifier, though one that applies only to a <c>func</c>.
     /// </summary>
-    private bool IsAtInfixOnDeclarationLine()
-        => IsDeclarationKeyword(PeekPastModifiers()) && !IsAtStartOfLine(offset: 1);
+    private bool IsAtInfixOnDeclarationLine(int offset = 0)
+        => Keywords.StartsDeclaration(PeekPastModifiers(offset)) && !IsAtStartOfLine(offset + 1);
 
     /// <summary>
-    /// The offset of the type that the current <c>extension</c> extends: a name after it on
+    /// The offset of the type that the <c>extension</c> at <paramref name="offset"/> extends: a name after it on
     /// its line, or after its type parameters. It is <see langword="null"/> when there is no
     /// such name, and <c>extension</c> is then a name itself. This reads <c>extension And b</c> as a declaration
     /// and not as a call of an infix function <c>And</c>. Without the name,
     /// <c>extension&lt;Int&gt;(2)</c> is a call and <c>extension &lt; a</c> a comparison.
     /// </summary>
-    private int? ExtendedTypeOffset()
+    private int? ExtendedTypeOffset(int offset = 0)
     {
-        var typeOffset = Peek(1).Kind == TokenKind.LessThan ? PeekPastTypeParameters(1) : 1;
-        return typeOffset is { } offset
-            && !IsAtStartOfLine(offset: 1)
-            && !IsAtStartOfLine(offset)
-            && IsIdentifier(Peek(offset).Kind)
-                ? offset
+        var next = offset + 1;
+        var end = Peek(next).Kind == TokenKind.LessThan ? PeekPastTypeParameters(next) : next;
+        return end is { } typeOffset
+            && !IsAtStartOfLine(next)
+            && !IsAtStartOfLine(typeOffset)
+            && IsIdentifier(Peek(typeOffset).Kind)
+                ? typeOffset
                 : null;
     }
 
@@ -176,12 +178,12 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the current token starts a type member: a member keyword, after any modifiers.
     /// </summary>
-    private bool IsAtMemberStart() => IsMemberKeyword(PeekPastModifiers());
+    private bool IsAtMemberStart() => Keywords.StartsMember(PeekPastModifiers());
 
     /// <summary>
-    /// The kind of the first token from the current one that is not a modifier.
+    /// The kind of the first token from the one at <paramref name="offset"/> that is not a modifier.
     /// </summary>
-    private TokenKind PeekPastModifiers() => Peek(OffsetPastModifiers()).Kind;
+    private TokenKind PeekPastModifiers(int offset = 0) => Peek(OffsetPastModifiers(offset)).Kind;
 
     /// <summary>
     /// The offset of the first token from the one at <paramref name="offset"/> that is not a modifier.
@@ -192,20 +194,6 @@ internal sealed partial class Parser
             offset++;
         return offset;
     }
-
-    internal static bool IsDeclarationKeyword(TokenKind kind) =>
-        kind is TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.FuncKeyword
-            or TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword
-            or TokenKind.ObjectKeyword or TokenKind.ExtensionKeyword or TokenKind.EnumKeyword;
-
-    private static bool IsMemberKeyword(TokenKind kind) =>
-        kind is TokenKind.FuncKeyword or TokenKind.LetKeyword or TokenKind.VarKeyword
-            or TokenKind.InitKeyword or TokenKind.SubscriptKeyword
-            or TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword
-            or TokenKind.ObjectKeyword or TokenKind.ExtensionKeyword or TokenKind.EnumKeyword;
-
-    private static bool IsLoopKeyword(TokenKind kind) =>
-        kind is TokenKind.ForKeyword or TokenKind.WhileKeyword or TokenKind.DoKeyword;
 
     /// <summary>
     /// Whether the current token starts a label: a name followed by <c>@</c>.

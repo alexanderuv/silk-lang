@@ -327,7 +327,7 @@ internal sealed class PropertyCopies
         if (read.Receiver?.Type is not ClassSymbol { CanBeExtended: false } type
             || PropertyOf(ofInterface) is not { ContainingType: { IsInterface: true } @interface } property
             || !type.IsOrImplements(@interface)
-            || PropertyOf(read) is MetadataProperty && type.DotNetBaseClass?.Supertypes.Types.Contains(@interface) is true
+            || PropertyOf(read) is MetadataProperty && type.DotNetBaseClass?.HasSupertype(@interface) is true
             || !HaveSameNameAndType(read, ofInterface)
             || !IsPublic(read))
         {
@@ -353,15 +353,13 @@ internal sealed class PropertyCopies
 
         return mayBeExplicit ? null : true;
 
-        bool HasExplicitOfTheName(NamedTypeSymbol declaring) => declaring is MetadataTypeSymbol dotNet
-            ? dotNet.ExplicitMembers.Any(IsExplicitOfTheName)
-            : ((DeclaredTypeSymbol)declaring).AllProperties.Any(own => own.ExplicitName?.Member == property.Name);
+        bool HasExplicitOfTheName(NamedTypeSymbol declaring) => declaring.ExplicitMembers.Any(IsExplicitOfTheName);
 
-        bool IsExplicitOfTheName(ValueSymbol own) => own is MetadataProperty { ExplicitName.Member: var member } && member == property.Name;
+        bool IsExplicitOfTheName(ValueSymbol own) => own is ValueMemberSymbol { ExplicitName.Member: var member } && member == property.Name;
     }
 
     private static bool IsPublic(BoundCallExpression read)
-        => read.Function is AccessorSymbol { Visibility: Visibility.Public } or MetadataMethod { IsProtected: false };
+        => read.Function.Visibility == Visibility.Public;
 
     private static bool IsOfInterface(BoundCallExpression read) => PropertyOf(read).ContainingType is { IsInterface: true };
 
@@ -430,7 +428,7 @@ internal sealed class PropertyCopies
                 return false;
 
             return IsSameProperty(left, right)
-                ? onSuper is { Receiver.Type: ClassSymbol { CanBeExtended: true }, Function: AccessorSymbol { Property.CanBeOverridden: true } or MetadataMethod { IsVirtual: true, IsFinal: false } }
+                ? onSuper is { Receiver.Type: ClassSymbol { CanBeExtended: true }, Function.CanBeOverridden: true }
                 : Implements(left, right) is not false && Implements(right, left) is not false && CanBeSameProperty(left, right);
         }
 
@@ -466,7 +464,7 @@ internal sealed class PropertyCopies
     /// </summary>
     private static IEnumerable<ValueMemberSymbol> OriginsOf(ValueMemberSymbol property)
     {
-        while ((property is MetadataProperty dotNet ? dotNet.Overridden : (property as PropertySymbol)?.Overridden) is { } overridden)
+        while (property.Overridden is { } overridden)
             property = overridden;
         return property is { ContainingType.IsInterface: true, Implemented: { IsEmpty: false } inInterfaces }
             ? inInterfaces.SelectMany(OriginsOf)

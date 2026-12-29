@@ -7,41 +7,18 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
-    private BracketPairs? _brackets;
+    private Token Current => _tokens.Current;
+    private bool IsAtEnd => _tokens.IsAtEnd;
 
-    private Token Current => Peek(0);
-    private bool IsAtEnd => Current.Kind == TokenKind.EndOfFile;
+    private Token Peek(int offset) => _tokens.Peek(offset);
 
-    private Token Peek(int offset)
-    {
-        var index = _position + offset;
-        if (index < 0 || _tokens.Count == 0)
-            return new Token(TokenKind.EndOfFile, new TextSpan(0, 0), null, [], []);
-        if (index >= _tokens.Count)
-            return _tokens[^1]; // Return EOF
-        return _tokens[index];
-    }
-
-    private Token Advance()
-    {
-        var token = Current;
-        if (!IsAtEnd)
-            _position++;
-        return token;
-    }
+    private Token Advance() => _tokens.Advance();
 
     private bool Check(TokenKind kind) => Current.Kind == kind;
 
-    /// <summary>
-    /// Gets which brackets of the file close which.
-    /// </summary>
-    private BracketPairs Brackets => _brackets ??= new BracketPairs(_tokens);
+    private bool IsAtStartOfLine(int offset = 0) => _tokens.IsAtStartOfLine(offset);
 
-    /// <summary>
-    /// True if there is a newline between the token <paramref name="offset"/> places after
-    /// the current one and the token before it.
-    /// </summary>
-    private bool IsAtStartOfLine(int offset = 0) => Peek(offset - 1).IsLastOnLineBefore(Peek(offset));
+    private bool IsAttachedToPrevious(int offset = 0) => _tokens.IsAttachedToPrevious(offset);
 
     /// <summary>
     /// True if the current token acts as a soft statement terminator: it begins a
@@ -51,28 +28,6 @@ internal sealed partial class Parser
     /// </summary>
     private bool CurrentIsSoftTerminator(in ExpressionContext ctx) =>
         !ctx.IsSoftTerminatorSuppressed && IsAtStartOfLine();
-
-    /// <summary>
-    /// True if the token <paramref name="offset"/> places after the current one is written
-    /// against the token before it, with no whitespace or comment between them.
-    /// </summary>
-    private bool IsAttachedToPrevious(int offset = 0) =>
-        _position + offset > 0 && Peek(offset - 1).IsJoinedTo(Peek(offset));
-
-    /// <summary>
-    /// True if the tokens from the one <paramref name="offset"/> places after the current
-    /// one spell <paramref name="kinds"/> and are written against each other, so they form
-    /// one multi-token operator.
-    /// </summary>
-    private bool CheckSequence(ReadOnlySpan<TokenKind> kinds, int offset = 0)
-    {
-        for (var i = 0; i < kinds.Length; i++)
-        {
-            if (Peek(offset + i).Kind != kinds[i] || (i > 0 && !Peek(offset + i - 1).IsJoinedTo(Peek(offset + i))))
-                return false;
-        }
-        return true;
-    }
 
     private Token Expect(TokenKind kind)
     {
@@ -98,7 +53,9 @@ internal sealed partial class Parser
     /// Whether the body a <c>{</c> opened ends at the current token: at a <c>}</c>, at the
     /// end of the interpolation the body is in, or at the end of the file.
     /// </summary>
-    private bool IsAtBodyEnd => IsAtEnd || Current.Kind is TokenKind.CloseBrace or TokenKind.InterpolationEnd;
+    private bool IsAtBodyEnd => IsBodyEnd(Current.Kind);
+
+    private static bool IsBodyEnd(TokenKind kind) => kind is TokenKind.CloseBrace or TokenKind.InterpolationEnd or TokenKind.EndOfFile;
 
     /// <summary>
     /// Expects the <c>}</c> that closes a body, which is reported as missing after <paramref name="construct"/> when that is given.
@@ -110,31 +67,28 @@ internal sealed partial class Parser
     /// Describes the current token for a diagnostic, as
     /// <see cref="TokenSpelling.Of(Token, Text.SourceText)"/> spells a found token.
     /// </summary>
-    private string DescribeCurrent() => TokenSpelling.Of(Current, _lexer.Source);
+    private string DescribeCurrent() => TokenSpelling.Of(Current, _source);
 
     /// <summary>
     /// Whether a token can be an <c>IDENTIFIER</c> of the grammar: a name, in backticks or
     /// not, or a soft keyword, which is an ordinary name outside its own context.
     /// </summary>
     internal static bool IsIdentifier(TokenKind kind) =>
-        kind is TokenKind.Identifier or (>= TokenKind.ByKeyword and <= TokenKind.VarargKeyword);
+        kind == TokenKind.Identifier || Keywords.IsSoft(kind);
 
     /// <summary>
-    /// Whether the current token is an identifier. An <c>infix</c> or <c>extension</c> that
+    /// Whether the token <paramref name="offset"/> places after the current one is an identifier. An <c>infix</c> or <c>extension</c> that
     /// starts a declaration is none, even where a name is due: after an incomplete line,
     /// such as <c>import System.</c>, the declaration on the next one stays whole. A base type
     /// or a property's type named <c>extension</c> may start a line, with the <c>by</c> of its
     /// delegation after it.
     /// </summary>
-    private bool IsAtIdentifier() => Current.Kind switch
+    private bool IsAtIdentifier(int offset = 0) => Peek(offset).Kind switch
     {
-        TokenKind.InfixKeyword => !IsAtInfixOnDeclarationLine(),
-        TokenKind.ExtensionKeyword => !(IsAtStartOfLine() && ExtendedTypeOffset() is { } offset && Peek(offset).Kind != TokenKind.ByKeyword),
+        TokenKind.InfixKeyword => !IsAtInfixOnDeclarationLine(offset),
+        TokenKind.ExtensionKeyword => !(IsAtStartOfLine(offset) && ExtendedTypeOffset(offset) is { } typeOffset && Peek(typeOffset).Kind != TokenKind.ByKeyword),
         var kind => IsIdentifier(kind),
     };
-
-    internal static bool IsHardKeyword(TokenKind kind) =>
-        kind is >= TokenKind.AbstractKeyword and <= TokenKind.WhileKeyword;
 
     /// <summary>
     /// Expects an identifier (see <see cref="IsAtIdentifier"/>).
@@ -154,7 +108,7 @@ internal sealed partial class Parser
     /// </summary>
     private Token ExpectMemberName(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        if (IsAtStartOfLine() ? IsAtIdentifier() : IsIdentifier(Current.Kind) || IsHardKeyword(Current.Kind))
+        if (IsAtStartOfLine() ? IsAtIdentifier() : IsIdentifier(Current.Kind) || Keywords.IsHard(Current.Kind))
             return Advance();
 
         throw Expected(descriptor, args);
