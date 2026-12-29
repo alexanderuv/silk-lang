@@ -102,7 +102,7 @@ internal sealed partial class Binder
             var error = _diagnostics.Report(
                 DiagnosticDescriptors.Binder.CannotOverride, span, NotesAt(inherited, type), OwnerNameOf(inherited, type), property.Name, reason);
             if (inherited is PropertySymbol { DeclaringType: { } owner, HasBackingField: true, Declaration.Initializer: null } declared
-                && reason == NotOpen
+                && reason == ModifierAdvice.NotOpen
                 && !MayAssignInConstruction(owner, declared.Name))
             {
                 _overridesOfUnassigned.Add((declared, error));
@@ -216,9 +216,9 @@ internal sealed partial class Binder
     private static string? FindReasonNotToOverride(ValueMemberSymbol inherited) => inherited switch
     {
         PropertySymbol { CanBeOverridden: true } => null,
-        PropertySymbol { IsFinal: true } => MarkedFinal,
+        PropertySymbol { IsFinal: true } => ModifierAdvice.MarkedFinal,
         MetadataProperty property => FindReasonNotToOverride(AccessorOf(property)) ?? property.DeclarationObstacle,
-        _ => NotOpen,
+        _ => ModifierAdvice.NotOpen,
     };
 
     /// <summary>

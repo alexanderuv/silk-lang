@@ -65,6 +65,17 @@ internal sealed record MethodMeaning(FunctionSymbol Method, BoundExpression? Rec
 /// </param>
 internal sealed record NamedType(TypeSymbol Type, MetadataTypeSymbol? Definition) : Meaning
 {
+    /// <summary>
+    /// Gets <paramref name="type"/> as a named type. A .NET type that represents a primitive one
+    /// is that one, and <c>System.Void</c> is <c>Unit</c>. The others get their members from <paramref name="core"/>.
+    /// </summary>
+    public static NamedType Of(TypeSymbol type, CoreTypes core) => type switch
+    {
+        MetadataTypeSymbol { Namespace: "System", MetadataName: "Void", DeclaringType: null } => new NamedType(TypeSymbol.Unit, null),
+        MetadataTypeSymbol definition => new NamedType(definition.SilkType, definition),
+        _ => new NamedType(type, core.FindDefinition(type)),
+    };
+
     /// <summary>Gets the name the type has in Silk, whatever name the program used.</summary>
     public string Name => Type.Name;
 

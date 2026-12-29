@@ -162,11 +162,11 @@ internal sealed partial class Binder
     /// <param name="nullable">The <c>T?</c> whose <c>T</c> is <paramref name="syntax"/>, or <see langword="null"/>.</param>
     private TypeSymbol BindTestedType(TypeSyntax syntax, string @operator, Scope scope, NullableTypeSyntax? nullable = null)
     {
-        syntax = WithoutParentheses(syntax);
+        syntax = syntax.WithoutParentheses();
         if (syntax is NullableTypeSyntax inner)
             return MadeNullable(BindTestedType(inner.ElementType, @operator, scope, inner));
 
-        if (NamesOf(syntax) is not { } names)
+        if (syntax.FindNames() is not { } names)
             return BindType(syntax, scope);
 
         var types = FindNamedTypes(syntax, names, scope, @operator);

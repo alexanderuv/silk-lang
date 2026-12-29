@@ -42,8 +42,8 @@ internal sealed partial class Binder
     /// </summary>
     private TypeSymbol BindElementType(NullableTypeSyntax syntax, Scope scope)
     {
-        var element = WithoutParentheses(syntax.ElementType);
-        if (NamesOf(element) is not { } names)
+        var element = syntax.ElementType.WithoutParentheses();
+        if (element.FindNames() is not { } names)
             return BindType(element, scope);
 
         return UseElementType(syntax, FindNamedTypes(element, names, scope));
@@ -55,22 +55,12 @@ internal sealed partial class Binder
     /// </summary>
     private TypeSymbol UseElementType(NullableTypeSyntax syntax, ImmutableArray<NamedType> types)
     {
-        var element = WithoutParentheses(syntax.ElementType);
+        var element = syntax.ElementType.WithoutParentheses();
         if (types is not [.., { Type: var named }] || named != TypeSymbol.Unit && named != TypeSymbol.Nothing)
-            return UseNamedType(element, NamesOf(element)!, types);
+            return UseNamedType(element, element.FindNames()!, types);
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.TypeCannotBeNullable, syntax.Span, named.Name);
         return TypeSymbol.Error;
-    }
-
-    /// <summary>
-    /// Gets the type in the parentheses around <paramref name="syntax"/>, which mean nothing themselves.
-    /// </summary>
-    private static TypeSyntax WithoutParentheses(TypeSyntax syntax)
-    {
-        while (syntax is ParenthesizedTypeSyntax parenthesized)
-            syntax = parenthesized.InnerType;
-        return syntax;
     }
 
     /// <summary>

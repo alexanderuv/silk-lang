@@ -61,6 +61,11 @@ internal abstract class Scope(Scope? parent = null)
     }
 
     /// <summary>
+    /// Gets the classes and interfaces, which can have or inherit nested types, among the <see cref="TypesAround"/>.
+    /// </summary>
+    public IEnumerable<DeclaredTypeSymbol> TypesWithNestedAround => TypesAround.Where(static type => type is not StructSymbol);
+
+    /// <summary>
     /// Gets whether code in this scope is in the declaration of <paramref name="type"/>, the header included, or in a type nested
     /// in it.
     /// </summary>

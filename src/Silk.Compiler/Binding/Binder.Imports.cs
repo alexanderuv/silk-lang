@@ -5,8 +5,12 @@ using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
 
@@ -72,8 +76,8 @@ internal sealed partial class Binder
     /// </returns>
     private bool BindImport(ImportDirective import)
     {
-        string[] names = NamesOf(import);
-        var name = NameTokenOf(import).Value as string ?? "";
+        string[] names = [.. import.Name.Names];
+        var name = import.DeclaredName.Value as string ?? "";
 
         var pending = new PendingName(type: null);
         _pendingNames.Push(pending);
@@ -132,13 +136,6 @@ internal sealed partial class Binder
         _importedTypes.TryAdd(name, new ImportedType(new NamedType(TypeSymbol.Error, null), null));
         return true;
     }
-
-    private static string[] NamesOf(ImportDirective import) => [.. import.Name.Parts.Select(static part => part.Value as string ?? "")];
-
-    /// <summary>
-    /// Gets the token with the name that <paramref name="import"/> declares.
-    /// </summary>
-    private static Token NameTokenOf(ImportDirective import) => import.Alias ?? import.Name.Parts[^1];
 
     /// <summary>
     /// Finds why <paramref name="import"/>, whose name consists of <paramref name="names"/>, names neither a type nor a namespace, or
@@ -201,7 +198,7 @@ internal sealed partial class Binder
         foreach (var failed in _failedImports)
         {
             var import = failed.Import;
-            var token = NameTokenOf(import);
+            var token = import.DeclaredName;
             var name = token.Value as string ?? "";
             switch (failed)
             {
@@ -266,7 +263,7 @@ internal sealed partial class Binder
     {
         var (import, type, known, isMember, hidden, unusable) = failed;
         var parts = import.Name.Parts;
-        string[] names = NamesOf(import);
+        string[] names = [.. import.Name.Names];
         if (hidden is not null)
         {
             ReportInaccessible(parts[known].Span, names[known], hidden, new UseSite(_topLevelScope, Receiver: null));
@@ -434,185 +431,4 @@ internal sealed partial class Binder
         => _core.References.HasNamespace(@namespace)
             || _types.Namespace == @namespace
             || (_types.Namespace.StartsWith(@namespace, StringComparison.Ordinal) && _types.Namespace[@namespace.Length] == '.');
-
-    /// <summary>
-    /// How far the names in imports and headers are resolved, in the order in which that happens.
-    /// </summary>
-    private enum ResolvedNames
-    {
-        /// <summary>None yet, so an import that needs a header waits.</summary>
-        None,
-
-        /// <summary>The imports, except those that wait. They are bound when a header needs them.</summary>
-        Imports,
-
-        /// <summary>The headers of all classes and interfaces too.</summary>
-        Headers,
-    }
-
-    /// <summary>
-    /// The levels in which a type name, and the name of a call, are looked up, innermost first.
-    /// </summary>
-    private enum LookupLevel
-    {
-        /// <summary>
-        /// The members of the type that the code is in, nested types included, and
-        /// the types declared in a function and type parameters, which are all erroneous.
-        /// </summary>
-        Member,
-
-        /// <summary>
-        /// What the type inherits from the classes that it extends and from its interfaces, and the methods of <c>Any</c>
-        /// that it inherits or overrides.
-        /// </summary>
-        Inherited,
-
-        /// <summary>The types nested in the classes around the class or struct that the code is in.</summary>
-        EnclosingType,
-
-        /// <summary>What the program declares, and the types of the file's own namespace.</summary>
-        Program,
-
-        /// <summary>The types imported by name or alias.</summary>
-        Import,
-
-        /// <summary>The built-in types and functions.</summary>
-        BuiltIn,
-
-        /// <summary>The types of the imported namespaces.</summary>
-        ImportedNamespace,
-
-        /// <summary>The types of the namespace <c>System</c>.</summary>
-        System,
-    }
-
-    /// <summary>
-    /// Where a name is found: the level, and for <see cref="LookupLevel.Inherited"/> how far out the class
-    /// is that has it.
-    /// </summary>
-    private readonly record struct LookupPosition(LookupLevel Level, int Depth = 0) : IComparable<LookupPosition>
-    {
-        /// <inheritdoc/>
-        public int CompareTo(LookupPosition other) => (Level, Depth).CompareTo((other.Level, other.Depth));
-    }
-
-    /// <summary>
-    /// The types that a simple name refers to: one, or those of several imported namespaces or inherited interfaces, between
-    /// which the name is ambiguous.
-    /// </summary>
-    /// <param name="Name">The simple name.</param>
-    /// <param name="Level">The level the types were found at.</param>
-    /// <param name="Types">The types, at least one, in the order of the imports or interfaces.</param>
-    private readonly record struct TypeLookup(string Name, LookupPosition Level, ImmutableArray<NamedType> Types)
-    {
-        /// <summary>Gets whether the name can mean more than one type.</summary>
-        public bool IsAmbiguous => Types.Length > 1;
-
-        /// <summary>Gets whether the name is that of an import or a declaration that failed, or of an import that waits.</summary>
-        public bool IsErroneous => Types[0].Type == TypeSymbol.Error;
-
-        /// <summary>Gets whether the name is that of an import which can be bound only after a header that is pending.</summary>
-        public bool IsWaiting { get; init; }
-    }
-
-    /// <summary>
-    /// What a type that is written as a name, or as several separated by dots, means in a scope. Each case but <see cref="Found"/> and
-    /// <see cref="Unknown"/> is an error, which the lookup does not report.
-    /// </summary>
-    private abstract record TypeNameLookup
-    {
-        private TypeNameLookup()
-        {
-        }
-
-        /// <summary>The names lead to a type.</summary>
-        /// <param name="Types">The type itself, after those around it that are named before it.</param>
-        public sealed record Found(ImmutableArray<NamedType> Types) : TypeNameLookup;
-
-        /// <summary>What the names mean depends on something that is an error itself.</summary>
-        public sealed record Unknown : TypeNameLookup;
-
-        /// <summary>
-        /// What the names mean depends on a header that is still being resolved. This happens only in a header that needs itself, so
-        /// the supertypes of its type lead back to it.
-        /// </summary>
-        public sealed record Pending : TypeNameLookup;
-
-        /// <summary>The names have type arguments.</summary>
-        public sealed record Generic : TypeNameLookup;
-
-        /// <summary>The first name means a type in more than one place.</summary>
-        /// <param name="First">What the first name means.</param>
-        public sealed record Ambiguous(TypeLookup First) : TypeNameLookup;
-
-        /// <summary>One of the names means nested types of two unrelated interfaces.</summary>
-        /// <param name="Index">The index of the name.</param>
-        /// <param name="Nested">One of the types.</param>
-        /// <param name="Other">The interface that has the other one.</param>
-        public sealed record AmbiguousNested(int Index, NamedType Nested, MetadataTypeSymbol Other) : TypeNameLookup;
-
-        /// <summary>One of the names means nothing where it is looked for.</summary>
-        /// <param name="Types">The types that the most names lead to, outermost first, if any.</param>
-        /// <param name="Next">The index of the name after them, which means nothing.</param>
-        /// <param name="IsFirstMissing">Whether the first name alone means neither a type nor a namespace. There are no types then.</param>
-        /// <param name="Hidden">What has the name there, if the code cannot use it.</param>
-        /// <param name="IsGeneric">Whether a generic type has the name there, which no program can use yet.</param>
-        /// <remarks>
-        /// The last two are decided when the name is looked up. Once all headers are known, a class can use what its base class has, and a
-        /// type on a cycle has fewer supertypes, so they would not say what was wrong.
-        /// </remarks>
-        public sealed record Missing(ImmutableArray<NamedType> Types, int Next, bool IsFirstMissing, HiddenMember? Hidden, bool IsGeneric) : TypeNameLookup;
-    }
-
-    /// <summary>
-    /// An import that makes nothing available, and why.
-    /// </summary>
-    /// <param name="Import">The import.</param>
-    private abstract record FailedImport(ImportDirective Import)
-    {
-        /// <summary>The program declares another type of the name.</summary>
-        /// <param name="Import">The import.</param>
-        public sealed record Duplicate(ImportDirective Import) : FailedImport(Import);
-
-        /// <summary>Another import has the name.</summary>
-        /// <param name="Import">The import.</param>
-        /// <param name="Earlier">What that one imports.</param>
-        public sealed record NameTaken(ImportDirective Import, NamedType Earlier) : FailedImport(Import);
-
-        /// <summary>It gives another name to a namespace.</summary>
-        /// <param name="Import">The import.</param>
-        public sealed record NamespaceAlias(ImportDirective Import) : FailedImport(Import);
-
-        /// <summary>One part of the name means nested types of two unrelated interfaces.</summary>
-        /// <param name="Import">The import.</param>
-        /// <param name="Index">The index of the part.</param>
-        /// <param name="Nested">One of the types.</param>
-        /// <param name="Other">The interface that has the other one.</param>
-        public sealed record Ambiguous(ImportDirective Import, int Index, NamedType Nested, MetadataTypeSymbol Other) : FailedImport(Import);
-
-        /// <summary>It names neither a type nor a namespace.</summary>
-        /// <param name="Import">The import.</param>
-        /// <param name="Type">The type that the most parts of the name lead to, or <see langword="null"/> if they lead to none.</param>
-        /// <param name="Known">How many parts lead to it, or to a namespace.</param>
-        /// <param name="IsMember">Whether the part after them names a member of <paramref name="Type"/>, one of the program.</param>
-        /// <param name="Hidden">What has that name there, if an import cannot use it.</param>
-        /// <param name="Unusable">What has that name there, if no program can use it yet, and why.</param>
-        public sealed record NotFound(
-            ImportDirective Import, NamedType? Type, int Known, bool IsMember, HiddenMember? Hidden, (NamedTypeSymbol Declaring, MemberObstacle Obstacle)? Unusable)
-            : FailedImport(Import);
-    }
-
-    /// <summary>
-    /// What an import of a type makes available under one name: the types with that full name,
-    /// for every number of type parameters it is declared with.
-    /// </summary>
-    /// <param name="Type">The type without type parameters, if there is one.</param>
-    /// <param name="Generic">The generic type with the fewest type parameters, if there is one.</param>
-    private sealed record ImportedType(NamedType? Type, NamedType? Generic)
-    {
-        /// <summary>Gets one of the types: they have the same full name.</summary>
-        public NamedType Any => Type ?? Generic ?? throw new UnreachableException("An import has a type.");
-
-        public static ImportedType? From(NamedType? type, NamedType? generic) => type is null && generic is null ? null : new(type, generic);
-    }
 }

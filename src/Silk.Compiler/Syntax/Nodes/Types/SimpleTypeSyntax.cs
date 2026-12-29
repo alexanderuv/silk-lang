@@ -12,6 +12,9 @@ internal sealed class SimpleTypeSyntax(Token name, TypeArgumentList? typeArgumen
     public Token Name { get; } = name;
     public TypeArgumentList? TypeArguments { get; } = typeArguments;
 
+    /// <summary>Gets the name without its type arguments, or an empty string if it is missing.</summary>
+    public string Text => Name.Value as string ?? "";
+
     public override TextSpan Span
     {
         get

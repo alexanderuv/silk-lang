@@ -1,10 +1,13 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
@@ -139,14 +142,14 @@ internal sealed partial class Binder
     /// <paramref name="name"/> that <paramref name="type"/> does not only have through the interface.
     /// </summary>
     private bool HasMethodInLibrary(MetadataTypeSymbol? type, MetadataTypeSymbol declaring, string name)
-        => declaring.Methods.Any(method => IsNamed(method, name) && !method.IsLeftOut && !IsOnlyInInterfaceOfLibrary(type, method));
+        => declaring.Methods.Any(method => method.IsNamed(name) && !method.IsLeftOut && !IsOnlyInInterfaceOfLibrary(type, method));
 
     /// <summary>
     /// Gets the <c>protected</c> methods <paramref name="name"/> that <paramref name="declaring"/> itself declares and that
     /// the code at <paramref name="site"/> can use. Finalizers are no members in Silk.
     /// </summary>
     private static IEnumerable<MetadataMethod> ProtectedMethodsOf(MetadataTypeSymbol declaring, string name, UseSite site)
-        => declaring.ProtectedMethods.Where(method => IsNamed(method, name)
+        => declaring.ProtectedMethods.Where(method => method.IsNamed(name)
             && method is not { Name: "Finalize", Parameters: [], IsVirtual: true }
             && IsUsableInSubclass(declaring, site.ForMember(method.IsStatic)));
 
@@ -213,7 +216,7 @@ internal sealed partial class Binder
 
             // They include those of `Any`.
             levels.AddRange(declaring
-                .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name) && !IsOnlyInInterfaceOfLibrary(declaring.Definition, method) && !method.IsLeftOut).Concat(ProtectedMethodsOf(owner, name, site)))
+                .FindMembers(owner => owner.Methods.Where(method => method.IsNamed(name) && !IsOnlyInInterfaceOfLibrary(declaring.Definition, method) && !method.IsLeftOut).Concat(ProtectedMethodsOf(owner, name, site)))
                 .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
             isDotNet = true;
@@ -337,15 +340,9 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets <paramref name="type"/> as a named type. A .NET type that represents a primitive one
-    /// is that one, and <c>System.Void</c> is <c>Unit</c>.
+    /// Gets <paramref name="type"/> as a named type (see <see cref="NamedType.Of"/>).
     /// </summary>
-    private NamedType NamedTypeOf(TypeSymbol type) => type switch
-    {
-        MetadataTypeSymbol { Namespace: "System", MetadataName: "Void", DeclaringType: null } => new NamedType(TypeSymbol.Unit, null),
-        MetadataTypeSymbol definition => new NamedType(definition.SilkType, definition),
-        _ => new NamedType(type, _core.FindDefinition(type)),
-    };
+    private NamedType NamedTypeOf(TypeSymbol type) => NamedType.Of(type, _core);
 
     /// <summary>
     /// Finds what is before the dot of <paramref name="syntax"/>, which is not a <c>?.</c> (see <see cref="ResolveSafeTarget"/>).
@@ -642,7 +639,7 @@ internal sealed partial class Binder
             && (ReportExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, SelfAt(syntax, type, context), span, new UseSite(context.Scope, type), context)
                 || ReportHiddenMember(type, name, span, new UseSite(context.Scope, type))
                 || ReportHidden(FindHiddenInheritedType(name, context.Scope), name, span, new UseSite(context.Scope, Receiver: null))
-                || TypesWithNestedAround(context.Scope).Prepend(type).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))
+                || context.Scope.TypesWithNestedAround.Prepend(type).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))
                 || ReportInaccessibleMemberOfAny(name, span)))
         {
             return;
@@ -901,7 +898,7 @@ internal sealed partial class Binder
     /// </remarks>
     private TypeNameLookup LookUpTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
     {
-        string[] parts = PartsOf(names);
+        string[] parts = [.. names.Select(static name => name.Text)];
         var first = LookUpType(parts[0], scope);
         var (types, next) = FindTypeByName(parts, first, scope);
         if (types is [.., { Type: var closest }] && closest == TypeSymbol.Error)
@@ -950,7 +947,7 @@ internal sealed partial class Binder
             : isFirstMissing ? FindHiddenInheritedType(name, scope) : null;
         ImmutableArray<NamedType> outers =
         [
-            .. (types is [.., var outermost] ? [outermost] : isFirstMissing ? TypesWithNestedAround(scope).Select(NamedTypeOf) : [])
+            .. (types is [.., var outermost] ? [outermost] : isFirstMissing ? scope.TypesWithNestedAround.Select(NamedTypeOf) : [])
                 .SelectMany(outer => outer.Type is InterfaceSymbol extending ? extending.AllInterfaces.Select(NamedTypeOf) : [HierarchyOf(outer).Last()]),
         ];
         var member = outers
@@ -970,7 +967,7 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportMissingName(TypeNameLookup.Missing missing, TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator)
     {
-        string[] parts = PartsOf(names);
+        string[] parts = [.. names.Select(static name => name.Text)];
         var (types, next, isFirstMissing, hidden, isGeneric) = missing;
         if (testOperator is not null && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
         {
@@ -996,21 +993,13 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, string.Join('.', parts));
     }
 
-    private static string[] PartsOf(IReadOnlyList<SimpleTypeSyntax> names) => [.. names.Select(static name => name.Name.Value as string ?? "")];
-
-    /// <summary>
-    /// Gets the classes and interfaces, which can have or inherit nested types, whose bodies are around
-    /// <paramref name="scope"/>, innermost first.
-    /// </summary>
-    private static IEnumerable<DeclaredTypeSymbol> TypesWithNestedAround(Scope scope) => scope.TypesAround.Where(static type => type is not StructSymbol);
-
     /// <summary>
     /// Finds the type that the simple name <paramref name="name"/>, which means no type in <paramref name="scope"/>, would mean if the code
     /// could use it: one that a class or interface around it inherits.
     /// </summary>
     private HiddenMember? FindHiddenInheritedType(string name, Scope scope)
     {
-        var inheriting = TypesWithNestedAround(scope)
+        var inheriting = scope.TypesWithNestedAround
             .FirstOrDefault(type => (type is InterfaceSymbol ? type.AllInterfaces.Select(NamedTypeOf) : HierarchyOf(NamedTypeOf(type)).Skip(1)).Any(IsHiddenHere));
         return inheriting is null ? null : FindHiddenMember(inheriting, name, new UseSite(scope, Receiver: null));
 
@@ -1056,27 +1045,6 @@ internal sealed partial class Binder
         }
 
         return closest;
-    }
-
-    /// <summary>
-    /// Gets the names that <paramref name="syntax"/> consists of, outermost first, or
-    /// <see langword="null"/> if it is not only names separated by dots.
-    /// </summary>
-    private static List<SimpleTypeSyntax>? NamesOf(TypeSyntax syntax)
-    {
-        List<SimpleTypeSyntax> names = [];
-        while (syntax is QualifiedTypeSyntax qualified)
-        {
-            names.Add(qualified.Right);
-            syntax = qualified.Left;
-        }
-
-        if (syntax is not SimpleTypeSyntax first)
-            return null;
-
-        names.Add(first);
-        names.Reverse();
-        return names;
     }
 
     /// <summary>

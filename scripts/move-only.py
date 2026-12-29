@@ -19,7 +19,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 # One type in a file-scoped namespace, with its braces at the start of a line.
-FILE = re.compile(r"(?P<usings>(?:using [\w.]+;\n)*)\n?namespace (?P<namespace>[\w.]+);\n\n"
+FILE = re.compile(r"(?P<usings>(?:using (?:static )?[\w.]+;\n)*)\n?namespace (?P<namespace>[\w.]+);\n\n"
                   r"(?P<comment>(?:///[^\n]*\n)*)(?P<header>(?:[a-z]+ )*(?P<type>(?:class|struct) \w+(?:<[^>\n]*>)?)[^\n]*\n(?:    [^\n]*\n)*)"
                   r"\{\n(?P<body>.*)\n\}\n", re.S)
 EMPTY_PART = re.compile(r"(?:[a-z]+ )*partial (?:class|struct) \w+(?:<[^>\n]*>)?\n")

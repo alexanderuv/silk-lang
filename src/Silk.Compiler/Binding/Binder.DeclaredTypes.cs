@@ -677,7 +677,7 @@ internal sealed partial class Binder
 
         var isStatic = found.Member is not null
             ? declaring.FindValueMember(name) is { IsStatic: true }
-            : declaring.Methods.Concat(declaring.ProtectedMethods).Where(method => IsNamed(method, name)).All(static method => method.IsStatic);
+            : declaring.Methods.Concat(declaring.ProtectedMethods).Where(method => method.IsNamed(name)).All(static method => method.IsStatic);
         ReportWrongKind(name, span, NamedTypeOf(outer), isStatic: !isStatic, context);
         return true;
     }

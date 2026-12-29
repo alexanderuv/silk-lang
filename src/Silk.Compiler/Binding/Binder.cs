@@ -409,8 +409,8 @@ internal sealed partial class Binder
         if (typeSyntax is null)
             return TypeSymbol.Unit;
 
-        var syntax = WithoutParentheses(typeSyntax);
-        if (NamesOf(syntax) is not { } names)
+        var syntax = typeSyntax.WithoutParentheses();
+        if (syntax.FindNames() is not { } names)
             return BindType(syntax, scope);
 
         var types = FindNamedTypes(syntax, names, scope);
@@ -429,14 +429,14 @@ internal sealed partial class Binder
             case null:
                 return TypeSymbol.Error;
 
-            case not null when NamesOf(typeSyntax) is { } names:
+            case not null when typeSyntax.FindNames() is { } names:
                 return BindTypeName(typeSyntax, names, scope);
 
             case NullableTypeSyntax nullable:
                 return BindNullableType(nullable, scope);
 
             case ParenthesizedTypeSyntax:
-                return BindType(WithoutParentheses(typeSyntax), scope);
+                return BindType(typeSyntax.WithoutParentheses(), scope);
 
             default:
                 ReportUnsupported(typeSyntax.Span, Capitalize(typeSyntax.DescriptionWithArticle));

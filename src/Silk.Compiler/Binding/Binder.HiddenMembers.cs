@@ -176,7 +176,7 @@ internal sealed partial class Binder
 
             foreach (var owner in declaring.Levels.SelectMany(static level => level))
             {
-                if (owner.Methods.Concat(owner.ProtectedMethods).FirstOrDefault(method => IsNamed(method, name) && Hides(method) && IsInheritedIfLeftOut(declaring, method)) is { } hiddenInDotNet)
+                if (owner.Methods.Concat(owner.ProtectedMethods).FirstOrDefault(method => method.IsNamed(name) && Hides(method) && IsInheritedIfLeftOut(declaring, method)) is { } hiddenInDotNet)
                     return (owner.SilkType, hiddenInDotNet, Method);
                 if (owner.FindOtherMember(name) is not { Kind: not MetadataMemberKind.Method } other || !other.IsPublic && other.Visibility != Visibility.Protected.Keyword)
                     continue;
