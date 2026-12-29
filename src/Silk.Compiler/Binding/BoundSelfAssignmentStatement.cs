@@ -5,7 +5,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// Replaces the whole struct that a <c>mutating</c> member is called on, <c>let</c> properties
-/// included (rule 4.4.4).
+/// included.
 /// </summary>
 /// <param name="syntax">The syntax of the assignment.</param>
 /// <param name="type">The struct whose member the code is in.</param>

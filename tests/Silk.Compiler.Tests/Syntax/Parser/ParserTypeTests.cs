@@ -177,7 +177,7 @@ public sealed class ParserTypeTests
     }
 
     [Theory]
-    // 'T??' is not a type (rule 3.7.2): '??' is an operator, reported where it is.
+    // 'T??' is not a type: '??' is an operator, reported where it is.
     [InlineData("func F(x: Int??) { }", "SILK1001", "Expected ')', got '??'")]
     [InlineData("func F(x: List<Int??>) { }", "SILK1001", "Expected '>', got '??'")]
     [InlineData("func F(f: (Int) -> Int??) { }", "SILK1001", "Expected ')', got '??'")]
@@ -316,7 +316,7 @@ public sealed class ParserTypeTests
 
     /// <summary>
     /// The type after <c>is</c> and <c>as</c> is parsed like any other. A <c>&lt;</c> after its name starts type
-    /// arguments, however it is spaced (rule 5.5.12).
+    /// arguments, however it is spaced.
     /// </summary>
     [Theory]
     [InlineData("List<Int>", typeof(SimpleTypeSyntax))]

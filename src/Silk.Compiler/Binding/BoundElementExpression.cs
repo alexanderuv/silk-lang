@@ -40,7 +40,7 @@ internal sealed class BoundElementExpression(SyntaxNode syntax, BoundExpression 
 
     /// <summary>
     /// Gets whether a struct may change here, which it may in every array, whatever holds the
-    /// array (rule 4.4).
+    /// array.
     /// </summary>
     public override bool IsMutablePlace => true;
 }

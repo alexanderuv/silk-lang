@@ -5,7 +5,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// Reads a field, or a .NET constant. A constant is not a literal: its <see cref="BoundExpression.ConstantValue"/>
-/// is <see langword="null"/>, so it keeps its type and is known only where it is emitted (rule 10.5.1).
+/// is <see langword="null"/>, so it keeps its type and is known only where it is emitted.
 /// </summary>
 /// <param name="syntax">The syntax of the read.</param>
 /// <param name="field">The field.</param>

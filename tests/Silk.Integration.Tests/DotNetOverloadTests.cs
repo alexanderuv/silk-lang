@@ -308,7 +308,7 @@ public sealed class DotNetOverloadTests
 
     /// <summary>
     /// The members of a .NET interface come before those of the interfaces that it extends, also on a value of an interface
-    /// that extends them both. Those of unrelated interfaces rank equally (rule 4.17.6).
+    /// that extends them both. Those of unrelated interfaces rank equally.
     /// </summary>
     [Fact]
     public Task ExtendingInterface_ComesFirst() => AssertBodyRunsAsync("""
@@ -364,8 +364,7 @@ public sealed class DotNetOverloadTests
 
     /// <summary>
     /// A method that several interfaces declare is one method, also through an interface of another assembly. The call is one
-    /// of the declaration with the most specific type, or of the first in the order in which the interfaces are listed (rules
-    /// 4.9.1 and 4.17.6).
+    /// of the declaration with the most specific type, or of the first in the order in which the interfaces are listed.
     /// </summary>
     [Fact]
     public Task MethodOfUnrelatedInterfaces_IsOneMethod() => AssertBodyRunsAsync("""
@@ -387,7 +386,7 @@ public sealed class DotNetOverloadTests
 
     /// <summary>
     /// The parameter names of each declaration work, and the call is one of the first that has them, as in C#. One with a less
-    /// specific type gives only its names, and so does one without the default value that the call uses (rules 4.9.3 and 4.17.6).
+    /// specific type gives only its names, and so does one without the default value that the call uses.
     /// </summary>
     [Fact]
     public Task MethodOfUnrelatedInterfaces_HasTheParameterNamesOfEach() => AssertBodyRunsAsync("""
@@ -407,8 +406,7 @@ public sealed class DotNetOverloadTests
         """);
 
     /// <summary>
-    /// A call has the most specific type also when the default value that it uses is of another declaration (rules 4.9.1, 4.9.3
-    /// and 4.17.6).
+    /// A call has the most specific type also when the default value that it uses is of another declaration.
     /// </summary>
     [Fact]
     public Task DefaultValueOfALessSpecificDeclaration_KeepsTheType() => AssertBodyRunsAsync("""
@@ -421,7 +419,7 @@ public sealed class DotNetOverloadTests
 
     /// <summary>
     /// A call leaves the method out only where an interface that extends each of its interfaces has one that fits, and it is
-    /// still the declaration with the most specific type (rule 4.17.6).
+    /// still the declaration with the most specific type.
     /// </summary>
     [Fact]
     public Task MethodOfUnrelatedInterfaces_CountsForEach() => AssertBodyRunsAsync("""
@@ -431,8 +429,7 @@ public sealed class DotNetOverloadTests
         """, "IFirstDeck 1, IFirstDeck 2, 3\n");
 
     /// <summary>
-    /// Methods whose parameters differ by <c>ref</c> and <c>out</c> are separate ones, which a call tells apart by name
-    /// (rule 4.17.6).
+    /// Methods whose parameters differ by <c>ref</c> and <c>out</c> are separate ones, which a call tells apart by name.
     /// </summary>
     [Fact]
     public Task MethodsThatDifferByOut_AreNotOneMethod() => AssertBodyRunsAsync("""
@@ -444,7 +441,7 @@ public sealed class DotNetOverloadTests
 
     /// <summary>
     /// Of the indexers of several interfaces, the one with the accessors of all the others is used, in whatever order they are
-    /// listed (rule 4.17.6).
+    /// listed.
     /// </summary>
     [Fact]
     public Task IndexerWithTheAccessorsOfTheOthers_IsUsed() => AssertBodyRunsAsync("""
@@ -458,7 +455,7 @@ public sealed class DotNetOverloadTests
 
     /// <summary>
     /// An indexer that several interfaces declare is one indexer too, and the one with a setter comes first where the types are
-    /// the same (rules 4.9.1 and 4.17.6).
+    /// the same.
     /// </summary>
     [Fact]
     public Task IndexerOfUnrelatedInterfaces_IsOneIndexer() => AssertBodyRunsAsync("""
@@ -478,7 +475,7 @@ public sealed class DotNetOverloadTests
 
     /// <summary>
     /// Where only a hidden method has the parameter name, the call is an error about the member that hides it, also beside the
-    /// declarations of unrelated interfaces (rule 4.17.6).
+    /// declarations of unrelated interfaces.
     /// </summary>
     [Theory]
     [InlineData("Tune(band: 1)", "SILK2072 2:24: 'IHidingDeck.Tune' is static; use it through the type 'IHidingDeck'")]
@@ -486,7 +483,7 @@ public sealed class DotNetOverloadTests
     public void HiddenMethodBesideUnrelatedInterfaces_IsNotCalled(string call, string expected) => AssertErrors($"DeckMaker.MakeHiding().{call}", expected);
 
     /// <summary>
-    /// The other declarations are still one method beside one that is hidden (rule 4.17.6).
+    /// The other declarations are still one method beside one that is hidden.
     /// </summary>
     [Fact]
     public Task UnrelatedInterfacesBesideAHiddenMethod_AreOneMethod() => AssertBodyRunsAsync("""

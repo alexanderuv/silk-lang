@@ -475,6 +475,8 @@ public sealed class BinderBrokenImplementationTests
     [InlineData("func F(n: ): Int = 1", "let P: = 1")]
     [InlineData("open func F(n: Int) Int { return 1 }", "open let P Int = 1")]
     [InlineData("public F(n: Int): Int = 1", "public P: Int = 1")]
+    // The checks go by name, whatever the visibility.
+    [InlineData("private func F(n: ): Int = 1", "private let P: = 1")]
     public void MemberWithASyntaxErrorInABaseClass_IsReportedAlone(string method, string property)
     {
         foreach (var subclass in new[] { "class C : B(), I", "open class M : B()\nclass C : M(), I", "abstract class M : B(), I\nclass C : M()" })

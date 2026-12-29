@@ -8,7 +8,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// Members of a value of a reference type that a test has narrowed to a struct. What the value could do before the test, it does
-/// with the same effect after it, so a member that it had already runs on the object and not on a copy (rule 7.12.2).
+/// with the same effect after it, so a member that it had already runs on the object and not on a copy.
 /// </summary>
 internal sealed partial class Binder
 {

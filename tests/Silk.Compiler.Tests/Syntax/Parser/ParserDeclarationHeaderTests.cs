@@ -13,7 +13,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
 /// A declaration's header continues over lines until its body opens or the declaration is
-/// complete (rule 4.3.7).
+/// complete.
 /// </summary>
 public sealed class ParserDeclarationHeaderTests
 {

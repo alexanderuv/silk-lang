@@ -7,8 +7,8 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Function declaration rules: return-type inference for expression bodies
-/// (spec 3.6), parameter types (rule 4.16) and entry-point validation.
+/// Function declaration rules: return-type inference for expression bodies,
+/// parameter types and entry-point validation.
 /// </summary>
 public sealed class BinderFunctionDeclarationTests
 {

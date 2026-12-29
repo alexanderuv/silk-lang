@@ -7,7 +7,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// The classes that a program declares: their symbols, what the names in them mean, and the errors
-/// about them (sections 4.3, 4.4 and 4.9). The forms that come later are each reported once.
+/// about them. The forms that come later are each reported once.
 /// </summary>
 public sealed class BinderClassTests
 {

@@ -7,7 +7,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// The interfaces of a type in another Silk assembly have the order of the source, as in one program. The order says which
-/// members an error names first, and which declaration a use takes when several fit (rule 4.17.6).
+/// members an error names first, and which declaration a use takes when several fit.
 /// </summary>
 public sealed class LibraryInterfaceOrderTests
 {

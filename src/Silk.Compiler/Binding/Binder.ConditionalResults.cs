@@ -90,7 +90,7 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Gets the right operand of a <c>??</c> that <paramref name="value"/> is the text of, or null if the operand is (rule 7.6.1), or
+    /// Gets the right operand of a <c>??</c> that <paramref name="value"/> is the text of, or null if the operand is, or
     /// <see langword="null"/> if it is no such text.
     /// </summary>
     private static BoundExpression? OperandOfText(BoundExpression value)

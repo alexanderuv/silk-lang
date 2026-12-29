@@ -176,7 +176,7 @@ internal sealed class ReferenceSet
     /// <param name="type">The handle. For a constructed type, the result is its generic definition.</param>
     /// <param name="includesInternal">
     /// Whether the result can be a type of another assembly that is not public, which no signature of a public member has. A class
-    /// can still implement a member of such an interface (runtime semantics 10.13).
+    /// can still implement a member of such an interface.
     /// </param>
     /// <returns>The type, or <see langword="null"/> if the references do not have it.</returns>
     public MetadataTypeSymbol? ResolveType(ReferenceAssembly assembly, MetadataReader reader, EntityHandle type, bool includesInternal = false)

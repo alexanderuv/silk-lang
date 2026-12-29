@@ -135,7 +135,7 @@ public sealed class IntegerTypeTests
     }
 
     [Fact]
-    public async Task LiteralTyping_FollowsRule51()
+    public async Task LiteralWithoutSuffix_IsIntOrLong()
     {
         await AssertRunsAsync("""
             func Main() {

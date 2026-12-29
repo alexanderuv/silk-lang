@@ -241,7 +241,7 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// The setter of an override in a Silk interface changes no struct, also when it overrides the default one of a C#
-    /// interface, which can (rule 4.4). So it can be used on any struct, and no copy of the struct is stored back.
+    /// interface, which can. So it can be used on any struct, and no copy of the struct is stored back.
     /// </summary>
     [Fact]
     public Task SetterThatOverridesOneOfACSharpInterface_CanBeUsedOnAnyStruct() => AssertRunsWithLibraryAsync(
@@ -319,7 +319,7 @@ public sealed class LibraryInterfaceTests
     }
 
     /// <summary>
-    /// Of two overrides that do not override each other, a use names the one that says the most (rule 4.9.1).
+    /// Of two overrides that do not override each other, a use names the one that says the most.
     /// </summary>
     [Theory]
     [InlineData("M, N")]
@@ -377,7 +377,7 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// An explicit implementation in an interface that only the library base class lists keeps running, also where a method of
-    /// a class in between has the name (rules 4.10.3 and 4.10.6). No type here lists that interface.
+    /// a class in between has the name. No type here lists that interface.
     /// </summary>
     [Fact]
     public Task ExplicitImplementationThatABaseClassHas_KeepsRunningWhereTheInterfaceIsListedAgain() => AssertRunsWithLibraryAsync(
@@ -415,7 +415,7 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// A class of the program implements the members of an interface that only its abstract library base class has, as in one
-    /// program (rule 4.10.3). A method that is unrelated to an explicit implementation does not replace it, although .NET
+    /// program. A method that is unrelated to an explicit implementation does not replace it, although .NET
     /// would take it there.
     /// </summary>
     [Fact]
@@ -712,10 +712,10 @@ public sealed class LibraryInterfaceTests
         "SILK2315 1:22: 'Kinds' implements 'Named.F' only for 'Named'; use it on '(k as Named)'",
         "SILK2315 1:27: 'Kinds' implements 'D.F' only for 'D'; use it on '(k as D)'",
         "SILK2065 1:51: The type 'Kinds' has no member named 'F'")]
-    // One error for both of the methods that an interface overrides together (rule 4.10.7).
+    // One error for both of the methods that an interface overrides together.
     [InlineData("class C : Gets { let X: Int = 1 }",
         "SILK2330 1:22: The getter of 'C.X' cannot implement the method 'Get1.get_X'; implement it explicitly, as 'override func Get1.get_X'")]
-    // No property or method fits the others (rule 4.9.1).
+    // No property or method fits the others.
     [InlineData("func G(v: Vs, w: Ws) { v.V.Length; v.V = 1; w.V; w.F() }",
         "SILK2227 1:26: 'V' is ambiguous between 'V2.V' and 'V1.V'; convert the value to one of these interfaces first",
         "SILK2227 1:38: 'V' is ambiguous between 'V2.V' and 'V1.V'; convert the value to one of these interfaces first",
@@ -778,7 +778,7 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// A class whose base classes implement members apart must implement them again if it lists an interface of the library
-    /// that joins them (rule 4.10.6).
+    /// that joins them.
     /// </summary>
     [Theory]
     [InlineData("override func F() = \"C2\"; override let P = 2", "J")]
@@ -893,8 +893,7 @@ public sealed class LibraryInterfaceTests
     }
 
     /// <summary>
-    /// A public member of a base class that is not from Silk is no second implementation: that class has the interface itself
-    /// (rule 4.10.3).
+    /// A public member of a base class that is not from Silk is no second implementation: that class has the interface itself.
     /// </summary>
     [Theory]
     [InlineData("public open class C : MemoryStream(), IDisposable, B { override func B.Dispose() { Print(\"B\") } }", "class D : C(), J")]
@@ -974,7 +973,7 @@ public sealed class LibraryInterfaceTests
         TestReferences.WithLibrary);
 
     /// <summary>
-    /// The public member of a class of the library comes before the explicit default for a part of the joined member (rule 4.11).
+    /// The public member of a class of the library comes before the explicit default for a part of the joined member.
     /// </summary>
     [Fact]
     public Task PublicMemberOfTheLibraryForAPartOfAJoinedMember_ComesBeforeAnExplicitDefault() => AssertRunsWithLibraryAsync(
@@ -994,7 +993,7 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// What a class of the library implements for one interface only is no implementation of another interface that a subclass
-    /// lists, also where an abstract class of the library left the member out (rule 4.10.6).
+    /// lists, also where an abstract class of the library left the member out.
     /// </summary>
     [Theory]
     [InlineData("public abstract class C0 : B; public open class C : C0(), B { override func B.F() = \"C\"; override let B.P = 1 }", "class D : C(), I")]
@@ -1016,7 +1015,7 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// A public member of a class of the library implements one of a .NET interface for a subclass that lists the interface,
-    /// also where the .NET base class of the library class implements that explicitly (rule 4.10.3).
+    /// also where the .NET base class of the library class implements that explicitly.
     /// </summary>
     [Theory]
     [InlineData("open class C : Hermit(), CB { override func Dispose() { Print(\"C\") }; override let Target: String = \"C\" }", "class D : C(), CJ")]
@@ -1141,7 +1140,7 @@ public sealed class LibraryInterfaceTests
     /// <summary>
     /// A .NET base class can implement a member of its own interface explicitly, and a like one of an interface that only a
     /// class of Silk lists with a public member. A class that joins the two must implement them again, also if it is the first
-    /// to list that interface (rule 4.10.6).
+    /// to list that interface.
     /// </summary>
     [Theory]
     [InlineData("public open class C : OpenWorker(), B", "class D : C(), J", "J.Work(Int): String")]
@@ -1454,7 +1453,7 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// .NET does not match the accessors of a class with an override in an interface, only with what it overrides, whose type is
-    /// another one here (rule 4.10.7).
+    /// another one here.
     /// </summary>
     [Fact]
     public Task AccessorNamedLikeAnOverrideOfTheLibrary_IsApartFromIt() => AssertRunsWithLibraryAsync(
@@ -1478,7 +1477,7 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// An explicit implementation in an interface of the library keeps running beside a member of the other kind below an
-    /// abstract class (rule 4.10.7), whether that is an accessor or a method.
+    /// abstract class, whether that is an accessor or a method.
     /// </summary>
     [Fact]
     public Task MemberOfTheOtherKindBelowAnAbstractClass_LeavesTheExplicitImplementation() => AssertRunsWithLibraryAsync(
@@ -1537,8 +1536,8 @@ public sealed class LibraryInterfaceTests
         """);
 
     /// <summary>
-    /// A property of C# that may be null has another type than one that is never null, so with a setter neither fits both
-    /// (rule 4.9.1). Without one, the one that is never null does. Two that may be null have the same type.
+    /// A property of C# that may be null has another type than one that is never null, so with a setter neither fits both.
+    /// Without one, the one that is never null does. Two that may be null have the same type.
     /// </summary>
     [Theory]
     [InlineData("func F(label: IAnyLabel) = label.Note + label.Label",
@@ -1552,8 +1551,8 @@ public sealed class LibraryInterfaceTests
         => AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}", expected);
 
     /// <summary>
-    /// A member of C# that may be null does not implement one of Silk, which is never null (rule 4.10.3), also where .NET would
-    /// take it. It wins over a default all the same (rule 4.11).
+    /// A member of C# that may be null does not implement one of Silk, which is never null, also where .NET would
+    /// take it. It wins over a default all the same.
     /// </summary>
     [Theory]
     [InlineData("class C : SilentTape(), Player", "SILK2198 1:22: 'C' does not implement 'Player.Play(): String' and 'Player.Title: String'")]
@@ -1742,8 +1741,7 @@ public sealed class LibraryInterfaceTests
     }
 
     /// <summary>
-    /// A method of a class that does not list the interface must be marked <c>override</c> like one of a class of the library
-    /// (rule 4.9).
+    /// A method of a class that does not list the interface must be marked <c>override</c> like one of a class of the library.
     /// </summary>
     [Fact]
     public void MethodForAnOverrideThatTheLibraryLeavesOut_MustBeMarkedOverride()
@@ -1757,8 +1755,8 @@ public sealed class LibraryInterfaceTests
     }
 
     /// <summary>
-    /// A member that is not <c>public</c> wins over a default, but only an explicit implementation makes the class compile
-    /// (rule 4.11). An <c>internal</c> one of a library is not there for the class, so the default runs.
+    /// A member that is not <c>public</c> wins over a default, but only an explicit implementation makes the class compile.
+    /// An <c>internal</c> one of a library is not there for the class, so the default runs.
     /// </summary>
     [Fact]
     public async Task MemberThatIsNotPublic_NeedsAnExplicitImplementationBesideIt()

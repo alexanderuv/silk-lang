@@ -10,7 +10,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The call of the constructor of a base class (rule 4.7.2): in the header of a class with a primary constructor or
+/// The call of the constructor of a base class: in the header of a class with a primary constructor or
 /// without any, and with <c>super(...)</c>, which may be left out, in the header of each constructor of any other class.
 /// </summary>
 internal sealed partial class Binder
@@ -174,7 +174,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the constructors of <paramref name="baseType"/> that the code in <paramref name="scope"/>, a constructor
-    /// of a subclass, can call on its object, also those that are <c>protected</c> (rule 4.5.6).
+    /// of a subclass, can call on its object, also those that are <c>protected</c>.
     /// </summary>
     private Candidates BaseConstructorsOf(NamedTypeSymbol baseType, Scope scope)
     {

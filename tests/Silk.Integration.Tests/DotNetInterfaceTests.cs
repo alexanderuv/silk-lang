@@ -5,7 +5,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Classes, structs and interfaces of a program that have interfaces of .NET (rules 4.9 to 4.10.5 and 10.5.4).
+/// Classes, structs and interfaces of a program that have interfaces of .NET.
 /// </summary>
 public sealed class DotNetInterfaceTests
 {
@@ -48,7 +48,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// A class, a struct and a class that inherits every member implement a .NET interface with a method, a computed property
-    /// and a constructor property. The inherited members can be virtual or not, of the program or of .NET (rule 4.10).
+    /// and a constructor property. The inherited members can be virtual or not, of the program or of .NET.
     /// </summary>
     [Fact]
     public Task Members_AreImplementedInEveryWay()
@@ -98,8 +98,8 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
-    /// The default members of a C# interface need not be implemented, and are used on the class or struct and in it (rule
-    /// 4.10.3). An override takes the place of one, also for C#.
+    /// The default members of a C# interface need not be implemented, and are used on the class or struct and in it.
+    /// An override takes the place of one, also for C#.
     /// </summary>
     [Fact]
     public Task DefaultMembers_AreInheritedAndOverridden()
@@ -191,7 +191,7 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
-    /// One member implements an interface member and the more general one that it hides (rule 4.9.1).
+    /// One member implements an interface member and the more general one that it hides.
     /// </summary>
     [Fact]
     public Task HiddenInterfaceMember_IsImplementedWithTheOneThatHidesIt()
@@ -212,7 +212,7 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
-    /// A default runs on a copy of a struct, so one that may call a <c>mutating</c> member is an error (rule 4.4.1.2).
+    /// A default runs on a copy of a struct, so one that may call a <c>mutating</c> member is an error.
     /// </summary>
     [Fact]
     public void DefaultThatMayChangeACopyOfAStruct_IsAnError()
@@ -260,7 +260,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// The methods of a .NET interface come before those of the interfaces that it extends, on a type of the program as on a value
-    /// of the interface, in whatever order it lists them (rule 4.17.6).
+    /// of the interface, in whatever order it lists them.
     /// </summary>
     [Fact]
     public Task ExtendingDotNetInterface_ComesFirst()
@@ -295,7 +295,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// A method that a type has from several .NET interfaces counts for each of them, so an interface that extends only one of
-    /// these does not come before it (rule 4.17.6).
+    /// these does not come before it.
     /// </summary>
     [Theory]
     [InlineData("IWideDial, IKnob")]
@@ -321,7 +321,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// A type of the program has a method of several .NET interfaces as one method, with the parameter names of each. An override
-    /// replaces them all (rule 4.17.6).
+    /// replaces them all.
     /// </summary>
     [Fact]
     public void MethodOfSeveralDotNetInterfaces_HasTheParameterNamesOfEach()
@@ -340,7 +340,7 @@ public sealed class DotNetInterfaceTests
             "SILK2047 6:15: 'Mine.Play' has no parameter named 'rate'");
 
     /// <summary>
-    /// On <c>super</c>, an abstract method of a .NET interface leaves out no default that fits (rule 5.5.9).
+    /// On <c>super</c>, an abstract method of a .NET interface leaves out no default that fits.
     /// </summary>
     [Fact]
     public Task AbstractOverloadOfADotNetInterface_LeavesOutNoDefaultOnSuper()
@@ -391,7 +391,7 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
-    /// A default runs on a copy of the struct, and so do the default values of a method (rule 4.4.1.2). They can call the
+    /// A default runs on a copy of the struct, and so do the default values of a method. They can call the
     /// <c>mutating</c> implementation of a member of a .NET interface.
     /// </summary>
     [Fact]
@@ -450,7 +450,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// A .NET interface takes the body away from a member that a base class has only as a default, so the class must implement it
-    /// again (rules 4.10.4 and 10.5.4), whether it lists the interface itself, through one of Silk or beside the first. The
+    /// again, whether it lists the interface itself, through one of Silk or beside the first. The
     /// classes below one that has been reported are not reported again.
     /// </summary>
     [Fact]
@@ -486,8 +486,8 @@ public sealed class DotNetInterfaceTests
             "SILK2225 16:23: 'M' cannot inherit both 'K.Value' and 'ICell.Value' because no return type fits both");
 
     /// <summary>
-    /// A base class that has been reported because a member which it inherits wins over the default, but does not implement it
-    /// (rule 4.11), had no default to lose, so nothing more is reported below it. A <c>private</c> member does not win.
+    /// A base class that has been reported because a member which it inherits wins over the default, but does not implement it,
+    /// had no default to lose, so nothing more is reported below it. A <c>private</c> member does not win.
     /// </summary>
     [Fact]
     public void DefaultThatDoesNotRunInTheBaseClass_IsNotTakenAway()
@@ -561,7 +561,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// A type cannot have an interface that takes the body away from a member which Silk cannot declare or implement, whether a
-    /// base class has the body or not (rule 10.5.4), unless another interface or the .NET base class implements the member.
+    /// base class has the body or not, unless another interface or the .NET base class implements the member.
     /// </summary>
     [Fact]
     public void BodyOfAnUndeclarableMemberThatADotNetInterfaceTakesAway_IsReportedWithTheReason()
@@ -597,7 +597,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// A type cannot have an interface that requires a member which Silk cannot declare yet, and the error names the member and
-    /// the reason (rule 10.5.4). Nothing more is reported about the type.
+    /// the reason. Nothing more is reported about the type.
     /// </summary>
     [Theory]
     [InlineData("IEvent", "IEvent.Changed", "Silk cannot declare events yet")]
@@ -653,7 +653,7 @@ public sealed class DotNetInterfaceTests
             "SILK2226 6:11: 'H' cannot implement 'IOrigin.Value' because its type and the type of 'INumberOrigin.Value' differ by boxing, which is not yet supported");
 
     /// <summary>
-    /// An interface of the program extends .NET ones, and its types are used through either (rule 4.10.3).
+    /// An interface of the program extends .NET ones, and its types are used through either.
     /// </summary>
     [Fact]
     public Task InterfaceOfTheProgram_ExtendsDotNetInterfaces()
@@ -796,7 +796,7 @@ public sealed class DotNetInterfaceTests
             "1\n2\n3\n");
 
     /// <summary>
-    /// A member that a .NET interface gives another body, or takes the body of, is overridden like any other (rule 4.11).
+    /// A member that a .NET interface gives another body, or takes the body of, is overridden like any other.
     /// </summary>
     [Fact]
     public Task MemberThatADotNetInterfaceOverrides_IsOverridden()
@@ -839,7 +839,7 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
-    /// When several interfaces give a member a body, at least one of them of .NET, the type must override it (rule 4.11). The
+    /// When several interfaces give a member a body, at least one of them of .NET, the type must override it. The
     /// body that a .NET interface gives the member of another cannot be used with <c>super</c> yet.
     /// </summary>
     [Fact]
@@ -873,7 +873,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// An explicit default of Silk beside what a .NET interface makes of the same member is an error also where the class has a
-    /// member of that name (rule 4.11): it is unrelated, so .NET would find several implementations, or none. The class can
+    /// member of that name: it is unrelated, so .NET would find several implementations, or none. The class can
     /// only implement the member explicitly, because its name is taken.
     /// </summary>
     [Fact]
@@ -955,7 +955,7 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
-    /// Several bodies for a member that may be null, or that Silk cannot declare (rule 10.5.4), beside an inherited one with its
+    /// Several bodies for a member that may be null, or that Silk cannot declare, beside an inherited one with its
     /// name that .NET does not take for it. A property with a setter must take null as well.
     /// </summary>
     [Fact]
@@ -1055,7 +1055,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// What a C# base class implements for its own interface comes before every body in an interface, so there is nothing to
-    /// choose, whatever members the classes of Silk have (rule 4.11).
+    /// choose, whatever members the classes of Silk have.
     /// </summary>
     [Fact]
     public Task SeveralBodiesBelowADotNetClassThatImplementsTheMember_AreNoConflict()
@@ -1093,7 +1093,7 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
-    /// The type can only override the member if nothing else that it has or inherits has the name (rule 4.9.4). A
+    /// The type can only override the member if nothing else that it has or inherits has the name. A
     /// <c>private</c> member of a base class is not inherited.
     /// </summary>
     [Fact]
@@ -1151,7 +1151,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// A property without a setter whose body another .NET interface has is not abstract on <c>super</c>, so an assignment lacks
-    /// only the setter. One that has no body anywhere is abstract, whatever is done with it (rule 5.5.9).
+    /// only the setter. One that has no body anywhere is abstract, whatever is done with it.
     /// </summary>
     [Fact]
     public void PropertyWithoutASetterOnSuper_IsReportedAsAbstractOnlyWithoutABody()
@@ -1175,7 +1175,7 @@ public sealed class DotNetInterfaceTests
             "SILK2015 8:77: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler");
 
     /// <summary>
-    /// The type must also override a member that Silk cannot declare, so it cannot have both interfaces (rules 4.11 and 10.5.4).
+    /// The type must also override a member that Silk cannot declare, so it cannot have both interfaces.
     /// One that may be null can be overridden.
     /// The types that inherit from it are not reported again.
     /// </summary>
@@ -1212,7 +1212,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// A class that lists again an interface which its .NET base class implements keeps that implementation, also one that no
-    /// program can name. A member that a class of the program declares comes before it (runtime semantics 10.13).
+    /// program can name. A member that a class of the program declares comes before it.
     /// </summary>
     [Fact]
     public Task InterfaceOfTheDotNetBaseClass_IsListedAgain()
@@ -1394,7 +1394,7 @@ public sealed class DotNetInterfaceTests
             "SILK2187 8:20: Cannot extend 'IGuarded' because its abstract member 'Guard' is not accessible");
 
     /// <summary>
-    /// A member that another interface gives a body is not required, whatever its visibility is (rule 10.5.4).
+    /// A member that another interface gives a body is not required, whatever its visibility is.
     /// </summary>
     [Fact]
     public Task InaccessibleMemberThatAnotherInterfaceImplements_IsNotRequired()
@@ -1710,7 +1710,7 @@ public sealed class DotNetInterfaceTests
             "SILK2068 6:21: 'Fader.Volume' needs generic types, which is not yet supported by the compiler");
 
     /// <summary>
-    /// C# declares a default value in the class and in the interface. A call has that of its receiver's type (rule 4.9.3).
+    /// C# declares a default value in the class and in the interface. A call has that of its receiver's type.
     /// </summary>
     [Fact]
     public Task DefaultValuesOfTheDotNetBaseClass_ComeBeforeThoseOfItsInterface()
@@ -1769,7 +1769,7 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
-    /// A default setter of a C# interface can be used on any struct that is <c>readonly</c> (rules 4.4 and 4.5), and no copy
+    /// A default setter of a C# interface can be used on any struct that is <c>readonly</c>, and no copy
     /// of the struct is stored back, because the setter does not change it. A copy of any other struct is.
     /// </summary>
     [Fact]
@@ -1845,8 +1845,7 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
-    /// Of two properties that an interface inherits, a use has the one whose type fits the other, also if that one is of .NET
-    /// (rule 4.9.1).
+    /// Of two properties that an interface inherits, a use has the one whose type fits the other, also if that one is of .NET.
     /// </summary>
     [Fact]
     public Task PropertyOfADotNetInterfaceWithAMoreSpecificType_IsTheOneToUse()
@@ -1890,7 +1889,7 @@ public sealed class DotNetInterfaceTests
             "SILK2227 6:28: 'DayOfWeek' is ambiguous between 'IClock.DayOfWeek' and 'ICalendar.DayOfWeek'; convert the value to one of these interfaces first");
 
     /// <summary>
-    /// A member that implements a .NET one follows the same rules as for a Silk interface (rules 4.9.1 to 4.10.5).
+    /// A member that implements a .NET one follows the same rules as for a Silk interface.
     /// </summary>
     [Theory]
     [InlineData("class C : Hidden(), IDisposable; open class Hidden { protected func Dispose() { } }", "SILK2340 2:21: 'Hidden.Dispose' cannot implement 'IDisposable.Dispose' because it is protected; implement it explicitly, as 'override func IDisposable.Dispose'")]
@@ -1906,7 +1905,7 @@ public sealed class DotNetInterfaceTests
         => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", errors);
 
     /// <summary>
-    /// A type does not inherit the static members of its interfaces, which are used through the interface (rule 4.10.3).
+    /// A type does not inherit the static members of its interfaces, which are used through the interface.
     /// </summary>
     [Fact]
     public void StaticMembersOfAnInterface_AreNotInherited() => AssertDiagnostics(
@@ -1947,8 +1946,8 @@ public sealed class DotNetInterfaceTests
         "SILK2068 4:30: 'ISignals.Rang' needs events, which is not yet supported by the compiler");
 
     /// <summary>
-    /// A subclass in another assembly that can be created must implement the interface members that an abstract class leaves out
-    /// (rules 4.10 and 4.24), also where a class between the two is abstract. Those of an interface that the program cannot use
+    /// A subclass in another assembly that can be created must implement the interface members that an abstract class leaves out,
+    /// also where a class between the two is abstract. Those of an interface that the program cannot use
     /// are members of the class.
     /// </summary>
     [Fact]

@@ -6,7 +6,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// How overloads, branches and comparisons treat classes and interfaces of the program that are related, and those
-/// that are not (rules 4.17.2, 5.5.4, 5.5.4.1, 5.5.6, 5.9.2 and 5.10.5).
+/// that are not.
 /// </summary>
 public sealed class BinderRelatedTypeTests
 {
@@ -148,7 +148,7 @@ public sealed class BinderRelatedTypeTests
 
     /// <summary>
     /// The operands of <c>==</c> convert to the wider of their types and stay in their order, so that
-    /// <c>Equals</c> of the left one is called (rule 5.5.4.1).
+    /// <c>Equals</c> of the left one is called.
     /// </summary>
     [Theory]
     [InlineData("dog", "animal", "Animal")]

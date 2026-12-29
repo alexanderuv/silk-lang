@@ -10,7 +10,7 @@ namespace Silk.Compiler.Analysis;
 
 /// <summary>
 /// The code that <see cref="FlowAnalysis"/> leaves out, because it has a syntax or binding error in it or uses something whose type is
-/// unknown because of an error elsewhere (rule 6.29). Each function, method, accessor, default value and initializer at the top level
+/// unknown because of an error elsewhere. Each function, method, accessor, default value and initializer at the top level
 /// counts by itself. So does the code that creates the objects of a type, with the header of the type, the declarations of its properties
 /// and its broken members.
 /// </summary>

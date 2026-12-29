@@ -7,7 +7,7 @@ namespace Silk.Compiler.Tests.Analysis;
 
 /// <summary>
 /// Flow analysis reports nothing about code that has a syntax or binding error in it, or that uses something whose type is unknown
-/// because of an error elsewhere (rule 6.29).
+/// because of an error elsewhere.
 /// </summary>
 public sealed class CodeWithErrorsTests
 {

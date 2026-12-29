@@ -5,8 +5,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members of base classes that an abstract member takes the place of, which an abstract class has for one that it leaves out
-/// (runtime semantics 10.13). A class like that has a bridge from the one to the other, because what overrides the first in the
+/// The members of base classes that an abstract member takes the place of, which an abstract class has for one that it leaves out.
+/// A class like that has a bridge from the one to the other, because what overrides the first in the
 /// program overrides both. In .NET they stay two, so that a subclass can run something else for each.
 /// </summary>
 internal sealed partial class Binder

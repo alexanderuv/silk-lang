@@ -42,7 +42,7 @@ public sealed class BinderStaticCallTests
     [Fact]
     public void Variable_HidesATypeOfItsName_ButAFunctionDoesNot()
     {
-        // Rule 6.26.3: the name means the variable, whether its type has a member Max, as Int does, or not.
+        // The name means the variable, whether its type has a member Max, as Int does, or not.
         AssertSingleError("""
             func Main() {
                 let Math = 1

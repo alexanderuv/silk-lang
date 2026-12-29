@@ -389,7 +389,7 @@ public sealed class BinderWhenSubjectTests
         $"SILK2016 2:{column}: An expression of type 'Nothing' does not produce a value");
 
     /// <summary>
-    /// A subject that has a type but never completes is no mistake itself, so the body of the first entry is reported (rule 6.28).
+    /// A subject that has a type but never completes is no mistake itself, so the body of the first entry is reported.
     /// </summary>
     [Theory]
     [InlineData("throw Exception()")]
