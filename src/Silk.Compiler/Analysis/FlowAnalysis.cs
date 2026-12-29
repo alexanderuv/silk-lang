@@ -343,8 +343,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
             analysis._constructor = constructor.Symbol;
             analysis._code = earlyReads?.CodeOf(constructor.Symbol);
-            // The body comes after the initializers, and is reported only if nothing before it is for the same reason. Initializers that
-            // only other constructors reach say nothing about the body of one whose own base call never ends.
+            // The body comes after the initializers, and is not reported again if the first code after the end of the path was one of
+            // them. A statement in an 'init' block that could be entered is not that code, see LeaveBlock. Initializers that only
+            // other constructors reach say nothing about the body of one whose own base call never ends.
             var followsInitializers = called.End.IsReachable || !areInitializersReached;
             analysis._state = followsInitializers ? initialized.Clone() : called.End;
             analysis._mayReportUnreachable = called.MayReportUnreachable && (!followsInitializers || mayReportAfterInitializers);

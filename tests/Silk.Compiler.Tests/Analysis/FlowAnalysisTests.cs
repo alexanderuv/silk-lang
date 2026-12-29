@@ -465,6 +465,38 @@ public sealed class FlowAnalysisTests
         => AssertMarkedUnreachable("", $"open class Base(n: Int) {{\n}}\n{declaration}");
 
     /// <summary>
+    /// An <c>init</c> block that can be entered has a first unreachable statement of its own, so the first code after the block is
+    /// reported as well: the next initializer, or else the body of the constructor (rule 6.28).
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        class C {
+            init {
+                Fail()
+                ^Print("own block")
+            }
+            let P: Int = ^1
+            init() {
+                Print("body")
+            }
+        }
+        """)]
+    [InlineData("""
+        class C {
+            init {
+                if Fail() {
+                    ^Print("own block")
+                }
+            }
+            init() {
+                ^Print("body")
+            }
+        }
+        """)]
+    public void CodeAfterAnInitBlockWithAnUnreachableStatement_IsReportedToo(string declaration)
+        => AssertMarkedUnreachable("", declaration);
+
+    /// <summary>
     /// The code that creates an object is checked as one, so another error in it is reported alone (rule 6.29).
     /// </summary>
     [Fact]
