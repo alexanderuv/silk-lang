@@ -490,7 +490,7 @@ internal sealed partial class Binder
     private bool CheckOverrideTypeOnceKnown(ValueSymbol member, ValueSymbol overridden)
     {
         // No type fits the member and those of the interfaces, so the one that is chosen cannot be right.
-        if (member.ContainingType is DeclaredTypeSymbol type && ImplementedBy(member).Any(implemented => IsInConflict(type, implemented)))
+        if (member.ContainingType is DeclaredTypeSymbol type && ImplementedBy(member).Any(implemented => _unknownMembers.IsInConflict(type, implemented)))
             return true;
 
         var isInferred = IsTypeInferred(member);
