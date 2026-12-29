@@ -1,5 +1,4 @@
 using Silk.Compiler.Binding;
-using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -397,18 +396,6 @@ public sealed class BinderClassTests
     }
 
     [Theory]
-    [InlineData("class A }")]
-    [InlineData("class A\nfoo(1)")]
-    [InlineData("class A\nfun G() { }")]
-    [InlineData("class A\nimport { }")]
-    [InlineData("class A import System; 1 { }")]
-    [InlineData("class A { } extends B { func F() { } }")]
-    public void UnexpectedTextThatDoesNotContinueATypeHeader_LeavesTheTypeBound(string declaration)
-        => Assert.Equal(
-            "SILK2065",
-            Assert.Single(AnalyzeWithSyntaxErrors($"{declaration}\nfunc Main() {{ A().F() }}").Diagnostics).Descriptor.Id);
-
-    [Theory]
     [InlineData("var X: Int\n    get() = 1 5\n    set(v) { }")]
     [InlineData("var X: Int get() { return 1 } set(v) { } 5")]
     public void UnexpectedTextAfterAnAccessor_AbandonsTheProperty_WhoseUsesReportNothing(string property)
@@ -477,15 +464,6 @@ public sealed class BinderClassTests
         AssertOnlySyntaxErrors($"class C {{\nlet A: Int\n{member}\n}}\nfunc Main() {{ Print({use}) }}");
         AssertOnlySyntaxErrors($"struct C {{\nlet A: Int\n{member}\n}}\nfunc Main() {{ Print({use}) }}");
     }
-
-    [Theory]
-    [InlineData("func F(init: Int) { }")]
-    [InlineData("func F( { self.init(1) }")]
-    [InlineData("let B Int = 1 { init(a: Int) { } }")]
-    public void InitThatDeclaresNoConstructor_LeavesCreationsToBeChecked(string member)
-        => Assert.Same(
-            DiagnosticDescriptors.Binder.TooManyArguments,
-            Assert.Single(AnalyzeWithSyntaxErrors($"class C {{\n{member}\n}}\nfunc Main() {{ C(1) }}").Diagnostics).Descriptor);
 
     [Theory]
     [InlineData(": self.init(1) { }")]

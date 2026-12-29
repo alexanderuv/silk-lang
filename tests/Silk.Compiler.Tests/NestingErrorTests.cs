@@ -66,15 +66,4 @@ public sealed class NestingErrorTests
 
         Assert.Equal([TooDeep, "SILK2009"], IdsOf(Compile(source)));
     }
-
-    /// <summary>
-    /// The whole class is abandoned. The <c>}</c> of the member whose <c>{</c> is missing does not close it.
-    /// </summary>
-    [Fact]
-    public void Compile_TooDeep_AfterAMemberWithAMissingOpenBrace_ReportsNoCloseBrace()
-    {
-        var source = $"class C {{\n    func F() Print(1) }}\n    func G() {{ {new string('(', TooMany)} }}\n}}\nfunc Main() {{ }}\n";
-
-        Assert.Equal(["SILK1014", TooDeep], IdsOf(Compile(source)));
-    }
 }

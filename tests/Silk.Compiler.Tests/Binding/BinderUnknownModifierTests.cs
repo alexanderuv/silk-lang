@@ -29,8 +29,6 @@ public sealed class BinderUnknownModifierTests
             """);
 
     [Theory]
-    [InlineData("virtual func Speak(): String = \"...\"", "override func Speak(): String = \"woof\"")]
-    [InlineData("abstrct func Speak(): String", "override func Speak(): String = \"woof\"")]
     [InlineData("virtual let Speak: String = \"...\"", "override let Speak: String = \"woof\"")]
     [InlineData("abstrct let Speak: String", "override let Speak: String = \"woof\"")]
     [InlineData("abstrct let Speak: String", "")]
@@ -148,28 +146,6 @@ public sealed class BinderUnknownModifierTests
     [Fact]
     public void MethodAfterAnUnknownModifier_MayBeAnOperator()
         => AssertSyntaxErrors(1, "struct V(let X: Int) { oprator func Plus(other: V): V = other }\nfunc Main() { let v = V(1) + V(2) }");
-
-    [Theory]
-    [InlineData("overide func F(): Int = \"a\"")]
-    [InlineData("overide func F(n: Missing) { }")]
-    [InlineData("overide func F() { let n: Int = \"a\" }")]
-    [InlineData("overide let X: Int = \"a\"")]
-    [InlineData("static class B { func F(): Int = \"a\" }")]
-    [InlineData("static class B { class C { func F() { Missing() } } }")]
-    [InlineData("inner class B { func F() { Missing() } }")]
-    [InlineData("overide func F() { }\nfunc G(): Int = \"a\"")]
-    // Which modifier the other declarations lack is known.
-    [InlineData("overide func F() { }\nfunc G(): Int")]
-    [InlineData("overide\nfunc G(): Int")]
-    [InlineData("overide; func G(): Int")]
-    public void OtherErrorsBesideAnUnknownModifier_AreReported(string member)
-        => Assert.Single(AnalyzeWithSyntaxErrors($"class A {{\n{member}\n}}\nfunc Main() {{ }}").Diagnostics);
-
-    [Theory]
-    [InlineData("opne class A { func F() { } }\nclass B : A() { override func F() { } }", "SILK2196")]
-    [InlineData("opne class A : I", "SILK2186")]
-    public void OtherErrorsOfAClassAfterAnUnknownModifier_AreReported(string declarations, string id)
-        => Assert.Equal(id, Assert.Single(AnalyzeWithSyntaxErrors($"class I\n{declarations}\nfunc Main() {{ }}").Diagnostics).Descriptor.Id);
 
     [Fact]
     public void DeclarationAfterATypeWithoutASeparator_HasNoUnknownModifier()

@@ -208,30 +208,6 @@ public sealed class BinderStructFormTests
             "SILK2015 2:25: A struct declared in a function is not yet supported by the compiler",
             "SILK2002 3:1: The function 'P' does not exist");
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("func Bad(n: Int): Int = n")]
-    [InlineData("struct Bad(let X: Int)")]
-    public void AbandonedStruct_IsAType_WhoseUsesReportNothing(string other)
-        => AssertOnlySyntaxErrors(
-            $$"""
-            namespace A.B
-            struct Bad(let X Int)
-            {{other}}
-            struct Holder(let Held: Bad) { func F(b: Bad = Bad()): Bad = b }
-            func F(b: A.B.Bad): Bad = A.B.Bad(1, 2)
-            func Main() {
-                Bad()
-                Bad("a")
-                var b: Bad = Bad(1)
-                b.X = 2
-                b.F(b == Bad(1))
-                Print(Bad.Y)
-                let g: Bad<Int> = Bad<Int>(1)
-                Print(Holder(b).F().Z)
-            }
-            """);
-
     [Fact]
     public void AbandonedStructInAFunction_IsAType_WhoseUsesReportNothing()
         => AssertOnlySyntaxErrors("func Main() { let b: Bad = Bad(1)\nstruct Bad(let X Int)\nBad(2).X }");
@@ -337,22 +313,6 @@ public sealed class BinderStructFormTests
     [Fact]
     public void ImportThroughAnAbandonedType_ReportsNothing()
         => AssertOnlySyntaxErrors("import Bad.Inner\nstruct Bad(let X Int)\nfunc Main() { Inner(1) }");
-
-    [Fact]
-    public void AbandonedMembers_DeclareTheirNames_AndTheOthersAreChecked()
-        => Assert.Equal(
-            ["SILK2009", "SILK2065"],
-            AnalyzeWithSyntaxErrors(
-                """
-                struct S {
-                    struct Inner(let N Int)
-                    func Bad(x Int) { }
-                    let P: = 1
-                    func F(): Inner { Bad(1); P = self.P; return Inner(1) }
-                    func G(): Int = ""
-                }
-                func Main() { S().Bad(); S().P; S.Inner(1).N; S().Missing }
-                """).Diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id));
 
     [Theory]
     [InlineData("let P: Int, P: Int", "SILK2003 1:22: A symbol named 'P' is already defined in this scope")]

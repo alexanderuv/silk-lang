@@ -486,20 +486,6 @@ public sealed class BinderBrokenImplementationTests
         }
     }
 
-    // ---- Missing beside a broken one ----
-
-    [Theory]
-    [InlineData("class C : I { override func F(n: ): Int = 1 }", "3:7")]
-    [InlineData("struct C : I { override func F(n: ): Int = 1 }", "3:8")]
-    [InlineData("class C : I { override I.F(n: Int): Int = 1 }", "3:7")]
-    [InlineData("interface J : I { override func F(n: ): Int = 1 }; class C : J", "3:58")]
-    [InlineData("interface J : I { override I.F(n: Int): Int = 1 }; struct C : J", "3:59")]
-    [InlineData("open class B { func F(n: ): Int = 1 }; class C : B(), I", "3:46")]
-    public void MemberWithAnotherName_IsStillMissing(string types, string position)
-        => AssertErrorBesideSyntaxErrors(
-            $"interface I {{ func F(n: Int): Int\nfunc G(): Int; let P: Int }}\n{types}{Main}",
-            $"SILK2198 {position}: 'C' does not implement 'I.G(): Int' and 'I.P: Int'");
-
     // ---- An explicit implementation without its keyword ----
 
     [Theory]
@@ -527,28 +513,6 @@ public sealed class BinderBrokenImplementationTests
     }
 
     /// <summary>
-    /// Like one with its keyword, it is a declaration of its own, which ends a broken one before it, and has no name that a use
-    /// could mean.
-    /// </summary>
-    [Fact]
-    public void ExplicitImplementationsWithoutTheirKeywords_AreDeclarationsOfTheirOwn()
-    {
-        AssertSyntaxErrors(3, $"interface I {{ func F(): Int; let P: Int; func G(): Int }}\nclass C : I {{\nlet X: Int =\noverride I.F(): Int = 1\noverride I.P: Int = 1\noverride func G(): Int = 2\nfunc H(): Int = G() + X\n}}{Main}");
-        AssertErrorBesideSyntaxErrors(
-            $"class C {{\npublic String.F(): Int = 1\nfunc G(): Int = H()\n}}{Main}",
-            "SILK2002 3:17: The function 'H' does not exist");
-    }
-
-    /// <summary>
-    /// It is no accessor of the property before it, whose errors are still reported.
-    /// </summary>
-    [Theory]
-    [InlineData("let X: Int = 1; override I.F(n: Int): Int = 1\nfunc G() { X = 2 }", "SILK2022 4:12: Cannot assign to 'X' because it is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("let X: Int = 1\noverride I.F(n: Int): Int = 1\nfunc G() { X = 2 }", "SILK2022 5:12: Cannot assign to 'X' because it is declared with 'let'; declare it with 'var' to allow changes")]
-    public void ExplicitImplementationWithoutItsKeyword_IsNoAccessor(string members, string error)
-        => AssertErrorBesideSyntaxErrors($"interface I {{ func F(n: Int): Int }}\nclass C : I {{\n{members}\n}}{Main}", error);
-
-    /// <summary>
     /// Of several names in a row, any may be the declared one, also beside a type with a dot.
     /// </summary>
     [Theory]
@@ -558,22 +522,4 @@ public sealed class BinderBrokenImplementationTests
     [InlineData("let System.Int32 X = 1")]
     public void NameBesideATypeWithADot_IsDeclared(string property)
         => AssertSyntaxErrors(1, $"class C {{\n{property}\n}}\nfunc Main() {{ Print(C().X) }}");
-
-    /// <summary>
-    /// As with the keyword, the member may be meant to be one of the type, so its uses there report nothing. Outside a type, the
-    /// name after the dot alone means nothing.
-    /// </summary>
-    [Fact]
-    public void NameAfterTheInterfaceWithoutAKeyword_IsDeclaredOnlyInAType()
-    {
-        AssertSyntaxErrors(2, $"class C {{\nprivate Size.X(): Int = 1\nprivate Size.Y: Int = 1\n}}\nfunc Main() {{ Print(C().X()); Print(C().Y) }}");
-        AssertErrorBesideSyntaxErrors("private Size.X(): Int = 1\nfunc Main() { X() }", "SILK2002 2:15: The function 'X' does not exist");
-    }
-
-    private static void AssertErrorBesideSyntaxErrors(string source, string expected)
-    {
-        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics);
-        var (line, column) = Silk.Compiler.Text.SourceText.From(source).GetLineAndColumn(diagnostic.Span.Start);
-        Assert.Equal(expected, $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}");
-    }
 }

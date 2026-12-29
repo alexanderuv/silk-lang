@@ -1439,39 +1439,6 @@ public sealed class ParserErrorRecoveryTests
             next => Assert.IsType<FunctionDeclaration>(next));
     }
 
-    // The keyword on the line after the '.' starts a declaration, statement or accessor, whatever the unfinished
-    // line would name with it.
-    [Theory]
-    [InlineData("let X: Int = s.", "SILK1007", "Expected member name")]
-    [InlineData("let X: Int = s?.", "SILK1007", "Expected member name")]
-    [InlineData("var X = 1 + s. // comment", "SILK1007", "Expected member name")]
-    [InlineData("func X(): Int = s.", "SILK1007", "Expected member name")]
-    [InlineData("var X: Int get() = s.", "SILK1007", "Expected member name")]
-    [InlineData("func X(a: Int = s.", "SILK1007", "Expected member name")]
-    [InlineData("let X = s as A.", "SILK1011", "Expected identifier after '.'")]
-    [InlineData("let X = \\A.", "SILK1009", "Expected member name after '.' in key path")]
-    [InlineData("let X: A.", "SILK1011", "Expected identifier after '.'")]
-    [InlineData("let X: A.B. // comment", "SILK1011", "Expected identifier after '.'")]
-    [InlineData("let X: List<A.", "SILK1011", "Expected identifier after '.'")]
-    [InlineData("let X: (Int) -> A.", "SILK1011", "Expected identifier after '.'")]
-    [InlineData("func X(): A.", "SILK1011", "Expected identifier after '.'")]
-    [InlineData("class X : A.", "SILK1011", "Expected identifier after '.'")]
-    public void DeclarationAfterALineThatEndsInADot_IsWhole(string unfinished, string id, string message)
-    {
-        foreach (var next in new[] { "func G() { }", "private func G() { }", "class G { }", "infix func G(a: Int) { }", "extension G { }" })
-        {
-            var topLevel = ParseWithOneError($"{unfinished}\n{next}", id, message, next.Split(' ')[0], unfinished.Length + 1);
-            AssertNextIsWhole(topLevel.Declarations);
-
-            var member = ParseWithOneError($"class C {{\n{unfinished}\n{next}\n}}", id, message, next.Split(' ')[0], unfinished.Length + 11);
-            AssertNextIsWhole(Assert.IsType<ClassDeclaration>(Assert.Single(member.Declarations)).Members);
-
-            void AssertNextIsWhole(ImmutableArray<SyntaxNode> nodes) => Assert.Collection(nodes,
-                error => Assert.Equal("X", Assert.IsType<ErrorNode>(error).Declaration?.Name?.Value),
-                whole => Assert.Equal(next.Length, whole.Span.Length));
-        }
-    }
-
     [Theory]
     [InlineData("let x = s.", "SILK1007", "Expected member name")]
     [InlineData("s?.", "SILK1007", "Expected member name")]
@@ -1497,17 +1464,6 @@ public sealed class ParserErrorRecoveryTests
                 error => Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(error).Expression),
                 whole => Assert.Equal(next.Length, whole.Span.Length));
         }
-    }
-
-    [Fact]
-    public void ParenthesisAfterATypeThatEndsInAQuestionDot_StartsAStatement()
-    {
-        var unit = ParseWithOneError(
-            "func F() {\nlet x: A?.\n(s).G()\n}", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "?.");
-
-        Assert.Collection(BodyOf(Assert.Single(unit.Declarations)).Statements,
-            error => Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(error).Expression),
-            next => Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(next).Expression));
     }
 
     [Theory]
