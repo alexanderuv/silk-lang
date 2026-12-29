@@ -10,6 +10,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -388,7 +389,7 @@ internal sealed partial class Binder
                     context.CanDeclareLocal ? "; copy it into a 'var' first" : "");
                 return null;
             case PropertySymbol property:
-                _ = TypeOf(property, identifier.Span, context);
+                _ = TypeOfUsed(property, identifier.Span, context);
                 return TryBindOwner(property, identifier, context, out var self)
                     ? BindPropertyTarget(identifier.Span, identifier, property, self, isRead, context)
                     : null;
@@ -402,7 +403,7 @@ internal sealed partial class Binder
                 return null;
             case BackingFieldSymbol { Property: var backed } field:
                 var holder = OwnerOfField(backed, identifier, context);
-                return TypeOf(backed, identifier.Span, context) != TypeSymbol.Error
+                return TypeOfUsed(backed, identifier.Span, context) != TypeSymbol.Error
                     && (holder is null || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, identifier.Span, identifier.Name, identifier, holder, context))
                     ? new MemberTarget(field, holder)
                     : null;

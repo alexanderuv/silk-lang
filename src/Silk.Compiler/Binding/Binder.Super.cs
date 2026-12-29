@@ -6,6 +6,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 

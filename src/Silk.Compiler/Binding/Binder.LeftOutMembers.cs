@@ -3,6 +3,7 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Binding.VisibilityRules;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -20,7 +21,7 @@ internal sealed partial class Binder
     /// class only while it is abstract. A class that has the interfaces implements the members of these instead.
     /// </summary>
     private bool IsInheritedIfLeftOut(NamedType type, ValueSymbol member)
-        => !InterfaceMembers.IsLeftOut(member)
+        => !IsLeftOut(member)
             || type.Definition!.StillLeavesOut(member)
                 && !((type.InheritedBy ?? type.PlainSuperOf) is { } inheriting && HasInterfacesOf(inheriting, member));
 
@@ -101,8 +102,7 @@ internal sealed partial class Binder
         => type.DotNetBaseClass is not { LeftOutInterfaces.IsEmpty: false } ? [] : type.AllInterfaces
             .SelectMany(PublicMembersOf)
             .Where(member => IsKeptFromLibrary(type, member))
-            .SelectMany(SlotsOf)
-            .OfType<MetadataMethod>()
+            .SelectMany(SlotsInLibraryOf)
             .Where(slot => FindMethodLike(type, slot) is not null)
             .Distinct();
 
@@ -190,8 +190,7 @@ internal sealed partial class Binder
             .Where(static supertype => supertype.IsInterface)
             .SelectMany(PublicMembersOf)
             .Where(member => IsLike(member, leftOut))
-            .SelectMany(SlotsOf)
-            .OfType<MetadataMethod>()
+            .SelectMany(SlotsInLibraryOf)
             .Where(declaring.LeavesToSubclasses)
             .Distinct();
     }
@@ -201,12 +200,6 @@ internal sealed partial class Binder
     /// methods with the same parameters.
     /// </summary>
     private bool IsLike(ValueSymbol member, ValueSymbol other) => member.Name == other.Name && MemberSignatures.AreSameMember(member, other);
-
-    /// <summary>
-    /// Gets the methods that .NET matches for <paramref name="member"/>, one of an interface: it or its accessors, or for an
-    /// override those that it overrides.
-    /// </summary>
-    private static IEnumerable<FunctionSymbol> SlotsOf(ValueSymbol member) => MethodsOf(member).SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method));
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class that can be created, must be reported for not overriding
@@ -219,7 +212,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool LacksDotNetMember(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        if (!InterfaceMembers.IsLeftOut(member))
+        if (!IsLeftOut(member))
             return true;
 
         return !HasInterfacesOf(type, member)
@@ -363,7 +356,7 @@ internal sealed partial class Binder
         var result = leftOut with { Methods = methods };
 
         // One of another assembly is a member of a class that lacks the interfaces, which overrides it like any other.
-        if (methods.IsEmpty || InterfaceMembers.IsLeftOut(leftOut.Member) && !HasInterfacesOf(type, leftOut.Member))
+        if (methods.IsEmpty || IsLeftOut(leftOut.Member) && !HasInterfacesOf(type, leftOut.Member))
             return result;
 
         ImmutableArray<ValueSymbol> alike = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsLike(member, leftOut.Member) && IsKnownTo(type, member))];
@@ -608,12 +601,6 @@ internal sealed partial class Binder
         => HasAccessorsOf(member, other) && (TypeOf(member) == TypeOf(other) || !HasSetter(member) && !HasSetter(other) && IsSubtypeForOverride(TypeOf(member), TypeOf(other)));
 
     private static bool SaysTheSame(ValueSymbol member, ValueSymbol other) => TypeOf(member) == TypeOf(other) && HasAccessorsOf(member, other) && HasAccessorsOf(other, member);
-
-    /// <summary>
-    /// Gets whether <paramref name="member"/> has a getter and a setter if <paramref name="other"/> has them. A method has neither.
-    /// </summary>
-    private static bool HasAccessorsOf(ValueSymbol member, ValueSymbol other)
-        => (HasGetter(member) || !HasGetter(other)) && (HasSetter(member) || !HasSetter(other));
 
     /// <summary>
     /// Gets whether a class of another assembly can extend <paramref name="type"/>, which is <c>abstract</c>.

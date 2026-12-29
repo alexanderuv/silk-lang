@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -75,7 +76,7 @@ internal sealed partial class Binder
 
         IEnumerable<FunctionSymbol?> UsedOf(ValueSymbol used)
         {
-            if (InterfaceMembers.PropertyOf(used) is not ValueMemberSymbol property)
+            if (PropertyOf(used) is not ValueMemberSymbol property)
                 return [(FunctionSymbol)used];
 
             return new[] { (IsUsed: isRead, Accessor: property.GetMethod), (IsUsed: isAssigned, Accessor: property.SetMethod) }
@@ -93,7 +94,7 @@ internal sealed partial class Binder
             .SelectMany(static other => other.AllInterfaces.Prepend(other))
             .SelectMany(static @interface => PublicMembersOf(@interface).Concat(IndexersOf(@interface)))
             .Where(declared => declared.Name == member.Name)
-            .SelectMany(static declared => InterfaceMembers.SlotsOf(declared));
+            .SelectMany(SlotsInLibraryOf);
 
     /// <summary>
     /// Gets the reference types that <paramref name="value"/>, one of a struct, has because it comes from an object, or nothing if it comes

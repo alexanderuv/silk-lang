@@ -222,7 +222,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets whether .NET takes a public member of this class itself for one of <paramref name="members"/>, those of interfaces.
     /// </summary>
-    public bool HasPublicMemberFor(ImmutableArray<ValueSymbol> members) => members.SelectMany(InterfaceMembers.SlotsOf).Any(HasPublicMemberFor);
+    public bool HasPublicMemberFor(ImmutableArray<ValueSymbol> members) => members.SelectMany(InterfaceMembers.SlotsInLibraryOf).Any(HasPublicMemberFor);
 
     /// <summary>
     /// Gets whether .NET takes a public member of this class itself for <paramref name="slot"/>, a method or accessor of an
@@ -1697,6 +1697,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         bool IsLike(MetadataMethod one, MetadataMethod other) => one.IsSpecialName == other.IsSpecialName && HaveSameParameters(one, other);
     }
 
+    /// <summary>
+    /// Gets the methods and accessors of this interface that the runtime matches with those of a class, whatever
+    /// their visibility is. An override in an interface of a Silk assembly is none, because it is called through what it overrides.
+    /// </summary>
+    public IEnumerable<MetadataMethod> InterfaceSlots
+        => Methods.Concat(ProtectedMethods).Concat(InaccessibleMethods)
+            .Where(static method => method is { IsVirtual: true, IsStatic: false, CalledThrough.IsEmpty: true });
+
     private ImmutableArray<MetadataTypeSymbol> FindLeftOutInterfaces()
     {
         HashSet<MetadataTypeSymbol> ofSilkClasses =
@@ -1710,7 +1718,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         // The accessors of a property that only overrides others are none of its methods.
         return [.. Supertypes.Types.Where(type => ofSilkClasses.Contains(type)
             && IsVisibleWithThis(type)
-            && type.Methods.Concat(type.Overrides.Properties.SelectMany(InterfaceMembers.SlotsOf))
+            && type.Methods.Concat(type.Overrides.Properties.SelectMany(InterfaceMembers.SlotsInLibraryOf))
                 .Any(method => method is { IsVirtual: true, IsStatic: false } && LeavesToSubclasses(method)))];
 
         // One that is 'protected' is visible in the subclasses of the class around it, like this class beside it.

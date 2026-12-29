@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -99,7 +100,7 @@ internal sealed partial class Binder
             var overriding = leftOutMember is FunctionSymbol method
                 ? type.Methods.Where(own => own.Name == method.Name)
                     .Concat(InheritedMethodsOf(type, method.Name))
-                    .FirstOrDefault(own => !InterfaceMembers.IsLeftOut(own) && MemberSignatures.AreSame(own, method, LevelsOf(type)))
+                    .FirstOrDefault(own => !IsLeftOut(own) && MemberSignatures.AreSame(own, method, LevelsOf(type)))
                 : (ValueSymbol?)type.FindProperty(leftOutMember.Name) ?? PropertiesToInheritOf(type, leftOutMember.Name).FirstOrDefault();
             return overriding is null ? abstractMethod
                 : MethodsToMatch(leftOutMember, overriding).FirstOrDefault(pair => pair.Member == abstractMethod).Implementation ?? abstractMethod;
@@ -149,7 +150,7 @@ internal sealed partial class Binder
         => _types.InOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
                 && DefaultsWhere(other, slot => MethodsOf(main).Any(own => IsMatched(other, own, slot))).Any(static found => found.Default.Body is null))
             || type.ReimplementedInterfaces.OfType<MetadataTypeSymbol>()
-                .SelectMany(SlotsOf)
+                .SelectMany(static @interface => @interface.InterfaceSlots)
                 .Any(slot => MethodsOf(main).Any(own => IsMatched(type, own, slot))
                     && IsImplementedByDotNet(type, slot)
                     && !alike.Any(member => MethodsOf(member)
@@ -161,7 +162,7 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<(FunctionSymbol Slot, InterfaceDefault Default)> DefaultsWhere(ClassSymbol type, Func<FunctionSymbol, bool> isIncluded)
         => InterfacesOfDotNetBase(type).Union(type.AllInterfaces)
-            .SelectMany(static inherited => inherited is MetadataTypeSymbol dotNet ? SlotsOf(dotNet) : PublicMembersOf(inherited).SelectMany(MethodsOf).Where(static slot => slot.CalledThrough.IsEmpty))
+            .SelectMany(static inherited => inherited is MetadataTypeSymbol dotNet ? dotNet.InterfaceSlots : PublicMembersOf(inherited).SelectMany(MethodsOf).Where(static slot => slot.CalledThrough.IsEmpty))
             .Where(isIncluded)
             .Select(slot => (slot, Default: FindDefault(type, slot)))
             .Where(static found => found.Default is not null)

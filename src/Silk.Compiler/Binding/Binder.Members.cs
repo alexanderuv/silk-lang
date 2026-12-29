@@ -175,7 +175,7 @@ internal sealed partial class Binder
         {
             // Only a use that means the property depends on its type, which may have to be inferred.
             if (member is PropertySymbol property)
-                _ = TypeOf(property, use.Span, use.Context);
+                _ = TypeOfUsed(property, use.Span, use.Context);
             return member;
         }
 

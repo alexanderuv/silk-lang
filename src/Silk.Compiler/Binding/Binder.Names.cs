@@ -94,10 +94,10 @@ internal sealed partial class Binder
         {
             VariableSymbol variable => variable.Type,
             ParameterSymbol parameter => parameter.Type,
-            PropertySymbol property => TypeOf(property, syntax.Identifier.Span, context),
+            PropertySymbol property => TypeOfUsed(property, syntax.Identifier.Span, context),
             // Its type is not known, and reading it reports why it cannot be used.
             ValueMemberSymbol { Obstacle: not null } => TypeSymbol.Error,
-            BackingFieldSymbol { Property: var property } => TypeOf(property, syntax.Identifier.Span, context),
+            BackingFieldSymbol { Property: var property } => TypeOfUsed(property, syntax.Identifier.Span, context),
             ValueMemberSymbol member => member.Type,
             _ => found is MemberLookup.Unknown ? TypeSymbol.Error : null,
         };

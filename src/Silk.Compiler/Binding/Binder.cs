@@ -11,6 +11,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -1482,7 +1483,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
             case ParameterSymbol parameter:
                 return SmartCast(syntax, new BoundParameterExpression(syntax, parameter), context);
             case PropertySymbol property:
-                _ = TypeOf(property, nameSpan, context);
+                _ = TypeOfUsed(property, nameSpan, context);
                 return TryBindOwner(property, syntax, context, out var self)
                     ? BindPropertyRead(syntax, property, self, context)
                     : new BoundErrorExpression(syntax);
@@ -1491,7 +1492,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
                     ? BindMemberRead(syntax, nameSpan, inherited, context)
                     : new BoundErrorExpression(syntax);
             case BackingFieldSymbol { Property: var property } field:
-                return TypeOf(property, nameSpan, context) == TypeSymbol.Error
+                return TypeOfUsed(property, nameSpan, context) == TypeSymbol.Error
                     ? new BoundErrorExpression(syntax)
                     : new BoundFieldExpression(syntax, field, OwnerOfField(property, syntax, context));
             // The name may be that of an object that has been reported, unless a function further in has it.
@@ -1541,7 +1542,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
         var value = (named as MemberLookup.Found)?.Member;
         if (value is BackingFieldSymbol { Property: var backed } backingField)
         {
-            var type = TypeOf(backed, nameSpan, context);
+            var type = TypeOfUsed(backed, nameSpan, context);
             if (type != TypeSymbol.Error)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, backingField.KindName, type.Name);
             return new BoundErrorExpression(syntax);
@@ -1604,7 +1605,7 @@ internal sealed partial class Binder : IMembersFromInterfaces
             case ParameterSymbol parameter when SmartCastType(new(parameter), parameter.Type, context) is var type && type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "parameter", type.Name);
                 break;
-            case PropertySymbol property when TypeOf(property, nameSpan, context) is var declared && SmartCastType(new(property, property.IsStatic ? null : StableValue.Self), declared, context) is var type && type != TypeSymbol.Error:
+            case PropertySymbol property when TypeOfUsed(property, nameSpan, context) is var declared && SmartCastType(new(property, property.IsStatic ? null : StableValue.Self), declared, context) is var type && type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, property.KindName, type.Name);
                 break;
             case MetadataValueMember inherited when ResolveInheritedMember(inherited, identifier, context) is not null:

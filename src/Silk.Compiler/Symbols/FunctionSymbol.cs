@@ -290,6 +290,22 @@ internal class FunctionSymbol(
     public virtual IEnumerable<FunctionSymbol> DefaultsDeclarations => HasDefaults ? [this] : [];
 
     /// <summary>
+    /// Gets whether the function has default values that <paramref name="other"/> does not have from the same
+    /// declarations, or the reverse.
+    /// </summary>
+    public bool HasOtherDefaultsThan(FunctionSymbol other) => !DefaultsDeclarations.SequenceEqual(other.DefaultsDeclarations);
+
+    /// <summary>
+    /// Gets whether a parameter has a type that is not known because of an error.
+    /// </summary>
+    public bool HasFailedParameterType => Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error);
+
+    /// <summary>
+    /// Gets whether a parameter has an unknown type or the name of another one.
+    /// </summary>
+    public bool HasFailedParameters => HasFailedParameterType || Parameters.DistinctBy(static parameter => parameter.Name).Count() < Parameters.Count;
+
+    /// <summary>
     /// Gets how the function is called.
     /// </summary>
     public virtual CallKind CallKind => Intrinsic is null ? CallKind.ThisAssembly : CallKind.Intrinsic;

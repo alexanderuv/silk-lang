@@ -7,6 +7,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -777,7 +778,7 @@ internal sealed partial class Binder
         foreach (var own in type.Methods.Concat<ValueSymbol>(type.Properties).Where(static own => own is MethodSymbol { IsVirtual: true } or PropertySymbol { Overridden: not null }).SelectMany(WithTypeInferred))
         {
             // No program could override the method if it cannot name the interface, and the other language broke its own promise.
-            foreach (var slot in settling.Supertypes.Types.Where(supertype => supertype.IsInterface && type.CanUse(supertype)).SelectMany(SlotsOf))
+            foreach (var slot in settling.Supertypes.Types.Where(supertype => supertype.IsInterface && type.CanUse(supertype)).SelectMany(static supertype => supertype.InterfaceSlots))
             {
                 var implements = own.Overridden is { } overridden && IsOfOtherLanguage(overridden) && settling.Runs(overridden, slot);
                 if (slot.Parameters.Count == own.Parameters.Count
@@ -840,7 +841,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool MayBeNullBesideExplicitOverride(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, ValueSymbol member)
         => IsOfOtherLanguage(member)
-            && SlotsOf(member).OfType<MetadataMethod>().Any(slot => dotNet.Implements(slot)
+            && SlotsInLibraryOf(member).Any(slot => dotNet.Implements(slot)
                 && FindOverridingInSilk(type, slot) is { } overriding
                 && DiffersInNull(type, slot, overriding, slot.IsNeverNull)
                 && !IsReplacedInSilk(type, dotNet, slot))

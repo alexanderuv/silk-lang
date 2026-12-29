@@ -7,6 +7,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -277,8 +278,6 @@ internal sealed partial class Binder
         return hasDefaults;
     }
 
-    private static bool IsOfOtherLanguage(ValueSymbol member) => InterfaceMembers.IsOfOtherLanguage(member);
-
     /// <summary>
     /// Gets the .NET classes that <paramref name="type"/> is or extends, whose type arguments the methods that it inherits are compared
     /// with, or <see langword="null"/> if there are none.
@@ -497,7 +496,7 @@ internal sealed partial class Binder
     private bool CheckOverrideTypeOnceKnown(ValueSymbol member, ValueSymbol overridden)
     {
         // No type fits the member and those of the interfaces, so the one that is chosen cannot be right.
-        if (DeclaringTypeOfMember(member) is { } type && ImplementedBy(member).Any(implemented => IsInConflict(type, implemented)))
+        if (member.ContainingType is DeclaredTypeSymbol type && ImplementedBy(member).Any(implemented => IsInConflict(type, implemented)))
             return true;
 
         var isInferred = IsTypeInferred(member);
@@ -526,25 +525,6 @@ internal sealed partial class Binder
                 || CheckOverrideType(member, type, overridden, diagnostics))
             && (!_inferredImplementations.Contains(member) || FitsImplemented(member, type, diagnostics));
 
-    private static TypeSymbol TypeOf(ValueSymbol member) => InterfaceMembers.TypeOf(member);
-
-    /// <summary>
-    /// Gets the type that declares <paramref name="member"/>, a method or a property.
-    /// </summary>
-    private static TypeSymbol OwnerOf(ValueSymbol member)
-        => member.ContainingType?.SilkType ?? throw new UnreachableException($"No type declares '{member.Name}'.");
-
-    private static bool IsTypeInferred(ValueSymbol member) => member is FunctionSymbol { IsReturnTypeInferred: true } or PropertySymbol { IsTypeInferred: true };
-
-    private static bool IsTypeKnown(ValueSymbol member) => member is not (FunctionSymbol { IsReturnTypeKnown: false } or PropertySymbol { IsTypeKnown: false });
-
-    private static ValueSymbol? OverriddenBy(ValueSymbol member) => member switch
-    {
-        FunctionSymbol function => function.Overridden,
-        ValueMemberSymbol property => property.Overridden,
-        _ => null,
-    };
-
     /// <summary>
     /// Checks that <paramref name="actual"/>, written in the declaration of <paramref name="member"/> or inferred
     /// from its body or initializer, is that of <paramref name="overridden"/> or a reference type that is a subtype of it,
@@ -554,7 +534,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool CheckOverrideType(ValueSymbol member, TypeSymbol actual, ValueSymbol overridden, DiagnosticBag diagnostics)
     {
-        if (DeclaringTypeOfMember(member) is not { } type)
+        if (member.ContainingType is not DeclaredTypeSymbol type)
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
 
         // A setter that is missing or not visible enough is an error of its own.
@@ -562,9 +542,9 @@ internal sealed partial class Binder
             return true;
 
         // Until all members are declared, the other checks of the type go on (see BindOverrides).
-        var isUnchecked = _unknownMembers.IsUnchecked(type, NameOf(member));
+        var isUnchecked = _unknownMembers.IsUnchecked(type, member.SimpleName);
         if (_areAllDeclared)
-            _unknownMembers.Add(type, NameOf(member));
+            _unknownMembers.Add(type, member.SimpleName);
         if (isUnchecked)
             return false;
 
@@ -714,7 +694,7 @@ internal sealed partial class Binder
             var ofDotNet = dotNet.AbstractMembers.Select(static member => member.Symbol).OfType<ValueSymbol>();
             // What overrides the member that a library's class adds for an interface also overrides the one that this replaces.
             missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !_unknownMembers.MayMeanFailed(type, member.Name) && LacksDotNetMember(type, member)
-                && (InterfaceMembers.IsLeftOut(member) || !overridden.Any(other => InterfaceMembers.IsLeftOut(other) && IsLike(other, member))))]);
+                && (IsLeftOut(member) || !overridden.Any(other => IsLeftOut(other) && IsLike(other, member))))]);
         }
 
         ValueSymbol[] symbols =
@@ -770,7 +750,7 @@ internal sealed partial class Binder
         // A member of .NET would implement this one, but a member of Silk overrides one of the two.
         DiagnosticNote? NoteOnNull(ValueSymbol member)
         {
-            foreach (var slot in member.ContainingType is { IsInterface: true } ? SlotsOf(member).OfType<MetadataMethod>() : [])
+            foreach (var slot in member.ContainingType is { IsInterface: true } ? SlotsInLibraryOf(member) : [])
             {
                 if ((type as ClassSymbol)?.DotNetBaseClass?.FindMatchFor(slot) is not { } match
                     || FindRunningFor(type, match, slot) is var running && !RefusesNull(running, slot) && !MayReturnNullUnlike(running, slot)
@@ -784,7 +764,7 @@ internal sealed partial class Binder
 
             // An explicit implementation of C#, or a member that another one hides.
             if (ClosestOutsideSilk(type) is { } dotNet
-                && SlotsOf(member).OfType<MetadataMethod>().FirstOrDefault(slot => slot.IsNeverNull
+                && SlotsInLibraryOf(member).FirstOrDefault(slot => slot.IsNeverNull
                     && dotNet.Implements(slot)
                     && FindOverridingInSilk(type, slot) is { } overriding
                     && dotNet.FindDifferingInNull(slot, overriding, isNeverNull: true) is { } differing
@@ -863,17 +843,6 @@ internal sealed partial class Binder
         => type.Methods.Concat<ValueSymbol>(type.Properties)
             .Where(static member => VisibilityOf(member) != Visibility.Private && IsAbstract(member))
             .OrderBy(static member => DeclaredAtOf(member)?.Start);
-
-    /// <summary>
-    /// Gets where the program declares <paramref name="member"/>, a member of a type, or <see langword="null"/> if .NET declares it.
-    /// </summary>
-    private static TextSpan? DeclaredAtOf(Symbol? member) => member switch
-    {
-        DeclaredTypeSymbol type => type.Declaration.Name.Span,
-        PropertySymbol property => property.DeclaredAt,
-        FunctionSymbol function => function.DeclaredAt,
-        _ => null,
-    };
 
     /// <summary>
     /// Gets a note at the declaration of <paramref name="member"/>, a method or property that <paramref name="type"/>
