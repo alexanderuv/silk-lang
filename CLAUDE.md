@@ -33,7 +33,7 @@ dotnet run --project src/Silk.Cli -- hello.silk -o out/hello.dll && dotnet out/h
 
 ## Language Principles
 
-Every design decision must align with readability first, .NET interoperability, the semantics of .NET and C# (Kotlin is a reference for syntax only), and explicit over implicit, within the language's scope and non-goals. See `docs/language-principles.md`.
+Every design decision must align with readability first, .NET interoperability, the semantics of .NET (Kotlin is a reference for syntax only), and explicit over implicit, within the language's scope and non-goals. See `docs/language-principles.md`.
 
 ## Testing
 
@@ -90,7 +90,7 @@ Before you write or review production code, load the `system-design` skill. It i
 
 - Looking up a name, type or member returns found, missing, ambiguous or unknown, and never reports. Only a check reports, and nothing that was reported is taken back.
 - Broken code is never interpreted. The parser contains the mistake, and later phases stay silent about what is unknown.
-- When the meaning of the language is in question, do what .NET does, and what C# does where .NET leaves it open.
+- When the meaning of the language is in question, do what .NET does. Where .NET leaves a choice, C# is a possible answer and not the rule.
 - When the design of the compiler is in question, check how the C# compiler solves it, and for parsing also the Kotlin compiler.
 
 ### C# code
