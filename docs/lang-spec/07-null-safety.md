@@ -1,6 +1,6 @@
 # Chapter 7: Null Safety
 
-A `String` is never `null`, and a `String?` may be and has to be checked before it is used. The compiler finds a missing check. The operators mean what they do in Kotlin, with `??` spelled as in C#. This chapter is about when a check counts, what Silk assumes about values from .NET, and where it differs from both languages.
+A `String` is never `null`, and a `String?` may be and has to be checked before it is used. A missing check is an error, where C# only warns about reference types. This chapter is about when a check counts, what Silk assumes about values from .NET, and where it differs from C#.
 
 ## 7.1 Nullable vs Non-Nullable Types
 
@@ -21,6 +21,7 @@ Silk trusts what .NET code says about null, and a function doesn't check its arg
 
 - **.NET code breaks its promise.** A member returns null although its annotations say that it doesn't, or a method such as `System.Array.Clear(words)` puts nulls into an `Array<String>`.
 - **A value is used before it is complete.** .NET can create a struct with [every field zero](04-declarations.md#recursion-zero-values-and-readonly), and code can read a property [before its initializer has run](04-declarations.md#calling-the-base-constructor).
+- **A struct is replaced while one of its members runs.** Smart casts in a member that is not `mutating` assume that this doesn't happen.
 
 ## 7.2 Null Safety Operators
 
@@ -28,7 +29,7 @@ Silk trusts what .NET code says about null, and a function doesn't check its arg
 
 `person?.Name` and `list?[0]` are `null` if the value before the `?` is, and the arguments are then not evaluated. A safe call can also be [assigned to](06-statements.md#63-assignments).
 
-As in Kotlin, a chain needs its own `?.` at every step that may be null. In C#, the first one skips the rest of the chain.
+A chain needs its own `?.` at every step that may be null. In C#, the first one skips the rest of the chain.
 
 ```silk
 let city = person?.Address?.City?.Name
@@ -47,7 +48,7 @@ let line = input ?? return          // 'input' is a String from here on, too
 
 The two sides get a common type as the branches of an `if` do ([5.4](05-expressions.md#if-expression)). The result may be null only if the right side may be.
 
-Beside a `String`, a value of any other type becomes its [text](03-types.md#38-conversion-to-string), because programs often need `"Age: ${age ?? "unknown"}"`. Null never becomes the text `null`. Only `??` does this: `c ? 1 : "x"` is an error.
+Beside a `String`, a value of any other type becomes its [text](03-types.md#38-conversion-to-string), because programs often need `"Age: ${age ?? "unknown"}"`. Null never becomes the text `null`. A conditional doesn't do this: `c ? 1 : "x"` is an error.
 
 ```silk
 func Show(age: Int?, name: String?) {
@@ -59,11 +60,11 @@ func Show(age: Int?, name: String?) {
 
 ### Not-Null Assertion Operator (`!!`)
 
-`name!!` is a `String`, and throws a `NullReferenceException` for null. Prefer a check or `??`.
+`name!!` is a `String`, and throws a `NullReferenceException` for null. The `!` of C# checks nothing. Prefer a check or `??`.
 
 ### Safe Cast Operator (`as?`)
 
-`value as? String` is a `String?`. It is `null` where `value as String` would throw.
+`value as? String` is a `String?`. It is `null` where `value as String` would throw, so it is the `as` of C#.
 
 ### Null Operators on Non-Null Values
 
@@ -71,7 +72,7 @@ func Show(age: Int?, name: String?) {
 
 ## 7.3 Smart Casts
 
-After a test, a value has the type that the test proves:
+After a test, a value has the type that the test proves. After a type test, C# needs a second variable for that, as in `value is string s`:
 
 ```silk
 func Describe(value: Any?): String {
@@ -91,20 +92,20 @@ func Describe(value: Any?): String {
 | `x != null`, `x is T` | Where it is true, `x` is not null, or is a `T` |
 | `x == null`, `x !is T` | The same where it is false: in the `else` branch, or after `if x == null { return }` |
 | `x == v`, for a `v` that is never null | Where it is true, `x` is not null |
-| `x!!`, `x as T`, `x ?? return` | The same, in everything that runs after it |
+| `x!!`, `x as T`, `x ?? return` | `x` is not null, or is a `T`, in everything that runs after it |
 | `String.IsNullOrEmpty(x)` and other .NET methods | What their [annotations](10-interoperability.md#reading-net-nullability-annotations) say |
 
 Tests can be combined with `!`, `&&` and `||`, and the conditions of a `when` with a subject are tests of the subject. A test counts wherever code can only run once it has proved something. That is the same idea as for a local that has to be [assigned before it is read](06-statements.md#62-variable-declarations).
 
-A test that is stored in a variable proves nothing. Neither does `a?.B != null` about `a`, unlike in Kotlin and C#.
+A test that is stored in a variable proves nothing. Neither does `a?.B != null` about `a`, unlike in C#.
 
-Tests add up. After `v is Shape && v is Named`, `v` has the members of both, and if both have the same one, that of the type tested last is used. Where several paths meet, only what each of them proves is left, and no common base type is looked for: after `v is Square || v is Circle`, `v` is only known not to be null.
+Tests add up. After `v is Shape && v is Named`, `v` has the members of both, and if both have the same one, that of the type tested last with `is` is used. Where several paths meet, only what each of them proves is left, and no common base type is looked for: after `v is Square || v is Circle`, `v` is only known not to be null.
 
 ### Smart Cast Limitations
 
-Smart casts are only for values that can't change between the test and the use: `let` locals, parameters, `self`, and stored `let` properties that are reached through such a value, as in `person.Address.City`. So they are not for:
+Smart casts are only for values that can't change between the test and the use: `let` locals, parameters, `self`, and stored `let` properties, at the top level or reached through such a value, as in `person.Address.City`. So they are not for:
 
-- **A `var`,** neither a local nor a property, even if nothing assigns it again.
+- **A `var`,** neither a local nor a property, even if nothing assigns it again. C# follows the assignments instead.
 - **A property that code may compute.** It has a custom getter, is `open`, `abstract` or `override`, or is declared in an interface. Each read could give another value.
 - **A property of another assembly.**
 - **A property of a struct that can be replaced meanwhile,** because a `mutating` member can assign `self`. That is so inside such a member, while the struct is created, and for a struct held as an interface or `Any` if a `mutating` member implements one of an interface.
@@ -159,7 +160,7 @@ func Use(c: Counted) {
 
 ## 7.4 Nullable Type Operations
 
-Not built yet ([V14](https://github.com/alexanderuv/silk-lang/issues/15)). After a `?.`, the scope functions of Kotlin, such as `Let`, run a block only for a value that is not null. `FilterNotNull` leaves the nulls out of a list:
+Not built yet ([V14](https://github.com/alexanderuv/silk-lang/issues/15)). After a `?.`, a function such as `Let` runs a block only for a value that is not null. `FilterNotNull` leaves the nulls out of a list:
 
 ```silk
 name?.Let { Print(it.ToUpper()) }                      // 'it' is a String
@@ -177,7 +178,7 @@ title.Length                        // ERROR: it may be null
 Legacy.Find(null)                   // allowed
 ```
 
-Kotlin takes such a value from Java without a check, so a null shows up later, far from where it came from. In Silk, the program has to say where it rules null out. A function around the member does that once for the whole program:
+C# takes such a value without a warning, so a null shows up later, far from where it came from. In Silk, the program has to say where it rules null out. A function around the member does that once for the whole program:
 
 ```silk
 func FindTitle(key: String): String = Legacy.Find(key) ?? "Untitled"
