@@ -59,7 +59,7 @@ func T.Use<T : IDisposable, R>(block: (T) -> R): R
 func T.Use<T : IDisposable>(block: (T) -> Unit)
 ```
 
-`Use` runs the block and then disposes the object, also when the block throws. There are two because [`Unit` can't be a type argument](08-generics.md#83-type-argument-inference).
+`Use` runs the block, disposes the object, also when the block throws, and returns what the block returns. There are two because [`Unit` can't be a type argument](08-generics.md#83-type-argument-inference).
 
 ## Collections
 
