@@ -50,7 +50,7 @@ The state is in properties, not in public fields, because serializers and data b
 
 ### What May Change
 
-For a struct, `let` and `var` decide whether the value can change, as in Swift:
+For a struct, `let` and `var` decide whether the value can change:
 
 ```silk
 struct Counter(var Count: Int) {
@@ -93,9 +93,9 @@ box.Item.Count = 5       // an error in C#
 box.Item.Increment()     // C# would lose the change
 ```
 
-A getter returns a copy. Silk changes the copy and stores it back through the setter, as Swift does. It can do so after a method call because `mutating` says which calls change something.
+A getter returns a copy. Silk changes the copy and stores it back through the setter. It can do so after a method call because `mutating` says which calls change something.
 
-You can notice this in two ways: the setter runs, and it overwrites what else changed the property since it was read. To keep that time short, the new value and the arguments are evaluated first, as in Swift. Only `+=` and the like read first, as they do for a local.
+You can notice this in two ways: the setter runs, and it overwrites what else changed the property since it was read. To keep that time short, the new value and the arguments are evaluated first. Only `+=` and the like read first, as they do for a local.
 
 A call can take fields of .NET structs in properties with `&`. If two arguments start at the same property of the same object, they share one copy. Otherwise storing back the second would undo the first. Where the compiler can't tell whether two properties are the same one, such a call is not supported.
 
@@ -116,7 +116,7 @@ If this is needed one day, it should be something that the program asks for, or 
 
 ## 3. Default Values
 
-As in Kotlin on the JVM, a default value belongs to the function and not to its callers. Beside `F` there is a method `F$default`, which computes what the caller left out. So a default can use the parameters before it, and a changed default doesn't need its callers to be compiled again.
+Unlike in C#, a default value belongs to the function and not to its callers. Beside `F` there is a method `F$default`, which computes what the caller left out. So a default can use the parameters before it, and a changed default doesn't need its callers to be compiled again.
 
 C# doesn't know this method. For C#, a literal default makes the parameter optional, and C# copies the value into the call. An override repeats the literal defaults of the method that it overrides. Any other default is invisible, and C# has to pass the argument:
 
@@ -184,6 +184,8 @@ Silk reads and writes the same attributes as the C# compiler, so each language s
 
 For structs and objects, `==` calls `EqualityComparer<T>.Default`, where `T` is the wider type of the two operands. It handles null, uses `IEquatable<T>` where the type has it, and doesn't box a struct. A `==` operator that a .NET type defines isn't used. Numbers, enums and `String` are compared directly, so `NaN` doesn't equal itself.
 
+For structs and objects this will change: `==` will be the operator of the type, and compare references for a class without one. Not built yet ([#975](https://github.com/alexanderuv/silk-lang/issues/975)).
+
 The text of a value in a template or in `Print` doesn't depend on the language of the machine. For a .NET type that is what `IFormattable` gives with the invariant culture, and otherwise `ToString()`, which may use the language of the machine.
 
 ## 7. Special Types
@@ -198,11 +200,11 @@ The text of a value in a template or in `Print` doesn't depend on the language o
 
 Not built yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)). The collection types are names for .NET types and not types of their own. `List<T>` is `IReadOnlyList<T>`, and `MutableList<T>` is the class `List<T>`.
 
-Classes of their own would have to wrap or copy every list that comes from .NET. A single list type that can only be changed through a `var` was rejected too. That works in Swift, where an array is a value. A .NET list is an object that others share.
+Classes of their own would have to wrap or copy every list that comes from .NET. A single list type that can only be changed through a `var` was rejected too. A .NET list is an object that others share, so a `let` can't keep it from changing.
 
 The mutable types are the classes and not interfaces such as `IList<T>`, because in .NET 10 `IList<T>` doesn't extend `IReadOnlyList<T>`. A mutable list couldn't be passed as a read-only one. The price is that an `IList<T>` from a library has to be cast or copied to get a `MutableList<T>`.
 
-`==` compares contents, with code that the compiler adds to the assembly. .NET's own `Equals` still compares references. A list as a key of a map is therefore found only by itself.
+`==` compares references, and so does .NET's own `Equals`. A list as a key of a map is therefore found only by itself.
 
 ## 9. Assemblies
 
