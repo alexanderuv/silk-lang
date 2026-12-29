@@ -120,15 +120,15 @@ internal sealed partial class Binder
             => !IsInConflict(type, first) && (HaveOtherDefaults(first, second) || HaveNoMostSpecific(first));
 
         bool HaveNoMostSpecific(FunctionSymbol method)
-            => FindMostSpecific(members.FindAll(member => AreOneMethod(member, method))) is null;
+            => FindMostSpecific(members.FindAll(member => MemberSignatures.AreSame(member, method))) is null;
 
         bool CanRunOnSuper(FunctionSymbol method)
             => !method.IsAbstract
-                || members.FindAll(member => member == method || AreOneMethod(member, method)) is var same && same[0] == method && same.TrueForAll(static member => member.IsAbstract);
+                || members.FindAll(member => member == method || MemberSignatures.AreSame(member, method)) is var same && same[0] == method && same.TrueForAll(static member => member.IsAbstract);
 
         bool IsImplementedByType(FunctionSymbol method)
             => isSuper && type is DeclaredTypeSymbol declared
-                ? InheritedMethodsOf(declared, name).Any(inherited => HasParametersOf(inherited, method, declared))
+                ? InheritedMethodsOf(declared, name).Any(inherited => MemberSignatures.AreSame(inherited, method, LevelsOf(declared)))
                 : HasPublicMemberLike(type, method);
     }
 
@@ -140,18 +140,9 @@ internal sealed partial class Binder
     private List<FunctionSymbol> WithoutRepeated(List<FunctionSymbol> methods, Func<FunctionSymbol, FunctionSymbol, bool> areDistinct)
         => methods.FindAll(method =>
         {
-            var same = methods.FindAll(other => other == method || AreOneMethod(other, method) && !areDistinct(other, method));
+            var same = methods.FindAll(other => other == method || MemberSignatures.AreSame(other, method) && !areDistinct(other, method));
             return (FindMostSpecific(same) ?? same[0]) == method;
         });
-
-    /// <summary>
-    /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name and are of different
-    /// interfaces, declare the same method or indexer: they have the same parameters. A <c>ref</c> parameter is not the same
-    /// as an <c>out</c> one, though .NET does not tell them apart, since a call assigns only the variable of the second.
-    /// </summary>
-    private bool AreOneMethod(FunctionSymbol first, FunctionSymbol second)
-        => HaveSameParameters(first, second)
-            && first.Parameters.Zip(second.Parameters).All(static pair => pair.First.ReferenceKind == pair.Second.ReferenceKind);
 
     /// <summary>
     /// Finds the one of <paramref name="declarations"/> of a method or indexer in several interfaces that a use of it means: the
@@ -196,7 +187,7 @@ internal sealed partial class Binder
             => !members.Contains(first)
                 || !members.Contains(second)
                 || HaveOtherDefaults(first, second)
-                || FindMostSpecific([.. members.Where(member => AreOneMethod(member, first))]) is null;
+                || FindMostSpecific([.. members.Where(member => MemberSignatures.AreSame(member, first))]) is null;
     }
 
     /// <summary>
@@ -217,10 +208,10 @@ internal sealed partial class Binder
             // On 'super', the type's own method does not count.
             var member = type.PlainSuperOf is not { } user
                 ? FindMemberLike(inheriting, declared) as FunctionSymbol
-                : InheritedMethodsOf(user, name).FirstOrDefault(inherited => HasParametersOf(inherited, declared, user));
+                : InheritedMethodsOf(user, name).FirstOrDefault(inherited => MemberSignatures.AreSame(inherited, declared, LevelsOf(user)));
             if (member is null
                 && type.IsSuper
-                && RunningOnSuper(inheriting, name, site).Find(running => HasParametersOf(running, declared, inheriting) && running.DefaultsDeclarations.Contains(declared)) is { } running)
+                && RunningOnSuper(inheriting, name, site).Find(running => MemberSignatures.AreSame(running, declared, LevelsOf(inheriting)) && running.DefaultsDeclarations.Contains(declared)) is { } running)
             {
                 member = (FunctionSymbol)NamedOnSuper(running, site);
             }
@@ -412,7 +403,7 @@ internal sealed partial class Binder
     private List<FunctionSymbol> RunningOnSuper(NamedTypeSymbol type, string name, UseSite site)
     {
         List<FunctionSymbol> methods = [.. EffectiveMembersOf(type, name, isSuper: true, site).OfType<FunctionSymbol>()];
-        return methods.FindAll(method => !method.IsAbstract || !methods.Exists(other => !other.IsAbstract && HaveSameParameters(method, other)));
+        return methods.FindAll(method => !method.IsAbstract || !methods.Exists(other => !other.IsAbstract && MemberSignatures.AreSame(method, other)));
     }
 
     /// <summary>
@@ -549,7 +540,7 @@ internal sealed partial class Binder
     /// methods of interfaces are separate ones.
     /// </summary>
     private bool AreOfSeveralInterfaces(ImmutableArray<FunctionSymbol> methods)
-        => methods.All(method => method.ContainingType is { IsInterface: true } && !IsStatic(method) && AreOneMethod(method, methods[0]));
+        => methods.All(method => method.ContainingType is { IsInterface: true } && !IsStatic(method) && MemberSignatures.AreSame(method, methods[0]));
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="property"/> on <c>super</c>, whose members are those of
@@ -953,7 +944,7 @@ internal sealed partial class Binder
         bool IsMatched(FunctionSymbol slot)
             => MembersLike(type, member).Any(own => own.ContainingType != type
                 && IsPublicInstanceMember(own)
-                && MethodsOf(own).Any(method => method.IsVirtual && method.Visibility == Visibility.Public && method.Name == slot.Name && HasRuntimeSignatureOf(method, slot)));
+                && MethodsOf(own).Any(method => method.IsVirtual && method.Visibility == Visibility.Public && MemberSignatures.HaveSameSlot(method, slot)));
 
         // The runtime keeps what it found for an interface of the .NET base class. It only looks again at the members that a class
         // with an abstract base class declares itself.
@@ -1090,7 +1081,7 @@ internal sealed partial class Binder
             return FindMemberLike(type, member) is not null;
 
         return (member is FunctionSymbol method
-                ? declared.Methods.Any(own => own.Name == method.Name && HaveSameParameters(own, method))
+                ? declared.Methods.Any(own => own.Name == method.Name && MemberSignatures.AreSame(own, method))
                 : declared.FindProperty(member.Name) is not null)
             || InheritsMemberLike(declared, member)
             || IsImplementedByDotNet(declared, member);

@@ -123,7 +123,7 @@ internal sealed record InterfaceOverrides(
     private static Bodies FindBodies(ValueSymbol member, ImmutableArray<MetadataMethod> bodies, string prefix, string suffix = MethodSymbol.ForwarderSuffix)
     {
         return member is MetadataMethod method
-            ? new Bodies(bodies.FirstOrDefault(body => IsNamed(body, method.Name) && HaveSameParameters(body, method)), null, null)
+            ? new Bodies(bodies.FirstOrDefault(body => IsNamed(body, method.Name) && MemberSignatures.HaveSameParameters(body, method)), null, null)
             : new Bodies(null, FindAccessor(GetterPrefix, parameterCount: 0), FindAccessor(SetterPrefix, parameterCount: 1));
 
         MetadataMethod? FindAccessor(string accessor, int parameterCount)
@@ -169,12 +169,9 @@ internal sealed record InterfaceOverrides(
         => member.Name == other.Name
             && (member, other) switch
             {
-                (MetadataMethod first, MetadataMethod second) => HaveSameParameters(first, second),
+                (MetadataMethod first, MetadataMethod second) => MemberSignatures.HaveSameParameters(first, second),
                 _ => member is ValueMemberSymbol && other is ValueMemberSymbol,
             };
-
-    private static bool HaveSameParameters(MetadataMethod first, MetadataMethod second)
-        => first.Arity == second.Arity && first.IdentifyParameters([]).SequenceEqual(second.IdentifyParameters([]));
 
     /// <summary>
     /// The methods that have the bodies of a method, or of the accessors of a property.

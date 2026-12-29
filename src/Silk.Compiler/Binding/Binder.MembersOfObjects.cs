@@ -59,7 +59,7 @@ internal sealed partial class Binder
 
         // A method of a .NET struct can hide one of these instead. It then has a slot of its own if it implements one of an interface, and none otherwise.
         if (member is FunctionSymbol method and not (MetadataMethod { IsVirtual: false } or MetadataMethod { IsNewSlot: true })
-            && _core.MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && HaveSameParameters(ofAny, method)))
+            && _core.MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && MemberSignatures.AreSame(ofAny, method)))
         {
             return true;
         }

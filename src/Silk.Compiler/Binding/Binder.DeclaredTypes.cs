@@ -516,7 +516,7 @@ internal sealed partial class Binder
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CommonMemberDeclared, span, SignatureInItsType(method));
         }
-        else if (replaced is not null && !HaveSameSignature(replaced, method))
+        else if (replaced is not null && !MemberSignatures.AreSame(replaced, method))
         {
             // 'Equals(Any)', which .NET takes for 'Equals(Any?)', so it is no overload.
             ReportOverrideOfNothing(method, span);
@@ -546,7 +546,7 @@ internal sealed partial class Binder
             _overrides.Add(method, replaced);
             return isValid;
         }
-        else if (InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HaveSameDotNetSignature(inherited, method)) is { } inherited)
+        else if (InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => MemberSignatures.HaveSameParameters(inherited, method)) is { } inherited)
         {
             // Those that it can override are among the methods that every struct has.
             _diagnostics.Report(
@@ -576,7 +576,7 @@ internal sealed partial class Binder
     /// protected ones have no parameters.
     /// </summary>
     private bool HidesMethodOfAny(MethodSymbol method)
-        => _core.MethodsOfAny.Any(inherited => !inherited.IsVirtual && inherited.Name == method.Name && HaveSameDotNetSignature(inherited, method))
+        => _core.MethodsOfAny.Any(inherited => !inherited.IsVirtual && inherited.Name == method.Name && MemberSignatures.HaveSameParameters(inherited, method))
             || method.Parameters.Count == 0 && IsProtectedMethodOfAny(method.Name);
 
     /// <summary>
@@ -614,7 +614,7 @@ internal sealed partial class Binder
         if (!property.HasSetter || property.IsSetterUnknown)
             return null;
         if (property.IsTypeKnown)
-            return property.Setter is { } setter && HaveSameDotNetSignature(setter, function) ? property : null;
+            return property.Setter is { } setter && MemberSignatures.HaveSameParameters(setter, function) ? property : null;
 
         _possibleSetterClashes.Add((function, property));
         return null;
@@ -629,7 +629,7 @@ internal sealed partial class Binder
         foreach (var (function, property) in _possibleSetterClashes)
         {
             _ = property.Type;
-            if (property.Setter is { } setter && HaveSameDotNetSignature(setter, function))
+            if (property.Setter is { } setter && MemberSignatures.HaveSameParameters(setter, function))
                 ReportAccessorClash(function, property);
         }
     }

@@ -339,7 +339,7 @@ internal sealed partial class Binder
                 .FirstOrDefault(method => method.CalledThrough.IsEmpty
                     && !dotNetBase.HasBodyFor(method)
                     && IsLookedUpIn(leftOut.ContainingType!, method.DeclaringType)
-                    && MethodsOf(leftOut).Any(own => own.Name == method.Name && HasRuntimeSignatureOf(own, method)));
+                    && MethodsOf(leftOut).Any(own => MemberSignatures.HaveSameSlot(own, method)));
 
     /// <summary>
     /// Gets whether .NET looks in <paramref name="type"/>, a class, for the methods of <paramref name="interface"/>, although a
@@ -452,7 +452,7 @@ internal sealed partial class Binder
             {
                 var isMatched = own.Matched.Contains(method)
                     || HasDotNetInterface(type, member.ContainingType)
-                    || MethodsOf(leftOut.Member).Concat(leftOut.Earlier).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method));
+                    || MethodsOf(leftOut.Member).Concat(leftOut.Earlier).Any(slot => MemberSignatures.HaveSameSlot(slot, method));
                 if (isMatched && (running != own.Running || own.Apart.Contains(method) || leftOut.RunsInLibrary))
                 {
                     if (!type.Bridges.Concat(bridges).Any(bridge => bridge.Member == method))
@@ -549,10 +549,10 @@ internal sealed partial class Binder
 
             bool IsReached(FunctionSymbol method, FunctionSymbol implementation)
                 => known?.Matched.Contains(method) is true
-                    || HasRuntimeSignatureOf(implementation, method)
+                    || MemberSignatures.HaveSameSlot(implementation, method)
                         && !IsKeptApart(method)
-                        && !members.Exists(other => other != known && (other.Matched.Contains(method) || MethodsOf(other.Member).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method))))
-                    || known?.Methods.Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method)) is true;
+                        && !members.Exists(other => other != known && (other.Matched.Contains(method) || MethodsOf(other.Member).Any(slot => MemberSignatures.HaveSameSlot(slot, method))))
+                    || known?.Methods.Any(slot => MemberSignatures.HaveSameSlot(slot, method)) is true;
 
             // A class that only inherits the abstract member would keep the implementation of the .NET base class, unless the
             // abstract member overrides that.
@@ -646,15 +646,15 @@ internal sealed partial class Binder
         }
 
         overridden = main is FunctionSymbol called
-            ? InheritedMethodsOf(type, main.Name).FirstOrDefault(method => HasParametersOf(method, called, type))
+            ? InheritedMethodsOf(type, main.Name).FirstOrDefault(method => MemberSignatures.AreSame(method, called, LevelsOf(type)))
             : InheritedPropertiesOf(type, main.Name).FirstOrDefault();
         if (overridden is not null ? !CanOverride(overridden) : FindMemberHiddenBy(type, main) is { Declaring.IsInterface: false })
             return false;
 
         // .NET does not tell a method such as 'get_X' from the getter of 'X', and a class has only one of a signature.
         if (MethodsOf(main).Any(method => FunctionsLike(type, method).Any(own => IsAccessor(own) != IsAccessor(method))
-            || FunctionsNamed(type, method.Name).Any(own => HasRuntimeSignatureOf(own, method))
-            || type.LeftOutMembers.SelectMany(MethodsOf).Any(own => own.Name == method.Name && HasRuntimeSignatureOf(own, method))))
+            || FunctionsNamed(type, method.Name).Any(own => MemberSignatures.HaveSameSlot(own, method))
+            || type.LeftOutMembers.SelectMany(MethodsOf).Any(own => MemberSignatures.HaveSameSlot(own, method))))
         {
             return false;
         }
@@ -704,9 +704,9 @@ internal sealed partial class Binder
             && dotNet.LookupLevels.Types
                 .SelectMany(static level => level)
                 .SelectMany(static declaring => declaring.Methods.Concat(declaring.ProtectedMethods))
-                .FirstOrDefault(other => other.IsVirtual && HasRuntimeSignatureOf(other, own, dotNet) && other.Name == own.Name) == method;
+                .FirstOrDefault(other => other.IsVirtual && MemberSignatures.HaveSameSlot(other, own, dotNet.LookupLevels)) == method;
 
-        bool IsMatched(FunctionSymbol other) => other.Name == own.Name && HasRuntimeSignatureOf(other, own);
+        bool IsMatched(FunctionSymbol other) => MemberSignatures.HaveSameSlot(other, own);
     }
 
     /// <summary>Gets whether <paramref name="method"/> overrides <paramref name="overridden"/> in .NET, directly or not.</summary>

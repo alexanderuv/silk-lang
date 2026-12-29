@@ -775,11 +775,11 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name or are both indexers, are
     /// two properties, or two methods or indexers with the same parameters. A member is always the same as itself, also a method
-    /// that <see cref="HaveSameParameters"/> says is like no other: one with a parameter of unknown type, or a generic one of .NET.
+    /// that <see cref="MemberSignatures.AreSame"/> says is like no other: one with a parameter of unknown type, or a generic one of .NET.
     /// </summary>
-    private bool AreSameMember(ValueSymbol first, ValueSymbol second)
+    private static bool AreSameMember(ValueSymbol first, ValueSymbol second)
         => first == second
-            || (first is FunctionSymbol method ? second is FunctionSymbol other && HaveSameParameters(method, other) : second is not FunctionSymbol);
+            || (first is FunctionSymbol method ? second is FunctionSymbol other && MemberSignatures.AreSame(method, other) : second is not FunctionSymbol);
 
     /// <summary>
     /// Finds what <see cref="FindMemberLike(DeclaredTypeSymbol, ValueSymbol, ImmutableArray{ValueSymbol}?, bool)"/> does, also for a
@@ -794,7 +794,7 @@ internal sealed partial class Binder
             ? dotNet.LookupLevels.Types
                 .SelectMany(static level => level)
                 .SelectMany(static declaring => declaring.Methods.Concat(declaring.ProtectedMethods))
-                .Where(own => IsNamed(own, method.Name) && HasParametersOf(own, method, dotNet))
+                .Where(own => IsNamed(own, method.Name) && MemberSignatures.AreSameButForReferenceKinds(own, method, dotNet.LookupLevels))
             : dotNet.FindProperties(member.Name);
         ImmutableArray<ValueSymbol> all = [.. named.Where(static own => !IsLeftOut(own))];
         // One of a class of Silk comes first, also if it is not public and so implements nothing.
@@ -885,10 +885,12 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="inherited"/>, a method that <paramref name="type"/> has, is like <paramref name="method"/>, one
     /// of an interface: it has the same parameters, and what runs for it takes null where that does (see <see cref="FindUnlikeFor"/>).
+    /// One that differs only in <c>ref</c> and <c>out</c> is like it too: the runtime takes it for that one, so it is reported as one that
+    /// does not fit (see <see cref="MetadataTypeSymbol.HasUnmatchedMethodFor"/>), and not as missing.
     /// </summary>
     private bool CanBeLike(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
         => !IsLeftOut(inherited)
-            && HasParametersOf(inherited, method, type)
+            && MemberSignatures.AreSameButForReferenceKinds(inherited, method, LevelsOf(type))
             && (inherited is not MetadataMethod dotNet || FindUnlikeFor(type, dotNet, method) is null);
 
     /// <summary>
@@ -1000,7 +1002,7 @@ internal sealed partial class Binder
     private bool HasTypeOf(ValueSymbol own, ValueSymbol member, MetadataTypeSymbol baseClass)
         => OwnObstacleOf(own) is null
             ? MemberFit.DotNetTypesOf(own, TypeOf(own), member) is var (actual, expected) && actual == expected
-            : baseClass.IdentifyTypeOf(own) == (member.ContainingType is MetadataTypeSymbol dotNet ? dotNet.IdentifyTypeOf(member) : IdentityOf(TypeOf(member)));
+            : baseClass.IdentifyTypeOf(own) == (member.ContainingType is MetadataTypeSymbol dotNet ? dotNet.IdentifyTypeOf(member) : baseClass.IdentityProvider.Identify(TypeOf(member)));
 
     private static bool IsDotNet(ValueSymbol member) => member is MetadataFunction or MetadataValueMember;
 
@@ -1276,7 +1278,7 @@ internal sealed partial class Binder
                 .SelectMany(static level => level)
                 .TakeWhile(declaring => declaring != hidden.DeclaringType)
                 .SelectMany(static declaring => declaring.Methods)
-                .FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.Name == member.Name && HasRuntimeSignatureOf(own, member, baseClass)) is { } hiding
+                .FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && MemberSignatures.HaveSameSlot(own, member, baseClass.LookupLevels)) is { } hiding
             && TypeOfValue(hiding) is ArrayTypeSymbol actual
             && !expected.Accepts(actual);
 
@@ -1911,7 +1913,7 @@ internal sealed partial class Binder
                 .Concat(type.Methods)
                 .Concat(InheritedMethodsOf(type, method.Name))
                 .OfType<FunctionSymbol>()
-                .Any(other => other.Name == method.Name && !HasParametersOf(other, method, type))
+                .Any(other => other.Name == method.Name && !MemberSignatures.AreSame(other, method, LevelsOf(type)))
             ? ParameterTypes(method, new TypeNames(TypesIn(method)))
             : "";
         // The generated 'Copy' of a struct is declared nowhere.

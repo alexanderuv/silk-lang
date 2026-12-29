@@ -125,7 +125,7 @@ internal sealed partial class Binder
     /// of <paramref name="member"/>, one of an interface. The runtime does not tell a method from an accessor.
     /// </summary>
     private bool HasRuntimeMatch(ValueSymbol own, ValueSymbol member)
-        => MethodsOf(own).Any(method => MethodsOf(member).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(method, slot)));
+        => MethodsOf(own).Any(method => MethodsOf(member).Any(slot => MemberSignatures.HaveSameSlot(method, slot)));
 
     /// <summary>
     /// Reports the subscript at <paramref name="span"/> on <paramref name="receiver"/>, a value of <paramref name="type"/>, as
@@ -169,7 +169,7 @@ internal sealed partial class Binder
         // because it looks like an implementation.
         bool IsTaken(ValueSymbol hidden)
             => FindSettlingInterface(type, hidden) is not null
-                && MethodsToMatch(hidden, member).Any(pair => HasRuntimeSignatureOf(pair.Implementation, pair.Member)
+                && MethodsToMatch(hidden, member).Any(pair => MemberSignatures.HaveSameSlot(pair.Implementation, pair.Member)
                     && (DeclarationObstacleOf(hidden) is not null || pair.Implementation.IsVirtual && IsMatchedIn(hidden.ContainingType!)));
 
         // The runtime keeps what it found in the base class, unless the class lists the interface or the base class is abstract.

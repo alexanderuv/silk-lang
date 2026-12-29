@@ -292,7 +292,7 @@ internal sealed class MetadataMethod : MetadataFunction
             if (kind is not (ReferenceKind.Ref or ReferenceKind.Out) && !isAssigned)
             {
                 if ((DeclaringType.Assembly.IsSilk || member.DeclaringType.Assembly.IsSilk)
-                    && Parameters[i].Type is NullableTypeSymbol != member.Parameters[i].Type is NullableTypeSymbol)
+                    && (MemberSignatures.TakesMoreNulls(Parameters[i], member.Parameters[i]) || MemberSignatures.TakesMoreNulls(member.Parameters[i], Parameters[i])))
                 {
                     return true;
                 }
@@ -529,29 +529,11 @@ internal sealed class MetadataMethod : MetadataFunction
     }
 
     /// <summary>
-    /// Gets whether the runtime takes this method for an override or implementation of <paramref name="other"/>, one of a
-    /// type without type arguments, if it is virtual: the names and the whole signatures are the same.
+    /// Gets the return type with its custom modifiers, which mark an <c>init</c> setter or a <c>ref readonly</c> return, as
+    /// <see cref="MetadataFunction.IdentifyParameters"/> writes a type.
     /// </summary>
-    /// <param name="other">The other method.</param>
     /// <param name="typeArguments">The type arguments of <see cref="MetadataFunction.DeclaringType"/>, or none.</param>
-    public bool HasSignatureOf(MetadataMethod other, ImmutableArray<string> typeArguments)
-        => Name == other.Name
-            && Arity == other.Arity
-            && IsStatic == other.IsStatic
-            && IdentifyModifiedReturnType(typeArguments) == other.IdentifyModifiedReturnType([])
-            && IdentifyParameters(typeArguments).SequenceEqual(other.IdentifyParameters([]));
-
-    /// <summary>
-    /// Gets whether the parameters take references in the same way as those of <paramref name="other"/>: <c>ref</c>,
-    /// <c>out</c>, <c>in</c> or not at all. The runtime does not tell <c>ref</c> from <c>out</c>, but C# does.
-    /// </summary>
-    public bool HasReferenceKindsOf(MetadataMethod other)
-        => Parameters.Select(static parameter => parameter.ReferenceKind).SequenceEqual(other.Parameters.Select(static parameter => parameter.ReferenceKind));
-
-    /// <summary>
-    /// Gets the return type with its custom modifiers, which mark an <c>init</c> setter or a <c>ref readonly</c> return.
-    /// </summary>
-    private string IdentifyModifiedReturnType(ImmutableArray<string> typeArguments)
+    public string IdentifyReturnType(ImmutableArray<string> typeArguments)
         => DeclaringType.Assembly.Read(reader => reader.GetMethodDefinition(Handle).DecodeSignature(DeclaringType.ModifiedIdentityProvider, typeArguments).ReturnType);
 
     /// <summary>

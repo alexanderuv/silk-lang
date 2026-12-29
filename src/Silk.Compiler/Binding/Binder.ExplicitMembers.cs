@@ -1389,7 +1389,7 @@ internal sealed partial class Binder
     {
         for (var current = type; current is not null && current != until; current = BaseClassOf(current))
         {
-            if (FunctionsNamed(current, function.Name).Any(own => own.IsVirtual && HasRuntimeSignatureOf(own, function)))
+            if (FunctionsNamed(current, function.Name).Any(own => own.IsVirtual && MemberSignatures.HaveSameSlot(own, function)))
                 return true;
         }
 
@@ -1409,7 +1409,7 @@ internal sealed partial class Binder
                 .SelectMany(static level => level)
                 .TakeWhile(declaring => declaring != implementing && !HasBridgeToSame(declaring))
                 .SelectMany(static declaring => declaring.Methods)
-                .Any(own => own.IsVirtual && own.Name == slot.Name && HasRuntimeSignatureOf(own, slot, dotNetBase)
+                .Any(own => own.IsVirtual && MemberSignatures.HaveSameSlot(own, slot, dotNetBase?.LookupLevels)
                     && !(own.IsLeftOut && own.DeclaringType.ListedInterfaces.Contains(slot.ContainingType)));
 
         // .NET prefers the bridge of a class of Silk to its public method, also for a subclass that lists the interface again. It

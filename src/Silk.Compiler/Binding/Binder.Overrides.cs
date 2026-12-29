@@ -116,11 +116,11 @@ internal sealed partial class Binder
     /// <returns>Whether nothing is reported about that. An inferred type is checked when it is inferred.</returns>
     private bool BindOverride(MethodSymbol method, ClassSymbol type)
     {
-        var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(other => HasParametersOf(other, method, type));
+        var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(other => MemberSignatures.AreSame(other, method, LevelsOf(type)));
 
         // A .NET method can say something else about null than the one that it overrides. The closest one counts.
         var inherited = FindInheritedInDotNet(method, type);
-        if (inherited is not null && DifferOnlyInNull(inherited, method, type))
+        if (inherited is not null && MemberSignatures.DifferOnlyInNull(inherited, method, LevelsOf(type)))
             overridden = null;
 
         // One that inherits another visibility from its base class implements nothing.
@@ -150,7 +150,7 @@ internal sealed partial class Binder
     /// <paramref name="method"/>, one of that type: their parameters differ at most in what may be null.
     /// </summary>
     private FunctionSymbol? FindInheritedInDotNet(MethodSymbol method, DeclaredTypeSymbol type)
-        => InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HaveSameDotNetParameters(inherited, method, (type as ClassSymbol)?.DotNetBaseClass));
+        => InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => MemberSignatures.HaveSameParameters(inherited, method, LevelsOf(type)));
 
     /// <summary>
     /// Finds what <paramref name="method"/> implements or replaces, and adds it to <paramref name="type"/>, its struct.
@@ -160,7 +160,7 @@ internal sealed partial class Binder
     {
         var toImplement = FindMembersToImplement(method, type);
         Implement(method, type, toImplement.Where(static other => DeclarationObstacleOf(other) is null), compared: null);
-        var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameDotNetSignature(common, method));
+        var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && MemberSignatures.HaveSameParameters(common, method));
         var isValid = !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
             && CheckOverrideInStruct(method, DeclarationOf(method), replaced);
         CheckDefaultValues(method);
@@ -281,90 +281,13 @@ internal sealed partial class Binder
         return hasDefaults;
     }
 
-    /// <summary>
-    /// Gets whether <paramref name="inherited"/>, a method that <paramref name="type"/> inherits, has the parameter types
-    /// of <paramref name="method"/>, one of that type. Those of a .NET method are compared as the runtime does, since Silk
-    /// has no type for some of them, such as one of a generic base class or a <c>Nullable</c>.
-    /// </summary>
-    private bool HasParametersOf(FunctionSymbol inherited, FunctionSymbol method, NamedTypeSymbol type)
-        => HaveSameParameters(inherited, method, type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass);
-
-    /// <summary>
-    /// Gets whether <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, have the same
-    /// parameter types, as <see cref="HasParametersOf"/> compares them. Null fits both or neither, except between
-    /// two .NET methods, for which their own language only warns.
-    /// </summary>
-    /// <param name="first">A method.</param>
-    /// <param name="second">Another one.</param>
-    /// <param name="extended">
-    /// The .NET class whose type arguments for its base classes are those of the methods that are theirs, if there is one.
-    /// </param>
-    private bool HaveSameParameters(FunctionSymbol first, FunctionSymbol second, MetadataTypeSymbol? extended = null)
-        => HaveSameDotNetParameters(first, second, extended)
-            && TakesSameNulls(first, second);
-
-    /// <summary>
-    /// Gets whether each parameter of <paramref name="first"/> and <paramref name="second"/>, two methods with as many, takes null in both
-    /// or in neither. Between two methods of another language that does not count.
-    /// </summary>
-    private static bool TakesSameNulls(FunctionSymbol first, FunctionSymbol second)
-        => IsOfOtherLanguage(first) && IsOfOtherLanguage(second) || !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first);
-
     private static bool IsOfOtherLanguage(ValueSymbol member) => InterfaceMembers.IsOfOtherLanguage(member);
 
     /// <summary>
-    /// Gets whether <paramref name="method"/> takes null for a parameter for which <paramref name="other"/>, a method with as many, does not.
+    /// Gets the .NET classes that <paramref name="type"/> is or extends, whose type arguments the methods that it inherits are compared
+    /// with, or <see langword="null"/> if there are none.
     /// </summary>
-    private static bool TakesMoreNulls(FunctionSymbol method, FunctionSymbol other)
-        => method.Parameters.Zip(other.Parameters).Any(static pair => pair.First.Type is NullableTypeSymbol && pair.Second.Type is not NullableTypeSymbol);
-
-    /// <summary>
-    /// Gets whether .NET takes <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, for
-    /// methods with the same parameters. The <c>?</c> of a reference type does not count there.
-    /// </summary>
-    /// <inheritdoc cref="HaveSameParameters" path="/param"/>
-    private bool HaveSameDotNetParameters(FunctionSymbol first, FunctionSymbol second, MetadataTypeSymbol? extended)
-    {
-        if (first is not MetadataFunction && second is not MetadataFunction)
-            return HaveSameDotNetSignature(first, second);
-        if (first.Parameters.Count != second.Parameters.Count || IsGeneric(first) || IsGeneric(second))
-            return false;
-
-        // The runtime does not tell methods apart by 'vararg' or 'params', so a virtual method would take the place of the other.
-        if ((first is not MetadataFunction || second is not MetadataFunction)
-            && !first.Parameters.Zip(second.Parameters).All(static pair => pair.First.ReferenceKind == pair.Second.ReferenceKind))
-        {
-            return false;
-        }
-
-        return IdentitiesOf(first).Zip(IdentitiesOf(second)).All(static pair => pair.First is not null && pair.First == pair.Second);
-
-        IEnumerable<string?> IdentitiesOf(FunctionSymbol method)
-            => method is MetadataFunction dotNet
-                ? dotNet.IdentifyParameters(extended?.LookupLevels.TypeArgumentsOf(dotNet.DeclaringType) ?? [])
-                : method.Parameters.Select(IdentityOf);
-
-        string? IdentityOf(ParameterSymbol parameter)
-            => this.IdentityOf(parameter.Type) is { } type
-                ? $"{type}{(parameter.IsVararg ? "[]" : "")}{(parameter.ReferenceKind == ReferenceKind.Ref ? "&" : "")}"
-                : null;
-    }
-
-    /// <summary>
-    /// Gets <paramref name="type"/> as <see cref="TypeIdentityProvider"/> writes it, or <see langword="null"/> if the program
-    /// declares it, since it is not the type of a .NET member then.
-    /// </summary>
-    private string? IdentityOf(TypeSymbol type)
-    {
-        type = type.DotNetType;
-        return type switch
-        {
-            NullableTypeSymbol { UnderlyingType: var underlying } => IdentityOf(underlying) is { } value ? $"{TypeIdentityProvider.IdentityOf(_core.Nullable)}<{value}>" : null,
-            ArrayTypeSymbol array => IdentityOf(array.ElementType) is { } element ? $"{element}[]" : null,
-            PrimitiveTypeSymbol or MetadataTypeSymbol when NamedTypeOf(type).Definition is { } definition => TypeIdentityProvider.IdentityOf(definition),
-            _ => null,
-        };
-    }
+    private static LookupLevels? LevelsOf(NamedTypeSymbol type) => (type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass)?.LookupLevels;
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out,
@@ -430,7 +353,7 @@ internal sealed partial class Binder
     /// Gets whether <c>Any</c> has a public method with the name and parameters of <paramref name="method"/>.
     /// </summary>
     private bool HasSignatureOfAny(FunctionSymbol method)
-        => _core.MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && HaveSameDotNetSignature(ofAny, method));
+        => _core.MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && MemberSignatures.HaveSameParameters(ofAny, method));
 
     /// <summary>
     /// Reports that <paramref name="method"/>, an <c>override</c> named at <paramref name="span"/>, overrides nothing,
@@ -456,7 +379,7 @@ internal sealed partial class Binder
 
         // The one that differs only in null is meant, also if it cannot be overridden.
         var meant = FindInheritedInDotNet(method, type);
-        if (meant is MetadataFunction && TakesMoreNulls(meant, method) && FindReasonNotToOverride(meant) is { } reason)
+        if (meant is MetadataFunction && MemberSignatures.TakesMoreNulls(meant, method) && FindReasonNotToOverride(meant) is { } reason)
         {
             HeldErrorsOf(method).Report(
                 DiagnosticDescriptors.Binder.CannotOverride, span, NotesOnMemberLikeOfAny(method, meant, span), OwnerNameOf(meant, type), method.Name, reason);
@@ -485,7 +408,7 @@ internal sealed partial class Binder
 
         // The '?' of a value type counts as well, though .NET can tell those methods apart.
         bool HasSameTypesButForNull(FunctionSymbol inherited)
-            => !IsStatic(inherited) && !IsGeneric(inherited) && HaveSameSignature(inherited, method, static type => type.NonNullable);
+            => !IsStatic(inherited) && MemberSignatures.AreAlikeButForNull(inherited, method);
 
         static bool HasSilkSignature(FunctionSymbol inherited) => inherited is not MetadataMethod { HasParameterWithoutSilkType: true };
     }
@@ -519,7 +442,7 @@ internal sealed partial class Binder
         // The closest one with the same parameter types is the one that is meant, or else the closest of all.
         var site = new UseSite(_memberScopes[type], type);
         if (HierarchyOf(NamedTypeOf(type)).Skip(1).SelectMany(declaring => FindHiddenMembers(declaring, name, site)).Concat(FindHiddenInInterfaces(type, name, site))
-            .MinBy(hidden => hidden.Member is FunctionSymbol method && member is FunctionSymbol overriding && HaveSameSignature(method, overriding) ? 0 : 1) is { } inaccessible)
+            .MinBy(hidden => hidden.Member is FunctionSymbol method && member is FunctionSymbol overriding && MemberSignatures.AreSame(method, overriding) ? 0 : 1) is { } inaccessible)
         {
             var notes = NotesAt(inaccessible.DeclaredAt, TypeNames.Of(type, inaccessible.Declaring).Second, name);
             HeldErrorsOf(member).Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, notes, name, inaccessible.Visibility);
@@ -897,13 +820,13 @@ internal sealed partial class Binder
 
         var method = missing as FunctionSymbol;
         // One marked 'override' is that of another member.
-        var declared = method is null ? null : FindUnlike(type.Methods.Where(own => !IsMarkedOverride(own) && own.Name == missing.Name && HaveSameSignature(own, method, WithoutAnyNull)));
+        var declared = method is null ? null : FindUnlike(type.Methods.Where(own => !IsMarkedOverride(own) && own.Name == missing.Name && MemberSignatures.AreAlikeButForNull(own, method)));
         if ((declared is null ? (type as ClassSymbol)?.BaseSpecifier?.Type.Span : DeclaredAtOf(declared)) is not { } span)
             return null;
 
         var inherited = method is null
             ? InheritedPropertiesOf(type, missing.Name)
-            : InheritedMethodsOf(type, missing.Name).Where(own => !IsGeneric(own) && HaveSameSignature(own, method, WithoutAnyNull)).AsEnumerable<ValueSymbol>();
+            : InheritedMethodsOf(type, missing.Name).Where(own => MemberSignatures.AreAlikeButForNull(own, method)).AsEnumerable<ValueSymbol>();
         if ((declared ?? FindUnlike(inherited)) is not { } found
             || HasSetter(missing) && !HasSetter(found))
         {
@@ -927,9 +850,7 @@ internal sealed partial class Binder
         return differences is [] ? null : new(span, $"'{names.Of(OwnerOf(found))}.{found.Name}' {string.Join(" and ", differences)}");
 
         ValueSymbol? FindUnlike(IEnumerable<ValueSymbol> members)
-            => members.FirstOrDefault(member => IsPublicInstanceMember(member) && !IsAbstract(member) && WithoutAnyNull(TypeOf(member)) == WithoutAnyNull(TypeOf(missing)));
-
-        static TypeSymbol WithoutAnyNull(TypeSymbol compared) => WithoutNulls(compared.NonNullable);
+            => members.FirstOrDefault(member => IsPublicInstanceMember(member) && !IsAbstract(member) && TypeOf(member).NonNullable.WithoutNulls == TypeOf(missing).NonNullable.WithoutNulls);
     }
 
     /// <summary>
