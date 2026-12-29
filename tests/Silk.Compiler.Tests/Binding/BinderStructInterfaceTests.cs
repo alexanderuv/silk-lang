@@ -3,8 +3,8 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Structs that implement interfaces: what implements a member, which defaults can be called on the struct (rule 4.4.1.2),
-/// and what <c>super</c> reaches (rule 5.5.9).
+/// Structs that implement interfaces: what implements a member, which defaults can be called on the struct,
+/// and what <c>super</c> reaches.
 /// </summary>
 public sealed class BinderStructInterfaceTests
 {
@@ -49,7 +49,7 @@ public sealed class BinderStructInterfaceTests
         => AssertErrors($"interface J {{ var P: Int }}\n{declaration}{Main}", error);
 
     /// <summary>
-    /// What a class cannot inherit together, a struct cannot either (rule 4.11).
+    /// What a class cannot inherit together, a struct cannot either.
     /// </summary>
     [Fact]
     public void TwoDefaultsForAMember_NeedAnOverride()
@@ -76,7 +76,7 @@ public sealed class BinderStructInterfaceTests
         => AssertErrors($"interface I {{ {member} }}\nstruct S(let X: Int) : I{Main}", errors);
 
     /// <summary>
-    /// An <c>Equals</c> with other parameters than the generated ones follows the rules of any method (rules 4.9 to 4.9.3). An
+    /// An <c>Equals</c> with other parameters than the generated ones follows the rules of any method. An
     /// error about it or another overload is the only one.
     /// </summary>
     [Theory]
@@ -95,7 +95,7 @@ public sealed class BinderStructInterfaceTests
 
     /// <summary>
     /// A generated method uses the default values of the interface member that it implements, which can be only one that has
-    /// some (rule 4.9.3).
+    /// some.
     /// </summary>
     [Fact]
     public void GeneratedMethod_HasTheDefaultValuesOfOneInterface()
@@ -189,8 +189,8 @@ public sealed class BinderStructInterfaceTests
             Lost("8:5", "Twice", receiver: "t!!", isNameTaken: true));
 
     /// <summary>
-    /// A default runs on a copy of the struct, and the <c>mutating</c> member that it may call changes only that (rule
-    /// 4.4.1.2). Whether the default does call it does not matter.
+    /// A default runs on a copy of the struct, and the <c>mutating</c> member that it may call changes only that.
+    /// Whether the default does call it does not matter.
     /// </summary>
     [Fact]
     public void DefaultThatMayChangeACopy_IsAnError_HoweverItIsUsed()
@@ -339,7 +339,7 @@ public sealed class BinderStructInterfaceTests
 
     /// <summary>
     /// The default values of an interface method are computed on a copy of the struct, so one that calls a <c>mutating</c>
-    /// member, or may do so, cannot be used on it (rule 4.4.1.2).
+    /// member, or may do so, cannot be used on it.
     /// </summary>
     [Theory]
     [InlineData("Next()", "Next")]
@@ -536,7 +536,7 @@ public sealed class BinderStructInterfaceTests
         => AssertErrors($"interface I {{ func F(); func D() {{ }} }}; interface J {{ func D() {{ }} }}\n{declaration}{Main}", errors);
 
     /// <summary>
-    /// A default can read every property, so construction uses it only when they are all assigned (rule 4.7.3).
+    /// A default can read every property, so construction uses it only when they are all assigned.
     /// </summary>
     [Fact]
     public void DefaultInConstruction_NeedsEveryProperty()

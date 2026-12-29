@@ -9,7 +9,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The definitions of a type that the program declares (runtime semantics, appendix A). Those
+/// The definitions of a type that the program declares. Those
 /// that every kind has are here: the constructors, each with what fills in the defaults of its
 /// parameters, and for each property its accessors and, if it has one, its private backing field.
 /// </summary>
@@ -165,7 +165,7 @@ internal abstract class EmittedDeclaredType
     private static DefinedConstructor DefineConstructor(BoundConstructor constructor, IReadOnlyList<BoundConstructor> all)
     {
         // A primary constructor with a default for every parameter can also be called without arguments
-        // in .NET, unless the type declares a constructor that is (rule 10.5.3).
+        // in .NET, unless the type declares a constructor that is.
         var isParameterless = constructor.Symbol is { HasDefaults: true, Syntax: null }
             && constructor.Parameters.All(static parameter => parameter.HasDefault)
             && !all.Any(static other => other.Parameters.Count == 0);

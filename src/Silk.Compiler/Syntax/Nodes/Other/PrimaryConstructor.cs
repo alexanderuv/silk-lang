@@ -46,7 +46,7 @@ internal sealed class PrimaryConstructorParameter(
     public Modifier? VarargModifier { get; } = varargModifier;
     public Token? LetOrVar { get; } = letOrVar;
 
-    /// <summary>Gets the interface before the name of a property, which only a member of the body can have (rule 4.10.6).</summary>
+    /// <summary>Gets the interface before the name of a property, which only a member of the body can have.</summary>
     public ExplicitInterface? ExplicitInterface { get; } = explicitInterface;
     public Token Name { get; } = name;
     public Token Colon { get; } = colon;

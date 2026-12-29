@@ -52,7 +52,7 @@ public sealed class EmitterTests
         Assert.Equal(("Com.Example", "Program"), (reader.GetString(program.Namespace), reader.GetString(program.Name)));
     }
 
-    // Runtime semantics 11.4: the mark tells a Silk assembly from any other .NET one.
+    // The mark tells a Silk assembly from any other .NET one.
     [Theory]
     [InlineData("func Main() { }")]
     [InlineData("namespace A\nstruct S(let N: Int)\nfunc Main() { }")]
@@ -68,7 +68,7 @@ public sealed class EmitterTests
         Assert.Equal(0, value.RemainingBytes);
     }
 
-    // Runtime semantics 10.8: a 'catch' also gets a thrown object that is no exception.
+    // A 'catch' also gets a thrown object that is no exception.
     [Fact]
     public void Assembly_WrapsThrownObjectsThatAreNoExceptions()
     {

@@ -6,7 +6,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// Visibility: the modifiers that give it, where a declaration can be used, and which types it may
-/// show (rules 4.5.1 to 4.5.7, 4.6.5 and 4.22.6).
+/// show.
 /// </summary>
 public sealed class BinderVisibilityTests
 {
@@ -168,7 +168,7 @@ public sealed class BinderVisibilityTests
     public void PrivateMember_CanBeUsedInTheWholeBodyOfItsType(string member)
         => AssertNoDiagnostics($"{Members}{member} }}\nfunc Main() {{ }}");
 
-    /// <summary>The default values of the primary constructor are part of the declaration (rule 4.5.2).</summary>
+    /// <summary>The default values of the primary constructor are part of the declaration.</summary>
     [Fact]
     public void PrivateMember_CanBeUsedInTheHeaderOfItsType()
         => AssertNoDiagnostics(

@@ -43,7 +43,7 @@ internal sealed class Argument(Token? name, Token? colon, Token? ampersand, Expr
     public Token? Colon { get; } = colon;
 
     /// <summary>
-    /// Gets the <c>&amp;</c> before an argument that passes a variable instead of a value (rule 4.19.1), if any.
+    /// Gets the <c>&amp;</c> before an argument that passes a variable instead of a value, if any.
     /// </summary>
     public Token? Ampersand { get; } = ampersand;
 

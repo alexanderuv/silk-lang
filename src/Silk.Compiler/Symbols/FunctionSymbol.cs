@@ -45,8 +45,8 @@ internal class FunctionSymbol(
 
     /// <summary>
     /// Gets whether this is a <c>mutating</c> method or setter of a struct, or a generated setter, which
-    /// counts as one, so that it is called only on a struct that may change (rule 4.4). It is <see langword="false"/>
-    /// for a method of any other .NET struct, which may change it without saying so (rule 4.4.3).
+    /// counts as one, so that it is called only on a struct that may change. It is <see langword="false"/>
+    /// for a method of any other .NET struct, which may change it without saying so.
     /// </summary>
     public virtual bool IsMutating => false;
 
@@ -75,13 +75,13 @@ internal class FunctionSymbol(
     /// <summary>
     /// Gets the members that .NET calls this one through, if it is an override in an interface: those of the interfaces that
     /// this one extends which it overrides and which override nothing themselves. In .NET, an override in an interface only
-    /// gives them another body, so a call of it names one of them (runtime semantics 10.13). It is empty for every other function.
+    /// gives them another body, so a call of it names one of them. It is empty for every other function.
     /// </summary>
     public virtual ImmutableArray<FunctionSymbol> CalledThrough => [];
 
     /// <summary>
     /// Gets the interface members that this function implements whatever its own name is, of which .NET matches the first with
-    /// it by a <c>MethodImpl</c> (runtime semantics 10.13). It is empty for a function that .NET finds by its name.
+    /// it by a <c>MethodImpl</c>. It is empty for a function that .NET finds by its name.
     /// </summary>
     public virtual ImmutableArray<FunctionSymbol> ExplicitlyImplemented => [];
 
@@ -124,7 +124,7 @@ internal class FunctionSymbol(
     public FunctionSymbol? OverriddenInDotNet => OverriddenLeftOut ?? (IsReachedByBridge ? null : Overridden);
 
     /// <summary>
-    /// Gets whether this overrides a function that returns another type in .NET, of which its own is a subtype (rule 4.9.1).
+    /// Gets whether this overrides a function that returns another type in .NET, of which its own is a subtype.
     /// </summary>
     public bool HasMoreSpecificReturnType => Overridden is { } overridden && overridden.ReturnType.DotNetType != ReturnType.DotNetType;
 
@@ -146,7 +146,7 @@ internal class FunctionSymbol(
 
     /// <summary>
     /// Gets whether the return type is inferred from an expression body because the
-    /// declaration has no return type annotation (spec 3.6).
+    /// declaration has no return type annotation.
     /// </summary>
     public bool IsReturnTypeInferred => ReturnTypeSource is null && _inferredReturnType is not null;
 
@@ -157,7 +157,7 @@ internal class FunctionSymbol(
 
     /// <summary>
     /// Gives this function, which implements <paramref name="implemented"/> explicitly, the return type of that one if its own
-    /// would be inferred (rule 4.10.6). The body is then checked against it.
+    /// would be inferred. The body is then checked against it.
     /// </summary>
     public void TakeReturnTypeOf(FunctionSymbol implemented)
     {
@@ -220,7 +220,7 @@ internal class FunctionSymbol(
 
     /// <summary>
     /// Gets every function that gives this one default values: itself, or for a method those that it overrides or
-    /// implements, directly or not (rule 4.9.3). More than one is an error.
+    /// implements, directly or not. More than one is an error.
     /// </summary>
     public virtual IEnumerable<FunctionSymbol> DefaultsDeclarations => HasDefaults ? [this] : [];
 

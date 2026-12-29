@@ -1,7 +1,7 @@
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// How a call passes the value a method is called on (runtime semantics 5 and 10.3).
+/// How a call passes the value a method is called on.
 /// </summary>
 internal enum ReceiverPassing
 {

@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 
 /// <summary>
 /// Represents the call in the header of an additional constructor: <c>self(...)</c>, which calls another
-/// constructor of the type (rule 4.6), or <c>super(...)</c>, which calls one of the base class (rule 4.7.2).
+/// constructor of the type, or <c>super(...)</c>, which calls one of the base class.
 /// </summary>
 internal sealed class ConstructorCall(
     Token keyword,

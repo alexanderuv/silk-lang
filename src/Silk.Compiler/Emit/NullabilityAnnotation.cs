@@ -5,8 +5,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// What the emitter writes about null for the types in a signature, as <c>[Nullable]</c> and <c>[NullableContext]</c> (runtime
-/// semantics 10.4). <see cref="NullableAnnotations"/> reads it from other assemblies.
+/// What the emitter writes about null for the types in a signature, as <c>[Nullable]</c> and <c>[NullableContext]</c>.
+/// <see cref="NullableAnnotations"/> reads it from other assemblies.
 /// </summary>
 internal static class NullabilityAnnotation
 {

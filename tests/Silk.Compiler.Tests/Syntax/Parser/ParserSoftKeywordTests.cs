@@ -12,7 +12,7 @@ using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// A soft keyword is a keyword only in its own context (appendix B): anywhere else it
+/// A soft keyword is a keyword only in its own context: anywhere else it
 /// stands wherever the grammar takes an <c>IDENTIFIER</c>.
 /// </summary>
 public sealed class ParserSoftKeywordTests

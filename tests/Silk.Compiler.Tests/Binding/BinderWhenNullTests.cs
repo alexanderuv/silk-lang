@@ -5,8 +5,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// <c>when</c> on a subject that may be null, which of its values the entries cover, and what the conditions of a <c>when</c> prove
-/// (rules 5.10.5, 5.10.6 and 7.12.1).
+/// <c>when</c> on a subject that may be null, which of its values the entries cover, and what the conditions of a <c>when</c> prove.
 /// </summary>
 public sealed class BinderWhenNullTests
 {
