@@ -230,7 +230,7 @@ internal sealed partial class Binder
     private (NamedType Type, UseSite Site, Candidates Candidates) IndexersOf(BoundExpression value, Scope scope)
     {
         // A class of the program has the indexers of the .NET class that it extends.
-        var type = DotNetPartOf(value.Type) is { } dotNet ? NamedTypeOf(dotNet) : NamedTypeOf(value.Type);
+        var type = MetadataTypeSymbol.PartOf(value.Type) is { } dotNet ? NamedTypeOf(dotNet) : NamedTypeOf(value.Type);
         var site = UseSite.Of(value, scope);
         return (type, site, SplitCandidates(type
             .FindMembers(declaring => (IsUsableInSubclass(declaring, site) ? declaring.Indexers.Concat(declaring.ProtectedIndexers) : declaring.Indexers)

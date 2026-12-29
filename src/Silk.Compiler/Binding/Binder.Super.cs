@@ -228,7 +228,7 @@ internal sealed partial class Binder
         return super switch
         {
             { InheritingType: { } inheriting }
-                => InterfacesOfDotNetBase(inheriting).Concat(inheriting.AllInterfaces).Any(type => UnnamedOverridesOf(inheriting, type).Any(IsOfMethod)),
+                => inheriting.InterfacesOfDotNetBase.Concat(inheriting.AllInterfaces).Any(type => UnnamedOverridesOf(inheriting, type).Any(IsOfMethod)),
             // The overrides in an interface of a Silk assembly are members that the program names itself.
             { SuperType: MetadataTypeSymbol listed }
                 => listed.AllInterfaces.OfType<MetadataTypeSymbol>().Prepend(listed).Any(type => !type.IsSilkInterface && type.ExplicitImplementations.Any(IsOfMethod)),
@@ -317,7 +317,7 @@ internal sealed partial class Binder
             var running = InterfacesOnSuperOf(super) is { } type ? BoundSelfExpression.FindRunning(named, type) : named;
             if (running is AccessorSymbol { IsAbstract: false })
                 return true;
-            if (running is MetadataMethod && running != named && !CanUse((NamedTypeSymbol)super.Type, running.ContainingType))
+            if (running is MetadataMethod && running != named && !CanUseOwnerOf((NamedTypeSymbol)super.Type, running))
             {
                 ReportHiddenOnSuper(running, member, super, name);
                 return false;

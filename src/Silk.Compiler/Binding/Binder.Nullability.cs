@@ -679,7 +679,7 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
             return inherited;
 
-        for (var current = type; current is not null; current = BaseClassOf(current))
+        for (var current = type; current is not null; current = current.BaseClass)
         {
             if (FunctionsNamed(current, member.Name).FirstOrDefault(IsLike) is { } own)
                 return own;
@@ -759,7 +759,7 @@ internal sealed partial class Binder
     /// of <paramref name="type"/>, so that the type is not reported for it again.
     /// </summary>
     private bool IsReportedForNullInBaseClass(DeclaredTypeSymbol type, ValueSymbol member)
-        => BaseClassOf(type) is { } baseClass
+        => type.BaseClass is { } baseClass
             && (OverridesUnlikeInterfacesOf(baseClass).Exists(found => found.Member == member) || IsReportedForNullInBaseClass(baseClass, member));
 
     private List<(ValueSymbol Member, TextSpan Reported, string Note)> OverridesUnlikeInterfacesOf(ClassSymbol type)
@@ -815,7 +815,7 @@ internal sealed partial class Binder
 
         bool IsImplementedExplicitly(MetadataMethod slot)
         {
-            for (var current = type; current is not null; current = BaseClassOf(current))
+            for (var current = type; current is not null; current = current.BaseClass)
             {
                 if (current.ExplicitMembers.SelectMany(MethodsOf).Any(own => own.ExplicitlyImplemented.Contains(slot)))
                     return true;
@@ -919,7 +919,7 @@ internal sealed partial class Binder
                 return dotNet.FindPublicRunFor(ofDotNet);
 
             return !slot.IsSpecialName && FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is { } own && !own.IsSpecialName
-                && (MemberSignatures.DifferOnlyInNull(own, slot, LevelsOf(type)) || own is MetadataMethod inherited && FindUnlikeFor(type, inherited, slot) is not null) ? own : null;
+                && (MemberSignatures.DifferOnlyInNull(own, slot, LookupLevels.Of(type)) || own is MetadataMethod inherited && FindUnlikeFor(type, inherited, slot) is not null) ? own : null;
         }
     }
 }

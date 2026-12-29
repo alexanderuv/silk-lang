@@ -29,6 +29,12 @@ internal sealed record LookupLevels(
     public const int ExtendedInterfaces = 1;
 
     /// <summary>
+    /// Gets the .NET classes that <paramref name="type"/> is or extends, whose type arguments the methods that it inherits are compared
+    /// with, or <see langword="null"/> if there are none.
+    /// </summary>
+    public static LookupLevels? Of(NamedTypeSymbol type) => MetadataTypeSymbol.PartOf(type)?.LookupLevels;
+
+    /// <summary>
     /// Gets the type arguments of <paramref name="type"/>, one of <see cref="Types"/>, or none if
     /// it is not a constructed base class.
     /// </summary>

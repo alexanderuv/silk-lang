@@ -129,6 +129,23 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public override IEnumerable<NamedTypeSymbol> AllInterfaces => WithInherited(ListedInterfaces);
 
     /// <summary>
+    /// Gets the class of the program that the type extends, or <see langword="null"/> if there is none.
+    /// </summary>
+    public virtual ClassSymbol? BaseClass => null;
+
+    /// <inheritdoc/>
+    public override NamedTypeSymbol? ExtendedClass => null;
+
+    /// <inheritdoc/>
+    public sealed override IEnumerable<NamedTypeSymbol> InterfacesOfObject => InterfacesOfDotNetBase.Union(AllInterfaces);
+
+    /// <summary>
+    /// Gets the interfaces that the base class of the type has, of the program or of another assembly. What
+    /// it inherits from them together has been checked there.
+    /// </summary>
+    public IEnumerable<NamedTypeSymbol> InterfacesOfBaseClass => ExtendedClass?.AllInterfaces ?? [];
+
+    /// <summary>
     /// Gets the interfaces that the type itself lists and those that they extend, each once. They are the first of
     /// <see cref="AllInterfaces"/>.
     /// </summary>

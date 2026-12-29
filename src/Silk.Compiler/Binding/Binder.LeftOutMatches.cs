@@ -20,7 +20,7 @@ internal sealed partial class Binder
     {
         FunctionSymbol[] own = [.. type.LeftOutMembers.SelectMany(MethodsOf)];
         List<FunctionSymbol> inherited = [.. type.DotNetBaseClass?.LeftOutMethods ?? []];
-        for (var current = BaseClassOf(type); current is not null; current = BaseClassOf(current))
+        for (var current = type.BaseClass; current is not null; current = current.BaseClass)
             inherited.AddRange(current.LeftOutMembers.SelectMany(MethodsOf));
 
         foreach (var (slot, @default) in DefaultsWhere(type, IsTakenByOwn))
@@ -53,9 +53,9 @@ internal sealed partial class Binder
 
         // A class in C# has no bridge.
         bool HasBridgeInBase(FunctionSymbol slot, InterfaceDefault @default)
-            => BaseClassOf(type) is { } baseClass
-                ? (baseClass.IsOrImplements(slot.ContainingType!) || HasDotNetInterface(type, slot.ContainingType)) && FindDefault(baseClass, slot) == @default
-                : HasDotNetInterface(type, @default.Declaring) && type.DotNetBaseClass!.HasBodyFor(slot);
+            => type.BaseClass is { } baseClass
+                ? (baseClass.IsOrImplements(slot.ContainingType!) || type.HasDotNetInterface(slot.ContainingType)) && FindDefault(baseClass, slot) == @default
+                : type.HasDotNetInterface(@default.Declaring) && type.DotNetBaseClass!.HasBodyFor(slot);
     }
 
     /// <summary>
@@ -73,7 +73,7 @@ internal sealed partial class Binder
         if (leftOut.Length == 0)
             return;
 
-        HashSet<FunctionSymbol> known = [.. BaseClassOf(type) is { } baseClass ? WithoutBridge(baseClass) : []];
+        HashSet<FunctionSymbol> known = [.. type.BaseClass is { } baseClass ? WithoutBridge(baseClass) : []];
         HashSet<(NamedTypeSymbol Interface, string Name)> reported = [];
         foreach (var slot in WithoutBridge(@class).Where(slot => !known.Contains(slot)))
         {
@@ -100,7 +100,7 @@ internal sealed partial class Binder
             var overriding = leftOutMember is FunctionSymbol method
                 ? type.Methods.Where(own => own.Name == method.Name)
                     .Concat(InheritedMethodsOf(type, method.Name))
-                    .FirstOrDefault(own => !IsLeftOut(own) && MemberSignatures.AreSame(own, method, LevelsOf(type)))
+                    .FirstOrDefault(own => !IsLeftOut(own) && MemberSignatures.AreSame(own, method, LookupLevels.Of(type)))
                 : (ValueSymbol?)type.FindProperty(leftOutMember.Name) ?? PropertiesToInheritOf(type, leftOutMember.Name).FirstOrDefault();
             return overriding is null ? abstractMethod
                 : MethodsToMatch(leftOutMember, overriding).FirstOrDefault(pair => pair.Member == abstractMethod).Implementation ?? abstractMethod;
@@ -109,7 +109,7 @@ internal sealed partial class Binder
         IEnumerable<MetadataMethod> WithoutBridge(ClassSymbol current)
             => DefaultsWhere(current, slot => Array.Exists(leftOut, own => IsMatched(current, own, slot)
                     && (own.IsSpecialName != slot.IsSpecialName || slot is MetadataMethod method && FindNamedMember(method.DeclaringType, method) is null)))
-                .Where(other => other.Default.Body is null && !HasDotNetInterface(current, other.Default.Declaring))
+                .Where(other => other.Default.Body is null && !current.HasDotNetInterface(other.Default.Declaring))
                 .Select(static other => (MetadataMethod)other.Slot);
     }
 
@@ -136,7 +136,7 @@ internal sealed partial class Binder
         // the abstract member. An abstract class need not have one for a body in an interface of C#.
         bool HasUnnamedBody(ClassSymbol current, ValueSymbol member)
             => MethodsOf(member).Any(slot => FindDefault(current, slot) is { Body: null } body
-                && !(HasDotNetInterface(current, body.Declaring)
+                && !(current.HasDotNetInterface(body.Declaring)
                     && (body.Declaring.IsFromSilk || dotNetBase.HasBodyFor(slot))));
     }
 
@@ -161,7 +161,7 @@ internal sealed partial class Binder
     /// objects of <paramref name="type"/>.
     /// </summary>
     private IEnumerable<(FunctionSymbol Slot, InterfaceDefault Default)> DefaultsWhere(ClassSymbol type, Func<FunctionSymbol, bool> isIncluded)
-        => InterfacesOfDotNetBase(type).Union(type.AllInterfaces)
+        => type.InterfacesOfDotNetBase.Union(type.AllInterfaces)
             .SelectMany(static inherited => inherited is MetadataTypeSymbol dotNet ? dotNet.InterfaceSlots : PublicMembersOf(inherited).SelectMany(MethodsOf).Where(static slot => slot.CalledThrough.IsEmpty))
             .Where(isIncluded)
             .Select(slot => (slot, Default: FindDefault(type, slot)))
@@ -201,7 +201,7 @@ internal sealed partial class Binder
         if (member is null)
             return slot.IsAbstract ? null : new InterfaceDefault(declaring, Body: null);
 
-        ImmutableArray<NamedTypeSymbol> interfaces = [.. InterfacesOfDotNetBase(type).Union(type.AllInterfaces)];
+        ImmutableArray<NamedTypeSymbol> interfaces = [.. type.InterfacesOfDotNetBase.Union(type.AllInterfaces)];
         var running = type.AllInterfaces.Contains(declaring) ? FindDefaultAmong(interfaces, member) : FindDefaultApart(interfaces, member);
         if (running is null
             || MethodsToMatch(member, running).FirstOrDefault(pair => pair.Member == slot).Implementation is not { } body)

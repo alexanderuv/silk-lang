@@ -80,12 +80,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> has <paramref name="other"/>, an interface, from its .NET base class.
-    /// </summary>
-    private static bool HasDotNetInterface(NamedTypeSymbol type, NamedTypeSymbol? other)
-        => type is ClassSymbol { DotNetBaseClass: { } baseClass } && baseClass.HasSupertype(other);
-
-    /// <summary>
     /// Reports at <paramref name="span"/> that no member of <paramref name="type"/> can implement the member
     /// <paramref name="name"/> of <paramref name="declaring"/>, a .NET type, because of <paramref name="reason"/> (see
     /// <see cref="UndeclarableMember"/>), unless the name <see cref="UnknownMembers.IsUnchecked"/>.
@@ -132,14 +126,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the interfaces of <paramref name="type"/> (see <see cref="InterfacesOf"/>) that override
+    /// Finds the interfaces of <paramref name="type"/> (see <see cref="NamedTypeSymbol.InterfacesOfObject"/>) that override
     /// <paramref name="method"/>, a method or accessor of a .NET interface, with whether each leaves it without a body. One
     /// that another of them extends is not among them.
     /// </summary>
     private static List<(NamedTypeSymbol Interface, bool IsAbstract)> OverridesInInterfacesOf(NamedTypeSymbol type, MetadataMethod method)
     {
         List<(NamedTypeSymbol Interface, bool IsAbstract)> overrides = [];
-        foreach (var inherited in InterfacesOf(type))
+        foreach (var inherited in type.InterfacesOfObject)
         {
             if (HasUnnamedOverrides(type, inherited))
             {
@@ -156,13 +150,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the interfaces that an object of <paramref name="type"/> has: for a type of the program those of its .NET base class
-    /// and then its own, and for one of another assembly those that it has, and itself if it is an interface.
-    /// </summary>
-    private static IEnumerable<NamedTypeSymbol> InterfacesOf(NamedTypeSymbol type)
-        => type is DeclaredTypeSymbol declared ? InterfacesOfDotNetBase(declared).Union(declared.AllInterfaces) : type.IsInterface ? type.AllInterfaces.Prepend(type) : type.AllInterfaces;
-
-    /// <summary>
     /// Gets whether no program can name the overrides of <paramref name="inherited"/>, an interface that
     /// <paramref name="type"/> has. In an interface of a Silk assembly they are members, but a type does not inherit those of an
     /// interface that only its .NET base class has.
@@ -176,19 +163,6 @@ internal sealed partial class Binder
     /// </summary>
     private static ImmutableArray<(MetadataMethod Overridden, bool IsAbstract)> UnnamedOverridesOf(NamedTypeSymbol type, NamedTypeSymbol inherited)
         => HasUnnamedOverrides(type, inherited) ? ((MetadataTypeSymbol)inherited).ExplicitImplementations : [];
-
-    /// <summary>
-    /// Gets the interfaces that the base class of <paramref name="type"/> has, of the program or of another Silk assembly. What
-    /// it inherits from them together has been checked there.
-    /// </summary>
-    private static IEnumerable<NamedTypeSymbol> InterfacesOfBaseClass(DeclaredTypeSymbol type)
-        => (BaseClassOf(type) ?? (NamedTypeSymbol?)(type as ClassSymbol)?.DotNetBaseClass)?.AllInterfaces ?? [];
-
-    /// <summary>
-    /// Gets the interfaces that <paramref name="type"/> has from its .NET base class.
-    /// </summary>
-    private static IEnumerable<NamedTypeSymbol> InterfacesOfDotNetBase(NamedTypeSymbol type)
-        => type is ClassSymbol { DotNetBaseClass: { } baseClass } ? baseClass.Supertypes.Types.Where(static supertype => supertype.IsInterface) : [];
 
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="method"/>, a method or accessor
@@ -222,7 +196,7 @@ internal sealed partial class Binder
     /// <paramref name="member"/>, one of an interface. If it is not accessible, only a class that has the interface does.
     /// </summary>
     private bool IsImplementedByDotNet(DeclaredTypeSymbol type, AbstractMember member, MetadataMethod method)
-        => (member.IsAccessible || HasDotNetInterface(type, member.DeclaringType)) && IsImplementedByDotNet(type, method);
+        => (member.IsAccessible || type.HasDotNetInterface(member.DeclaringType)) && IsImplementedByDotNet(type, method);
 
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="member"/>, one of an interface,
@@ -235,7 +209,7 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } || MembersLike(type, member).FirstOrDefault() is { } closest && ComesBefore(closest))
             return false;
 
-        var isInterfaceOfBase = HasDotNetInterface(type, member.ContainingType);
+        var isInterfaceOfBase = type.HasDotNetInterface(member.ContainingType);
         return MethodsOf(member).All(method => method.CalledThrough is { IsEmpty: false } overridden
             ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || method.ReturnType == TypeSymbol.Error || other.ReturnType.DotNetType == method.ReturnType.DotNetType) && IsRunByDotNet(dotNet, method))
             : method is MetadataMethod dotNet && IsRunByDotNet(dotNet, method));
@@ -274,7 +248,7 @@ internal sealed partial class Binder
         if (differing.AnnotatedValueType.DiffersInElements(called.AnnotatedValueType))
             return true;
 
-        for (var current = derived; current is not null; current = BaseClassOf(current))
+        for (var current = derived; current is not null; current = current.BaseClass)
         {
             if (current.Methods.Concat(current.Properties.SelectMany(MethodsOf)).FirstOrDefault(own => Overrides(derived, own, differing)) is { } overriding)
                 return overriding.ReturnType is NullableTypeSymbol;
@@ -298,7 +272,7 @@ internal sealed partial class Binder
             return null;
 
         var slot = SlotsOf(member).First();
-        return ClosestOutsideSilk(type)!.LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(IsExplicitIn);
+        return MetadataTypeSymbol.FindOutsideSilk(type)!.LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(IsExplicitIn);
 
         // A class of Silk also has bridges, to defaults for example, which are no explicit implementations.
         bool IsExplicitIn(MetadataTypeSymbol declaring)
@@ -319,7 +293,7 @@ internal sealed partial class Binder
     /// <param name="includesOwn">Whether a member that <paramref name="type"/> declares itself counts.</param>
     private bool IsApartInDotNet(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
     {
-        if (ClosestOutsideSilk(type) is not { IsInterface: false } dotNet
+        if (MetadataTypeSymbol.FindOutsideSilk(type) is not { IsInterface: false } dotNet
             || !SlotsOf(member).All(dotNet.Implements)
             || !dotNet.HasSupertype(member.ContainingType) && HasMoreSpecificTypeThanOverridden())
         {
@@ -352,7 +326,7 @@ internal sealed partial class Binder
     private static bool IsUnrelatedInDotNet(NamedTypeSymbol type, ValueSymbol member, ValueSymbol own)
         => own.ContainingType is { IsInterface: false }
             && !IsBelowDotNet(type, own)
-            && ClosestOutsideSilk(type) is { } dotNet
+            && MetadataTypeSymbol.FindOutsideSilk(type) is { } dotNet
             && RunsAnother(dotNet, member, own);
 
     /// <summary>
@@ -366,13 +340,6 @@ internal sealed partial class Binder
             .Any(pair => IsFromLibrary(pair.Implementation) && dotNet.Implements(pair.Slot) && !dotNet.Runs(pair.Implementation, pair.Slot));
 
     /// <summary>
-    /// Gets the closest one of <paramref name="type"/> and its base classes that is not from Silk, or <see langword="null"/> if
-    /// there is none.
-    /// </summary>
-    private static MetadataTypeSymbol? ClosestOutsideSilk(NamedTypeSymbol type)
-        => DotNetPartOf(type)?.ClosestOutsideSilk;
-
-    /// <summary>
     /// Gets whether <paramref name="implementation"/>, a method or accessor that <paramref name="type"/> inherits, hides the one
     /// that .NET would run for <paramref name="called"/>, a method or accessor of an interface. That one has exactly the type
     /// of the interface member for .NET, so the other implements it only where an interface overrides it with a more specific
@@ -381,7 +348,7 @@ internal sealed partial class Binder
     private static bool HidesMatch(DeclaredTypeSymbol type, MetadataMethod called, FunctionSymbol implementation)
         => implementation is MetadataMethod own
             && type is ClassSymbol { DotNetBaseClass: { } baseClass }
-            && !HasDotNetInterface(type, called.DeclaringType)
+            && !type.HasDotNetInterface(called.DeclaringType)
             && baseClass.FindMatchFor(called) is { } match
             && !baseClass.RunTheSame(own, match);
 
@@ -561,26 +528,6 @@ internal sealed partial class Binder
         => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && !IsOnlyInInterface(type, member, includesOwn) && !IsKeptFromLibrary(type, member));
 
     /// <summary>
-    /// Gets whether <paramref name="type"/>, or a base class of it in the program, can use <paramref name="member"/>, one of an
-    /// interface that the type has, or one that the member overrides.
-    /// </summary>
-    private static bool IsKnownTo(NamedTypeSymbol type, ValueSymbol member)
-        => ImplementedBy(member).Prepend(member).Any(known => CanUse(type, known.ContainingType))
-            || type is DeclaredTypeSymbol declared && BaseClassOf(declared) is { } baseClass && IsKnownTo(baseClass, member);
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> can use <paramref name="other"/>, an interface that it has. For a type of a library,
-    /// that is whether any code of the program can.
-    /// </summary>
-    private static bool CanUse(NamedTypeSymbol type, NamedTypeSymbol? other)
-        => other is null || type.CanUse(other);
-
-    /// <summary>
-    /// Gets the methods and properties that <paramref name="type"/>, an interface, itself declares for those that have it.
-    /// </summary>
-    private static IEnumerable<ValueSymbol> PublicMembersOf(NamedTypeSymbol type) => type.InstanceMembers.Where(static member => VisibilityOf(member) != Visibility.Private);
-
-    /// <summary>
     /// Gets the members of the interfaces that <paramref name="type"/> has with the name of <paramref name="member"/>, one
     /// of its methods or properties, and for a method with its parameters. These are the ones that it implements, or in an
     /// interface overrides.
@@ -697,7 +644,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool CanBeLike(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
         => !IsLeftOut(inherited)
-            && MemberSignatures.AreSameButForReferenceKinds(inherited, method, LevelsOf(type))
+            && MemberSignatures.AreSameButForReferenceKinds(inherited, method, LookupLevels.Of(type))
             && (inherited is not MetadataMethod dotNet || FindUnlikeFor(type, dotNet, method) is null);
 
     /// <summary>
@@ -767,12 +714,12 @@ internal sealed partial class Binder
     private ImmutableArray<ValueSymbol> FindKeptImplementations(NamedTypeSymbol type, ValueSymbol member)
     {
         Stack<NamedTypeSymbol> baseClasses = [];
-        for (var current = SilkBaseClassOf(type); current is not null; current = SilkBaseClassOf(current))
+        for (var current = type.ExtendedClass; current is not null; current = current.ExtendedClass)
             baseClasses.Push(current);
         if (baseClasses.Count == 0)
             return [];
 
-        var dotNet = ClosestOutsideSilk(type);
+        var dotNet = MetadataTypeSymbol.FindOutsideSilk(type);
         ImmutableArray<ValueSymbol> shared = [.. FindSharedMembers(member, type).Where(other => !IsOfDotNet(other))];
 
         // From the outermost class in, so that what each one keeps is known already.
@@ -867,7 +814,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool OverridesImplementation(ValueSymbol found, ValueSymbol member)
         => OverriddenBy(found) is { } overridden
-            && SilkBaseClassOf(found.ContainingType!)?.AllInterfaces.Contains(member.ContainingType) is true
+            && found.ContainingType!.ExtendedClass?.AllInterfaces.Contains(member.ContainingType) is true
             && CanImplement(overridden, member);
 
     /// <summary>
@@ -973,8 +920,8 @@ internal sealed partial class Binder
             // An explicit implementation in an interface has its bridge already.
             bridges = [.. bridges, .. BridgesPastMethodsLikeDefaults(type, forwarders).ExceptBy(bridges.Select(static bridge => bridge.Member), static bridge => bridge.Member)];
             // No other assembly can call a method of an interface that it cannot use, but .NET lets it implement one.
-            type.Bridges = [.. bridges.Where(bridge => CanUse(type, bridge.Implementation.ContainingType))];
-            if (!hasErrors && bridges.Except(type.Bridges).Select(static bridge => bridge.Member).FirstOrDefault(member => CanUse(type, member.ContainingType)) is { } needed)
+            type.Bridges = [.. bridges.Where(bridge => CanUseOwnerOf(type, bridge.Implementation))];
+            if (!hasErrors && bridges.Except(type.Bridges).Select(static bridge => bridge.Member).FirstOrDefault(member => CanUseOwnerOf(type, member)) is { } needed)
                 ReportNeedForHidden(type, needed);
         }
 
@@ -1005,7 +952,7 @@ internal sealed partial class Binder
             .Where(pair => NeedsBridge(type, pair.Member, pair.Implementation)
                 || pair.Member.CalledThrough.IsEmpty
                 && implementation.ContainingType != type
-                && BaseClassOf(type) is { } baseClass
+                && type.BaseClass is { } baseClass
                 && baseClass.IsOrImplements(member.ContainingType!)
                 && IsOnlyInInterface(baseClass, member))
             .Select(pair => (pair.Member, FindCalledByBridge(type, pair.Member, pair.Implementation)
@@ -1040,7 +987,7 @@ internal sealed partial class Binder
                 || implementation.ReturnType.DotNetType != member.ReturnType.DotNetType
                 // Not every language names the accessors of a property like Silk and C# do.
                 || implementation.Name != member.Name
-                || implementation.ContainingType != type && HasDotNetInterface(type, member.ContainingType)
+                || implementation.ContainingType != type && type.HasDotNetInterface(member.ContainingType)
                 || HasVirtualMethodLike(type, implementation, implementation.EnclosingType)
                 || IsHiddenByOtherArray(type, member, implementation)
                 || FindRunningOfOtherKind(type, member) is not null);
@@ -1208,7 +1155,7 @@ internal sealed partial class Binder
     {
         // Those that are implemented explicitly need no other member.
         HashSet<ValueSymbol> known = [.. InterfaceMembersOf(type).Where(member => !IsApartInDotNet(type, member, includesOwn: false))];
-        List<ValueSymbol> inherited = [.. InterfacesOfBaseClass(type).SelectMany(PublicMembersOf).Where(known.Contains)];
+        List<ValueSymbol> inherited = [.. type.InterfacesOfBaseClass.SelectMany(PublicMembersOf).Where(known.Contains)];
         List<(ValueSymbol First, ValueSymbol Second, NamedTypeSymbol Listed)> conflicts = [];
         foreach (var listed in type.Interfaces)
         {
@@ -1243,7 +1190,7 @@ internal sealed partial class Binder
     /// from its .NET base class, which then has an implementation for one of them, or leaves both to one member.
     /// </summary>
     private static bool AreOfDotNetBase(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol other)
-        => InterfacesOfDotNetBase(type).Contains(member.ContainingType) && InterfacesOfDotNetBase(type).Contains(other.ContainingType);
+        => type.InterfacesOfDotNetBase.Contains(member.ContainingType) && type.InterfacesOfDotNetBase.Contains(other.ContainingType);
 
     /// <summary>
     /// Gets whether the type of <paramref name="member"/>, one of an interface, says nothing about the others: its type is
@@ -1303,7 +1250,7 @@ internal sealed partial class Binder
             // The first may have an implementation in a base class, and the type itself one of either, which it keeps. One that fits neither,
             // or whose type is not known yet, is meant for something else.
             var own = _types.MembersOf(type).LookupLocalValueCandidates(first.Name).FirstOrDefault(member => MemberSignatures.AreSameMember(member, first));
-            ValueSymbol[] toImplement = InterfacesOfBaseClass(type).Contains(first.ContainingType) ? [second]
+            ValueSymbol[] toImplement = type.InterfacesOfBaseClass.Contains(first.ContainingType) ? [second]
                 : own is null ? [first, second]
                 : IsTypeInferred(own) ? []
                 : CanImplement(own, first) ? [second]
@@ -1497,7 +1444,7 @@ internal sealed partial class Binder
         {
             List<ValueSymbol> leftOut =
             [
-                .. InterfacesOfDotNetBase(type).Except(type.AllInterfaces).SelectMany(PublicMembersOf)
+                .. type.InterfacesOfDotNetBase.Except(type.AllInterfaces).SelectMany(PublicMembersOf)
                     .Where(member => IsLeftOutByDotNet(type, member) && !IsTakenOfOtherKind(type, member) && !IsOfDotNetClass(member)),
             ];
             missing.AddRange(leftOut.Except(leftOut.SelectMany(ImplementedBy)));
@@ -1535,7 +1482,7 @@ internal sealed partial class Binder
 
         bool IsImplementedInBase(MetadataMethod slot)
         {
-            for (var current = BaseClassOf(type); current is not null; current = BaseClassOf(current))
+            for (var current = type.BaseClass; current is not null; current = current.BaseClass)
             {
                 if (current.AllInterfaces.Contains(slot.DeclaringType) && IsImplementedByDotNet(current, slot))
                     return true;
@@ -1605,7 +1552,7 @@ internal sealed partial class Binder
         // The .NET base class implements what the member overrides, possibly with a method that no program can name. That one
         // runs instead of a default.
         bool RunsInDotNetBase(ValueSymbol member) => MethodsOf(member).Any(method => method.CalledThrough.Any(overridden
-            => overridden is MetadataMethod dotNet && HasDotNetInterface(type, dotNet.DeclaringType) && IsImplementedByDotNet(type, dotNet)));
+            => overridden is MetadataMethod dotNet && type.HasDotNetInterface(dotNet.DeclaringType) && IsImplementedByDotNet(type, dotNet)));
     }
 
     /// <summary>
@@ -1614,9 +1561,9 @@ internal sealed partial class Binder
     /// </summary>
     private static ClassSymbol? CheckedBaseClassOf(DeclaredTypeSymbol type)
     {
-        var baseClass = BaseClassOf(type);
+        var baseClass = type.BaseClass;
         while (baseClass is { IsAbstract: true })
-            baseClass = BaseClassOf(baseClass);
+            baseClass = baseClass.BaseClass;
         return baseClass;
     }
 
@@ -1687,7 +1634,7 @@ internal sealed partial class Binder
                 .Concat(type.Methods)
                 .Concat(InheritedMethodsOf(type, method.Name))
                 .OfType<FunctionSymbol>()
-                .Any(other => other.Name == method.Name && !MemberSignatures.AreSame(other, method, LevelsOf(type)))
+                .Any(other => other.Name == method.Name && !MemberSignatures.AreSame(other, method, LookupLevels.Of(type)))
             ? ParameterTypes(method, new TypeNames(TypesIn(method)))
             : "";
         // The generated 'Copy' of a struct is declared nowhere.
@@ -1716,7 +1663,7 @@ internal sealed partial class Binder
     /// leaves what .NET calls it through, which another override can implement too.
     /// </summary>
     private bool IsLeftOutByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
-        => HasDotNetInterface(type, member.ContainingType)
+        => type.HasDotNetInterface(member.ContainingType)
             && member.DeclarationObstacle is null
             && SlotsInLibraryOf(member)
                 .Any(method => IsAbstractIn(type, method) ? !IsImplementedByDotNet(type, method) : ((ClassSymbol)type).DotNetBaseClass!.DiffersInNull(method));

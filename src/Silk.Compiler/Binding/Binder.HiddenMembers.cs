@@ -58,7 +58,7 @@ internal sealed partial class Binder
             return false;
         }
 
-        if (hidden is FunctionSymbol inheritedMethod && member is MethodSymbol method && MemberSignatures.DifferOnlyInNull(inheritedMethod, method, LevelsOf(type)))
+        if (hidden is FunctionSymbol inheritedMethod && member is MethodSymbol method && MemberSignatures.DifferOnlyInNull(inheritedMethod, method, LookupLevels.Of(type)))
         {
             ReportOverloadOfInherited(method, inheritedMethod, type, span);
             return true;
@@ -215,14 +215,14 @@ internal sealed partial class Binder
         return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property");
 
         bool Hides(FunctionSymbol inherited)
-            => member is not FunctionSymbol method || MemberSignatures.HaveSameParameters(inherited, method, LevelsOf(type));
+            => member is not FunctionSymbol method || MemberSignatures.HaveSameParameters(inherited, method, LookupLevels.Of(type));
 
         // A class or struct that lacks an implementation of an abstract one is reported for that.
         bool IsLikeButForNull(ValueSymbol inherited)
             => member is FunctionSymbol method
                 && inherited is FunctionSymbol other
                 && (type is InterfaceSymbol || !IsAbstractIn(type, other))
-                && MemberSignatures.DifferOnlyInNull(other, method, LevelsOf(type));
+                && MemberSignatures.DifferOnlyInNull(other, method, LookupLevels.Of(type));
     }
 
     /// <summary>

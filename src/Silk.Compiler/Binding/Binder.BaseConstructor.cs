@@ -191,7 +191,7 @@ internal sealed partial class Binder
     {
         if (constructors.Levels.IsEmpty)
         {
-            if (type.BaseType is ClassSymbol hidden)
+            if (type.BaseClass is { } hidden)
                 ReportInaccessible(list.Name, hidden.Name, hidden.Constructors[0].Visibility);
             else
                 ReportUnusableCandidates(list, constructors.Unusable);

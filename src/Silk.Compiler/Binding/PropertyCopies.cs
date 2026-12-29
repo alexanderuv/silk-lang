@@ -337,7 +337,7 @@ internal sealed class PropertyCopies
         // The class may inherit the one that it has from a base class without the interface. An explicit one of the name can count
         // for the interface as well, if it is one of an interface or if another interface joins the two.
         var mayBeExplicit = type.AllInterfaces.Any(HasExplicitOfTheName);
-        for (var current = type; current is not null; current = current.BaseType as ClassSymbol)
+        for (var current = type; current is not null; current = current.BaseClass)
         {
             if (current.AllProperties.FirstOrDefault(own => own.Implemented.Any(implemented => OriginsOf(implemented).Intersect(OriginsOf(property)).Any())) is { } found)
                 return found.ExplicitName is null;

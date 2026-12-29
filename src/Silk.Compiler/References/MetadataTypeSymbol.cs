@@ -462,9 +462,27 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public MetadataTypeSymbol? ClosestOutsideSilk => LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(static type => !type.Assembly.IsSilk);
 
     /// <summary>
+    /// Gets the .NET type that gives a value of <paramref name="type"/> what it has from another assembly, such as its indexers
+    /// and operators: the type itself, or the .NET class that a class of the program extends, directly or not.
+    /// </summary>
+    public static MetadataTypeSymbol? PartOf(TypeSymbol type) => type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass;
+
+    /// <summary>
+    /// Finds the closest one of <paramref name="type"/> and its base classes that is not from Silk, or returns <see langword="null"/> if
+    /// there is none.
+    /// </summary>
+    public static MetadataTypeSymbol? FindOutsideSilk(NamedTypeSymbol type) => PartOf(type)?.ClosestOutsideSilk;
+
+    /// <inheritdoc/>
+    public override IEnumerable<NamedTypeSymbol> InterfacesOfObject => IsInterface ? AllInterfaces.Prepend(this) : AllInterfaces;
+
+    /// <summary>
     /// Gets the class that this one extends, if both are from Silk, and otherwise <see langword="null"/>.
     /// </summary>
     public MetadataTypeSymbol? SilkBaseClass => SilkClasses.Skip(1).FirstOrDefault();
+
+    /// <inheritdoc/>
+    public override NamedTypeSymbol? ExtendedClass => SilkBaseClass;
 
     /// <summary>
     /// Gets this class or struct and the classes that it extends, innermost first, up to the first that is not from Silk.
