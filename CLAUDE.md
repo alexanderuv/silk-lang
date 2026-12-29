@@ -81,11 +81,11 @@ Uses the five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `
 
 ### Design
 
-Before you write or review production code, load the `system-design` skill. It is the design standard for engineers and reviewers alike: a wrong design is changed, not patched. In this compiler, also:
+Before you write or review production code, load the `system-design` skill. It is the design standard for engineers and reviewers alike. In this compiler, also:
 
-- Looking up a name, type or member returns found, missing or unknown, and never reports. Only a check reports, and nothing that was reported is taken back.
+- Looking up a name, type or member returns found, missing, ambiguous or unknown, and never reports. Only a check reports, and nothing that was reported is taken back.
 - Broken code is never interpreted. The parser contains the mistake, and later phases stay silent about what is unknown.
-- When a design is in question, check how Kotlin and C# solve it.
+- When a design is in question, check how the Kotlin and C# compilers solve it.
 
 ### C# code
 
