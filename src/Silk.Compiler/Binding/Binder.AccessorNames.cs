@@ -170,7 +170,7 @@ internal sealed partial class Binder
         return null;
 
         bool IsReported()
-            => member.DeclarationObstacle is not null || IsInConflict(type, member) || MayMeanFailedMember(type, member.Name);
+            => member.DeclarationObstacle is not null || IsInConflict(type, member) || _unknownMembers.MayMeanFailed(type, member.Name);
     }
 
     /// <summary>
@@ -263,7 +263,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that <paramref name="found"/>, a method or accessor of <paramref name="type"/>, cannot implement
     /// <paramref name="slot"/>, one of an interface: where the type declares it, or where the type lists the interface. Nothing
-    /// is reported if the name of either <see cref="IsUnchecked"/>.
+    /// is reported if the name of either <see cref="UnknownMembers.IsUnchecked"/>.
     /// </summary>
     /// <param name="type">The class or struct.</param>
     /// <param name="slot">The method or accessor of the interface.</param>
@@ -274,7 +274,7 @@ internal sealed partial class Binder
     private void ReportOtherKind(DeclaredTypeSymbol type, FunctionSymbol slot, FunctionSymbol found, ValueSymbol? member)
     {
         var (own, ofInterface) = (found.AccessedMember, slot.AccessedMember);
-        if (IsUnchecked(type, own.Name) || IsUnchecked(type, ofInterface.Name))
+        if (_unknownMembers.IsUnchecked(type, own.Name) || _unknownMembers.IsUnchecked(type, ofInterface.Name))
             return;
 
         var owner = TypeNames.Of(OwnerOf(own), OwnerOf(ofInterface)).First;

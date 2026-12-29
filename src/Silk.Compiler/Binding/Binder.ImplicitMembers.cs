@@ -67,7 +67,7 @@ internal sealed partial class Binder
         if (call is not null)
         {
             var methods = MethodsOf(type, syntax.Name, isStatic: true, context.Scope).SelectMany(static level => level).Where(static method => method.IsStatic).ToList();
-            var mayMeanUnknown = expected is DeclaredTypeSymbol declared && MayCallUnknownMethod(declared, syntax.Name, isStatic: true);
+            var mayMeanUnknown = expected is DeclaredTypeSymbol declared && _unknownMembers.MayCall(declared, syntax.Name, isStatic: true);
             if (methods.Count == 0 || mayMeanUnknown || methods.Exists(method => MayGive(method, expected)))
                 return BindMethodCall(call, syntax, type, receiver: null, context, method => MayGive(method, expected));
 
@@ -159,7 +159,7 @@ internal sealed partial class Binder
 
         // The program cannot declare static members yet, and those that a type inherits from one of .NET have other types.
         if (type is DeclaredTypeSymbol declared)
-            return HasFailedMember(declared, syntax.Name) || MayInheritUnknownMember(declared, syntax.Name, isStatic: true);
+            return _unknownMembers.HasFailed(declared, syntax.Name) || _unknownMembers.MayInherit(declared, syntax.Name, isStatic: true);
 
         var named = NamedTypeOf(type);
         if (IsTypeKeyword(syntax.Name))

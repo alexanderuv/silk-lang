@@ -190,7 +190,7 @@ internal sealed partial class Binder
     /// <returns>The methods, or <see langword="null"/> if there are none.</returns>
     private Dictionary<FunctionSymbol, FunctionSymbol>? FindInheritedDefaults(NamedType type, string name, UseSite site)
     {
-        if (InheritingTypeOf(type) is not { IsInterface: false } inheriting)
+        if (type.InheritingType is not { IsInterface: false } inheriting)
             return null;
 
         Dictionary<FunctionSymbol, FunctionSymbol>? found = null;
@@ -222,7 +222,7 @@ internal sealed partial class Binder
     private IEnumerable<FunctionSymbol> DefaultsInInterfacesOf(NamedType type, string name)
     {
         if (type.PlainSuperOf is not { } user)
-            return InheritingTypeOf(type) is { } inheriting ? DefaultsOnClass(inheriting, name) : [];
+            return type.InheritingType is { } inheriting ? DefaultsOnClass(inheriting, name) : [];
 
         return DefaultsInInterfacesOf(type with { PlainSuperOf = null }, name)
             .Where(declared => MembersLike(user, declared, includesOwn: false).Take(1).All(IsPublicInstanceMember))
@@ -378,7 +378,7 @@ internal sealed partial class Binder
         foreach (var (close, function, omitted, defaults, type) in _assumedDefaults)
         {
             if (!HasErrorInDeclaration(function)
-                && !MayMeanFailedMember(type, function.Name)
+                && !_unknownMembers.MayMeanFailed(type, function.Name)
                 && !HasUnfittingMember(type, function.Name)
                 && !DefaultsInInterfacesOf(type, function.Name).Contains(defaults))
             {
@@ -535,11 +535,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds <paramref name="property"/>, used on <c>super</c>, whose members are those of <paramref name="type"/>, unless it is a default property and the type inherits another one. It is unknown which is meant if
-    /// the type may inherit one that settles it (see <see cref="IsUnchecked"/>).
+    /// the type may inherit one that settles it (see <see cref="UnknownMembers.IsUnchecked"/>).
     /// </summary>
     private MemberLookup UnlessAmbiguousOnSuper(NamedType type, ValueMemberSymbol property, UseSite site)
     {
-        if (property.ContainingType is not { IsInterface: true } || InheritingTypeOf(type) is not { } inheriting)
+        if (property.ContainingType is not { IsInterface: true } || type.InheritingType is not { } inheriting)
             return new MemberLookup.Found(property);
 
         ImmutableArray<ValueSymbol> defaults = [.. EffectiveMembersOf(inheriting, property.Name, isSuper: true, site)
@@ -547,7 +547,7 @@ internal sealed partial class Binder
             .Select(member => NamedOnSuper(member, site))
             .Distinct()];
         return defaults.Length < 2 ? new MemberLookup.Found(property)
-            : inheriting is DeclaredTypeSymbol declared && IsUnchecked(declared, property.Name) ? new MemberLookup.Unknown()
+            : inheriting is DeclaredTypeSymbol declared && _unknownMembers.IsUnchecked(declared, property.Name) ? new MemberLookup.Unknown()
             : new MemberLookup.Ambiguous(defaults);
     }
 
@@ -788,7 +788,7 @@ internal sealed partial class Binder
                 .Where(member => !IsOnlyInInterface(type, member, includesOwn: false) && !IsApartInDotNet(type, member, includesOwn: false)))
             .OrderByDescending(ofBaseClass.Contains)
             .ThenByDescending(member => HasDotNetInterface(type, member.ContainingType));
-        foreach (var named in inherited.GroupBy(static member => member.Name).Where(named => !MayMeanFailedMember(type, named.Key)))
+        foreach (var named in inherited.GroupBy(static member => member.Name).Where(named => !_unknownMembers.MayMeanFailed(type, named.Key)))
         {
             List<ValueSymbol> remaining = [.. named];
             while (remaining is [var first, ..])
@@ -894,7 +894,7 @@ internal sealed partial class Binder
             }
 
             DeclareConflict(type, member);
-            if (IsUnchecked(type, member.Name) || IsReportedInBaseClass(type, member) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
+            if (_unknownMembers.IsUnchecked(type, member.Name) || IsReportedInBaseClass(type, member) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
                 continue;
 
             var names = new TypeNames([type, first, second]);
@@ -1005,7 +1005,7 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportSeveralImplementations(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol first, ValueSymbol second)
     {
-        if (IsUnchecked(type, member.Name))
+        if (_unknownMembers.IsUnchecked(type, member.Name))
             return;
 
         var names = new TypeNames([type, OwnerOf(first), OwnerOf(second)]);

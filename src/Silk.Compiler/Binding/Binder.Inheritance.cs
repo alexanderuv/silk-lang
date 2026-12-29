@@ -269,7 +269,7 @@ internal sealed partial class Binder
         MemberAccessExpression member => StartsWithUnknownName(member.Target, context),
         // Most names are those of locals, which nothing hides.
         IdentifierExpression name => LookUpLocal(name.Name, context.Scope) is null
-            && MayCallUnknownMethod(name.Name, context)
+            && _unknownMembers.MayCall(name.Name, context)
             && LookUpValue(name, context) is null or PropertySymbol { ContainingType: null } or FunctionSymbol { ContainingType: null },
         _ => false,
     };

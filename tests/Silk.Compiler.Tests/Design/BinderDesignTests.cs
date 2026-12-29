@@ -7,6 +7,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Tests.Helpers;
 using Binder = Silk.Compiler.Binding.Binder;
 using ProgramTypes = Silk.Compiler.Binding.ProgramTypes;
+using UnknownMembers = Silk.Compiler.Binding.UnknownMembers;
 
 namespace Silk.Compiler.Tests.Design;
 
@@ -22,7 +23,7 @@ public sealed class BinderDesignTests
     private const int PlacesThatRemoveErrors = 6;
     private const int PlacesThatSwapCollectedErrors = 0;
     private const int PlacesThatAskForMetadata = 181;
-    private const int FieldsOfBinder = 47;
+    private const int FieldsOfBinder = 45;
 
     /// <summary>
     /// The methods that take errors out of the list, or leave them out when they copy it.
@@ -102,12 +103,14 @@ public sealed class BinderDesignTests
     }
 
     /// <summary>
-    /// What a type name means can be asked anywhere, also where the code is only tried out, so finding it reports nothing.
+    /// What a name means can be asked anywhere, also where the code is only tried out, so finding it reports nothing.
     /// </summary>
-    [Fact]
-    public void ProgramTypes_ReportsNothing()
-        => Assert.DoesNotContain(Binding, static instruction =>
-            (instruction.Method.DeclaringType == typeof(ProgramTypes) || instruction.Method.DeclaringType!.DeclaringType == typeof(ProgramTypes))
+    [Theory]
+    [InlineData(typeof(ProgramTypes))]
+    [InlineData(typeof(UnknownMembers))]
+    public void ClassThatLooksUpNames_ReportsNothing(Type lookup)
+        => Assert.DoesNotContain(Binding, instruction =>
+            (instruction.Method.DeclaringType == lookup || instruction.Method.DeclaringType!.DeclaringType == lookup)
             && (instruction.Operand as Type ?? instruction.Operand.DeclaringType) == typeof(DiagnosticBag));
 
     private static bool IsSetterOfErrors(MemberInfo member)
