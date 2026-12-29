@@ -465,7 +465,7 @@ internal sealed partial class Binder
     private bool IsApartInDotNet(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
     {
         if (ClosestOutsideSilk(type) is not { IsInterface: false } dotNet
-            || !SlotsOf(member).All(slot => slot is MetadataMethod method && dotNet.Implements(method))
+            || !SlotsOf(member).All(dotNet.Implements)
             || !dotNet.HasSupertype(member.ContainingType) && HasMoreSpecificTypeThanOverridden())
         {
             return false;
@@ -508,7 +508,7 @@ internal sealed partial class Binder
     private static bool RunsAnother(MetadataTypeSymbol dotNet, ValueSymbol member, ValueSymbol own)
         => MethodsToMatch(member, own)
             .SelectMany(static pair => pair.Member.CalledThrough.DefaultIfEmpty(pair.Member).Select(slot => (Slot: slot, pair.Implementation)))
-            .Any(pair => pair is { Slot: MetadataMethod slot, Implementation: MetadataMethod method } && dotNet.Implements(slot) && !dotNet.Runs(method, slot));
+            .Any(pair => IsFromLibrary(pair.Implementation) && dotNet.Implements(pair.Slot) && !dotNet.Runs(pair.Implementation, pair.Slot));
 
     /// <summary>
     /// Gets the closest one of <paramref name="type"/> and its base classes that is not from Silk, or <see langword="null"/> if
@@ -1714,7 +1714,7 @@ internal sealed partial class Binder
             => checkedClass is not null
                 && dotNetBase?.ClosestOutsideSilk is { } dotNet
                 && MayBeNullBesideExplicitOverride(type, dotNet, member)
-                && SlotsOf(member).OfType<MetadataMethod>().Any(slot => FindOverridingInSilk(checkedClass, slot) is null);
+                && SlotsOf(member).Any(slot => FindOverridingInSilk(checkedClass, slot) is null);
 
         // A base class can implement a member with a method of .NET that the type, or an abstract class between them, overrides with one
         // that takes no null. The type can still implement the member explicitly, or list the interface again and have the default.

@@ -67,7 +67,7 @@ internal sealed partial class Binder
         if (type is MetadataTypeSymbol { Assembly.IsSilk: false } dotNet)
         {
             ImmutableArray<MetadataMethod> slots = [.. SlotsLike(member, types)];
-            return UsedOf(member).All(own => own is MetadataMethod used && slots.Any(slot => dotNet.Runs(used, slot)));
+            return UsedOf(member).All(own => own is not null && slots.Any(slot => dotNet.Runs(own, slot)));
         }
 
         return ImplementedIn(type, member).Any(implemented

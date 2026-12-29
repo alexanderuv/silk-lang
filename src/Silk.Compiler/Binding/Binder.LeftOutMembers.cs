@@ -64,7 +64,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/>, a .NET class, has neither an implementation nor a default for
     /// <paramref name="member"/>, one of an interface.
     /// </summary>
-    private static bool IsLeftToSubclasses(MetadataTypeSymbol type, ValueSymbol member) => SlotsOf(member).OfType<MetadataMethod>().Any(type.LeavesToSubclasses);
+    private static bool IsLeftToSubclasses(MetadataTypeSymbol type, ValueSymbol member) => SlotsOf(member).Any(type.LeavesToSubclasses);
 
     private static bool IsLeftOut(ValueSymbol? member) => member is MetadataMethod { IsLeftOut: true } or MetadataProperty { IsLeftOut: true };
 
@@ -78,7 +78,7 @@ internal sealed partial class Binder
     {
         if (type is not ClassSymbol { DotNetBaseClass: { LeftOutInterfaces.IsEmpty: false } baseClass }
             || baseClass.AllInterfaces.Contains(member.ContainingType)
-            || !SlotsOf(member).All(slot => slot is MetadataMethod method && baseClass.Implements(method)))
+            || !SlotsOf(member).All(baseClass.Implements))
         {
             return false;
         }
@@ -557,7 +557,7 @@ internal sealed partial class Binder
             // A class that only inherits the abstract member would keep the implementation of the .NET base class, unless the
             // abstract member overrides that.
             bool IsKeptApart(FunctionSymbol method)
-                => overridden is null && method is MetadataMethod slot && type.DotNetBaseClass?.HasBodyFor(slot) is true;
+                => overridden is null && type.DotNetBaseClass?.HasBodyFor(method) is true;
         }
 
         // The class can leave out a member because a base class implements what that overrides with a member of .NET which does not

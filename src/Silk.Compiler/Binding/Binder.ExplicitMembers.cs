@@ -466,7 +466,7 @@ internal sealed partial class Binder
 
         bool IsRunByDotNet(ValueSymbol other) => first is DeclaredTypeSymbol declared
             ? HasDotNetInterface(declared, other.ContainingType) && IsImplementedByDotNet(declared, other)
-            : dotNetBase.ClosestOutsideSilk is { } dotNet && SlotsOf(other).Any(slot => slot is MetadataMethod method && dotNet.Implements(method));
+            : dotNetBase.ClosestOutsideSilk is { } dotNet && SlotsOf(other).Any(dotNet.Implements);
     }
 
     /// <summary>
@@ -624,7 +624,7 @@ internal sealed partial class Binder
         {
             // The type can also have a member that fits only some of them, and so implements none.
             if (FindExplicitImplementation(type, member) is not null)
-                return ofDotNet.SelectMany(SlotsOf).OfType<MetadataMethod>().Any(dotNet.Implements);
+                return ofDotNet.SelectMany(SlotsOf).Any(dotNet.Implements);
 
             implementing = [.. shared.Where(HasSlotOfSilk).Select(other => FindFittingMember(type, other)).OfType<ValueSymbol>().Distinct()];
         }
@@ -683,7 +683,7 @@ internal sealed partial class Binder
         bool IsRunFor(MetadataMethod slot, ValueSymbol own)
             => MethodsToMatch(member, own)
                 .Where(pair => pair.Member.CalledThrough.Contains(slot))
-                .Any(pair => pair.Implementation is MetadataMethod method && dotNet.Runs(method, slot));
+                .Any(pair => dotNet.Runs(pair.Implementation, slot));
     }
 
     /// <summary>
@@ -901,7 +901,7 @@ internal sealed partial class Binder
     /// </summary>
     private static bool IsImplementedOutsideSilk(NamedTypeSymbol type, ValueSymbol member)
         => ClosestOutsideSilk(type) is { } dotNet
-            && SlotsOf(member).Any(slot => slot is MetadataMethod method && method.DeclaringType == member.ContainingType && dotNet.Implements(method));
+            && SlotsOf(member).Any(slot => slot.ContainingType == member.ContainingType && dotNet.Implements(slot));
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a <paramref name="type"/> that has it
@@ -1282,7 +1282,7 @@ internal sealed partial class Binder
         var outside = implementation.ContainingType is { IsInterface: true } ? (type as ClassSymbol)?.DotNetBaseClass?.ClosestOutsideSilk : null;
         foreach (var (slot, running) in MethodsToMatch(member, implementation).Where(static pair => pair.Member.CalledThrough.IsEmpty))
         {
-            if (slot is MetadataMethod ofDotNet && outside?.Implements(ofDotNet) is true)
+            if (outside?.Implements(slot) is true)
                 continue;
 
             if (running.EnclosingType == type)
@@ -1307,7 +1307,7 @@ internal sealed partial class Binder
             DeclaredTypeSymbol baseClass => baseClass.IsOrImplements(slot.ContainingType!)
                 && FindExplicitImplementation(baseClass, member) is null
                 && FindImplementation(baseClass, member) is not null,
-            MetadataTypeSymbol library => slot is MetadataMethod dotNet && library.Implements(dotNet),
+            MetadataTypeSymbol library => library.Implements(slot),
             _ => false,
         };
     }
@@ -1343,7 +1343,7 @@ internal sealed partial class Binder
                 && FindExplicitImplementation(type, member) is { } implementation
                 && implementation.ContainingType is { IsInterface: true }
                 && MethodsToMatch(member, implementation).Any(pair => HasVirtualMethodLike(type, pair.Member, until: null)
-                    && !(pair.Member is MetadataMethod slot && dotNetBase?.HasBodyFor(slot) is true))));
+                    && dotNetBase?.HasBodyFor(pair.Member) is not true)));
 
     /// <summary>
     /// Gets the bridges that <paramref name="type"/>, a class, needs because .NET would take its public methods for members of
@@ -1402,7 +1402,7 @@ internal sealed partial class Binder
         // .NET prefers the bridge of a class of Silk to its public method, also for a subclass that lists the interface again. It
         // leads to an interface that the class has, not to one that only the subclass has.
         bool HasBridgeToSame(MetadataTypeSymbol declaring)
-            => declaring.Assembly.IsSilk && slot is MetadataMethod method && declaring.FindBodyOf(method) is not null && HasDotNetInterface(type, implementing);
+            => declaring.Assembly.IsSilk && declaring.FindBodyOf(slot) is not null && HasDotNetInterface(type, implementing);
     }
 
     /// <summary>

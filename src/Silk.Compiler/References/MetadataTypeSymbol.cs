@@ -570,14 +570,15 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         => Assembly.IsSilk ? [.. Assembly.Read(reader => ReadMethodImplementations(reader, body => isIncluded(reader, body))).Select(static own => own.Overridden)] : [];
 
     /// <summary>
-    /// Gets whether this class, or one that it extends, implements <paramref name="method"/>, a method or accessor of an
-    /// interface, itself. A public method that says something else about null does not implement it, unless the class that has
-    /// the interface is not from Silk (see <see cref="DiffersInNull(MetadataMethod)"/>). This class may also leave one with a body
-    /// to the interface, and an abstract class one without to its subclasses (see <see cref="LeavesOut"/>).
+    /// Gets whether this class, or one that it extends, implements <paramref name="slot"/>, a method or accessor of an
+    /// interface, itself. A public method that says something else about null does not implement it, unless the class that has the
+    /// interface is not from Silk (see <see cref="DiffersInNull(MetadataMethod)"/>). This class may also leave one with a body to
+    /// the interface, and an abstract class one without to its subclasses (see <see cref="LeavesOut"/>). No class of a library has
+    /// an interface of the program, so the answer for a method of one is always <see langword="false"/>.
     /// </summary>
-    public bool Implements(MetadataMethod method)
+    public bool Implements(FunctionSymbol slot)
     {
-        if (!Supertypes.Types.Contains(method.DeclaringType))
+        if (slot is not MetadataMethod method || !Supertypes.Types.Contains(method.DeclaringType))
             return false;
 
         // A public method implements it only for a class that lists the interface and is, or extends, the declaring one.
@@ -611,12 +612,15 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets whether this class, one that is not from Silk, runs <paramref name="own"/>, a public method or accessor of it, for
-    /// <paramref name="method"/>, one of an interface that it <see cref="Implements"/>, and not one that it declares explicitly,
-    /// unless that one only calls the public one.
+    /// Gets whether this class, one that is not from Silk, runs <paramref name="implementation"/>, a public method or accessor
+    /// of it, for <paramref name="slot"/>, one of an interface that it <see cref="Implements"/>, and not one that it declares
+    /// explicitly, unless that one only calls the public one. It runs nothing of the program.
     /// </summary>
-    public bool Runs(MetadataMethod own, MetadataMethod method)
+    public bool Runs(FunctionSymbol implementation, FunctionSymbol slot)
     {
+        if ((implementation, slot) is not (MetadataMethod own, MetadataMethod method))
+            return false;
+
         var isListed = false;
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
         {
@@ -736,18 +740,20 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets whether the runtime does not look for what runs for <paramref name="method"/>, a method or accessor of an interface,
+    /// Gets whether the runtime does not look for what runs for <paramref name="slot"/>, a method or accessor of an interface,
     /// in a class that extends this one and does not list the interface: a class <see cref="Implements"/> it, or has a bridge
-    /// to what it inherits. The runtime does not know what a method says about null.
+    /// to what it inherits. The runtime does not know what a method says about null. No class here has a body for one of the
+    /// program.
     /// </summary>
     /// <remarks>
     /// A method that is too general (see <see cref="IsTooGeneral"/>) does not count, although the runtime keeps it. A subclass that
     /// can be created must implement the member and its override anew, so it looks like one below a class without any method.
     /// </remarks>
-    public bool HasBodyFor(MetadataMethod method)
-        => Implements(method)
-            || DiffersInNull(method)
-            || SilkClasses.Any(declaring => declaring.LeavingBridges.Contains(method) || declaring.ListedBridges.Contains(method));
+    public bool HasBodyFor(FunctionSymbol slot)
+        => slot is MetadataMethod method
+            && (Implements(method)
+                || DiffersInNull(method)
+                || SilkClasses.Any(declaring => declaring.LeavingBridges.Contains(method) || declaring.ListedBridges.Contains(method)));
 
     /// <summary>
     /// Gets whether no class implements <paramref name="method"/>, an abstract method or accessor of an interface that this
@@ -1735,12 +1741,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets whether this class has neither an implementation nor a default for <paramref name="method"/>, a method or accessor
-    /// of one of its interfaces, so that a subclass must implement it.
+    /// Gets whether this class has neither an implementation nor a default for <paramref name="slot"/>, a method or accessor
+    /// of one of its interfaces, so that a subclass must implement it. No class of a library has an interface of the program, so
+    /// the answer for a method of one is always <see langword="false"/>.
     /// </summary>
-    public bool LeavesToSubclasses(MetadataMethod method)
+    public bool LeavesToSubclasses(FunctionSymbol slot)
     {
-        if (Implements(method))
+        if (slot is not MetadataMethod method || Implements(method))
             return false;
 
         // An override without a body takes the default away, and a subclass must also override the member if another one has a
@@ -1875,9 +1882,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Finds the method of this type that a <c>MethodImpl</c> row names for <paramref name="method"/>, one of an interface
-    /// or of a base class. In Visual Basic it can be a public one, of any name.
+    /// or of a base class. In Visual Basic it can be a public one, of any name. There is none for a method of the program.
     /// </summary>
-    public MetadataMethod? FindBodyOf(MetadataMethod method) => Assembly.Read(reader => reader.GetTypeDefinition(_handle).GetMethodImplementations()
+    public MetadataMethod? FindBodyOf(FunctionSymbol method) => Assembly.Read(reader => reader.GetTypeDefinition(_handle).GetMethodImplementations()
         .Select(reader.GetMethodImplementation)
         .Where(row => row.MethodBody.Kind == HandleKind.MethodDefinition && FindDeclaration(reader, row.MethodDeclaration) == method)
         .Select(row => FindMethod((MethodDefinitionHandle)row.MethodBody))
