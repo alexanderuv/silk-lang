@@ -142,6 +142,29 @@ internal static class MemberQuestions
     };
 
     /// <summary>
+    /// Gets why nothing in the program can override <paramref name="inherited"/>, a member of a class, or <see langword="null"/> if a
+    /// member of a subclass can.
+    /// </summary>
+    public static string? FindReasonNotToOverride(ValueSymbol inherited) => inherited switch
+    {
+        MethodSymbol { CanBeOverridden: true } or PropertySymbol { CanBeOverridden: true } => null,
+        MethodSymbol { IsFinal: true } or PropertySymbol { IsFinal: true } => ModifierAdvice.MarkedFinal,
+        MethodSymbol => ModifierAdvice.NotOpen,
+        MetadataProperty property => FindReasonNotToOverride(AccessorOf(property)) ?? property.DeclarationObstacle,
+        ValueMemberSymbol => ModifierAdvice.NotOpen,
+        MetadataMethod { Name: "Finalize", Parameters: [], IsVirtual: true } => "Silk does not support finalizers",
+        MetadataMethod { IsVirtual: true, IsFinal: false } method => method.DeclarationObstacle,
+        // A Silk compiler marks only overrides as final in a class that can be extended, and .NET knows one that only implements
+        // a member of an interface as no override.
+        MetadataMethod { IsFinal: true } method when method.IsOverride || method.DeclaringType.Assembly.IsSilk => ModifierAdvice.MarkedFinal,
+        MetadataMethod { DeclaringType.Assembly.IsSilk: true } => ModifierAdvice.NotOpen,
+        _ => UndeclarableMember.NotVirtual,
+    };
+
+    private static MetadataMethod AccessorOf(MetadataProperty property)
+        => property.Getter?.Method ?? property.Setter?.Method ?? throw new UnreachableException("A property that a class inherits has an accessor that it can use.");
+
+    /// <summary>
     /// Gets whether the program leaves out the type of <paramref name="member"/>, so that it is inferred from the body.
     /// </summary>
     public static bool IsTypeInferred(ValueSymbol member) => member is FunctionSymbol { IsReturnTypeInferred: true } or PropertySymbol { IsTypeInferred: true };
@@ -228,6 +251,64 @@ internal static class MemberQuestions
     /// Gets those of <see cref="SlotsOf"/> that another assembly declares.
     /// </summary>
     public static IEnumerable<MetadataMethod> SlotsInLibraryOf(ValueSymbol member) => SlotsOf(member).OfType<MetadataMethod>();
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, a .NET class, has neither an implementation nor a default for
+    /// <paramref name="member"/>, one of an interface.
+    /// </summary>
+    public static bool IsLeftToSubclasses(MetadataTypeSymbol type, ValueSymbol member) => SlotsOf(member).Any(type.LeavesToSubclasses);
+
+    /// <summary>
+    /// Gets the member of a class or struct that <paramref name="member"/>, one of an interface, is implemented by, as the
+    /// pairs of methods that .NET matches: the methods themselves, or the accessors of the properties.
+    /// </summary>
+    public static IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> MethodsToMatch(ValueSymbol member, ValueSymbol implementation)
+    {
+        if (member is FunctionSymbol method)
+            return [(method, (FunctionSymbol)implementation)];
+
+        var (property, own) = ((ValueMemberSymbol)member, (ValueMemberSymbol)implementation);
+        return new[] { (Member: property.GetMethod, Implementation: own.GetMethod), (Member: property.SetMethod, Implementation: own.SetMethod) }
+            .Where(static pair => pair is { Member: not null, Implementation: not null })
+            .Select(static pair => (pair.Member!, pair.Implementation!));
+    }
+
+    /// <summary>
+    /// Finds the member of <paramref name="interface"/> that <paramref name="slot"/> is or belongs to, or returns
+    /// <see langword="null"/> if no program can implement it.
+    /// </summary>
+    public static ValueSymbol? FindNamedMember(MetadataTypeSymbol @interface, MetadataMethod slot)
+        => PublicMembersOf(@interface).FirstOrDefault(member => member.DeclarationObstacle is null && IsOrHasAccessor(member, slot));
+
+    /// <summary>
+    /// Gets whether no program can name the overrides of <paramref name="inherited"/>, an interface that
+    /// <paramref name="type"/> has. In an interface of a Silk assembly they are members, but a type does not inherit those of an
+    /// interface that only its .NET base class has.
+    /// </summary>
+    public static bool HasUnnamedOverrides(NamedTypeSymbol type, NamedTypeSymbol inherited)
+        => inherited is MetadataTypeSymbol dotNet && !(dotNet.IsSilkInterface && (type is not DeclaredTypeSymbol declared || declared.AllInterfaces.Contains(dotNet)));
+
+    /// <summary>
+    /// Gets the members of other interfaces to which <paramref name="inherited"/> gives another body, or none, if it
+    /// <see cref="HasUnnamedOverrides"/> in <paramref name="type"/>.
+    /// </summary>
+    public static ImmutableArray<(MetadataMethod Overridden, bool IsAbstract)> UnnamedOverridesOf(NamedTypeSymbol type, NamedTypeSymbol inherited)
+        => HasUnnamedOverrides(type, inherited) ? ((MetadataTypeSymbol)inherited).ExplicitImplementations : [];
+
+    /// <summary>
+    /// Gets whether an interface of Silk that <paramref name="type"/> has overrides <paramref name="slot"/>, a method or accessor of a
+    /// .NET one. What implements that is a member of Silk then.
+    /// </summary>
+    public static bool IsOverriddenInSilk(DeclaredTypeSymbol type, MetadataMethod slot) => FindOverridingInSilk(type, slot) is not null;
+
+    /// <summary>
+    /// Finds the first interface of Silk among those of <paramref name="type"/> that overrides <paramref name="slot"/>, a method or
+    /// accessor of a .NET one, or returns <see langword="null"/> if there is none.
+    /// </summary>
+    public static NamedTypeSymbol? FindOverridingInSilk(NamedTypeSymbol type, FunctionSymbol slot)
+        => type.AllInterfaces.FirstOrDefault(@interface => @interface is InterfaceSymbol declared
+            ? declared.Methods.Concat<ValueSymbol>(declared.Properties).Concat(declared.ExplicitMembers).SelectMany(MethodsOf).Any(own => own.CalledThrough.Contains(slot) || own.ExplicitlyImplemented.Contains(slot))
+            : @interface is MetadataTypeSymbol { Assembly.IsSilk: true } dotNet && dotNet.ExplicitImplementations.Any(own => own.Overridden == slot));
 
     /// <summary>
     /// Gets <paramref name="member"/>, one of an interface, and all those among <paramref name="candidates"/>, members of the

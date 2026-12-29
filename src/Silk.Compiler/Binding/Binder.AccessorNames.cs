@@ -73,13 +73,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the member of <paramref name="interface"/> that <paramref name="slot"/> is or belongs to, or returns
-    /// <see langword="null"/> if no program can implement it.
-    /// </summary>
-    private static ValueSymbol? FindNamedMember(MetadataTypeSymbol @interface, MetadataMethod slot)
-        => PublicMembersOf(@interface).FirstOrDefault(member => member.DeclarationObstacle is null && IsOrHasAccessor(member, slot));
-
-    /// <summary>
     /// Reports the members that <paramref name="type"/> declares and that .NET would take for those of the interfaces which only
     /// its .NET base class has. If the direct base class is <c>abstract</c>, the runtime looks again for each member that no
     /// class implements.

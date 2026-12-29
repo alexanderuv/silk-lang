@@ -35,6 +35,12 @@ internal static class MemberSignatures
             || (first is FunctionSymbol method ? second is FunctionSymbol other && AreSame(method, other) : second is not FunctionSymbol);
 
     /// <summary>
+    /// Gets whether <paramref name="member"/> and <paramref name="other"/> have the same name, and are two properties or two
+    /// methods with the same parameters.
+    /// </summary>
+    public static bool AreLike(ValueSymbol member, ValueSymbol other) => member.Name == other.Name && AreSameMember(member, other);
+
+    /// <summary>
     /// Gets whether a member looks like the other one of the same name, although it can be another one: they have the
     /// <see cref="HaveSameParameters">same parameters</see> for .NET, which does not tell <c>ref</c> from <c>out</c>, and
     /// <see cref="TakeSameNulls">take null for the same ones</see>.
@@ -152,4 +158,15 @@ internal static class MemberSignatures
     /// </summary>
     private static TypeIdentityProvider? ProviderFor(FunctionSymbol first, FunctionSymbol second)
         => (first as MetadataFunction ?? second as MetadataFunction)?.DeclaringType.IdentityProvider;
+
+    /// <summary>
+    /// Gets whether <paramref name="own"/> takes no null where <paramref name="implemented"/>, a method or accessor of an interface
+    /// with as many parameters, does.
+    /// </summary>
+    public static bool RefusesNull(FunctionSymbol own, MetadataMethod implemented)
+    {
+        // No property of Silk can say that only its setter takes null, as [AllowNull] does.
+        var isSetter = implemented.IsSpecialName && implemented.Parameters.Count > 0;
+        return (!isSetter || implemented.Property is { Type: NullableTypeSymbol }) && TakesMoreNulls(implemented, own);
+    }
 }

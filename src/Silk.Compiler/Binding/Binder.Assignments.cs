@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -708,7 +707,7 @@ internal sealed partial class Binder
         { DefaultOf: not null } => "a default value cannot change 'self'",
         { Function.IsMutating: true } or { IsConstruction: true } or { EnclosingType: ClassSymbol or InterfaceSymbol } => null,
         { Function: AccessorSymbol accessor } => new Unchangeable(accessor),
-        { Function: MethodSymbol { ExplicitName: null } method } when HasSignatureOfAny(method)
+        { Function: MethodSymbol { ExplicitName: null } method } when _core.HasSignatureOfAny(method)
             => $"'{method.DisplayName}' must not change the struct; to change a copy, copy 'self' into a 'var' first",
         { Function.DisplayName: var method } => $"'{method}' is not 'mutating'; mark it 'mutating' to allow changes",
     };

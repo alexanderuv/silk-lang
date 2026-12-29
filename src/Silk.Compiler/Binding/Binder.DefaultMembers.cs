@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.VisibilityRules;
@@ -319,8 +318,8 @@ internal sealed partial class Binder
             && member.DeclarationObstacle is null
             && MembersLike(type, member).FirstOrDefault() is { } closest
             && (FindMemberLikeThatIsNotPublic(type, member) is not null || _inference.CanCompare([closest, member]) && FindFittingMember(type, member) is null)
-            && CheckedLibraryClassOf(type)?.AllInterfaces.Contains(member.ContainingType) is not true
-            && (CheckedBaseClassOf(type) is not { } checkedBase
+            && type.CreatableLibraryClass?.AllInterfaces.Contains(member.ContainingType) is not true
+            && (type.CreatableBaseClass is not { } checkedBase
                 || !checkedBase.AllInterfaces.Contains(member.ContainingType)
                 || IsReportedForMember(checkedBase, member))
             && !IsImplementedByDotNet(type, member);
@@ -339,7 +338,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsReportedInBaseClass(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        for (var baseClass = CheckedBaseClassOf(type); baseClass is not null; baseClass = CheckedBaseClassOf(baseClass))
+        for (var baseClass = type.CreatableBaseClass; baseClass is not null; baseClass = baseClass.CreatableBaseClass)
         {
             if (baseClass.AllInterfaces.Contains(member.ContainingType)
                 && !IsOnlyInInterface(baseClass, member)
@@ -1060,7 +1059,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool InheritsMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
         => member is FunctionSymbol method
-            ? GeneratedMethodsOf(type, method.Name).Concat(InheritedMethodsOf(type, method.Name)).Any(inherited => CanBeLike(inherited, method, type))
+            ? type.FindGeneratedMethods(method.Name).Concat(InheritedMethodsOf(type, method.Name)).Any(inherited => CanBeLike(inherited, method, type))
             : PropertiesToInheritOf(type, member.Name).Any();
 
     /// <summary>

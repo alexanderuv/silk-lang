@@ -1804,6 +1804,15 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         return overriding.Count == 0 ? method.IsAbstract : overriding.Exists(static own => own.IsAbstract);
     }
 
+    /// <summary>
+    /// Gets whether this interface itself declares a public member <paramref name="name"/> that is
+    /// used on an object, also one that no program can use.
+    /// </summary>
+    public bool DeclaresInstanceMember(string name)
+        => Methods.Any(method => method.IsNamed(name) && !method.IsStatic)
+            || FindOtherMember(name) is { IsPublic: true, Kind: var kind }
+                && (kind == MetadataMemberKind.Event || kind == MetadataMemberKind.PropertyOrField && FindValueMember(name) is { IsStatic: false });
+
     private ImmutableArray<ValueSymbol> FindLeftOutMembers()
     {
         var members = ImmutableArray.CreateBuilder<ValueSymbol>();

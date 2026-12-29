@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -85,7 +83,7 @@ internal sealed partial class Binder
         if (!property.IsOverride)
         {
             // One that hides another member is reported once the methods of the class are known (see 'CheckHidingMembers').
-            if (inherited is null || !CanProgramOverride(inherited))
+            if (inherited is null || FindReasonNotToOverride(inherited) is not null)
                 return true;
 
             ReportMissingOverride(property, inherited, type);
@@ -210,26 +208,4 @@ internal sealed partial class Binder
             }
         }
     }
-
-    /// <summary>
-    /// Gets why no class can override <paramref name="inherited"/>, one of <see cref="InheritedPropertiesOf"/>,
-    /// or <see langword="null"/> if one can.
-    /// </summary>
-    private static string? FindReasonNotToOverride(ValueMemberSymbol inherited) => inherited switch
-    {
-        PropertySymbol { CanBeOverridden: true } => null,
-        PropertySymbol { IsFinal: true } => ModifierAdvice.MarkedFinal,
-        MetadataProperty property => FindReasonNotToOverride(AccessorOf(property)) ?? property.DeclarationObstacle,
-        _ => ModifierAdvice.NotOpen,
-    };
-
-    /// <summary>
-    /// Gets whether a property of the program can override <paramref name="inherited"/>, which also takes that it can declare one
-    /// like it.
-    /// </summary>
-    private static bool CanProgramOverride(ValueMemberSymbol inherited)
-        => FindReasonNotToOverride(inherited) is null;
-
-    private static MetadataMethod AccessorOf(MetadataProperty property)
-        => property.Getter?.Method ?? property.Setter?.Method ?? throw new UnreachableException("A property that a class inherits has an accessor that it can use.");
 }
