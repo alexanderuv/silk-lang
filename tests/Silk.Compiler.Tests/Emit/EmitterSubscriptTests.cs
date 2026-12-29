@@ -3,8 +3,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// The instructions that read and assign array elements, and those of omitted .NET arguments
-/// (runtime semantics 10.3 and 10.12).
+/// The instructions that read and assign array elements, and those of omitted .NET arguments.
 /// </summary>
 public sealed class EmitterSubscriptTests
 {

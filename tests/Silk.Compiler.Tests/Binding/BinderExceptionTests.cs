@@ -7,7 +7,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Binding of <c>try</c>, <c>catch</c>, <c>finally</c> and <c>throw</c> (rules 6.21 to 6.23), and smart casts around them (rule 7.15.1).
+/// Binding of <c>try</c>, <c>catch</c>, <c>finally</c> and <c>throw</c>, and smart casts around them.
 /// </summary>
 public sealed class BinderExceptionTests
 {
@@ -61,7 +61,7 @@ public sealed class BinderExceptionTests
     }
 
     /// <summary>
-    /// Rule 6.22.3. The jump may be meant to end the path, so nothing else is reported about the code after it.
+    /// No jump leaves a <c>finally</c> block. It may be meant to end the path, so nothing else is reported about the code after it.
     /// </summary>
     [Theory]
     [InlineData("return", "return")]
@@ -172,7 +172,7 @@ public sealed class BinderExceptionTests
     public void Error_IsReportedOnce(string statements, params string[] expected) => AssertErrorsIn(statements, expected);
 
     /// <summary>
-    /// An operand of type <c>Nothing</c> would run and lose the exception (rule 6.23). The jump still counts, so nothing else is
+    /// An operand of type <c>Nothing</c> would run and lose the exception. The jump still counts, so nothing else is
     /// reported about the code around it, nor about the value of the <c>throw</c>.
     /// </summary>
     [Theory]
@@ -208,7 +208,7 @@ public sealed class BinderExceptionTests
         => AssertErrorsIn(statements, $"SILK2375 {position}: 'throw' needs an exception");
 
     /// <summary>
-    /// A <c>throw</c> ends at the line break, as <c>return</c> does (rule 6.27), so the next line is a statement of its own.
+    /// A <c>throw</c> ends at the line break, as <c>return</c> does, so the next line is a statement of its own.
     /// </summary>
     [Theory]
     [InlineData("throw\nPrint(1)\nPrint(2)", "2:1")]
@@ -226,8 +226,7 @@ public sealed class BinderExceptionTests
             [.. positions.Select(static position => $"SILK2375 {position}: 'throw' needs an exception")]);
 
     /// <summary>
-    /// In a <c>catch</c>, a <c>throw</c> alone throws the caught exception again, also from a <c>try</c> in it and where a value is expected
-    /// (rule 6.23.1).
+    /// In a <c>catch</c>, a <c>throw</c> alone throws the caught exception again, also from a <c>try</c> in it and where a value is expected.
     /// </summary>
     [Theory]
     [InlineData("throw")]
@@ -397,7 +396,7 @@ public sealed class BinderExceptionTests
         => AssertErrors(source, $"SILK2375 {position}: 'throw' needs an exception");
 
     /// <summary>
-    /// A <c>catch</c> can never run after one of the same type or a base class of it (rule 6.21.6). The warning names the first
+    /// A <c>catch</c> can never run after one of the same type or a base class of it. The warning names the first
     /// of those.
     /// </summary>
     [Theory]
@@ -580,7 +579,7 @@ public sealed class BinderExceptionTests
     public void SmartCastMadeInOneBlock_DoesNotHoldInAnother(string statements, string position) => AssertErrorsIn(statements, MayBeNull(position));
 
     /// <summary>
-    /// The <c>try</c> and <c>catch</c> blocks unify as the branches of an <c>if</c> do (rules 5.20 and 5.9.2), and a <c>finally</c> block
+    /// The <c>try</c> and <c>catch</c> blocks unify as the branches of an <c>if</c> do, and a <c>finally</c> block
     /// makes no difference.
     /// </summary>
     [Theory]
@@ -607,7 +606,7 @@ public sealed class BinderExceptionTests
     }
 
     /// <summary>
-    /// The expected type reaches every block, and so does the choice of an overload (rules 5.9.2 and 4.17.2).
+    /// The expected type reaches every block, and so does the choice of an overload.
     /// </summary>
     [Theory]
     [InlineData("let x: UInt8 = try { 1 } catch { 2 }; return 1")]
@@ -746,7 +745,7 @@ public sealed class BinderExceptionTests
         => AssertErrors($"class A(let Name: String?, let Next: A?) {{ func F(): Int {{\n{statements}\n}} }}\nfunc M(): String? = null\nfunc Main() {{ }}", [.. errors.Select(MayBeNull)]);
 
     /// <summary>
-    /// <c>throw</c> fits where a value of any type does (rule 5.14).
+    /// <c>throw</c> fits where a value of any type does.
     /// </summary>
     [Theory]
     [InlineData("return s?.Length ?? throw FormatException()")]
@@ -765,7 +764,7 @@ public sealed class BinderExceptionTests
     }
 
     /// <summary>
-    /// Where only the value gives the type, a <c>throw</c> gives none (rule 3.4.1).
+    /// Where only the value gives the type, a <c>throw</c> gives none.
     /// </summary>
     [Theory]
     [InlineData("return 1 + throw FormatException()", "2:12")]

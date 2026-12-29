@@ -4,7 +4,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// Which members of a smart-cast value of a struct may change it: those that it had before the test, because they run on the object,
-/// and not those that only the struct has, because they run on a copy (rule 7.12.2).
+/// and not those that only the struct has, because they run on a copy.
 /// </summary>
 public sealed class BinderSmartCastMemberTests
 {
@@ -83,7 +83,7 @@ public sealed class BinderSmartCastMemberTests
     private const string NIsHere = "\n3:29: 'Counter.N' is declared here";
 
     /// <summary>
-    /// A copy in a <c>let</c> holds the same object, so what changes that is fine on the copy too, and the error has the note (rule 7.15.2).
+    /// A copy in a <c>let</c> holds the same object, so what changes that is fine on the copy too, and the error has the note.
     /// </summary>
     [Theory]
     [InlineData("c is Counter", "c.Inc()", "SILK2351 9:3: Cannot use 'Inc' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'")]
@@ -117,7 +117,7 @@ public sealed class BinderSmartCastMemberTests
     public void ChangeOfTheStructAlone_HasNoNote(string use, string error) => AssertInTest("c is Counter", use, error);
 
     /// <summary>
-    /// No check makes a default that would change a copy callable, so that is the error at once (rule 7.3.1), without the note.
+    /// No check makes a default that would change a copy callable, so that is the error at once, without the note.
     /// </summary>
     [Theory]
     [InlineData("p == null", "p.Twice()", 3, "Twice", "p")]

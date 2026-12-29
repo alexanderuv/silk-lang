@@ -5,8 +5,8 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Types declared in the body of a class (rule 4.6.6): their symbols, what names mean in and around
-/// them (rules 4.17.5 and 4.17.7), and the errors about both.
+/// Types declared in the body of a class: their symbols, what names mean in and around
+/// them, and the errors about both.
 /// </summary>
 public sealed class BinderNestedTypeTests
 {

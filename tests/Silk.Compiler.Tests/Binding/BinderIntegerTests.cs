@@ -6,7 +6,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Integer types: literal typing (rule 5.1), constant target typing, narrow-type
+/// Integer types: literal typing, constant target typing, narrow-type
 /// promotion and signed/unsigned separation.
 /// </summary>
 public sealed class BinderIntegerTests

@@ -1122,7 +1122,7 @@ public sealed class BinderErrorSyntaxTests
         // Right after 'N', text without a name of its own might be an accessor of it.
         var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class B {{\nlet N: Int\nfunc F() {{ }}\n{declaration}\n}}\nfunc Main() {{ B(1) }}");
 
-        // Text that declares nothing may belong to the code that assigns the property (rule 6.29).
+        // Text that declares nothing may belong to the code that assigns the property.
         Assert.Equal(
             declaresName ? ["SILK2006", "SILK2138"] : ["SILK2006"],
             diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order(StringComparer.Ordinal));
@@ -1800,7 +1800,7 @@ public sealed class BinderErrorSyntaxTests
             AnalyzeWithSyntaxErrors($"func H(a: Int) {{ }}\nfunc Main() {{ {call} }}\nclass A {{\n    {declaration}\n").Diagnostics.Select(static diagnostic => diagnostic.Message));
 
     /// <summary>
-    /// Branches without a common type are right where an <c>Object</c> is taken, and in <c>Print</c> (rule 3.12.3).
+    /// Branches without a common type are right where an <c>Object</c> is taken, and in <c>Print</c>.
     /// </summary>
     [Theory]
     [InlineData("true ? 1 : \"a\"")]
@@ -2033,7 +2033,7 @@ public sealed class BinderErrorSyntaxTests
         var member = AnalyzeWithSyntaxErrors($"class A {{\nvar X: Int\n{line}\n}}\nfunc Main() {{ }}").Diagnostics;
         var topLevel = AnalyzeWithSyntaxErrors($"var X: Int\n{line}\nfunc Main() {{ }}").Diagnostics;
 
-        // An error in the code that creates the object, or in text that may belong to it, holds that back (rule 6.29).
+        // An error in the code that creates the object, or in text that may belong to it, holds that back.
         Assert.Equal(declaresName && isBesideTheCreation ? ["SILK2138"] : [], member.Select(static diagnostic => diagnostic.Descriptor.Id));
         Assert.Equal(declaresName ? ["SILK2175"] : [], topLevel.Select(static diagnostic => diagnostic.Descriptor.Id));
     }

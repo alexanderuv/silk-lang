@@ -42,7 +42,7 @@ public sealed class BinderSafeCallTests
     [InlineData("s?.ToCharArray()?[0]", "Char?")]
     [InlineData("s?.Split(\" \")?[0]?[0]", "Char?")]
     [InlineData("a?.Maybe?[0]?.ToString()", "String?")]
-    // The '?' is not doubled where the receiver has parentheses either (rule 3.7.2).
+    // The '?' is not doubled where the receiver has parentheses either.
     [InlineData("(a)?.Maybe", "String?")]
     public void SafeCall_HasTheNullableTypeOfTheMember(string expression, string type)
     {
@@ -88,7 +88,7 @@ public sealed class BinderSafeCallTests
     [InlineData("let x = a.Item?.X", "SILK2351 4:11: Cannot use 'Item' on a value of type 'A?' because it may be null; use '?.', '!!' or check for null first")]
     [InlineData("let x = a?.Item.X", "SILK2351 4:17: Cannot use 'X' on a value of type 'P?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     [InlineData("let x = a?.None", "SILK2084 4:12: 'A.None' is a method and must be called")]
-    // The error is at the first member after a '.', and names the nullable type before it (rule 7.4).
+    // The error is at the first member after a '.', and names the nullable type before it.
     [InlineData("a?.Next.Text.Length", "SILK2351 4:9: Cannot use 'Text' on a value of type 'A?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     [InlineData("a?.Text.Length", "SILK2351 4:9: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     [InlineData("a?.Next?.Item.X", "SILK2351 4:15: Cannot use 'X' on a value of type 'P?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
@@ -105,7 +105,7 @@ public sealed class BinderSafeCallTests
     [InlineData("Int.TryParse(\"1\", &s?[0])", "SILK2093 4:20: '&' needs a variable, and a safe call is not one")]
     public void ErrorBesideASafeCall_IsTheOnlyOne(string statement, string error) => AssertErrorsIn(statement, error);
 
-    // A safe call of a method that returns nothing has no value either (rule 7.4).
+    // A safe call of a method that returns nothing has no value either.
     [Theory]
     [InlineData("let u = a?.None()", 9)]
     [InlineData("let u = a?.Next?.None()", 9)]

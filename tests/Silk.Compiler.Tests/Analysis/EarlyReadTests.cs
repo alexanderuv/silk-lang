@@ -6,7 +6,7 @@ namespace Silk.Compiler.Tests.Analysis;
 
 /// <summary>
 /// The warning about an initializer at the top level that uses a function which reads the property being
-/// initialized or a later one (rule 4.22.7).
+/// initialized or a later one.
 /// </summary>
 public sealed class EarlyReadTests
 {

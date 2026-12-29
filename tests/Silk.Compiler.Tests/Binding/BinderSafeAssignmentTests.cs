@@ -4,7 +4,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Assignments to a safe call, <c>a?.B = v</c> and <c>a?[i] = v</c> (rule 6.9.3.1): what they accept, and their errors.
+/// Assignments to a safe call, <c>a?.B = v</c> and <c>a?[i] = v</c>: what they accept, and their errors.
 /// </summary>
 public sealed class BinderSafeAssignmentTests
 {
@@ -63,7 +63,7 @@ public sealed class BinderSafeAssignmentTests
         Assert.IsType<BoundSafeCallExpression>(assignment.Receiver);
     }
 
-    // The errors are those of an assignment with '.' (rule 6.9.2), and nothing follows from them.
+    // The errors are those of an assignment with '.', and nothing follows from them.
     [Theory]
     [InlineData("a?.Count = n", "SILK2009 10:12: Cannot convert type 'Int?' to 'Int'\n10:12: 'Int?' may be null; use '??', '!!' or check for null first")]
     [InlineData("a?.Count = null", "SILK2353 10:12: 'null' cannot be converted to 'Int'; only a nullable type can hold it")]

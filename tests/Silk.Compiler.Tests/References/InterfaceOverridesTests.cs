@@ -6,7 +6,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.References;
 
 /// <summary>
-/// Reading the overrides and explicit implementations in the interfaces, classes and structs of a Silk assembly (runtime semantics 10.13).
+/// Reading the overrides and explicit implementations in the interfaces, classes and structs of a Silk assembly.
 /// </summary>
 public sealed class InterfaceOverridesTests : IDisposable
 {
