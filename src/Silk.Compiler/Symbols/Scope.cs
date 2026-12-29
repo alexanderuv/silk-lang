@@ -116,8 +116,8 @@ internal abstract class Scope(Scope? parent = null)
     }
 
     /// <summary>
-    /// Records that this scope may declare a function named <paramref name="name"/> that has been reported,
-    /// by the parser or as not yet supported, whatever values it declares under the name.
+    /// Records that this scope may declare a function named <paramref name="name"/> that has been reported
+    /// as not yet supported, whatever values it declares under the name.
     /// </summary>
     public void AddFailedFunction(string name) => (_failedFunctions ??= new(StringComparer.Ordinal)).Add(name);
 

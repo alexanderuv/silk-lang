@@ -11,23 +11,11 @@ open struct Shape(final let Width: Int, override x: Int) : Base(1) {
     sealed func Find(): Side = Side(1)
     abstract func Area(): Int
     const func Wrong(): Int = "member"
-    deinit { }
 }
 struct Wrapped(let Inside: Inner) : Inner by Inside
 struct Plain(override let Held: Int, protected let Kept: Int)
 
-struct Extra(let X: Int,) {
-    func Use(): Int = X
-}
-struct Bad(let X Int)
-func Bad(n: Int): Int = n
-func Twice(n: Int,): Int = n
-
 func Main() {
-    let bad: Bad = Bad("a")
-    Print(bad.X + Bad())
-    let extra: Extra = Extra(1)
-    Print(extra.Use())
     let side: Shape.Side = Shape.Side(2)
     Print(side.Length)
     Print(Shape(1, "wrong").Width)

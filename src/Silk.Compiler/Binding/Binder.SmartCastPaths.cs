@@ -51,7 +51,6 @@ internal sealed partial class Binder
         => _ends.TryGetValue(syntax, out var known) ? known
             : syntax is Argument argument ? EndOf(argument.Expression, context)
             : syntax is InterpolatedStringInterpolation interpolation ? EndOf(interpolation.Expression, context)
-            : syntax is ErrorExpression error ? EndOfSkipped(error, context)
             : syntax is Expression or TypeSyntax or DeclarationStatement ? new(context.SmartCasts, PathEndKind.Continues)
             : EndOfParts(syntax, context);
 
@@ -467,20 +466,6 @@ internal sealed partial class Binder
             .Aggregate(shared, (casts, value) => casts.With(value, proved.TypesOf(value).Add(new(TypeSymbol.Error, ProvedType.Declared))));
 
     /// <summary>
-    /// Gets how <paramref name="error"/>, code in <paramref name="context"/> that the parser skipped, ends.
-    /// </summary>
-    private static PathEnd EndOfSkipped(ErrorExpression error, BindingContext context)
-        => new(context.SmartCasts.WithUnknown(NamesSkippedIn(error)), PathEndKind.Unknown);
-
-    /// <summary>
-    /// Gets the names in <paramref name="error"/>, code that the parser skipped, if it may test the type of one, as in <c>if x !is Dog return</c>.
-    /// </summary>
-    private static IEnumerable<string> NamesSkippedIn(ErrorExpression error)
-        => error.SkippedTokens.Any(static token => token.Kind is TokenKind.IsKeyword or TokenKind.AsKeyword)
-            ? error.SkippedTokens.Where(static token => token.Kind == TokenKind.Identifier).Select(static token => token.Value).OfType<string>()
-            : [];
-
-    /// <summary>
     /// Gets the names of the variables and properties about which <paramref name="code"/> proves something once it completes, without
     /// the parts that are bound and have recorded what they prove.
     /// </summary>
@@ -510,8 +495,6 @@ internal sealed partial class Binder
             };
             if (name is not null)
                 names.Add(name);
-            if (part is ErrorExpression error)
-                names.AddRange(NamesSkippedIn(error));
             foreach (var child in part.Children)
                 rest.Push(child);
         }

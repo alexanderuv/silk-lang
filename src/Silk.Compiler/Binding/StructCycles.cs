@@ -37,8 +37,7 @@ internal static class StructCycles
     /// <summary>
     /// Gets the properties whose values, nullable or not, are inside a value of <paramref name="type"/>: those that are
     /// stored, but not that of a <c>vararg</c> parameter, which holds an array, nor one with the name of
-    /// an earlier one, which has been reported, nor one with an unknown modifier, which may be static, as in
-    /// <c>static let Zero: V = V(0)</c>.
+    /// an earlier one, which has been reported.
     /// </summary>
     private static ImmutableArray<PropertySymbol> PartsOf(StructSymbol type)
     {

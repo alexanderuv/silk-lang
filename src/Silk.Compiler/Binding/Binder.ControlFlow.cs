@@ -136,13 +136,7 @@ internal sealed partial class Binder
         if (block is { OpenBrace: null, Statements: [ExpressionStatement { Expression: var reported }, ..] })
             _statementsWithoutBraces.Add(reported);
         (var statements, scope, var end) = BindStatements(syntaxStatements, scope, count);
-        var value = valueSyntax switch
-        {
-            null => null,
-            // A statement the parser abandoned is still one where it gives the block's value.
-            ErrorExpression error => new SettledValue(new BoundErrorExpression(error)),
-            _ => BindFlexible(valueSyntax, scope, use),
-        };
+        var value = valueSyntax is null ? null : BindFlexible(valueSyntax, scope, use);
         var ends = valueSyntax is null ? ValueEnds.Same(new(scope.SmartCasts, end)) : EndsOf(valueSyntax, scope).After(end);
         RecordEnds(block, ends, context);
         return new FlexibleBlock(block, statements, value);
@@ -600,18 +594,14 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.LoopVariableKeyword, keyword.Span, keyword.Kind == TokenKind.VarKeyword ? "var" : "let");
 
         var iterable = WithoutParentheses(syntax.Iterable);
-        if (iterable is not (RangeExpression or ErrorExpression))
+        if (iterable is not RangeExpression range)
         {
             if (!ReportCoalescedRange(iterable))
                 ReportUnsupported(syntax.Iterable.Span, "A 'for' loop over anything but a range");
             return Reject();
         }
 
-        // The parser already reported a broken iterable. The variable is still known in the body.
-        var range = iterable as RangeExpression;
-        var (lower, upper, elementType) = range is null
-            ? (BindExpression(iterable, context), BindExpression(iterable, context), BindBrokenElementType())
-            : BindRangeBounds(range, syntax.VariableType, context);
+        var (lower, upper, elementType) = BindRangeBounds(range, syntax.VariableType, context);
 
         // The bounds are evaluated once, before the loop. The body may never run.
         var start = context;
@@ -626,7 +616,7 @@ internal sealed partial class Binder
         var body = BindLoopBody(syntax.Body, loopContext);
         RecordEnd(syntax, new(context.SmartCasts, EndOf(iterable, start).Kind), start);
 
-        return new BoundForRangeStatement(syntax, target, variable, lower, upper, range is { IsInclusive: true }, body);
+        return new BoundForRangeStatement(syntax, target, variable, lower, upper, range.IsInclusive, body);
 
         // Nothing in the loop is bound.
         BoundExpressionStatement Reject()
@@ -635,9 +625,6 @@ internal sealed partial class Binder
             RecordEnd(syntax, new(WithoutTestsOfChangedIn(syntax, smartCasts), PathEndKind.Continues), context);
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
         }
-
-        TypeSymbol BindBrokenElementType()
-            => syntax.VariableType is { } annotation && BindType(annotation, context.Scope) is { IsInteger: true } type ? type : TypeSymbol.Error;
     }
 
     /// <summary>

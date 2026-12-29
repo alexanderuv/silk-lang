@@ -116,14 +116,12 @@ SILK1009 2:27: Expected member name after '.' in key path
 SILK2005 2:23: A key path is not yet supported by the compiler
 === an import without a name
 SILK1010 1:8: Expected identifier
-SILK2002 2:21: The function 'S' does not exist
 - import 1
 + import System.Text.StringBuilder as S
   func Main() { Print(S("a")) }
 > a
 === an import with a number
 SILK1011 1:20: Expected identifier after '.'
-SILK2002 2:21: The function 'S' does not exist
 - import System.Text.3
 + import System.Text.StringBuilder as S
   func Main() { Print(S("a")) }
@@ -136,7 +134,6 @@ SILK1012 1:15: Expected ':' after parameter name
 > 3
 === a modifier without a declaration
 SILK1013 1:8: Expected declaration after modifiers
-SILK2002 2:21: The function 'F' does not exist
 - public 3
 + public func F() = 3
   func Main() { Print(F()) }

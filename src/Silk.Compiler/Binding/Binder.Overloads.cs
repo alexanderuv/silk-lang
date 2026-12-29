@@ -95,7 +95,7 @@ internal sealed partial class Binder
 
         var declared = ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>();
         return function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is DeclaredTypeSymbol type
-            ? KnownConstructorsOf(type).Concat(declared)
+            ? type.Constructors.Concat(declared)
             : declared;
     }
 
@@ -1233,7 +1233,7 @@ internal sealed partial class Binder
         public bool MayMissInherited { get; init; }
 
         /// <summary>
-        /// Gets whether the type of the name may have constructors that the parser abandoned. That no
+        /// Gets whether the name may mean something else than the type whose constructors these are, which is not known. That no
         /// candidate fits is then not reported either.
         /// </summary>
         public bool MayMissConstructors { get; init; }

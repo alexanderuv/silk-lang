@@ -91,18 +91,18 @@ public sealed class Compilation
         var compilationUnit = parser.Parse();
 
         // The .NET types come from the assemblies the program references. Without them, the
-        // syntax errors are all that can be reported with certainty.
+        // syntax errors are all that can be reported with certainty. So they are if a declaration is broken: it may
+        // declare any name in the file, so what the names in the others mean is not known.
         var referenceDiagnostics = new DiagnosticBag();
-        if (LoadCoreTypes(referenceDiagnostics) is not { } core)
+        if (LoadCoreTypes(referenceDiagnostics) is not { } core || compilationUnit.HasBrokenDeclaration)
             return (DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, parser.Diagnostics), default);
 
         var binder = new Binder(core);
         DiagnosticBag? semanticDiagnostics = null;
         try
         {
-            // Phase 2: Binding, even after syntax errors, so one syntax error does not hide the
-            // semantic errors elsewhere. Of the error nodes the parser built, the binder takes
-            // only the names they declared, typed Error.
+            // Phase 2: Binding, even after syntax errors, so that one in the body of a function or type does
+            // not hide the semantic errors elsewhere.
             var boundProgram = binder.Bind(compilationUnit);
 
             // Phase 3: Flow analysis, even after errors, of the code that has none. It is reported with the binder's diagnostics.

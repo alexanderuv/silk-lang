@@ -15,73 +15,13 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // Each 'try' whose 'catch' or 'finally' was found by the parser, but not where it belongs. That has been reported.
-    private readonly HashSet<TryExpression> _triesWithMisplacedHandler = [];
-
-    /// <summary>
-    /// Finds each <c>try</c> without a <c>catch</c> or <c>finally</c> that one of <paramref name="statements"/> ends in, and that has a
-    /// broken one after it, before any other <c>try</c>: one that other text separates from the <c>try</c>, or, right after it, text such as
-    /// <c>cacth e: Exception {</c>.
-    /// </summary>
-    private void FindMisplacedHandlers(ImmutableArray<Statement> statements)
-    {
-        TryExpression? last = null;
-        var positionOfLast = -1;
-        for (var i = 0; i < statements.Length; i++)
-        {
-            if (statements[i] is ExpressionStatement { Expression: ErrorExpression { SkippedTokens: var skipped } })
-            {
-                if (last is not null && (StartsWithHandler(skipped) || (positionOfLast == i - 1 && StartsLikeHandler(skipped, i + 1))))
-                {
-                    _triesWithMisplacedHandler.Add(last);
-                    last = null;
-                }
-            }
-            else if (Parser.LastOperandOf(statements[i]) is TryExpression attempt)
-            {
-                (last, positionOfLast) = (attempt.HasHandler ? null : attempt, i);
-            }
-        }
-
-        // Whether the first of these keywords outside braces is no 'try', as in 'Print(1) catch { }'.
-        static bool StartsWithHandler(ImmutableArray<Token> tokens)
-        {
-            var depth = 0;
-            foreach (var token in tokens)
-            {
-                if (token.Kind == TokenKind.OpenBrace)
-                    depth++;
-                else if (token.Kind == TokenKind.CloseBrace)
-                    depth--;
-                else if (depth == 0 && token.Kind is TokenKind.TryKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword)
-                    return token.Kind != TokenKind.TryKeyword;
-            }
-
-            return false;
-        }
-
-        // Whether a name, alone or with what a 'catch' has, comes before a '{', which may be on the next line.
-        bool StartsLikeHandler(ImmutableArray<Token> tokens, int next)
-        {
-            TokenKind[] header = [.. tokens.Select(static token => token.Kind).TakeWhile(static kind => kind is not (TokenKind.OpenBrace or TokenKind.Equals))];
-            return header is [TokenKind.Identifier] or [TokenKind.Identifier, TokenKind.Identifier] or [TokenKind.Identifier, TokenKind.Identifier, TokenKind.Colon, ..]
-                && (header.Length < tokens.Length
-                    ? tokens[header.Length].Kind == TokenKind.OpenBrace
-                    : next < statements.Length && statements[next] is ExpressionStatement
-                    {
-                        Expression: LambdaExpression or ErrorExpression { SkippedTokens: [{ Kind: TokenKind.OpenBrace }, ..] },
-                    });
-        }
-    }
-
     /// <summary>
     /// Binds a <c>try</c>. Where its value is used, its type is the unification of its <c>try</c> and <c>catch</c> blocks
     /// (<see cref="UnifyBranches"/>), which are its branches. The value of a <c>finally</c> block is always discarded.
     /// </summary>
     private FlexibleTry BindTry(TryExpression syntax, BindingContext context, ExpressionUse use)
     {
-        // The parser has reported a body without its braces, after which it may not have found the 'catch'.
-        if (syntax is { HasHandler: false, Body: { OpenBrace: not null, CloseBrace: not null } } && !_triesWithMisplacedHandler.Contains(syntax))
+        if (!syntax.HasHandler)
             _diagnostics.Report(DiagnosticDescriptors.Binder.TryWithoutHandler, syntax.TryKeyword.Span);
 
         // The parts of a 'try' are searched after it has been bound, so those in each other would each be searched again.
