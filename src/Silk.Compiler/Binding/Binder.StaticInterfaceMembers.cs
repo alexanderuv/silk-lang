@@ -55,57 +55,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the .NET ones of <paramref name="interfaces"/> that declare a public member <paramref name="name"/> which no member
-    /// of an interface that extends theirs hides. As in C#, a member of any kind hides one of another kind, but not a method that
-    /// only overrides others.
-    /// </summary>
-    private static IEnumerable<MetadataTypeSymbol> InterfacesWith(IEnumerable<NamedTypeSymbol> interfaces, string name, Scope scope)
-    {
-        List<NamedTypeSymbol> declaring = [.. interfaces.Where(Declares)];
-        return declaring.Where(type => !declaring.Exists(other => other.AllInterfaces.Contains(type))).OfType<MetadataTypeSymbol>();
-
-        bool Declares(NamedTypeSymbol type)
-            => type is MetadataTypeSymbol dotNet
-                ? (dotNet.FindOtherMember(name) is { IsPublic: true } || dotNet.Methods.Any(method => method.IsNamed(name) && method.Implemented.IsEmpty)) && IsVisible(dotNet, scope)
-                : ((DeclaredTypeSymbol)type).FindProperty(name) is { } property && IsVisible(property, new UseSite(scope, Receiver: null));
-    }
-
-    /// <summary>
-    /// Gets the types <paramref name="name"/> that <paramref name="type"/>, an interface, has as nested types, without generic
-    /// ones: its own, if it is one of .NET, and those of the .NET interfaces that it extends.
-    /// </summary>
-    private IEnumerable<NamedType> NestedTypesOfInterface(NamedType type, string name, Scope scope)
-        => InterfacesWith(DotNetInterfacesOf(type, name), name, scope)
-            .Where(declaring => declaring.FindOtherMember(name) is { Kind: MetadataMemberKind.NestedType })
-            .Select(declaring => NamedTypeOf(declaring.FindNestedType(name)!));
-
-    /// <summary>
-    /// Finds the public generic type <paramref name="name"/> that <paramref name="outer"/>, a .NET type, declares or inherits
-    /// and that no other member hides.
-    /// </summary>
-    private MetadataTypeSymbol? FindGenericNestedType(NamedType outer, string name, Scope scope)
-        => outer.Definition is not { } definition ? null
-            : definition.IsInterface
-            ? InterfacesWith(DotNetInterfacesOf(outer, name, withGeneric: true), name, scope)
-                .Select(declaring => declaring.FindGenericNestedType(name))
-                .FirstOrDefault(static generic => generic is not null)
-            : FindMember(outer, name) is
-                { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }
-                ? declaring.FindGenericNestedType(name)
-                : null;
-
-    /// <summary>
-    /// Gets the .NET interfaces that <paramref name="type"/>, an interface, is or extends, without those that only override a
-    /// property <paramref name="name"/> or, unless <paramref name="withGeneric"/>, have only a generic type of the name, neither
-    /// of which hides a nested type.
-    /// </summary>
-    private IEnumerable<MetadataTypeSymbol> DotNetInterfacesOf(NamedType type, string name, bool withGeneric = false)
-        => (type.Type is InterfaceSymbol extending ? InterfacesExtendedBy(extending) : type.Definition!.ExtendedInterfaces.Prepend(type.Definition))
-            .OfType<MetadataTypeSymbol>()
-            .Where(declaring => (withGeneric || declaring.FindOtherMember(name) is not { Kind: MetadataMemberKind.GenericNestedType })
-                && declaring.FindValueMember(name) is not { Implemented.IsEmpty: false });
-
-    /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="nested"/>, a type nested in <paramref name="outer"/>, if
     /// it can mean another one as well (see <see cref="FindAmbiguousNestedType"/>).
     /// </summary>
@@ -143,17 +92,6 @@ internal sealed partial class Binder
             TokenSpelling.InCode(secondName ?? second.FullName),
             firstName is null || secondName is null ? "" : "; use it through one of these interfaces");
     }
-
-    /// <summary>
-    /// Finds the interface from which <paramref name="outer"/>, if it is an interface too, has another type with the name of
-    /// <paramref name="nested"/>, a type nested in it, or, unless <paramref name="isTypeName"/> says that only a type can be
-    /// meant, a static member other than a method. The two come from unrelated interfaces.
-    /// </summary>
-    private MetadataTypeSymbol? FindAmbiguousNestedType(NamedType outer, NamedType? nested, Scope scope, bool isTypeName)
-        => outer.Type.IsInterface && nested?.Definition is { DeclaringType: { } declaring, Name: var name }
-            ? InterfacesWith(DotNetInterfacesOf(outer, name), name, scope).FirstOrDefault(
-                type => type != declaring && type.FindOtherMember(name) is { IsPublic: true, IsStatic: true, Kind: var kind } && (!isTypeName || kind == MetadataMemberKind.NestedType))
-            : null;
 
     /// <summary>
     /// Gets the static methods <paramref name="name"/> of the .NET interfaces that <paramref name="type"/> extends and that the

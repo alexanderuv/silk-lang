@@ -21,57 +21,10 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Finds the type <paramref name="name"/> of <paramref name="namespace"/>, whatever number of
-    /// type parameters it has: one that the program declares, or else a public one of the
-    /// references. It is erroneous if its declaration in the program failed.
-    /// </summary>
-    private NamedType? FindType(string @namespace, string name)
-        => FindType(@namespace, name, isGeneric: false) ?? FindType(@namespace, name, isGeneric: true);
-
-    private NamedType? FindType(string @namespace, string name, bool isGeneric)
-        => !isGeneric && @namespace == _types.Namespace && _types.Find(name) is { } declared ? NamedTypeOf(declared)
-            : (isGeneric ? _core.References.FindGenericType(@namespace, name) : _core.References.FindType(@namespace, name)) is { } type
-            ? NamedTypeOf(type)
-            : null;
-
-    /// <summary>
     /// Finds a type, or else the namespace, that the simple name <paramref name="name"/> refers to.
     /// </summary>
     private Meaning? FindTypeOrNamespace(string name, Scope scope)
         => LookUpType(name, scope)?.Types[0] ?? (HasNamespace(name) ? new NamespaceMeaning(name) : (Meaning?)null);
-
-    /// <summary>
-    /// Finds the type <paramref name="name"/> nested in <paramref name="outer"/> or in a
-    /// type it derives from that is visible in <paramref name="scope"/>, unless
-    /// <paramref name="outer"/> has another member of that name, which comes first. It is
-    /// erroneous if its declaration in the program failed.
-    /// </summary>
-    private NamedType? FindNestedType(NamedType outer, string name, Scope scope)
-    {
-        foreach (var declaring in HierarchyOf(outer))
-        {
-            if (FindOwnNestedType(declaring, name, scope) is { } nested)
-                return nested;
-            if (DeclaresMember(declaring, name, UseSite.Of(declaring, isStatic: true, scope)))
-                return null;
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Finds the type <paramref name="name"/> that <paramref name="outer"/> itself declares, as
-    /// <see cref="FindNestedType"/> does. A .NET type and an interface also have those that they inherit, where the first
-    /// one stands for several of unrelated interfaces (see <see cref="FindAmbiguousNestedType"/>).
-    /// </summary>
-    private NamedType? FindOwnNestedType(NamedType outer, string name, Scope scope)
-        => outer.Type.IsInterface ? NestedTypesOfInterface(outer, name, scope).FirstOrDefault()
-            : outer.Type is DeclaredTypeSymbol declared
-            ? _types.BodyOf(declared).LookupLocalType(name) is { } own && (own is not DeclaredTypeSymbol nested || IsVisible(nested, scope)) ? NamedTypeOf(own) : null
-            : FindMember(outer, name, UseSite.Of(outer, isStatic: true, scope)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType }
-            && declaring.FindNestedType(name) is { } type
-                ? NamedTypeOf(type)
-                : null;
 
     /// <summary>
     /// Finds the innermost member <paramref name="name"/> of <paramref name="type"/> that the code at
@@ -867,79 +820,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds what <paramref name="syntax"/>, a type that consists of <paramref name="names"/>, outermost first, means in
-    /// <paramref name="scope"/>.
-    /// </summary>
-    /// <remarks>
-    /// It reports nothing. It can resolve an import or a header that was put off, and what is wrong with that one is reported by
-    /// <see cref="CheckImports"/> or <see cref="CheckHeader"/>.
-    /// </remarks>
-    private TypeNameLookup LookUpTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
-    {
-        string[] parts = [.. names.Select(static name => name.Text)];
-        var first = LookUpType(parts[0], scope);
-        var (types, next) = FindTypeByName(parts, first, scope);
-        if (types is [.., { Type: var closest }] && closest == TypeSymbol.Error)
-            return first is { IsWaiting: true } ? new TypeNameLookup.Pending() : new TypeNameLookup.Unknown();
-        if (names.Any(static name => name.TypeArguments is not null))
-            return new TypeNameLookup.Generic();
-
-        for (var i = 1; i < types.Length; i++)
-        {
-            if (FindAmbiguousNestedType(types[i - 1], types[i], scope, isTypeName: true) is { } other)
-                return new TypeNameLookup.AmbiguousNested(next - types.Length + i, types[i], other);
-        }
-
-        if (next == parts.Length)
-            return new TypeNameLookup.Found(types);
-
-        // The first name may still mean several types.
-        if (first is { IsAmbiguous: true } ambiguous)
-            return new TypeNameLookup.Ambiguous(ambiguous);
-
-        var isFirstMissing = first is null && !HasNamespace(parts[0]);
-        return IsUnknown(countPending: false) ? new TypeNameLookup.Unknown()
-            : IsUnknown(countPending: true) ? new TypeNameLookup.Pending()
-            : DescribeMissingName(parts, types, next, isFirstMissing, scope);
-
-        // The type, or its import, may be an error itself, or be one that is inherited from a type that lists an unknown one. That type
-        // may also extend any class, so code below it may use the protected types of that one, or have another one of the name.
-        bool IsUnknown(bool countPending)
-            => first is { IsErroneous: true, IsWaiting: var isWaiting } && (countPending || !isWaiting)
-                || (types is [.., { Type: DeclaredTypeSymbol outer }]
-                    ? MayMeanTypeInInterface(outer, parts[next])
-                        || !IsOnlyTypeInHeaderOf(outer, syntax) && (outer is not StructSymbol || ListsClass(outer)) && HasUnknownSupertypes(outer, countPending)
-                    : isFirstMissing && MayInheritUnknownType(parts[0], scope, countPending))
-                || !types.IsEmpty && IsBelowBrokenHeader(scope);
-    }
-
-    /// <summary>
-    /// Gets the result for the name after <paramref name="types"/>, the one of <paramref name="parts"/> at <paramref name="next"/>, which
-    /// means nothing in <paramref name="scope"/>: something may have it that no program, or not this code, can use.
-    /// </summary>
-    private TypeNameLookup.Missing DescribeMissingName(string[] parts, ImmutableArray<NamedType> types, int next, bool isFirstMissing, Scope scope)
-    {
-        var name = parts[next];
-        var hidden = types is [.., { Type: var last }]
-            ? last is DeclaredTypeSymbol declaring ? FindHiddenMember(declaring, name, new UseSite(scope, Receiver: null)) : null
-            : isFirstMissing ? FindHiddenInheritedType(name, scope) : null;
-        ImmutableArray<NamedType> outers =
-        [
-            .. (types is [.., var outermost] ? [outermost] : isFirstMissing ? scope.TypesWithNestedAround.Select(NamedTypeOf) : [])
-                .SelectMany(outer => outer.Type is InterfaceSymbol extending ? extending.AllInterfaces.Select(NamedTypeOf) : [HierarchyOf(outer).Last()]),
-        ];
-        var member = outers
-            .Select(outer => FindMember(outer, name, UseSite.Of(outer, isStatic: true, scope)))
-            .FirstOrDefault(static member => member is { Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType });
-        return new(
-            types,
-            next,
-            isFirstMissing,
-            hidden ?? (member is { IsUsable: false } ? member.AsHidden() : null),
-            member is { Member.Kind: MetadataMemberKind.GenericNestedType } || outers.Any(outer => FindGenericNestedType(outer, name, scope) is not null));
-    }
-
-    /// <summary>
     /// Reports why the <paramref name="names"/> of <paramref name="syntax"/>, a type in <paramref name="scope"/>, lead to no type.
     /// <paramref name="missing"/> says how far they lead, and <paramref name="testOperator"/> is that of <see cref="FindNamedTypes"/>.
     /// </summary>
@@ -969,60 +849,6 @@ internal sealed partial class Binder
             ReportInternalType(names[index].Name.Span, parts[index]);
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, string.Join('.', parts));
-    }
-
-    /// <summary>
-    /// Finds the type that the simple name <paramref name="name"/>, which means no type in <paramref name="scope"/>, would mean if the code
-    /// could use it: one that a class or interface around it inherits.
-    /// </summary>
-    private HiddenMember? FindHiddenInheritedType(string name, Scope scope)
-    {
-        var inheriting = scope.TypesWithNestedAround
-            .FirstOrDefault(type => (type is InterfaceSymbol ? type.AllInterfaces.Select(NamedTypeOf) : HierarchyOf(NamedTypeOf(type)).Skip(1)).Any(IsHiddenHere));
-        return inheriting is null ? null : FindHiddenMember(inheriting, name, new UseSite(scope, Receiver: null));
-
-        bool IsHiddenHere(NamedType declaring) => declaring.Type is DeclaredTypeSymbol declared
-            ? _types.BodyOf(declared).LookupLocalType(name) is DeclaredTypeSymbol
-            : FindMember(declaring, name, new UseSite(scope, Receiver: null)) is { IsUsable: false, Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType };
-    }
-
-    /// <summary>
-    /// Finds the type that <paramref name="names"/> lead to, separated by dots: a type found by
-    /// its simple name or by its full one, and then types nested in it.
-    /// </summary>
-    /// <param name="names">The names, outermost first.</param>
-    /// <param name="simple">What the first name refers to as a simple name, where an ambiguous one leads to no type.</param>
-    /// <param name="scope">The scope that the names are written in.</param>
-    /// <returns>
-    /// The types that the names lead to, outermost first, and the index of the name after that of
-    /// the last one, which is the one looked for if there is no other name. Otherwise they are
-    /// those that the most names lead to, if any.
-    /// </returns>
-    private (ImmutableArray<NamedType> Types, int Next) FindTypeByName(string[] names, TypeLookup? simple, Scope scope)
-    {
-        (ImmutableArray<NamedType> Types, int Next) closest = ([], 0);
-        for (var first = 0; first < names.Length; first++)
-        {
-            // There is nothing inside a namespace that does not exist.
-            var @namespace = string.Join('.', names[..first]);
-            if (first > 0 && !HasNamespace(@namespace))
-                break;
-
-            var outermost = first > 0 ? FindType(@namespace, names[first])
-                : simple is { IsAmbiguous: false } only ? only.Types[0]
-                : null;
-            var types = outermost is null ? [] : ImmutableArray.Create(outermost);
-            while (!types.IsEmpty && first + types.Length < names.Length && FindNestedType(types[^1], names[first + types.Length], scope) is { } nested)
-                types = types.Add(nested);
-
-            var next = first + types.Length;
-            if (next == names.Length)
-                return (types, next);
-            if (!types.IsEmpty && next > closest.Next)
-                closest = (types, next);
-        }
-
-        return closest;
     }
 
     /// <summary>
