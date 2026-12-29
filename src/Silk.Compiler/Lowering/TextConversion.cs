@@ -23,7 +23,7 @@ internal sealed class TextConversion(CoreTypes core)
 
     /// <summary>
     /// Returns the text of <paramref name="value"/>, which is already lowered, as a <c>String</c>
-    /// that is not null. An expression without a value, such as a <c>return</c> or an error, is
+    /// that is not null. An expression without a value, such as a <c>return</c>, is
     /// returned as it is, and so is a <c>String</c> that cannot be null.
     /// </summary>
     /// <param name="value">The value.</param>
@@ -137,10 +137,6 @@ internal sealed class TextConversion(CoreTypes core)
     /// </summary>
     private BoundExpression TextOfDeclaredStruct(BoundExpression value, MethodSymbol toString, SyntaxNode syntax)
     {
-        // The return type of the override is erroneous, which has been reported, so the text does not matter.
-        if (toString.ReturnType == TypeSymbol.Error)
-            return new BoundBlockExpression(syntax, [new BoundExpressionStatement(syntax, value)], Literal("", syntax));
-
         if (value.IsPlace)
             return Call(value);
 

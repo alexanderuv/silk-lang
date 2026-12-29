@@ -11,10 +11,7 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 /// <remarks>
 /// The lowerer also builds blocks, for example to store operands in locals before the
-/// code that reads them, to run a <c>for</c> loop and its step, and, with no
-/// statements, to give a lone <c>String</c> part of a concatenation the syntax of the
-/// expression it replaces (a template, a <c>String + value</c> chain or a compound
-/// <c>+=</c>), so flow-analysis diagnostics point at that expression's start.
+/// code that reads them, and to run a <c>for</c> loop and its step.
 /// </remarks>
 internal sealed class BoundBlockExpression(
     SyntaxNode? syntax,
