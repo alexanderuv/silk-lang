@@ -1,4 +1,4 @@
-// A condition that hides what it tests, because a name in it does not exist or its syntax is wrong, is the only error (rule 7.12.1).
+// A condition that hides what it tests, because a name in it does not exist or its syntax is wrong, is the only error.
 class Person(let Name: String?) {
 }
 

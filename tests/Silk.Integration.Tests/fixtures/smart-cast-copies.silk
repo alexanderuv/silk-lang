@@ -1,4 +1,4 @@
-// What smart casts do not apply to is smart-cast once it is copied into a 'let' local (rules 7.12 to 7.15).
+// What smart casts do not apply to is smart-cast once it is copied into a 'let' local.
 interface Named { let Name: String? }
 abstract class Shape { abstract let Label: String?; open let Color: String? = "red" }
 class Square(override let Label: String?) : Shape(), Named {

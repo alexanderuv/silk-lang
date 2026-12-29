@@ -5,8 +5,8 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Members of the base class that are used on <c>super</c>, which run without dispatching to an override (rule 5.5.9),
-/// and the labels of <c>self@T</c> and <c>super@T</c> (rule 5.5.10).
+/// Members of the base class that are used on <c>super</c>, which run without dispatching to an override,
+/// and the labels of <c>self@T</c> and <c>super@T</c>.
 /// </summary>
 public sealed class SuperTests
 {
@@ -250,7 +250,7 @@ public sealed class SuperTests
             "SILK2015 9:68: Changing property 'Shared' both with and without 'super' in one call is not yet supported by the compiler");
 
     /// <summary>
-    /// The defaults are those of the method, computed once for the object, and its own body runs with them (rule 4.9.3).
+    /// The defaults are those of the method, computed once for the object, and its own body runs with them.
     /// </summary>
     [Fact]
     public Task OmittedArgument_TakesTheDefault()

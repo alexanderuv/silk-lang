@@ -68,7 +68,8 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
 
     /// <summary>
     /// Gets the constructor that <see cref="CopyMethod"/> calls, which no program can: it takes a value
-    /// to copy and then the new value of each of <see cref="ReplaceableProperties"/>. It is
+    /// to copy and then the new value of each of <see cref="ReplaceableProperties"/>. The value is an <c>in</c>
+    /// parameter, which no constructor of a program can have, so its signature is never that of another one. It is
     /// <see langword="null"/> for a struct without any.
     /// </summary>
     public ConstructorSymbol? CopyConstructor { get; private set; }

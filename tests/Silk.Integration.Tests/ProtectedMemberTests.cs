@@ -6,7 +6,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// The <c>protected</c> members that a subclass uses, of the program, of another Silk assembly and of .NET, and the
-/// receivers that it can use them on (rule 4.5.6). The fixtures <c>protected-members.silk</c> use those of a program.
+/// receivers that it can use them on. The fixtures <c>protected-members.silk</c> use those of a program.
 /// </summary>
 public sealed class ProtectedMemberTests
 {
@@ -398,7 +398,7 @@ public sealed class ProtectedMemberTests
             "base child child child \nbase base base \n");
 
     /// <summary>
-    /// The header of a class is part of it, but its base types are not known before that is read (rule 4.7.1).
+    /// The header of a class is part of it, but its base types are not known before that is read.
     /// </summary>
     [Fact]
     public async Task MemberInTheHeaderOfASubclass_IsUsedThroughTheBaseClass()

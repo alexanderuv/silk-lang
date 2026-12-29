@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// <c>??</c> (rules 7.6 and 7.7) and conditionals with a branch that may be null (rule 5.9.2) in the places that have IL of
+/// <c>??</c> and conditionals with a branch that may be null in the places that have IL of
 /// their own, and with the types whose conversions do.
 /// </summary>
 public sealed class NullCoalescingTests

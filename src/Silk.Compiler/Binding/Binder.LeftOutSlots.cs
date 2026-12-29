@@ -31,7 +31,9 @@ internal sealed partial class Binder
                 var isReached = isLed && !isLeftOut;
                 if (own.OverriddenLeftOut is null)
                 {
-                    // .NET does not let a method with a more specific type override one that already has a bridge.
+                    // .NET does not let a method with a more specific type override one that already has a bridge: with
+                    // [PreserveBaseOverrides] it would also put it in the slot of that bridge, and then throw a
+                    // TypeLoadException for a class further down.
                     if (OverridesInDotNet(type, own, @abstract))
                         own.OverriddenLeftOut = @abstract;
                     else if (own.HasMoreSpecificReturnType)

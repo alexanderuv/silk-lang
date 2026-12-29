@@ -1,4 +1,4 @@
-// 'throw' alone throws again the exception that a 'catch' got, with its original stack trace. 'throw e' starts a new one (rule 6.23.1).
+// 'throw' alone throws again the exception that a 'catch' got, with its original stack trace. 'throw e' starts a new one.
 class AppError(message: String, inner: Exception) : Exception(message, inner)
 
 var Thrown: Exception = Exception()
