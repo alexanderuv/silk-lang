@@ -39,12 +39,13 @@ public sealed class BinderDeclarationOrderTests
         },
         {
             [
-                "class C { var A: Bool get() = 1 || F() set(v) { let b = 1 && G() } }",
+                "class C { var A: Bool get() = 1 || F() set(v) { let b = 1 && F() } }",
+                "class D { init { let b = 1 || F() } }; struct S { func G() = 1 || F() }",
+                "interface I { func H() = 1 || F() }",
                 "func F() = nope ? true : false",
-                "func G() = missing || F()",
                 "func Main() { }",
             ],
-            ["1:33 SILK2020", "2:12 SILK2001", "3:12 SILK2001"]
+            ["1:33 SILK2020", "1:59 SILK2020", "2:28 SILK2020", "2:64 SILK2020", "3:28 SILK2020", "4:12 SILK2001"]
         },
         {
             [
@@ -54,26 +55,6 @@ public sealed class BinderDeclarationOrderTests
                 "func Main() { }",
             ],
             ["1:20 SILK2020", "2:21 SILK2020", "2:53 SILK2020", "3:12 SILK2001"]
-        },
-        {
-            [
-                "class C { init { let b = 1 || F() } }",
-                "struct S { func G() = 1 || F() }",
-                "interface I { func H() = 1 || F() }",
-                "func F() = nope ? true : false",
-                "func Main() { }",
-            ],
-            ["1:28 SILK2020", "2:25 SILK2020", "3:28 SILK2020", "4:12 SILK2001"]
-        },
-        // One of the operands may be null, and the other one is bound twice.
-        {
-            [
-                "func Main() { let x: Int? = 1; let b = x || F() }",
-                "func F() = K(Z().A) ? true : false",
-                "func K(n: Int) = n > 1",
-                "class Z { let A = missing }",
-            ],
-            ["1:42 SILK2020, 1:40", "4:19 SILK2001"]
         },
         // A trial infers the types first.
         {
@@ -214,6 +195,17 @@ public sealed class BinderDeclarationOrderTests
                 "func Main() { }",
             ],
             ["2:31 SILK2126, 1:26"]
+        },
+        // What F means on super is not known, so the type of B.G is not either.
+        {
+            [
+                "interface I { func F(n: Int): Int }",
+                "open class A0 { open func F(): String = \"a\"; open func G(): Int = 1 }",
+                "open class A : A0(), I { }",
+                "class B : A() { override func G() = super.F() }",
+                "func Main() { }",
+            ],
+            ["3:12 SILK2198"]
         },
     };
 

@@ -167,6 +167,7 @@ internal sealed partial class Binder
 
         ForgetErrorsOfClassesMeantToBeAbstract();
         ForgetErrorsOfUndecidedMembers();
+        InferOverridesOfWritten();
 
         foreach (var errors in _overridesOfNothing.Values)
             _diagnostics.AddRange(errors);

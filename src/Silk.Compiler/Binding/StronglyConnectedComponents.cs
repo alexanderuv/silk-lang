@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Silk.Compiler.Binding;
 
 /// <summary>
@@ -92,6 +94,8 @@ internal sealed class StronglyConnectedComponents<TNode>
     /// </summary>
     public void Reach(TNode node)
     {
+        Debug.Assert(!_components.ContainsKey(node), "The component is complete.");
+
         // The nodes entered since then lead to it, and it leads to them.
         while (_order[_firsts.Peek()] > _order[node])
             _firsts.Pop();

@@ -624,9 +624,8 @@ internal sealed partial class Binder
         => actual.HasValue && (!actual.IsValueType || ListsClass(actual.NonNullable)) && (IsSubtypeWithNull(actual, expected) || MayDeriveFrom(actual, expected));
 
     /// <summary>
-    /// Infers the types of members that override or implement others, and compares them, so that one that does not fit is reported before
-    /// it is used: its uses report nothing. Overridden and implemented members come before those that override or implement them. A use
-    /// still comes first in a body that is bound here to infer a type, before the member that it uses.
+    /// Infers the types of the overridden and implemented members before those that override or implement them, and compares
+    /// them, so that one that does not fit is reported before it is used, unless the body or initializer of the one uses the other.
     /// </summary>
     private void InferOverriddenTypes()
     {
@@ -639,8 +638,15 @@ internal sealed partial class Binder
             _ = TypeOf(member);
             TryCheckOverridesUpTo(member);
         }
+    }
 
-        // These are compared when their type is inferred, because the other one is written.
+    /// <summary>
+    /// Infers the types of the members that override or implement one with a written type, which compares them, so that the uses of one that
+    /// does not fit report nothing. This comes after it is known which members <c>super</c> can't decide, because a type inferred from
+    /// a use of one of them would not be compared rightly.
+    /// </summary>
+    private void InferOverridesOfWritten()
+    {
         foreach (var member in _overrides.Keys.Concat(_inferredImplementations))
             _ = TypeOf(member);
     }
