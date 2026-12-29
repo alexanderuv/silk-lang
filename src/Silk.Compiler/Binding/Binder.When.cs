@@ -105,7 +105,10 @@ internal sealed partial class Binder
             if (elseBody is null && !isExhaustive && !mayBeExhaustive)
             {
                 // Only an exhaustive subject can do without else.
-                _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
+                if (isBool && unmatched is NullableTypeSymbol && uncovered - 1 <= covered.UnknownValues)
+                    _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span, notes: []);
+                else
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
                 return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, MissingElse(syntax), isExhaustive, TypeSymbol.Error);
             }
 
@@ -294,7 +297,7 @@ internal sealed partial class Binder
                 if (subjectType is NullableTypeSymbol { UnderlyingType: var underlying } && (BoundsFit(underlying) || Conversions.IsImplicit(underlying, elementType)))
                 {
                     // Once an earlier entry handles null, the subject is not null here and in the entries after this one.
-                    notes = [new(subject.Syntax!.Span, $"'{subjectName}' may be null; handle 'null' in an earlier entry")];
+                    notes = [new(subject.Syntax!.Span, $"'{subjectName}' may be null; handle 'null' in an earlier entry") { IsAboutNull = true }];
                     var present = EndsOfTested(condition, tested: null, subject, context).WhenPresent;
                     RecordTest(condition, tested: null, subject, whenTrue: TypeSymbol.Error, whenFalse: TypeSymbol.Error, present, present, context);
                 }
@@ -302,8 +305,6 @@ internal sealed partial class Binder
                 var count = _diagnostics.Count;
                 _diagnostics.Report(DiagnosticDescriptors.Binder.SubjectNotInRangeType, condition.Span, notes, subjectName, elementName);
                 NoteUnusedTest(count, subject, value => BoundsFit(value.Type) || Conversions.IsImplicit(value.Type, elementType));
-                if (!notes.IsEmpty)
-                    MarkCausedByNull(count, subject);
                 return Reject();
             }
 

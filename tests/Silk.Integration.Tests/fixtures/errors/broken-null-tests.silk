@@ -6,9 +6,6 @@ func Nil(x: String?) { if x == nil { return }; Print(x.Length) }
 func Both(x: String?) { if x && x.Length > 0 { Print(x.Length) } }
 func Either(x: String?) { if x || x.Length == 0 { return }; Print(x.Length) }
 
-// Where the test would not have held, the value may still be null.
-func Else(x: String?) { if x { } else { Print(x.Length) } }
-
 // '.HasValue' tests a value of a value type in C#. It has no '.Value' either.
 func Has(x: Int?): Int { if x.HasValue && x > 3 { return x + 1 }; return 0 }
 func HasNot(x: Int?): Int { if !x.HasValue { return 0 }; return x + 1 }

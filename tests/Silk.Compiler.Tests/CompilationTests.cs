@@ -105,6 +105,21 @@ public sealed class CompilationTests
         Assert.False(output.IsWritten);
     }
 
+    [Theory]
+    [InlineData("Print(missing)", "SILK2001")]
+    [InlineData("let = 1", "SILK1007")]
+    [InlineData("", "SILK2351", "SILK2353")]
+    public void Compile_ErrorsAboutNull_WritesNothing(string other, params string[] errors)
+    {
+        var output = new InMemoryAssemblyOutput();
+        var source = SourceText.From($"func F(x: String?) {{\n{other}\nx.Length\nlet n: Int = null\n}}\nfunc Main() {{ }}");
+
+        var diagnostics = new Compilation(source, "program").Compile(output);
+
+        Assert.Equal(errors, diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id));
+        Assert.False(output.IsWritten);
+    }
+
     [Fact]
     public void Compile_SyntaxErrorBeforeTypeError_ReportsBothInSourceOrder()
     {

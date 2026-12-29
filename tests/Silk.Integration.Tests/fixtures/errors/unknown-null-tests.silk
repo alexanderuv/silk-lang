@@ -1,4 +1,4 @@
-// A condition that hides what it tests, because a name in it does not exist or its syntax is wrong, is the only error.
+// Errors about null wait for the others of the same function.
 class Person(let Name: String?) {
 }
 
@@ -9,28 +9,9 @@ func Value(name: String?) {
     Print(name.Length)
 }
 
-func Argument(name: String?) {
-    if String.IsNullOrEmpty(nmae) {
-        return
-    }
-    Print(name.Length)
-}
-
-func Coalesce(name: String?) {
-    let value = nmae ?? return
-    Print(name.Length)
-}
-
 func Subject(name: String?) {
     when nmae {
         null -> return
-        else -> Print(name.Length)
-    }
-}
-
-func Entry(name: String?) {
-    when name {
-        nul -> return
         else -> Print(name.Length)
     }
 }
@@ -55,30 +36,25 @@ func Syntax(name: String?) {
     Print(name.Length)
 }
 
-// Whatever the condition tests, the value may still be null after both of its branches, and 'String' has no such member.
+// A member that does not exist has nothing to do with null.
 func Others(name: String?) {
-    if nmae == null {
-        Print("none")
-    }
-    Print(name.Length)
     if nmae == null {
         return
     }
     Print(name.Lenght)
 }
 
-// A value that may be null could not be tested in the place of these names, so they hide nothing.
-func Operand(name: String?, count: Int) {
-    if count > limt {
-        return
-    }
+// This function has only an error about null, although it calls one with another error.
+func Alone(name: String?) {
+    Others(name)
     Print(name.Length)
 }
 
-func Member(name: String?, day: System.DayOfWeek) {
-    if day == System.DayOfWeek.Mnday {
-        return
-    }
+// The type of 'Limit' is not known here.
+let Limit = limt
+
+func Uses(name: String?) {
+    Print(Limit)
     Print(name.Length)
 }
 

@@ -59,7 +59,7 @@ internal static class BinderTestHelper
     {
         var program = new Binder(TestReferences.Core).Bind(unit);
         var errors = CodeWithErrors.Find(unit, syntaxDiagnostics, program);
-        return (program, [.. FlowAnalysis.Analyze(program, errors).DiagnosticsWith(program)]);
+        return (program, [.. FlowAnalysis.Analyze(program, errors).DiagnosticsWith(program, errors)]);
     }
 
     /// <summary>

@@ -26,33 +26,24 @@ public sealed class Diagnostic
     /// <summary>
     /// Creates this diagnostic with <paramref name="note"/> after its other notes.
     /// </summary>
-    internal Diagnostic With(DiagnosticNote note) => Copy(Notes.Add(note), _messageArgs);
-
-    /// <summary>
-    /// Creates this diagnostic as one that <see cref="IsCausedByNull"/>, and that may follow from another error or not.
-    /// </summary>
-    internal Diagnostic AsCausedByNull(bool mayFollowFromAnother)
-        => new(Descriptor, Span, Notes, _messageArgs) { IsCausedByNull = true, MayFollowFromAnother = mayFollowFromAnother };
+    internal Diagnostic With(DiagnosticNote note) => new(Descriptor, Span, Notes.Add(note), _messageArgs) { IsMarkedAboutNull = IsMarkedAboutNull };
 
     /// <summary>
     /// Creates this diagnostic with <paramref name="value"/> as the argument at <paramref name="index"/> of its message.
     /// </summary>
     internal Diagnostic WithArgument(int index, object value)
-        => Copy(Notes, [.. _messageArgs[..index], value, .. _messageArgs[(index + 1)..]]);
-
-    private Diagnostic Copy(ImmutableArray<DiagnosticNote> notes, object[] messageArgs)
-        => new(Descriptor, Span, notes, messageArgs) { IsCausedByNull = IsCausedByNull, MayFollowFromAnother = MayFollowFromAnother };
+        => new(Descriptor, Span, Notes, [.. _messageArgs[..index], value, .. _messageArgs[(index + 1)..]]) { IsMarkedAboutNull = IsMarkedAboutNull };
 
     /// <summary>
-    /// Gets whether this is an error that there would not be if a value were not null.
+    /// Gets whether this is an error about null: there would be none if a value were not null. It was reported as one, or one of its notes
+    /// says so.
     /// </summary>
-    internal bool IsCausedByNull { get; private init; }
+    internal bool IsAboutNull => IsMarkedAboutNull || Notes.Any(static note => note.IsAboutNull);
 
     /// <summary>
-    /// Gets whether another error may be the only reason for this one, which is then left out of the result. While the program is bound, it counts
-    /// as any other.
+    /// Gets whether this was reported by <see cref="DiagnosticBag.ReportAboutNull"/>.
     /// </summary>
-    internal bool MayFollowFromAnother { get; private init; }
+    internal bool IsMarkedAboutNull { get; init; }
 
     /// <summary>
     /// Gets the descriptor for this diagnostic.
