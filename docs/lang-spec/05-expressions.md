@@ -135,19 +135,17 @@ Not built yet: `in` outside a `for` and a `when` with a subject ([V14](https://g
 
 ### Equality Operators (Precedence 5)
 
-`==` asks whether two values are equal, and `===` whether they are the same object, like `ReferenceEquals` in C#:
+`==` compares two values by their content, and `===` asks whether they are the same object, like `ReferenceEquals` in C#:
 
 ```silk
-let a = Uri("https://silk.dev")
-let b = Uri("https://silk.dev")
+let a = [1, 2]
+let b = [1, 2]
 a == b      // true
 a === b     // false
 1 == "1"    // ERROR
 ```
 
-Numbers and characters are compared by their value, after a conversion to a common type ([3.3](03-types.md#33-type-compatibility)). For all other types `==` calls `Equals`, and null equals only null. The type of one operand must be a subtype of the other's, so comparing unrelated types is an error. Arrays can't be compared with `==` yet ([V10](https://github.com/alexanderuv/silk-lang/issues/11)).
-
-This differs from C#. `==` will work as it does there. Not built yet ([#975](https://github.com/alexanderuv/silk-lang/issues/975)).
+Comparing unrelated types is an error. Not built yet: comparing collections and arrays with `==` ([V10](https://github.com/alexanderuv/silk-lang/issues/11)), and list literals ([V14](https://github.com/alexanderuv/silk-lang/issues/15)).
 
 `===` compares classes, interfaces, collections and arrays. It is an error for numbers, structs and `Any`. It is also an error for strings, because .NET may or may not use one object for two equal strings.
 
