@@ -321,13 +321,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds which of <paramref name="arguments"/>, whose first one is in <paramref name="context"/>, have no type of their own though they have
-    /// no error either (see <see cref="HasNoTypeOfItsOwn(FlexibleValue)"/>), and gets the context of each of those, and <see langword="null"/>
-    /// for any other.
+    /// Gets whether <paramref name="argument"/>, in <paramref name="context"/>, has no type of its own though it has no error either (see
+    /// <see cref="HasNoTypeOfItsOwn(FlexibleValue)"/>).
     /// </summary>
-    private List<BindingContext?> FindContextsOfUntyped(SeparatedList<Argument> arguments, BindingContext context)
-        => BindInOrder(arguments, context, (argument, _, afterOthers)
-            => IsFlexible(argument) && HasNoTypeOfItsOwn(BindInTrial(argument, ExpressionUse.Value, afterOthers).Value) ? afterOthers : null);
+    private bool HasNoTypeOfItsOwn(Argument argument, BindingContext context)
+        => IsFlexible(argument) && HasNoTypeOfItsOwn(BindInTrial(argument, ExpressionUse.Value, context).Value);
 
     /// <summary>
     /// Gets whether an argument, bound with its own type, has none only because it is a member of

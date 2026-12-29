@@ -50,13 +50,14 @@ public sealed class BinderOverloadTests
     [InlineData("D(.Monday, null)")]
     [InlineData("D(.Mondey, n)")]
     [InlineData("D(true ? .Monday : missing, n)", "4:29 Int?")]
+    [InlineData("V(true ? .Monday : s.Length, l)")]
     [InlineData("D(true ? 1 : true, n)")]
     public void Call_NoOverloadFitsBecauseOfNull_NotesTheArguments(string call, params string[] notes)
     {
         var (_, diagnostics, text) = Analyze($$"""
             interface A { }; interface B { }; class P : A, B { }; func G(a: A) { }; func G(b: B) { }
-            func F(a: Int, b: Int) { }; func F(a: String, b: String?) { }; func D(a: System.DayOfWeek, b: Int) { }; func D(a: String, b: Int) { }; func E(a: System.DayOfWeek, b: Int) { }; func E(a: System.DayOfWeek, b: String) { }
-            func Test(n: Int?, m: Int?, s: String?, t: String?, p: P?) { var k: Int? = 1
+            func F(a: Int, b: Int) { }; func F(a: String, b: String?) { }; func D(a: System.DayOfWeek, b: Int) { }; func D(a: String, b: Int) { }; func E(a: System.DayOfWeek, b: Int) { }; func E(a: System.DayOfWeek, b: String) { }; func V(a: System.DayOfWeek, b: Double) { }; func V(a: String, b: Long) { }
+            func Test(n: Int?, m: Int?, s: String?, t: String?, p: P?, l: Long?) { var k: Int? = 1
             {{call}} }
             func Main() { }
             """);

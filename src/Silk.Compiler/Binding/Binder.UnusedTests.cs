@@ -478,7 +478,7 @@ internal sealed partial class Binder
             return;
 
         // Branches that do not unify have an error of their own here, which may only follow from this one, so this one does not wait for it.
-        if (FindContextsOfUntyped(arguments, context).Where((untyped, i) => untyped is not null && !EndsInImplicitMember(arguments[i].Expression)).Any())
+        if (BindInOrder(arguments, context, (argument, _, own) => HasNoTypeOfItsOwn(argument, own) && !EndsInImplicitMember(argument.Expression)).Contains(true))
             return;
 
         // The variable after a '&' can only be used as it is.
@@ -502,11 +502,12 @@ internal sealed partial class Binder
     /// </summary>
     private bool AcceptsOne(Candidates candidates, SeparatedList<Argument> arguments, List<BoundExpression> given, BindingContext context)
     {
-        var untyped = FindContextsOfUntyped(arguments, context);
+        // An argument of an unknown type still says what it is a member of, also if it has an error.
+        var untyped = BindInOrder(arguments, context, (argument, i, own) => HasNoTypeOfItsOwn(argument, own) || given[i].Type == TypeSymbol.Error && IsFlexible(argument) ? own : null);
         var resolution = ResolveOnEachType(candidates, onType => ResolveOverload(
             onType, arguments, given, [.. given.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
             (i, type) => untyped[i] is { } own ? ConvertsInTrial(arguments[i], type, keepsOperands: false, own) : CanConvert(given[i], type),
-            i => untyped[i] is not null));
+            i => untyped[i] is { } own && HasNoTypeOfItsOwn(arguments[i], own)));
         return resolution is { Function: not null } or { FollowsFromErrors: true } or { DependsOnUnknownTypes: true };
     }
 
