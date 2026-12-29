@@ -28,7 +28,9 @@ func Main() {
     Maybe().Length
     Maybe().Trim()
     Maybe()[0]
+}
 
+func Assigned() {
     let unassigned: String?
     let read: String? = unassigned
 }

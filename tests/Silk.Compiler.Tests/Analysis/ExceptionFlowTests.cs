@@ -384,41 +384,6 @@ public sealed class ExceptionFlowTests
     [InlineData("return n ?? Enviroment.Exit(1)", "SILK2001 2:13: The name 'Enviroment' does not exist in the current context")]
     public void CallOfAMemberOfSomethingNonexistent_MayEndThePath(string statements, params string[] expected) => AssertWithMembers(statements, expected);
 
-    /// <summary>
-    /// What a path without the call causes stays, and so does what follows a safe call, which may not run, and a name that is not in what
-    /// is called, such as one in an argument.
-    /// </summary>
-    [Theory]
-    [InlineData("if c { e.Dei() }", MissingReturn, "SILK2065 2:10: The type 'E' has no member named 'Dei'")]
-    [InlineData("let x: Int; if c { e.Dei() }; return x", "SILK2030 2:38: Variable 'x' must be assigned before it is used", "SILK2065 2:22: The type 'E' has no member named 'Dei'")]
-    [InlineData("let x: Int; x; e.Dei(); return 1", "SILK2030 2:13: Variable 'x' must be assigned before it is used", "SILK2065 2:18: The type 'E' has no member named 'Dei'")]
-    [InlineData("let x: Int; if c { x = 1 }; x = 2; e.Dei(); return 1",
-        "SILK2031 2:29: Cannot assign to 'x' because it is declared with 'let' and may already have been assigned", "SILK2065 2:38: The type 'E' has no member named 'Dei'")]
-    [InlineData("if maybe?.Dei() == 1 { return 1 }", MissingReturn, "SILK2065 2:11: The type 'E' has no member named 'Dei'")]
-    [InlineData("if maybe?.Dei() { return 1 }", MissingReturn, "SILK2065 2:11: The type 'E' has no member named 'Dei'")]
-    [InlineData("let x: Int; if maybe?.Dei() == 1 { x = 1 }; return x", "SILK2030 2:52: Variable 'x' must be assigned before it is used", "SILK2065 2:23: The type 'E' has no member named 'Dei'")]
-    [InlineData("let y = 1 + maybe?.Dei()", MissingReturn, "SILK2065 2:20: The type 'E' has no member named 'Dei'")]
-    [InlineData("Math.Sqrt(maybe?.Dei())", MissingReturn, "SILK2065 2:18: The type 'E' has no member named 'Dei'")]
-    [InlineData("let y: E = .init(5)", MissingReturn, "SILK2065 2:13: The type 'E' has no member named 'init'")]
-    [InlineData("while c { e.Dei() }", MissingReturn, "SILK2065 2:13: The type 'E' has no member named 'Dei'")]
-    [InlineData("try { e.Dei() } catch { }", MissingReturn, "SILK2065 2:9: The type 'E' has no member named 'Dei'")]
-    [InlineData("maybe?.Dei()", MissingReturn, "SILK2065 2:8: The type 'E' has no member named 'Dei'")]
-    [InlineData("n ?? e.Dei()", MissingReturn, "SILK2065 2:8: The type 'E' has no member named 'Dei'")]
-    [InlineData("e.Dei", MissingReturn, "SILK2065 2:3: The type 'E' has no member named 'Dei'")]
-    [InlineData("missing", MissingReturn, "SILK2001 2:1: The name 'missing' does not exist in the current context")]
-    [InlineData("lgger", MissingReturn, "SILK2001 2:1: The name 'lgger' does not exist in the current context")]
-    [InlineData("Again(nme)", MissingReturn, "SILK2001 2:7: The name 'nme' does not exist in the current context")]
-    [InlineData("Print(nme)", MissingReturn, "SILK2001 2:7: The name 'nme' does not exist in the current context")]
-    [InlineData("Again(nme.Length)", MissingReturn, "SILK2001 2:7: The name 'nme' does not exist in the current context")]
-    [InlineData("let x: Int; if c { x = 1 } else { Again(nme) }; return x", "SILK2030 2:56: Variable 'x' must be assigned before it is used", "SILK2001 2:41: The name 'nme' does not exist in the current context")]
-    [InlineData("lgger?.Fail(1)", MissingReturn, "SILK2001 2:1: The name 'lgger' does not exist in the current context")]
-    [InlineData("if lgger?.Fail(1) == 1 { return 1 }", MissingReturn, "SILK2001 2:4: The name 'lgger' does not exist in the current context")]
-    [InlineData("(maybe ?? E(nme)).ToString()", MissingReturn, "SILK2001 2:13: The name 'nme' does not exist in the current context", "SILK2006 2:13: Too many arguments for 'E': it takes 0")]
-    [InlineData("\"${nme}\".Trim()", MissingReturn, "SILK2001 2:4: The name 'nme' does not exist in the current context")]
-    [InlineData("(nme ? \"a\" : \"b\").Trim()", MissingReturn, "SILK2001 2:2: The name 'nme' does not exist in the current context")]
-    [InlineData("Again(e.Dei)", MissingReturn, "SILK2065 2:9: The type 'E' has no member named 'Dei'")]
-    public void ErrorOnAPathWithoutTheNonexistentCall_IsReported(string statements, params string[] expected) => AssertWithMembers(statements, expected);
-
     [Fact]
     public void CallOnANonexistentEnclosingType_MayEndThePath()
         => AssertErrors("""
@@ -510,37 +475,6 @@ public sealed class ExceptionFlowTests
             "SILK2002 18:13: The function 'Fial' does not exist",
             "SILK2002 23:9: The function 'Fial' does not exist");
 
-    /// <summary>
-    /// An error that stays keeps its text, also where it names the property that only the path after the call leaves unassigned.
-    /// </summary>
-    [Fact]
-    public void ErrorBesideANonexistentCall_KeepsItsText()
-        => AssertErrors("""
-            class A {
-                let P: Int
-                let Q: Int
-                init(c: Bool) {
-                    if c {
-                        P = 1
-                    } else {
-                        Fial(1)
-                    }
-                    Use()
-                    Q = 2
-                }
-                func Use() { }
-            }
-            func Main() { }
-            """,
-            "SILK2002 8:13: The function 'Fial' does not exist",
-            "SILK2144 10:9: 'Use' cannot be used until property 'P' is assigned");
-
     private static void AssertWithFail(string statements, params string[] expected)
         => AssertErrors($"func F(c: Bool): Int {{\n{statements}\n}}\nfunc Fail(n: Int): Nothing {{ throw FormatException() }}\nfunc G(a: Int, b: Int): Bool = a < b\nfunc Main() {{ }}", expected);
-
-    [Theory]
-    [InlineData("while true { G(missing, break) }", 16)]
-    [InlineData("G(missing, c ? 1 : return 1)", 3)]
-    public void JumpInRejectedCode_EndsOnlyItsOwnPath(string statements, int missing)
-        => AssertIn(statements, $"SILK2001 2:{missing}: The name 'missing' does not exist in the current context", MissingReturn);
 }

@@ -2619,9 +2619,9 @@ public sealed class CompilationTests
                 $"{Binder.ReferenceNeedsVariable.Id} 14:24: '&' needs a variable, and a literal is not one",
                 $"{Binder.ReferenceTypeMismatch.Id} 18:24: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Long'",
                 $"{Binder.CannotAssignToLet.Id} 22:28: Cannot assign to 'fixed' because it is declared with 'let'; declare it with 'var' to allow changes",
-                $"{Binder.LetAlreadyAssigned.Id} 23:24: Cannot assign to 'fixed' because it is declared with 'let' and may already have been assigned",
-                $"{Binder.UnassignedVariable.Id} 27:28: Variable 'unassigned' must be assigned before it is used",
-                $"{Binder.NoMatchingOverload.Id} 31:9: No overload of 'Uri.TryCreate' accepts these arguments",
+                $"{Binder.NoMatchingOverload.Id} 26:9: No overload of 'Uri.TryCreate' accepts these arguments",
+                $"{Binder.LetAlreadyAssigned.Id} 32:24: Cannot assign to 'fixed' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.UnassignedVariable.Id} 36:28: Variable 'unassigned' must be assigned before it is used",
             ]
         },
         {
@@ -3251,11 +3251,11 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 28:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
                 $"{Binder.MemberOfNullable.Id} 29:13: Cannot use 'Trim' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
                 $"{Binder.SubscriptOfNullable.Id} 30:5: Cannot index a value of type 'String?' because it may be null; use '?[', '!!' or copy it into a 'let' local and check the copy",
-                $"{Binder.UnassignedVariable.Id} 33:25: Variable 'unassigned' must be assigned before it is used",
-                $"{Binder.TypeCannotBeNullable.Id} 37:21: 'Unit' cannot be made nullable",
-                $"{Binder.OverloadsDifferOnlyInNull.Id} 39:6: Function 'Show' is already declared; overloads cannot differ only in whether a reference type is nullable",
-                $"{Binder.CannotExtendType.Id} 41:16: Cannot extend 'Shape?' because no type can extend or implement a nullable type",
-                $"{Binder.NullComparisonAlwaysSame.Id} 42:31: This comparison is always 'false' because a value of type 'Holder' is never null",
+                $"{Binder.UnassignedVariable.Id} 35:25: Variable 'unassigned' must be assigned before it is used",
+                $"{Binder.TypeCannotBeNullable.Id} 39:21: 'Unit' cannot be made nullable",
+                $"{Binder.OverloadsDifferOnlyInNull.Id} 41:6: Function 'Show' is already declared; overloads cannot differ only in whether a reference type is nullable",
+                $"{Binder.CannotExtendType.Id} 43:16: Cannot extend 'Shape?' because no type can extend or implement a nullable type",
+                $"{Binder.NullComparisonAlwaysSame.Id} 44:31: This comparison is always 'false' because a value of type 'Holder' is never null",
             ]
         },
         // The line break cuts off three strings, one inside the other; only the innermost is reported.
@@ -3459,8 +3459,8 @@ public sealed class CompilationTests
                 $"{Binder.CannotChangeMember.Id} 27:14: Cannot change 'Count' because 'Held' is declared with 'let'; declare it with 'var' to allow changes",
                 $"{Binder.CannotCallMutatingMethod.Id} 28:19: Cannot call 'mutating' method 'Counter.Increment' because it belongs to a copy returned by a call",
                 $"{Binder.CannotChangeMember.Id} 29:36: Cannot change 'Count' because it belongs to a temporary copy",
-                $"{Binder.UnassignedVariable.Id} 32:5: Variable 'later' must be assigned before it is used",
-                $"{Binder.InvalidAssignmentTarget.Id} 33:5: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented",
+                $"{Binder.InvalidAssignmentTarget.Id} 31:5: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented",
+                $"{Binder.UnassignedVariable.Id} 36:5: Variable 'later' must be assigned before it is used",
             ]
         },
         // A property of an unknown type is reported once, however the struct is used.
@@ -3729,9 +3729,9 @@ public sealed class CompilationTests
                 $"{Binder.JumpOutOfFinally.Id} 23:21: 'continue' cannot leave a 'finally' block",
                 $"{Binder.JumpOutOfFinally.Id} 25:21: 'return' cannot leave a 'finally' block",
                 $"{Binder.UndefinedBinaryOperator.Id} 25:32: Operator '-' cannot be applied to operands of type 'String' and 'Int'",
-                $"{Binder.UnassignedVariable.Id} 33:15: Variable 'n' must be assigned before it is used",
-                $"{Binder.JumpOutOfFinally.Id} 47:9: 'return' cannot leave a 'finally' block",
-                $"{Binder.UndefinedIdentifier.Id} 59:15: The name 'caught' does not exist in the current context",
+                $"{Binder.UnassignedVariable.Id} 38:15: Variable 'n' must be assigned before it is used",
+                $"{Binder.JumpOutOfFinally.Id} 52:9: 'return' cannot leave a 'finally' block",
+                $"{Binder.UndefinedIdentifier.Id} 64:15: The name 'caught' does not exist in the current context",
             ]
         },
         {
@@ -3801,8 +3801,8 @@ public sealed class CompilationTests
                 $"{Binder.CaughtTypeMustBeException.Id} 20:16: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Int'",
                 $"{Binder.UndefinedIdentifier.Id} 21:9: The name 'missing' does not exist in the current context",
                 $"{Binder.UndefinedBinaryOperator.Id} 23:11: Operator '+' cannot be applied to operands of type 'String?' and 'Int'",
-                $"{Binder.UnassignedVariable.Id} 35:11: Variable 'n' must be assigned before it is used",
-                $"{Binder.MemberOfNullable.Id} 36:22: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 33:22: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UnassignedVariable.Id} 44:11: Variable 'n' must be assigned before it is used",
             ]
         },
         {

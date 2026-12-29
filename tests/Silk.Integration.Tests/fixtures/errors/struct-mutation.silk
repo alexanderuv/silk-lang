@@ -28,7 +28,10 @@ func Main() {
     Counter(1, 2).Increment()
     (true ? fixed : Counter(1, 2)).Count++
 
+    (box) = Box(fixed)
+}
+
+func Later() {
     var later: Counter
     later.Increment()
-    (later) = fixed
 }

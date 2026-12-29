@@ -17,16 +17,21 @@ func Main() {
     var long: Long = 1
     Int.TryParse("5", &long)
 
-    // A variable that may not change, or not again.
+    // A variable that may not change.
     let fixed = 1
     Interlocked.Increment(&fixed)
+
+    // A variable for an 'Uri?' must be able to take null.
+    var link = Uri("https://example.com")
+    Uri.TryCreate("a", UriKind.Absolute, &link)
+}
+
+func Assigned() {
+    // An 'out' parameter assigns the variable, which may not change again.
+    let fixed = 1
     Int.TryParse("5", &fixed)
 
     // A 'ref' parameter reads the variable.
     var unassigned: Int
     Interlocked.Increment(&unassigned)
-
-    // A variable for an 'Uri?' must be able to take null.
-    var link = Uri("https://example.com")
-    Uri.TryCreate("a", UriKind.Absolute, &link)
 }

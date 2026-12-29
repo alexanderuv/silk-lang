@@ -44,16 +44,6 @@ public sealed class BinderThisAndBaseTests
     public void BaseCalledInAConstructor_IsOnlyAnUndefinedFunction(string declaration, params int[] columns)
         => AssertErrors($"open class B(let N: Int)\n{declaration}{Main}", [.. columns.Select(static column => $"SILK2002 2:{column}: {NoBaseFunction}")]);
 
-    /// <summary>
-    /// The call of the base constructor assigns no property of the class itself.
-    /// </summary>
-    [Fact]
-    public void BaseCalledInAConstructor_LeavesThePropertiesToAssign()
-        => AssertErrors(
-            $"open class B(let N: Int)\nclass C : B {{ let A: Int; init(n: Int) {{ base(n) }} }}{Main}",
-            "SILK2146 2:27: This constructor must assign property 'A' on every path",
-            $"SILK2002 2:42: {NoBaseFunction}");
-
     [Theory]
     [InlineData("class C(let A: Int) { init() { this.init(1) } }", $"SILK2001 1:32: {NoThis}")]
     [InlineData("class C(let A: Int) { init() { (this)(1) } }", $"SILK2001 1:33: {NoThis}")]

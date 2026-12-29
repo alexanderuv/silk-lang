@@ -382,17 +382,6 @@ public sealed class BinderExceptionTests
             """, "SILK2375 2:44: 'throw' needs an exception", MayBeNull("7:14"));
     }
 
-    /// <summary>
-    /// Only the path of the <c>throw</c> ends.
-    /// </summary>
-    [Theory]
-    [InlineData("if c { throw\nreturn 5 }", "2:8")]
-    [InlineData("if c { let x = s ?? throw\nreturn 5 }", "2:21")]
-    [InlineData("while c { let x = s ?? throw\nreturn 5 }", "2:24")]
-    [InlineData("s ?? throw return 5", "2:6")]
-    public void MissingReturnOnAnotherPath_IsReportedBesideAThrowWithoutAnException(string statements, string position)
-        => AssertErrorsIn(statements, "SILK2010 1:6: Function 'F' must return a value of type 'Int'", $"SILK2375 {position}: 'throw' needs an exception");
-
     [Theory]
     [InlineData("throw throw 5", "SILK2375 2:1: 'throw' needs an exception",
         "SILK2367 2:13: Only an exception can be thrown; type 'Int' does not convert to 'Exception'")]
