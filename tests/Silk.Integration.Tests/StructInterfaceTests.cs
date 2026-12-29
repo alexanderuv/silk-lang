@@ -4,8 +4,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Structs that implement interfaces: which copy a member runs on, and what of its changes is kept (rules 4.4.1.1, 4.4.1.2
-/// and 6.4.1).
+/// Structs that implement interfaces: which copy a member runs on, and what of its changes is kept.
 /// </summary>
 public sealed class StructInterfaceTests
 {
@@ -121,7 +120,7 @@ public sealed class StructInterfaceTests
 
     /// <summary>
     /// A call on the struct that leaves an argument out uses the default value of the interface and changes the struct
-    /// itself (rule 4.9.3).
+    /// itself.
     /// </summary>
     [Fact]
     public Task DefaultValueOfTheInterface_IsUsedByACallThatChangesTheStruct()
@@ -185,7 +184,7 @@ public sealed class StructInterfaceTests
 
     /// <summary>
     /// A default value that calls a <c>mutating</c> implementation, and a default that reaches one through an override in
-    /// another interface, cannot be used on the struct, because they would change a copy of it (rule 4.4.1.2).
+    /// another interface, cannot be used on the struct, because they would change a copy of it.
     /// </summary>
     [Theory]
     [InlineData("var t = Ticket(0); t.Show(by: 2)", "SILK2290 21:22: The default value of 'n' may change a copy of 'Ticket', because 'Ticket.Next' is 'mutating'; pass an argument for it")]
@@ -248,7 +247,7 @@ public sealed class StructInterfaceTests
 
     /// <summary>
     /// A default value that uses <c>self</c> as a value is an error on a struct with a <c>mutating</c> implementation, also for
-    /// another interface (rule 4.4.1.2).
+    /// another interface.
     /// </summary>
     [Theory]
     [InlineData("Go(self as Stepping)")]
@@ -285,7 +284,7 @@ public sealed class StructInterfaceTests
             "3 Box(Size=3, Label=a)\n3 Box(Size=3, Label=b)\n");
 
     /// <summary>
-    /// A struct without a <c>mutating</c> implementation can use the defaults of the interface, on a copy (rule 4.4.1.2).
+    /// A struct without a <c>mutating</c> implementation can use the defaults of the interface, on a copy.
     /// </summary>
     [Fact]
     public Task Default_IsCalledOnAStructWithoutMutatingImplementation()
@@ -371,8 +370,8 @@ public sealed class StructInterfaceTests
         """;
 
     /// <summary>
-    /// The copy that a default runs on is made after the arguments have run (rule 4.4.2.1), whether .NET optimizes the code
-    /// or not: the JIT of .NET 10 orders the two differently (runtime semantics 10.3).
+    /// The copy that a default runs on is made after the arguments have run, whether .NET optimizes the code
+    /// or not: the JIT of .NET 10 orders the two differently.
     /// </summary>
     [Theory]
     [InlineData("0")]
@@ -419,7 +418,7 @@ public sealed class StructInterfaceTests
 
     /// <summary>
     /// <c>super</c> runs a default of the interfaces that a struct or an interface has, and an override in the most specific
-    /// one (rule 5.5.9).
+    /// one.
     /// </summary>
     [Fact]
     public Task Super_RunsADefault_InAStructAndInAnInterface()
@@ -455,8 +454,7 @@ public sealed class StructInterfaceTests
             """);
 
     /// <summary>
-    /// A struct in an overridden or interface property is changed with one call of the getter and one of the setter (rule
-    /// 4.4.2.1).
+    /// A struct in an overridden or interface property is changed with one call of the getter and one of the setter.
     /// </summary>
     [Fact]
     public Task StructInAnInterfaceProperty_IsReadAndStoredOnce()
@@ -505,8 +503,7 @@ public sealed class StructInterfaceTests
             """);
 
     /// <summary>
-    /// A member with a more specific type implements that of the interface, and still changes the object (runtime semantics
-    /// 10.13).
+    /// A member with a more specific type implements that of the interface, and still changes the object.
     /// </summary>
     [Fact]
     public Task MoreSpecificType_ImplementsAnInterfaceMember()
@@ -534,8 +531,7 @@ public sealed class StructInterfaceTests
             """);
 
     /// <summary>
-    /// A method that the compiler generates for the struct is one of its members, so it implements that of an interface
-    /// (rule 4.10).
+    /// A method that the compiler generates for the struct is one of its members, so it implements that of an interface.
     /// </summary>
     [Fact]
     public Task GeneratedMethod_ImplementsAnInterfaceMember()
@@ -551,7 +547,7 @@ public sealed class StructInterfaceTests
             "true false true E(X=4)\n");
 
     /// <summary>
-    /// A generated method uses the default values of the interface, on the struct and through the interface (rule 4.9.3).
+    /// A generated method uses the default values of the interface, on the struct and through the interface.
     /// </summary>
     [Fact]
     public Task GeneratedMethod_UsesTheDefaultValuesOfTheInterface()
@@ -570,7 +566,7 @@ public sealed class StructInterfaceTests
             "true true false true false true\n");
 
     /// <summary>
-    /// An <c>Equals</c> with other parameters than the generated ones is an overload (rule 4.9.4), so it implements an
+    /// An <c>Equals</c> with other parameters than the generated ones is an overload, so it implements an
     /// interface member as in a class. <c>==</c> still compares the properties.
     /// </summary>
     [Fact]
@@ -633,7 +629,7 @@ public sealed class StructInterfaceTests
             TestReferences.WithLibrary);
 
     /// <summary>
-    /// No type can declare a method like one of <c>Any</c> that is not virtual (rules 4.9.4 and 4.9.6), also when an interface
+    /// No type can declare a method like one of <c>Any</c> that is not virtual, also when an interface
     /// has one like it. A struct implements that one explicitly, as a class does.
     /// </summary>
     [Theory]

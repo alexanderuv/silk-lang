@@ -4,8 +4,8 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Properties, <c>init</c> blocks and constructors in the body of a struct, which work as in a class
-/// (section 4.2), and what the generated members do with the properties (rules 4.4.5 and 4.4.8).
+/// Properties, <c>init</c> blocks and constructors in the body of a struct, which work as in a class,
+/// and what the generated members do with the properties.
 /// </summary>
 public sealed class StructBodyTests
 {
@@ -117,7 +117,7 @@ public sealed class StructBodyTests
     // ---- Write-back ----
 
     /// <summary>
-    /// The setter that does not change the gauge needs no setter of the property that holds it (rule 4.4).
+    /// The setter that does not change the gauge needs no setter of the property that holds it.
     /// </summary>
     [Theory]
     [InlineData("box.Item.Percent = F()", "value, get item, set 70, set item 7")]

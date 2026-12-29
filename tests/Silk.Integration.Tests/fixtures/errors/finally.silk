@@ -1,4 +1,4 @@
-// No jump leaves a 'finally' block (rule 6.22.3), and nothing that a 'try' does is certain there (rules 6.7.2 and 7.15.1).
+// No jump leaves a 'finally' block, and nothing that a 'try' does is certain there.
 func Sum(text: String?): Int {
     var sum = 0
     let n = 1

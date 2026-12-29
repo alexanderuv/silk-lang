@@ -12,12 +12,12 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// A method of a C# class implements one of an interface only if their parameters pass a variable in the same way: <c>ref</c>,
-/// <c>out</c>, or <c>in</c> and <c>ref readonly</c> (rule 4.10.3). .NET does not tell the first two apart.
+/// <c>out</c>, or <c>in</c> and <c>ref readonly</c>. .NET does not tell the first two apart.
 /// </summary>
 public sealed class ReferenceKindTests
 {
     /// <summary>
-    /// The error is that of a class without such a method (rule 10.5.4), also for an interface with a body, which .NET would replace.
+    /// The error is that of a class without such a method, also for an interface with a body, which .NET would replace.
     /// </summary>
     [Theory]
     [InlineData("RefProbe(), IOutProbe", "IOutProbe", "out")]
