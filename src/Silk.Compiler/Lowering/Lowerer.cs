@@ -610,6 +610,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// </summary>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
     {
+        Debug.Assert(!_firstAssignments.Contains(node), "An assignment is a statement.");
         switch (node.Function.Intrinsic)
         {
             case null:

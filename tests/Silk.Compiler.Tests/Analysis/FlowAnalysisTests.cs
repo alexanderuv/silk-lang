@@ -132,6 +132,58 @@ public sealed class FlowAnalysisTests
             """, errors);
 
     /// <summary>
+    /// The arguments run before the struct that a call changes is read from its property, so they can assign the variable that has the
+    /// property. The variable that a method is called on itself is read first, whatever the arguments and the kind of the method.
+    /// </summary>
+    [Theory]
+    [InlineData("p.A.Add(if c { p = P(S(1)); 1 } else { p = P(S(3)); 2 })")]
+    [InlineData("q.B.A.Add(if c { q = Q(P(S(1))); 1 } else { q = Q(P(S(3))); 2 })")]
+    [InlineData("p.A.Add(if c { p = P(S(1)); 1 } else { 2 })", "SILK2030 6:1: Variable 'p' must be assigned before it is used")]
+    [InlineData("s.Add(if c { s = S(1); 1 } else { s = S(2); 2 })", "SILK2030 6:1: Variable 's' must be assigned before it is used")]
+    [InlineData("s.Two(b: if c { s = S(1); 1 } else { s = S(2); 2 }, a: One())", "SILK2030 6:1: Variable 's' must be assigned before it is used")]
+    [InlineData("s.Default(if c { s = S(1); 1 } else { s = S(2); 2 }, One())", "SILK2030 6:1: Variable 's' must be assigned before it is used")]
+    public void ReceiverThatAnArgumentAssigns_IsReadAfterItOnlyIfAPropertyHoldsIt(string call, params string[] errors)
+        => AssertErrors($$"""
+            interface I { func Default(a: Int, b: Int): Int = a }
+            struct S(var N: Int) : I { mutating func Add(n: Int) { N += n }; mutating func Two(a: Int, b: Int) { N += b } }
+            struct P(var A: S)
+            struct Q(var B: P)
+            func F(c: Bool) { var s: S; var p: P; var q: Q
+            {{call}} }
+            func One(): Int = 1
+            func Main() { }
+            """, errors);
+
+    /// <summary>
+    /// Two fields of a struct in one property are changed in one copy, so the property is used once.
+    /// </summary>
+    [Fact]
+    public void TwoReferencesIntoOneProperty_AreOneUse()
+        => AssertErrors("""
+            import System.Runtime.InteropServices.ComTypes.FILETIME
+            import System.Threading.ThreadPool
+            class C {
+            var T: FILETIME = FILETIME() set(v) { field = v }
+            let Z: Int
+            init {
+            ThreadPool.GetMaxThreads(&T.dwLowDateTime, &T.dwHighDateTime)
+            Z = 1 } }
+            func Main() { }
+            """, "SILK2144 7:27: 'T' cannot be used until property 'Z' is assigned");
+
+    /// <summary>
+    /// The body of the only entry of an exhaustive <c>when</c> runs right after the subject.
+    /// </summary>
+    [Theory]
+    [InlineData("when B(return 1) { true, false -> Print(1) }", 35)]
+    [InlineData("return when B(return 1) { true, false -> 1 }", 42)]
+    [InlineData("when B(return 1) { else -> Print(1) }", 28)]
+    [InlineData("when B(return 1) { true, false -> when B(1) { true -> Print(1); false -> Print(2) } }", 35)]
+    [InlineData("when B(return 1) { true -> Print(1); false -> Print(2) }", 28)]
+    public void EntryAfterASubjectThatNeverCompletes_IsReported(string statement, int column)
+        => AssertErrors($"func B(n: Int): Bool = true\nfunc F(): Int {{\n{statement} }}\nfunc Main() {{ }}", $"SILK2032 3:{column}: Unreachable code");
+
+    /// <summary>
     /// A change of a struct in a property calls the getter and the setter, and is one use.
     /// </summary>
     [Theory]

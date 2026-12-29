@@ -675,11 +675,12 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
                 return null;
         }
 
+        if (node.ToCallOnCopies() is { } onCopies)
+            return VisitCallOnCopies(onCopies);
+
         // What a member of 'self' needs is checked when the call runs, after the arguments.
-        List<BoundExpression>? copies = null;
-        if (node.Receiver is { } receiver && Places.ChangesCopyOfReceiver(node))
-            VisitOwner(receiver, copies = []);
-        else if (!IsSelf(node.Receiver))
+        var receiver = FindSelf(node.Receiver) ?? node.Receiver;
+        if (receiver is not BoundSelfExpression)
             VisitOptional(node.Receiver);
 
         // Of a local passed to a `ref` or `out` parameter, an argument takes only the address. The
@@ -691,37 +692,31 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         {
             if (node.ParameterOf(i) is { TakesVariable: true } parameter && node.Arguments[i] is BoundVariableExpression local)
                 (references ??= []).Add((local, parameter.IsRef));
-            else if (Places.PassesFieldOfCopy(node, i))
-                VisitOwner(node.Arguments[i], copies ??= []);
             else if (node.NotNullAfter(i) is var results && results == CallResults.None)
                 Visit(node.Arguments[i]);
             else if (VisitNullable(node.Arguments[i]) is var (whenNull, whenPresent))
                 (tested ??= []).Add((StoreOperand(node.Arguments[i], whenNull, whenPresent), whenNull, whenPresent, results));
         }
 
-        // The arguments run before a struct that the call changes is read from its property.
-        foreach (var copy in copies ?? [])
-            ReadCopy(copy);
-
         foreach (var (local, _) in references?.Where(static reference => reference.IsRead) ?? [])
             Read(local.Variable, local.Syntax.Span);
         foreach (var (local, _) in references?.Where(static reference => !reference.IsRead) ?? [])
             Assign(local.Variable, local.Syntax.Span);
 
-        Run(node);
+        if (_reporting)
+            _code?.Add(node, _state.IsReachable);
+
+        if (node.IsDelegation)
+            AssignEveryProperty();
+        else if (receiver is BoundSelfExpression self && !node.InitializesReceiver
+            && (ReadsInheritedProperty(node, self.Type) || !CallMemberOfObject(node)))
+            WarnIfOverridable(node);
 
         // As after a 'throw', no code runs after it.
         if (node.NeverReturns)
         {
             _state = _state.End();
             return null;
-        }
-
-        // Then the structs are stored back, the last one first.
-        foreach (var read in copies?.AsEnumerable().Reverse().SelectMany(Places.FindPropertiesToStore) ?? [])
-        {
-            if (Places.SetterOf(read) is { } setter)
-                Run(new BoundCallExpression(read.Syntax, setter, [read], receiver: read.Receiver));
         }
 
         if (tested is null)
@@ -736,48 +731,33 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Records what <paramref name="call"/> uses, and checks it if it is one on the object that the code creates. Its receiver and
-    /// arguments have been visited.
+    /// Follows <paramref name="onCopies"/>, what a call runs as that changes structs which properties hold, and returns what
+    /// <see cref="VisitCall"/> does. The structs are stored back between the call and the use of its result, which is in a local.
     /// </summary>
-    private void Run(BoundCallExpression call)
+    private (State WhenTrue, State WhenFalse)? VisitCallOnCopies(BoundBlockExpression onCopies)
     {
-        if (_reporting)
-            _code?.Add(call, _state.IsReachable);
+        var result = (onCopies.Value as BoundVariableExpression)?.Variable;
+        (State WhenTrue, State WhenFalse)? outcomes = null;
+        foreach (var statement in onCopies.Statements)
+        {
+            if (statement is BoundVariableDeclaration { Variable: var variable, Initializer: BoundCallExpression call } && variable == result)
+            {
+                outcomes = VisitCall(call);
+                if (outcomes is var (whenTrue, whenFalse))
+                    _state = State.JoinOutcomes(result, whenTrue, whenFalse);
+                _initialized.Add(result);
+            }
+            else
+            {
+                Visit(statement);
+            }
+        }
 
-        if (call.IsDelegation)
-            AssignEveryProperty();
-        else if (FindSelf(call.Receiver) is { } self && !call.InitializesReceiver
-            && (ReadsInheritedProperty(call, self.Type) || !CallMemberOfObject(call)))
-            WarnIfOverridable(call);
+        VisitOptional(onCopies.Value);
+        return outcomes is var (isTrue, isFalse) && result is not null
+            ? (_state.Where(result, isTrue, isFalse), _state.Where(result, isFalse, isTrue))
+            : null;
     }
-
-    /// <summary>
-    /// Visits what holds <paramref name="copy"/>, a struct read from a property or a field of one that a call changes, and adds that to
-    /// <paramref name="copies"/> for <see cref="ReadCopy"/>.
-    /// </summary>
-    private void VisitOwner(BoundExpression copy, List<BoundExpression> copies)
-    {
-        copies.Add(copy);
-        var owner = copy;
-        while (owner is not null && (owner == copy || Places.IsCopyOfProperty(owner)))
-            owner = ReceiverOf(owner);
-        if (!IsSelf(owner))
-            VisitOptional(owner);
-    }
-
-    /// <summary>
-    /// Runs the getters that <paramref name="copy"/>, whose owner has been visited, is read through.
-    /// </summary>
-    private void ReadCopy(BoundExpression copy)
-    {
-        if (ReceiverOf(copy) is { } owner && Places.IsCopyOfProperty(owner))
-            ReadCopy(owner);
-        if (copy is BoundCallExpression read)
-            Run(read);
-    }
-
-    private static BoundExpression? ReceiverOf(BoundExpression copy)
-        => copy is BoundCallExpression read ? read.Receiver : ((BoundFieldExpression)copy).Receiver;
 
     /// <summary>
     /// Reports <paramref name="call"/>, on the object that the code creates, if it runs the override of a subclass,
@@ -906,7 +886,10 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     /// Follows a <c>??</c>, whose right operand runs only where the left one is null.
     /// </summary>
     protected internal override object? VisitNullCoalescingExpression(BoundNullCoalescingExpression node)
-        => _state = FollowCoalescing(node, VisitWithOneOutcome).First;
+    {
+        _state = FollowCoalescing(node, VisitWithOneOutcome).First;
+        return null;
+    }
 
     /// <summary>
     /// Follows <paramref name="node"/>, and returns the states after it for two outcomes of its value, which are not the same object.
@@ -957,18 +940,19 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         => Visit(EnterWhen(node));
 
     /// <summary>
-    /// Follows the subject of <paramref name="node"/>, if any, and returns what runs after it.
+    /// Follows the subject of <paramref name="node"/>, if any, and returns what runs after it. If that is only the body of an entry,
+    /// because nothing is left to test, it is reported like a statement.
     /// </summary>
     private BoundExpression EnterWhen(BoundWhenExpression node)
     {
+        var conditionals = node.ToConditionals();
         if (node is { Subject: { } subject, SubjectVariable: { } variable })
         {
             StoreSubject(variable, subject);
-            if (node.Entries.Count == 0)
-                ReportIfUnreachable(node.Else?.Syntax, isInSource: true);
+            ReportIfUnreachable(conditionals.Syntax, isInSource: conditionals.Syntax is not WhenEntry && conditionals.Syntax != node.Syntax);
         }
 
-        return node.ToConditionals();
+        return conditionals;
     }
 
     /// <inheritdoc/>
@@ -1019,7 +1003,10 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     /// <c>finally</c>, which comes after all blocks, and which every path out of them goes through, also one that jumps out of a loop.
     /// </summary>
     protected internal override object? VisitTryExpression(BoundTryExpression node)
-        => _state = FollowTry(node, VisitWithOneOutcome).First;
+    {
+        _state = FollowTry(node, VisitWithOneOutcome).First;
+        return null;
+    }
 
     /// <summary>
     /// Follows <paramref name="node"/> as <see cref="VisitTryExpression"/> says, and returns the states after it for two outcomes of its

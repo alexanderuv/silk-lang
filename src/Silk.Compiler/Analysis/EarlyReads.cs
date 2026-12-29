@@ -300,7 +300,7 @@ internal sealed class EarlyReads
 
         /// <summary>
         /// Records what gives the text of <paramref name="value"/> for a string template, <c>String + value</c> or <c>Print</c>. That
-        /// does not depend on the type that a conversion gives the value.
+        /// does not depend on the type that a conversion gives the value, also in a branch, as in <see cref="Lowering.TextConversion"/>.
         /// </summary>
         public void AddTextOf(BoundExpression value, CoreTypes core)
         {
@@ -317,6 +317,10 @@ internal sealed class EarlyReads
                     return;
                 case BoundBlockExpression { Value: { } last }:
                     AddTextOf(last, core);
+                    return;
+                case BoundNullCoalescingExpression { Value: var left, Right: var right }:
+                    AddTextOf(left, core);
+                    AddTextOf(right, core);
                     return;
                 case BoundWhenExpression choice:
                     AddTextOf(choice.ToConditionals(), core);
