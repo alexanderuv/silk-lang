@@ -10,7 +10,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// A hard keyword where a name is due is reported and taken for the name, unless something else is more likely.
+/// A hard keyword where a name is due, and other text there, gives an error that says which name was expected.
 /// </summary>
 public sealed class ParserKeywordNameTests
 {
@@ -45,7 +45,7 @@ public sealed class ParserKeywordNameTests
     [InlineData("func F() { G(object: I<Int> { func G() { } }) }", "Expected '{' after 'object' header")]
     [InlineData("func F() { G(object: A, B<Int> { }) }", "Expected '{' after 'object' header")]
     [InlineData("func F() { G(object: Base(3) { func G() { } }) }", "Expected '{' after 'object' header")]
-    public void SomethingElseThanAName_KeepsItsMessage(string source, string message)
+    public void SomethingElseThanAName_IsOneError(string source, string message)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         parser.Parse();

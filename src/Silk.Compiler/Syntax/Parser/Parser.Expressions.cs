@@ -116,8 +116,6 @@ internal sealed partial class Parser
 
     private Expression ParsePrimaryExpression(in ExpressionContext ctx)
     {
-        if (IsAtKeywordOfValue(isBodyNext: ctx.IsTrailingLambdaSuppressed))
-            UseKeyword();
         var kind = Current.Kind;
 
         // Loops are statements, so a loop or a label here is an error.
@@ -279,9 +277,9 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the current token can begin an expression: an identifier or another token that
-    /// does (<see cref="IsExpressionStart"/>), or a keyword used as a name (<see cref="IsAtKeywordOfValue"/>).
+    /// does (<see cref="IsExpressionStart"/>).
     /// </summary>
-    private bool CanStartExpression() => IsAtIdentifier() || IsExpressionStart(Current.Kind) || IsAtKeywordOfValue();
+    private bool CanStartExpression() => IsAtIdentifier() || IsExpressionStart(Current.Kind);
 
     /// <summary>
     /// Whether a token of <paramref name="kind"/>, which is no identifier, can begin an
@@ -434,9 +432,6 @@ internal sealed partial class Parser
     /// </summary>
     private Argument ParseArgument(in ExpressionContext ctx)
     {
-        if (IsAtKeywordOfArgument())
-            UseKeyword();
-
         // Check for named argument: identifier + colon
         var isNamed = IsIdentifier(Current.Kind) && Peek(1).Kind == TokenKind.Colon;
         Token? name = isNamed ? Advance() : null;

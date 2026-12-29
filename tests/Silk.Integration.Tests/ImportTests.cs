@@ -486,10 +486,6 @@ public sealed class ImportTests
         """, "  a  a  b\nc\n1\n4\n");
 
     [Fact]
-    public void KeywordAsAnArgumentName_NeedsBackticks() => AssertErrors(
-        "import Lib.Keywords", "Print(Keywords.Show(object: 1))", "SILK1024 3:21: 'object' is a keyword; write '`object`' to use it as a name");
-
-    [Fact]
     public Task MembersOfAnImportedType_AreReadAndAssigned() => AssertRunsWithLibraryAsync("""
         import System.Text.StringBuilder
         import System.Numerics

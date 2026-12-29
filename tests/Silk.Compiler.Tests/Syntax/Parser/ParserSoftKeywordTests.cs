@@ -255,17 +255,6 @@ public sealed class ParserSoftKeywordTests
         AssertName(keyword, when.Entries[2].Body);
     }
 
-    [Theory]
-    [MemberData(nameof(SoftKeywords))]
-    public void FailedLocal_StillDeclaresIt(string keyword)
-    {
-        var block = ParseBlock($"let {keyword} = )", out var diagnostics);
-
-        Assert.Single(diagnostics);
-        var error = Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(block.Statements)).Expression);
-        Assert.Equal(keyword, error.Declaration?.Name?.Value);
-    }
-
     [Fact]
     public void By_AfterABaseType_StartsADelegation()
     {
@@ -519,16 +508,16 @@ public sealed class ParserSoftKeywordTests
     }
 
     [Theory]
-    [InlineData("func get() { }", "'get' is a keyword; write '`get`' to use it as a name")]
-    [InlineData("func F(get: Int) { }", "'get' is a keyword; write '`get`' to use it as a name")]
-    [InlineData("func F(vararg get: Int) { }", "'get' is a keyword; write '`get`' to use it as a name")]
-    [InlineData("class C(infix in: Int)", "'in' is a keyword; write '`in`' to use it as a name")]
-    [InlineData("func F() { let in = 1 }", "'in' is a keyword; write '`in`' to use it as a name")]
+    [InlineData("func get() { }", "Expected function name")]
+    [InlineData("func F(get: Int) { }", "Expected parameter name")]
+    [InlineData("func F(vararg get: Int) { }", "Expected parameter name")]
+    [InlineData("class C(infix in: Int)", "Expected parameter name")]
+    [InlineData("func F() { let in = 1 }", "Expected property name")]
     [InlineData("func F() { x = in }", "Unexpected 'in'")]
-    [InlineData("func F() { G(in: 1) }", "'in' is a keyword; write '`in`' to use it as a name")]
-    [InlineData("func F() { break@in }", "'in' is a keyword; write '`in`' to use it as a name")]
+    [InlineData("func F() { G(in: 1) }", "Unexpected 'in'")]
+    [InlineData("func F() { break@in }", "Expected label name after '@'")]
     [InlineData("func F(x: in) { }", "Expected type, got 'in'")]
-    [InlineData("import in", "'in' is a keyword; write '`in`' to use it as a name")]
+    [InlineData("import in", "Expected identifier")]
     public void HardKeyword_IsNoName(string source, string message)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));

@@ -378,23 +378,13 @@ public sealed class ClassPropertyTests
         }
         func Main() { C().A = 2 }
         """,
-        "SILK1022 2:16: Property accessors are written without braces; remove the '{' and '}' around them",
+        "SILK1014 2:16: Expected member declaration",
         "SILK1023 3:26: A property can have only one 'get'",
         "SILK1001 4:20: Expected '(', got '{'",
         "SILK1001 5:24: Expected '(', got '{'",
         "SILK1007 8:24: Expected parameter name",
         "SILK1023 9:31: A property can have only one 'set'",
         "SILK1001 11:5: Expected '{', got 'var'");
-
-    [Theory]
-    [InlineData("{ get() = 2 }")]
-    [InlineData("{ get; set; } = 2")]
-    [InlineData("get { return 2 }")]
-    [InlineData("set { }")]
-    public void AccessorsOfALocalThatDoNotParse_AreNotYetSupportedEither(string accessors)
-        => AssertDiagnostics(
-            $"func Main() {{\nvar a: Int\n{accessors}\nPrint(a)\n}}",
-            "SILK2015 3:1: A local variable with accessors is not yet supported by the compiler");
 
     [Fact]
     public void VisibilityOfAGetter_IsAnError() => AssertDiagnostics("""

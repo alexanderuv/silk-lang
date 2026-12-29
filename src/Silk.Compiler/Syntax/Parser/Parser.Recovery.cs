@@ -690,8 +690,7 @@ internal sealed partial class Parser
     /// Adds <paramref name="node"/>, which was just parsed, to the declarations or members before it.
     /// An error node that starts no declaration, on the line that the declaration before it ends on,
     /// abandons that declaration when it may be the rest of it (<see cref="MayContinue"/>). Any other one after
-    /// a property that may be an accessor of it (<see cref="MayBeAccessor"/>) leaves unknown which it has, and so does
-    /// a function <c>get()</c> whose name was reported as a keyword (<see cref="IsFunctionLikeGetter"/>).
+    /// a property that may be an accessor of it (<see cref="MayBeAccessor"/>) leaves unknown which it has.
     /// The rest of a function or property after its <c>;</c>, as in <c>func F(); { }</c>, abandons it too
     /// (<see cref="IsRestAfterSemicolon"/>), with that <c>;</c>, the last of <paramref name="semicolons"/>.
     /// A declaration right after an error node that ends in a name, on its line, has an unknown modifier
@@ -710,8 +709,6 @@ internal sealed partial class Parser
             && IsIdentifier(_tokens[firstToken - 1].Kind)
             && !_tokens[firstToken - 1].IsLastOnLineBefore(_tokens[firstToken]))
             declaration.HasUnknownModifier = true;
-        if (node is not ErrorNode)
-            _isAccessorDue = node is PropertyDeclaration { Initializer: null, DelegateTarget: null, Accessors: null };
 
         if (node is ErrorNode { SkippedTokens: [_, ..] skipped } error
             && declarations is [.., var previous]
@@ -723,7 +720,7 @@ internal sealed partial class Parser
                 semicolons.RemoveAt(semicolons.Count - 1);
             node = new ErrorNode(SpanFrom(start), error.Message, TokensFrom(start));
         }
-        else if (node is ErrorNode { SkippedTokens: [_, ..] } broken ? MayBeAccessor(broken, scope) : IsFunctionLikeGetter(node))
+        else if (node is ErrorNode { SkippedTokens: [_, ..] } broken && MayBeAccessor(broken, scope))
         {
             var start = _tokens[firstToken];
 

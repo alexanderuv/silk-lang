@@ -32,7 +32,6 @@ internal sealed partial class Parser
     {
         var (outer, outerError) = (_body, _unbracedBodyError);
         _body = _body.Enter(BodyKind.Statements, owner, _position);
-        _isAccessorDue = false;
         List<BrokenStatement> broken = [];
         var statements = ImmutableArray.CreateBuilder<Statement>();
         var semicolons = ImmutableArray.CreateBuilder<Token>();
@@ -94,11 +93,6 @@ internal sealed partial class Parser
 
     private Statement ParseStatementCore()
     {
-        if (IsAtKeywordAsLabel())
-            DeclareKeyword();
-        else if (IsAtKeywordOfValue())
-            UseKeyword();
-
         if (IsAtDeclarationStart())
             return ParseDeclarationStatement();
 
@@ -134,7 +128,7 @@ internal sealed partial class Parser
     /// Parses a declaration in a block: a <c>let</c> or <c>var</c> is a local, anything
     /// else (a function or a type) is kept as the declaration it is.
     /// </summary>
-    private Statement ParseDeclarationStatement() => ParseDeclaration(isInBlock: true) switch
+    private Statement ParseDeclarationStatement() => ParseDeclaration() switch
     {
         PropertyDeclaration local => new LocalDeclarationStatement(local.Modifiers, local.Keyword, local.Name,
             local.Colon, local.Type, local.EqualsToken, local.Initializer,
@@ -309,7 +303,7 @@ internal sealed partial class Parser
 
         // for name [: Type] in ... (a `let` or `var` is kept for the binder to reject)
         Token? bindingKeyword = Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword ? Advance() : null;
-        var variableName = ExpectIdentifier([TokenKind.InKeyword, TokenKind.Colon], DiagnosticDescriptors.Parser.ExpectedName, "variable");
+        var variableName = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "variable");
 
         Token? colon = null;
         TypeSyntax? variableType = null;
@@ -331,11 +325,11 @@ internal sealed partial class Parser
         var openParen = Advance(); // (
         var names = ImmutableArray.CreateBuilder<Token>();
         var commas = ImmutableArray.CreateBuilder<Token>();
-        names.Add(ExpectIdentifier([TokenKind.Comma, TokenKind.CloseParen], DiagnosticDescriptors.Parser.ExpectedName, "variable"));
+        names.Add(ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         while (Check(TokenKind.Comma))
         {
             commas.Add(Advance());
-            names.Add(ExpectIdentifier([TokenKind.Comma, TokenKind.CloseParen], DiagnosticDescriptors.Parser.ExpectedName, "variable"));
+            names.Add(ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         }
 
         var closeParen = ExpectAfter(TokenKind.CloseParen, "destructured names");
