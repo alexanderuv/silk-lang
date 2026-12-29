@@ -38,8 +38,11 @@ internal abstract class MetadataValueMember(
     /// <summary>Gets what the member says about null for the value that is read from it.</summary>
     public abstract ValueNullability Nullability { get; }
 
-    /// <summary>Gets whether the member holds a reference that may be null.</summary>
-    public bool MayBeNull => Type.HasValue && Nullability == ValueNullability.Nullable;
+    /// <inheritdoc/>
+    public override bool IsNeverNull => Nullability == ValueNullability.NotNull;
+
+    /// <inheritdoc/>
+    public override bool MayBeNull(TypeSymbol type) => Type.HasValue && Nullability == ValueNullability.Nullable;
 
     /// <summary>Gets what a program that uses the member is told.</summary>
     public abstract ImmutableArray<UsageNotice> UsageNotices { get; }

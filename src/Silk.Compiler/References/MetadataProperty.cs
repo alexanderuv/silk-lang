@@ -110,6 +110,9 @@ internal sealed class MetadataProperty : MetadataValueMember
     public override ValueNullability Nullability => Getter?.Method?.ReturnNullability ?? ValueNullability.NotNull;
 
     /// <inheritdoc/>
+    public override bool IsNeverNull => GetMethod is { IsNeverNull: true };
+
+    /// <inheritdoc/>
     public override string KindName => "property";
 
     /// <inheritdoc/>

@@ -100,10 +100,10 @@ internal sealed partial class Binder
             return false;
         }
 
-        if (member is not MetadataProperty { Getter.Method: { Obstacle: { } obstacle } getter })
+        if (member.GetMethod is not { Obstacle: { } obstacle, ContainingType: { } blocked })
             return true;
 
-        ReportObstacle(name, getter.DeclaringType, member.MemberName, obstacle);
+        ReportObstacle(name, blocked, member.MemberName, obstacle);
         return false;
     }
 

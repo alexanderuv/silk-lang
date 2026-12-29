@@ -53,6 +53,21 @@ internal class FunctionSymbol(
     public bool HasDefaults => Parameters.Any(static parameter => parameter.HasDefault);
 
     /// <summary>
+    /// Gets whether the function says that it never returns a null reference (see <see cref="TypeSymbol.IsNeverNullReference"/>), so
+    /// that one that may does not fit it.
+    /// </summary>
+    public virtual bool IsNeverNull => ReturnType.IsNeverNullReference;
+
+    /// <summary>
+    /// Gets whether the function returns a reference that may be null (see <see cref="TypeSymbol.MayBeNullReference"/>).
+    /// </summary>
+    /// <param name="returnType">
+    /// Its return type, which for a function of the program may only just have been inferred. One of a library knows more than the
+    /// type says, and does not need it.
+    /// </param>
+    public virtual bool MayBeNull(TypeSymbol returnType) => returnType.MayBeNullReference;
+
+    /// <summary>
     /// Gets whether this is a <c>mutating</c> method or setter of a struct, or a generated setter, which
     /// counts as one, so that it is called only on a struct that may change. It is <see langword="false"/>
     /// for a method of any other .NET struct, which may change it without saying so.

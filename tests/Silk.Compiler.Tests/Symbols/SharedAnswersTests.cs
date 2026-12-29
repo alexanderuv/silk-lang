@@ -28,6 +28,7 @@ public sealed class SharedAnswersTests : IDisposable
         public class Square : Shape { override func Shape.Area(): Int = 1; override let Shape.Sides: Int = 4 }
         public struct Point(public let X: Int) { public func Sum(): Int = X }
         public struct Counter(public var Count: Int)
+        public class Nulls(public let Known: String, public let Maybe: String?, public let MaybeNumber: Int?)
         public abstract class Outer { public class Shown; protected open class Inner { public class Innermost } }
         func Main() { }
         """;
@@ -153,6 +154,65 @@ public sealed class SharedAnswersTests : IDisposable
             Assert.Equal("Base", property.Overridden?.ContainingType?.Name);
             Assert.Null(property.Overridden?.Overridden);
         });
+    }
+
+    [Theory]
+    [InlineData("Known", "never null")]
+    [InlineData("Maybe", "may be null")]
+    [InlineData("MaybeNumber", "never null")]
+    public void PropertyAndItsGetter_SayTheSameAboutNull(string name, string expected)
+    {
+        foreach (var property in new ValueMemberSymbol?[] { DeclaredType("Nulls").FindProperty(name), TypeOf(_library.Options, "", "Nulls").FindProperty(name) })
+        {
+            Assert.Equal(expected, DescribeNull(property!));
+            Assert.Equal(expected, DescribeNull(property!.GetMethod!));
+        }
+    }
+
+    /// <summary>
+    /// A member of another language that says nothing about null may return it.
+    /// </summary>
+    [Theory]
+    [InlineData("System", "Environment", "GetEnvironmentVariable", "may be null")]
+    [InlineData("System", "Object", "GetType", "never null")]
+    [InlineData("System", "LegacyFiller", "Level", "may be null")]
+    public void NullOfAnotherLanguage(string @namespace, string type, string name, string expected)
+        => Assert.Equal(expected, DescribeNull(TypeOf(TestReferences.WithLibrary, @namespace, type).Methods.First(method => method.Name == name)));
+
+    /// <summary>
+    /// Neither is known of a value that there is not, or whose type has an error.
+    /// </summary>
+    [Fact]
+    public void NullOfAMemberWithoutAKnownValue()
+    {
+        var broken = BinderTestHelper.Bind("class Broken { func Unknown(): Missing = 1; func Inferred() = Inferred(); let Lost = Lost }").Program.Types.Single().Symbol;
+
+        Assert.Equal(3, broken.InstanceMembers.Count());
+        Assert.All(broken.InstanceMembers, static member => Assert.Equal("", DescribeNull(member)));
+        Assert.Equal("", DescribeNull(TypeOf(TestReferences.WithLibrary, "System", "Mailbox").FindProperty("Letter")!));
+    }
+
+    [Theory]
+    [InlineData("Text", "never null")]
+    [InlineData("Alias", "may be null")]
+    public void NullOfAField(string name, string expected)
+        => Assert.Equal(expected, DescribeNull(TypeOf(TestReferences.WithLibrary, "System", "ByReference").FindValueMember(name)!));
+
+    [Fact]
+    public void MethodsOfAMember_AreItselfOrItsAccessors()
+    {
+        var library = TypeOf(_library.Options, "", "Base");
+        foreach (var (method, property) in new (ValueSymbol, ValueSymbol)[] { (FunctionOf("Base", "Open"), DeclaredType("Base").Properties[0]), (library.Methods.Single(static method => method.Name == "Open"), library.Properties[0]) })
+        {
+            Assert.Same(method, Assert.Single(InterfaceMembers.MethodsOf(method)));
+            Assert.Equal(["get_Size", "set_Size"], InterfaceMembers.MethodsOf(property).Select(static accessor => accessor.Name));
+            Assert.True(InterfaceMembers.HasGetter(property));
+            Assert.False(InterfaceMembers.HasGetter(method));
+        }
+
+        var indexer = Assert.Single(TypeOf(TestReferences.WithLibrary, "System", "Signatures").Indexers);
+        Assert.Same(indexer.Property, InterfaceMembers.PropertyOf(indexer));
+        Assert.Equal("get_Item", InterfaceMembers.MethodsOf(indexer).First().Name);
     }
 
     [Fact]
@@ -299,6 +359,13 @@ public sealed class SharedAnswersTests : IDisposable
 
     private static MetadataMethod MethodOf(MetadataTypeSymbol type, string name)
         => Assert.Single(type.Methods.Concat(type.ProtectedMethods).Concat(type.Properties.SelectMany(AccessorsOf).Cast<MetadataMethod>()).Distinct(), method => method.Name == name);
+
+    private static string DescribeNull(ValueSymbol member)
+    {
+        var (isNeverNull, mayBeNull) = (InterfaceMembers.IsNeverNull(member), InterfaceMembers.MayBeNull(member, InterfaceMembers.TypeOf(member)));
+        Assert.False(isNeverNull && mayBeNull);
+        return isNeverNull ? "never null" : mayBeNull ? "may be null" : "";
+    }
 
     private static IEnumerable<FunctionSymbol> AccessorsOf(ValueMemberSymbol property)
         => new[] { property.GetMethod, property.SetMethod }.OfType<FunctionSymbol>();

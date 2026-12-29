@@ -18,6 +18,21 @@ internal abstract class ValueMemberSymbol : ValueSymbol
     /// </summary>
     public virtual TypeSymbol AssignedType => Type;
 
+    /// <summary>
+    /// Gets whether the member says that its value is never a null reference (see <see cref="TypeSymbol.IsNeverNullReference"/>), so
+    /// that one that may be does not fit it. It is <see langword="false"/> for a property without a getter, which gives no value.
+    /// </summary>
+    public virtual bool IsNeverNull => Type.IsNeverNullReference;
+
+    /// <summary>
+    /// Gets whether the member holds a reference that may be null (see <see cref="TypeSymbol.MayBeNullReference"/>).
+    /// </summary>
+    /// <param name="type">
+    /// Its type, which for a member of the program may only just have been inferred. One of a library knows more than the type
+    /// says, and does not need it.
+    /// </param>
+    public virtual bool MayBeNull(TypeSymbol type) => type.MayBeNullReference;
+
     /// <summary>Gets whether the member is used without an instance.</summary>
     public abstract bool IsStatic { get; }
 

@@ -123,7 +123,7 @@ internal sealed partial class Binder
         {
             while (OverriddenBy(member) is { } overridden)
                 member = overridden;
-            return member is MetadataMethod or MetadataProperty;
+            return IsFromLibrary(member);
         }
     }
 
