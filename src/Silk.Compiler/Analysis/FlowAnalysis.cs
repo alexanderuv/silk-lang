@@ -98,6 +98,12 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     private ObjectConstruction? Construction { get; init; }
 
     /// <summary>
+    /// Gets the <see cref="Construction"/> to tell what happens, or <see langword="null"/> on the walks that do not report, so that it
+    /// hears of each place once.
+    /// </summary>
+    private ObjectConstruction? Listener => _reporting ? Construction : null;
+
+    /// <summary>
     /// Gets the constructor whose body the code is, or <see langword="null"/> for other code and for one with <c>self(...)</c> in its header.
     /// </summary>
     private ConstructorSymbol? Constructor { get; init; }
@@ -256,10 +262,10 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
 
         // The initializers run right after the base call. So if none ends, the first of them is the first code that can't be reached,
         // unless a statement in the header of each constructor has been reported for that. An interface has no constructors.
-        var called = baseCalls.Values.Where(static called => !called.Ends.IsReported)
+        var afterBaseCalls = baseCalls.Values.Where(static called => !called.Ends.IsReported)
             .DefaultIfEmpty(baseCalls.Values.FirstOrDefault(start))
             .Aggregate(State.Join);
-        var initializers = new FlowAnalysis(diagnostics, core, earlyReads?.CodeOf(type.Symbol), called) { Construction = construction };
+        var initializers = new FlowAnalysis(diagnostics, core, earlyReads?.CodeOf(type.Symbol), afterBaseCalls) { Construction = construction };
         foreach (var initializer in type.Initializers.Statements)
         {
             initializers.ReportIfUnreachable(initializer.Syntax);
@@ -558,8 +564,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     /// </summary>
     protected internal override object? VisitSelfExpression(BoundSelfExpression node)
     {
-        if (!node.IsOnlyCompared && _reporting)
-            Construction?.Use(node.Syntax, _state);
+        if (!node.IsOnlyCompared)
+            Listener?.Use(node.Syntax, _state);
         return null;
     }
 
@@ -718,9 +724,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     /// </summary>
     private void CallMemberOfObject(BoundCallExpression call)
     {
-        if (_reporting)
-            Construction?.Call(call, _state);
-
+        Listener?.Call(call, _state);
         if (ObjectConstruction.FindStored(call) is not var (property, isAssigned))
             return;
         if (isAssigned)
@@ -989,11 +993,9 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             return;
 
         // The walks of a loop that do not report would add the same 'return' again.
-        if (!_reporting)
-            return;
         if (_returns is null)
-            Construction?.End(Constructor, syntax, _state);
-        else
+            Listener?.End(Constructor, syntax, _state);
+        else if (_reporting)
             _returns.Add((syntax, _state));
     }
 
@@ -1384,8 +1386,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     /// </summary>
     private void Read(PropertySymbol property, TextSpan span)
     {
-        if (_reporting)
-            Construction?.Read(property, span, _state);
+        Listener?.Read(property, span, _state);
         _state.AssumeAssigned(property);
     }
 
@@ -1406,8 +1407,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     /// </summary>
     private void Assign(PropertySymbol property, TextSpan span)
     {
-        if (_reporting)
-            Construction?.Assign(property, span, _state);
+        Listener?.Assign(property, span, _state);
         MarkAssigned(property);
     }
 

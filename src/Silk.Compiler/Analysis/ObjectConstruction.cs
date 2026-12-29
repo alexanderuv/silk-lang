@@ -57,8 +57,8 @@ internal sealed class ObjectConstruction(DiagnosticBag diagnostics, BoundDeclare
     /// </summary>
     public void Read(PropertySymbol property, TextSpan span, IAssignedValues assigned)
     {
-        // One of an object that exists, or of a base class, counts as assigned.
-        if (assigned.IsAssigned(property))
+        // One of a base class counts as assigned.
+        if (!assigned.IsReachable || assigned.IsAssigned(property))
             return;
 
         diagnostics.Report(DiagnosticDescriptors.Binder.PropertyUsedBeforeAssigned, span, property.Name);
@@ -172,9 +172,8 @@ internal sealed class ObjectConstruction(DiagnosticBag diagnostics, BoundDeclare
         _ => ("self", syntax.Span),
     };
 
-    // Where no path gets to, every property counts as assigned.
     private IEnumerable<PropertySymbol> FindUnassigned(IAssignedValues assigned)
-        => Properties.Where(property => !assigned.IsAssigned(property));
+        => assigned.IsReachable ? Properties.Where(property => !assigned.IsAssigned(property)) : [];
 
     /// <summary>
     /// Gets whether <paramref name="call"/> reads a property of a base class. The base constructor has run, so it can be read before the
