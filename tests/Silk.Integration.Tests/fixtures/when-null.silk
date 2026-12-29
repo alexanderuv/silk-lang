@@ -1,4 +1,4 @@
-// A 'when' on a value that may be null, and what its entries prove (rules 5.10.5, 5.10.6 and 7.12.1).
+// A 'when' on a value that may be null, and what its entries prove.
 import System.DayOfWeek
 
 interface Shape { func Area(): Int }
@@ -105,7 +105,7 @@ func ParsedFirst(s: String?): Int {
     return when s == null ? null : Int.TryParse(s, &n) { true -> n; null -> -1; false -> n - 2 }
 }
 
-// The condition has assigned 'P' again where the subject is null, so the assignment after it runs the setter (rule 4.22.4).
+// The condition has assigned 'P' again where the subject is null, so the assignment after it runs the setter.
 open class Base {
     open var P: Int
     init(s: String?) {

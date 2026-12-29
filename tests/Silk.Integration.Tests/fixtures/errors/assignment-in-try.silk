@@ -1,4 +1,4 @@
-// An exception may come before or after each assignment in a 'try' block (rule 6.7.2).
+// An exception may come before or after each assignment in a 'try' block.
 func Read(text: String): Int {
     let first: Int
     var second: Int

@@ -1,4 +1,4 @@
-// Explicit conversions between the numeric types (rule 3.8.3).
+// Explicit conversions between the numeric types.
 func Average(total: Long, count: Int): Double = total.ToDouble() / count
 
 func Percent(part: Int, whole: Int): Byte = (part.ToDouble() / whole * 100.0).ToUInt8()

@@ -1,4 +1,4 @@
-// The operators for null on a value that is never null, also because of a smart cast, are not needed, but keep their meaning (rule 7.11.1).
+// The operators for null on a value that is never null, also because of a smart cast, are not needed, but keep their meaning.
 interface Shape { func Area(): Int }
 struct Tile(var Side: Int) : Shape {
     override func Area(): Int = Side * Side

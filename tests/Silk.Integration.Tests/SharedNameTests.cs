@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Values that have the name of a type (rules 6.26.1 and 6.26.3): the member after the dot decides between the
+/// Values that have the name of a type: the member after the dot decides between the
 /// value and its own type, and a value hides any other type or namespace.
 /// </summary>
 public sealed class SharedNameTests

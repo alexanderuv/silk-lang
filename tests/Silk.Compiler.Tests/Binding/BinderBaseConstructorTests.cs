@@ -239,8 +239,8 @@ public sealed class BinderBaseConstructorTests
     }
 
     /// <summary>
-    /// The body of a constructor is not reported again after a statement in its header that can't be reached for the same reason, and
-    /// neither are the initializers, which are walked after the headers.
+    /// The body of a constructor is not reported again after a statement in its header that can't be reached for the same reason. The
+    /// initializers are reported if the base call of another constructor never ends either and has no such statement.
     /// </summary>
     [Theory]
     [InlineData("super")]
@@ -289,7 +289,7 @@ public sealed class BinderBaseConstructorTests
             """);
 
         Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor));
-        Assert.Equal([(15, 9), (27, 9), (34, 9)], diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start)).Order());
+        Assert.Equal([(15, 9), (24, 9), (27, 9)], diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start)).Order());
     }
 
     // ---- Members that run an override during construction ----
