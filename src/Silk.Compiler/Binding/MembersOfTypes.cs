@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
@@ -106,14 +105,14 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// declares. An override that no program can use leaves the property it overrides, whose accessors
     /// run the override, unless it is used on <c>super</c>.
     /// </summary>
-    private static MetadataValueMember FindUsableMember(MetadataTypeSymbol declaring, string name, bool isSuper = false)
+    private static ValueMemberSymbol FindUsableMember(MetadataTypeSymbol declaring, string name, bool isSuper = false)
     {
         var member = declaring.FindValueMember(name)
             ?? throw new UnreachableException($"'{declaring.FullName}' has a member '{name}'.");
         if (member.Obstacle is null || isSuper)
             return member;
 
-        for (var overridden = (member as MetadataProperty)?.Overridden; overridden is not null; overridden = overridden.Overridden)
+        for (var overridden = member.Overridden; overridden is not null; overridden = overridden.Overridden)
         {
             if (overridden.Obstacle is null)
                 return overridden;
@@ -282,15 +281,17 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// Finds <paramref name="member"/>, a static property, field or constant that <paramref name="type"/> has from an interface, unless
     /// it also has another one from an unrelated interface.
     /// </summary>
-    public MemberLookup UnlessAmbiguousStatic(NamedTypeSymbol type, MetadataValueMember member, Scope scope)
+    public MemberLookup UnlessAmbiguousStatic(NamedTypeSymbol type, ValueMemberSymbol member, Scope scope)
         => FindAmbiguousStaticMember(type, member, scope) is { } other ? new MemberLookup.Ambiguous([member, other]) : new MemberLookup.Found(member);
 
     /// <summary>
     /// Finds the static member that a use of <paramref name="member"/> in <paramref name="type"/> can mean as well (see
     /// <see cref="UnlessAmbiguousStatic"/>), or returns <see langword="null"/> if there is none.
     /// </summary>
-    public MetadataValueMember? FindAmbiguousStaticMember(NamedTypeSymbol type, MetadataValueMember member, Scope scope)
-        => type.IsInterface ? StaticValuesOf(type.AllInterfaces.Prepend(type), member.Name, scope).Find(value => value != member) : null;
+    public MetadataValueMember? FindAmbiguousStaticMember(NamedTypeSymbol type, ValueMemberSymbol member, Scope scope)
+        => type.IsInterface && member is { IsStatic: true, ContainingType.IsInterface: true }
+            ? StaticValuesOf(type.AllInterfaces.Prepend(type), member.Name, scope).Find(value => value != member)
+            : null;
 
     /// <summary>
     /// Finds which of <paramref name="type"/>, the classes that it extends and the interfaces that it has the member
@@ -451,7 +452,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// </summary>
     public MemberLookup LookUpMemberOfType(NamedType type, string name, bool isStatic, Scope scope)
     {
-        if (MayUseUnknownMember(type, name, isStatic, scope) || unknown.MayMeanFailedOrUndecided(type, name))
+        if (MayMeanUnknown(type, name, isStatic, scope))
             return new MemberLookup.Unknown();
 
         var site = UseSite.Of(type, isStatic, scope);
@@ -629,6 +630,14 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
                 ?? (types.FindHiddenInheritedType(name, scope) is { } hidden ? new MissingMember.Inaccessible(hidden, new UseSite(scope, Receiver: null)) : null)
                 ?? scope.TypesWithNestedAround.Prepend(type).Select(around => FindUnusable(around, name, scope)).FirstOrDefault(static reason => reason is not null)
                 ?? FindInaccessibleOfAny(name, scope));
+
+    /// <summary>
+    /// Gets whether the member <paramref name="name"/>, used on <paramref name="type"/> or on a value of it, may be one that is not known: one
+    /// that failed (see <see cref="UnknownMembers.MayMeanFailedOrUndecided"/>), or one of a supertype that is not known (see
+    /// <see cref="MayUseUnknownMember"/>).
+    /// </summary>
+    public bool MayMeanUnknown(NamedType type, string name, bool isStatic, Scope scope)
+        => MayUseUnknownMember(type, name, isStatic, scope) || unknown.MayMeanFailedOrUndecided(type, name);
 
     /// <summary>
     /// Gets whether the member <paramref name="name"/>, used on <paramref name="type"/> or on a value of it and not called, may be one
