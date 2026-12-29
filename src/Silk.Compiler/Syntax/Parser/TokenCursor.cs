@@ -56,6 +56,12 @@ internal sealed class TokenCursor(ImmutableArray<Token> tokens)
     }
 
     /// <summary>
+    /// Gets the offset after the token <paramref name="offset"/> places after the current one, or after its closer if it is a
+    /// bracket that is closed. Nothing is after the end of the file.
+    /// </summary>
+    public int PeekPastBrackets(int offset) => Math.Min(Brackets.After(Position + offset), _tokens.Length - 1) - Position;
+
+    /// <summary>
     /// Moves past the current token, unless it is the end of the file, and returns it.
     /// </summary>
     public Token Advance()
@@ -69,7 +75,7 @@ internal sealed class TokenCursor(ImmutableArray<Token> tokens)
     /// <summary>
     /// Moves past the current token, or past its closer if it is a bracket that is closed.
     /// </summary>
-    public void AdvancePastBrackets() => Position = Math.Min(Brackets.After(Position), _tokens.Length - 1);
+    public void AdvancePastBrackets() => Position += PeekPastBrackets(0);
 
     /// <summary>
     /// Goes back to <paramref name="position"/>, where the cursor was before.

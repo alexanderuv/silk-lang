@@ -168,6 +168,18 @@ public sealed class ParserImplicitMemberTests
     }
 
     [Theory]
+    [InlineData(".Foo([) -> 2", "Expected expression, got '['")]
+    [InlineData(".Foo(1 -> 2", "Expected ')', got '-'")]
+    [InlineData(".Foo[1 -> 2", "Expected ']', got '-'")]
+    [InlineData(".Foo(]) -> 2", "Expected expression, got ']'")]
+    public void UnbalancedBracketInAnEntryWithALeadingDot_IsReportedWhereItIs(string entry, string message)
+    {
+        ParseBlock($"when d {{\n    1 -> y is T\n    {entry}\n}}", out var diagnostics);
+
+        Assert.Equal(message, Assert.Single(diagnostics).Message);
+    }
+
+    [Theory]
     [InlineData(".B, .C -> 2", 2)]
     [InlineData(".B,\n    .C -> 2", 2)]
     [InlineData(".B, in 1...2, is Foo -> 2", 3)]

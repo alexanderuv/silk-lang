@@ -67,24 +67,14 @@ internal sealed partial class Parser
     /// </summary>
     private int PeekPastConditions()
     {
-        var open = new Stack<TokenKind>();
-        for (var offset = 0; ; offset++)
+        for (var offset = 0; ; offset = _tokens.PeekPastBrackets(offset))
         {
-            if (open.Count == 0)
-            {
-                offset = SkipTypeArguments(offset);
-                if (IsArrowNext(offset)
-                    || Peek(offset).Kind == TokenKind.Semicolon
-                    || (offset > 0 && IsAtStartOfLine(offset) && Peek(offset - 1).Kind != TokenKind.Comma))
-                    return offset;
-            }
-
+            offset = SkipTypeArguments(offset);
             var kind = Peek(offset).Kind;
-            if (BracketPairs.CloserOf(kind) is { } closer)
-                open.Push(closer);
-            else if (open.TryPeek(out var awaited) && awaited == kind)
-                open.Pop();
-            else if (kind == TokenKind.EndOfFile || BracketPairs.IsCloser(kind))
+            if (IsArrowNext(offset)
+                || kind is TokenKind.Semicolon or TokenKind.EndOfFile
+                || BracketPairs.IsCloser(kind)
+                || (offset > 0 && IsAtStartOfLine(offset) && Peek(offset - 1).Kind != TokenKind.Comma))
                 return offset;
         }
     }

@@ -64,6 +64,28 @@ public sealed class NestingTests
     }
 
     /// <summary>
+    /// The look for the <c>-></c> of an entry that starts with a <c>.</c> goes past the brackets on its way, and not through all the entries
+    /// in them. No look is needed after a <c>T</c>.
+    /// </summary>
+    [Fact]
+    public void Parse_EntriesInTheConditionsOfEachOther_TakeLinearTime()
+    {
+        const int Depth = 2_000;
+
+        AssertTakesAboutAsLong(() => TimeOf(".A"), () => TimeOf("T.A"));
+
+        static double TimeOf(string member)
+        {
+            var source = $"let x = when d {{\n{Repeat($"1 -> 2\n{member}(when d {{\n", Depth)}else -> 3\n{Repeat("}) -> 4\n", Depth)}}}";
+            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+            var time = System.Diagnostics.Stopwatch.StartNew();
+            parser.Parse();
+            Assert.Empty(parser.Diagnostics);
+            return time.Elapsed.TotalSeconds;
+        }
+    }
+
+    /// <summary>
     /// Jumps through <c>finally</c> blocks take about as long to follow as those of the same program with a <c>catch</c> instead, which no
     /// jump goes through. Work for each pair of a jump and a <c>try</c>, or of a jump and a statement of the block, takes about
     /// ten times as long here, or more.
@@ -116,22 +138,11 @@ public sealed class NestingTests
 
     /// <summary>
     /// Asserts that the phases before the emitter take about as long for a loop with <paramref name="statements"/> as for one with
-    /// <paramref name="others"/>, both in a program that also has <paramref name="functions"/>. Each time depends on the computer, so they are
-    /// compared, and again if something has disturbed them.
+    /// <paramref name="others"/>, both in a program that also has <paramref name="functions"/>.
     /// </summary>
     private static void AssertTakesAboutAsLong(string statements, string others, string functions = "")
     {
-        var ratio = Nesting.RunWithEnoughStack(() =>
-        {
-            // The first one in a thread also reads the .NET types.
-            TimeOf(others);
-            var ratio = double.PositiveInfinity;
-            for (var attempt = 0; attempt < 5 && ratio > 5; attempt++)
-                ratio = TimeOf(statements) / TimeOf(others);
-            return ratio;
-        });
-
-        Assert.InRange(ratio, 0, 5);
+        AssertTakesAboutAsLong(() => TimeOf(statements), () => TimeOf(others));
 
         // The test of 't' proves nothing for a 'var', and is remembered for the note of an error.
         double TimeOf(string statements)
@@ -141,5 +152,24 @@ public sealed class NestingTests
             BinderTestHelper.AssertNoDiagnostics(source);
             return time.Elapsed.TotalSeconds;
         }
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="time"/> is about as long as <paramref name="other"/>. Each time depends on the computer, so they are
+    /// compared, and again if something has disturbed them.
+    /// </summary>
+    private static void AssertTakesAboutAsLong(Func<double> time, Func<double> other)
+    {
+        var ratio = Nesting.RunWithEnoughStack(() =>
+        {
+            // The first one in a thread also reads the .NET types.
+            other();
+            var ratio = double.PositiveInfinity;
+            for (var attempt = 0; attempt < 5 && ratio > 5; attempt++)
+                ratio = time() / other();
+            return ratio;
+        });
+
+        Assert.InRange(ratio, 0, 5);
     }
 }
