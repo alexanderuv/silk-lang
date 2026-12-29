@@ -109,10 +109,18 @@ internal sealed partial class Binder
         if (FindAmbiguousNestedType(outer, nested, scope, isTypeName: expression is null) is not { } other)
             return false;
 
-        // An import takes only the full name.
-        ReportAmbiguousStatic(nested.Definition!.Name, span, nested.Definition.DeclaringType!, other, type => isImport ? type.FullName : FindNameIn(type.SilkType, scope, expression));
+        ReportAmbiguousNestedType(nested, other, span, scope, expression, isImport);
         return true;
     }
+
+    /// <summary>
+    /// Reports that the name of <paramref name="nested"/>, a type nested in an interface, can also mean a type or member of
+    /// <paramref name="other"/>, which is not related to that interface.
+    /// </summary>
+    private void ReportAmbiguousNestedType(NamedType nested, MetadataTypeSymbol other, TextSpan span, Scope scope, BindingContext? expression = null, bool isImport = false)
+        // An import takes only the full name.
+        => ReportAmbiguousStatic(
+            nested.Definition!.Name, span, nested.Definition.DeclaringType!, other, type => isImport ? type.FullName : FindNameIn(type.SilkType, scope, expression));
 
     /// <summary>
     /// Reports that <paramref name="name"/>, used at <paramref name="span"/>, can mean a member or type of <paramref name="first"/> or of

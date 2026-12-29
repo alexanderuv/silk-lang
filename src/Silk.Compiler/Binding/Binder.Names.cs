@@ -59,7 +59,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the type <paramref name="name"/> that <paramref name="outer"/> itself declares, as
     /// <see cref="FindNestedType"/> does. A .NET type and an interface also have those that they inherit, where the first
-    /// one stands for several of unrelated interfaces (see <see cref="ReportAmbiguousNestedType"/>).
+    /// one stands for several of unrelated interfaces (see <see cref="FindAmbiguousNestedType"/>).
     /// </summary>
     private NamedType? FindOwnNestedType(NamedType outer, string name, Scope scope)
         => outer.Type.IsInterface ? NestedTypesOfInterface(outer, name, scope).FirstOrDefault()
@@ -854,95 +854,122 @@ internal sealed partial class Binder
     /// <returns>The types, outermost first, or none after an error is reported, here or earlier.</returns>
     private ImmutableArray<NamedType> FindNamedTypes(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator = null)
     {
-        string[] parts = [.. names.Select(static name => name.Name.Value as string ?? "")];
-
-        var lookup = LookUpType(parts[0], scope);
-        var (types, next) = FindTypeByName(parts, lookup, scope);
-
-        // A declaration that failed has been reported.
-        if (types is [.., { Type: var closest }] && closest == TypeSymbol.Error)
-            return [];
-
-        if (names.Any(static name => name.TypeArguments is not null))
+        var lookup = LookUpTypeName(syntax, names, scope);
+        switch (lookup)
         {
-            ReportUnsupported(syntax.Span, "A generic type");
-            return [];
+            case TypeNameLookup.Found found:
+                return found.Types;
+            case TypeNameLookup.Unknown:
+                break;
+            case TypeNameLookup.Generic:
+                ReportUnsupported(syntax.Span, "A generic type");
+                break;
+            case TypeNameLookup.Ambiguous ambiguous:
+                _ = GetOnlyType(ambiguous.First, names[0].Span, scope);
+                break;
+            case TypeNameLookup.AmbiguousNested ambiguous:
+                ReportAmbiguousNestedType(ambiguous.Nested, ambiguous.Other, names[ambiguous.Index].Span, scope);
+                break;
+            case TypeNameLookup.Missing missing:
+                ReportMissingName(missing, syntax, names, scope, testOperator);
+                break;
+            default:
+                throw new UnreachableException($"Unexpected result '{lookup}'.");
         }
+
+        return [];
+    }
+
+    /// <summary>
+    /// Finds what <paramref name="syntax"/>, a type that consists of <paramref name="names"/>, outermost first, means in
+    /// <paramref name="scope"/>.
+    /// </summary>
+    private TypeNameLookup LookUpTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
+    {
+        string[] parts = PartsOf(names);
+        var first = LookUpType(parts[0], scope);
+        var (types, next) = FindTypeByName(parts, first, scope);
+        if (types is [.., { Type: var closest }] && closest == TypeSymbol.Error)
+            return new TypeNameLookup.Unknown();
+        if (names.Any(static name => name.TypeArguments is not null))
+            return new TypeNameLookup.Generic();
 
         for (var i = 1; i < types.Length; i++)
         {
-            if (ReportAmbiguousNestedType(types[i - 1], types[i], names[next - types.Length + i].Span, scope))
-                return [];
+            if (FindAmbiguousNestedType(types[i - 1], types[i], scope, isTypeName: true) is { } other)
+                return new TypeNameLookup.AmbiguousNested(next - types.Length + i, types[i], other);
         }
 
-        if (next < parts.Length)
-        {
-            // The first name may still mean several types, or one whose import failed.
-            if (lookup is { } first && (first.IsAmbiguous || first.IsErroneous))
-            {
-                _ = GetOnlyType(first, names[0].Span, scope);
-                return [];
-            }
+        if (next == parts.Length)
+            return new TypeNameLookup.Found(types);
 
-            // The type may have been reported itself, or be one that is inherited from a type that has been.
-            if (types is [.., { Type: DeclaredTypeSymbol outer }]
+        // The first name may still mean several types, or one whose import failed.
+        if (first is { IsAmbiguous: true } ambiguous)
+            return new TypeNameLookup.Ambiguous(ambiguous);
+
+        // The type may have been reported itself, or be one that is inherited from a type that has been. A type that has been reported
+        // may also extend any class, so code below it may use the protected types of that one, or have another one of the name.
+        var isFirstUnknown = first is null && !HasNamespace(parts[0]);
+        var isUnknown = first is { IsErroneous: true }
+            || (types is [.., { Type: DeclaredTypeSymbol outer }]
                 ? MayMeanTypeInInterface(outer, parts[next])
                     || !IsOnlyTypeInHeaderOf(outer, syntax) && (outer is not StructSymbol || ListsClass(outer)) && HasUnknownSupertypes(outer)
-                : types.IsEmpty && lookup is null && !HasNamespace(parts[0]) && MayInheritUnknownType(parts[0], scope))
-            {
-                return [];
-            }
+                : types.IsEmpty && isFirstUnknown && MayInheritUnknownType(parts[0], scope))
+            || !types.IsEmpty && IsBelowBrokenHeader(scope);
+        return isUnknown ? new TypeNameLookup.Unknown() : new TypeNameLookup.Missing(types, next, isFirstUnknown);
+    }
 
-            // A type that has been reported may extend any class, so code below it may use the protected types of that one, or have
-            // another one of the name.
-            if (!types.IsEmpty && IsBelowBrokenHeader(scope))
-                return [];
-
-            if (testOperator is not null && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
-            {
-                var type = string.Join('.', parts[..next]);
-                var (cast, access) = testOperator == "as?" ? ("as?", "?.") : ("as", ".");
-                _diagnostics.Report(
-                    DiagnosticDescriptors.Binder.TestedTypeHasNoNestedType,
-                    names[next].Span,
-                    type,
-                    parts[next],
-                    testOperator is "as" or "as?" ? "" : $"test for '{type}' and ",
-                    $"(... {cast} {TokenSpelling.InCode(type)}){access}{TokenSpelling.InCode(parts[next])}");
-                return [];
-            }
-
-            var isUnknownSimpleName = types.IsEmpty && lookup is null && !HasNamespace(parts[0]);
-            if (types is [.., var around]
-                ? around.Type is DeclaredTypeSymbol declaring && ReportHiddenMember(declaring, parts[next], names[next].Span, new UseSite(scope, Receiver: null))
-                : isUnknownSimpleName && ReportHiddenInheritedType(parts[0], names[0].Span, scope))
-            {
-                return [];
-            }
-
-            // The name after those of the types that were found may be there, but not be one a program can use.
-            ImmutableArray<NamedType> outers =
-            [
-                .. (types is [.., var last] ? [last] : isUnknownSimpleName ? TypesWithNestedAround(scope).Select(NamedTypeOf) : [])
-                    .SelectMany(outer => outer.Type is InterfaceSymbol extending ? extending.AllInterfaces.Select(NamedTypeOf) : [HierarchyOf(outer).Last()]),
-            ];
-            var member = outers
-                .Select(outer => FindMember(outer, parts[next], UseSite.Of(outer, isStatic: true, scope)))
-                .FirstOrDefault(static member => member is { Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType });
-            var isGeneric = member is { Member.Kind: MetadataMemberKind.GenericNestedType } || outers.Any(outer => FindGenericNestedType(outer, parts[next], scope) is not null);
-            if (member is { IsUsable: false, Member: { } hiddenType })
-                _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, hiddenType.Name, hiddenType.Visibility);
-            else if (isGeneric && next == parts.Length - 1)
-                ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
-            else if ((lookup is null && !HasNamespace(parts[0]) && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
-                ReportInternalType(names[hidden].Name.Span, parts[hidden]);
-            else
-                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, string.Join('.', parts));
-            return [];
+    /// <summary>
+    /// Reports why the <paramref name="names"/> of <paramref name="syntax"/>, a type in <paramref name="scope"/>, lead to none, at the
+    /// one that means nothing. The other parameters are those of <see cref="FindNamedTypes"/>.
+    /// </summary>
+    private void ReportMissingName(TypeNameLookup.Missing missing, TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator)
+    {
+        string[] parts = PartsOf(names);
+        var (types, next, isFirstUnknown) = missing;
+        if (testOperator is not null && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
+        {
+            var type = string.Join('.', parts[..next]);
+            var (cast, access) = testOperator == "as?" ? ("as?", "?.") : ("as", ".");
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.TestedTypeHasNoNestedType,
+                names[next].Span,
+                type,
+                parts[next],
+                testOperator is "as" or "as?" ? "" : $"test for '{type}' and ",
+                $"(... {cast} {TokenSpelling.InCode(type)}){access}{TokenSpelling.InCode(parts[next])}");
+            return;
         }
 
-        return types;
+        var isUnknownSimpleName = types.IsEmpty && isFirstUnknown;
+        if (types is [.., var around]
+            ? around.Type is DeclaredTypeSymbol declaring && ReportHiddenMember(declaring, parts[next], names[next].Span, new UseSite(scope, Receiver: null))
+            : isUnknownSimpleName && ReportHiddenInheritedType(parts[0], names[0].Span, scope))
+        {
+            return;
+        }
+
+        // The name after those of the types that were found may be there, but not be one a program can use.
+        ImmutableArray<NamedType> outers =
+        [
+            .. (types is [.., var last] ? [last] : isUnknownSimpleName ? TypesWithNestedAround(scope).Select(NamedTypeOf) : [])
+                .SelectMany(outer => outer.Type is InterfaceSymbol extending ? extending.AllInterfaces.Select(NamedTypeOf) : [HierarchyOf(outer).Last()]),
+        ];
+        var member = outers
+            .Select(outer => FindMember(outer, parts[next], UseSite.Of(outer, isStatic: true, scope)))
+            .FirstOrDefault(static member => member is { Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType });
+        var isGeneric = member is { Member.Kind: MetadataMemberKind.GenericNestedType } || outers.Any(outer => FindGenericNestedType(outer, parts[next], scope) is not null);
+        if (member is { IsUsable: false, Member: { } hiddenType })
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, hiddenType.Name, hiddenType.Visibility);
+        else if (isGeneric && next == parts.Length - 1)
+            ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
+        else if ((isFirstUnknown && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
+            ReportInternalType(names[hidden].Name.Span, parts[hidden]);
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, string.Join('.', parts));
     }
+
+    private static string[] PartsOf(IReadOnlyList<SimpleTypeSyntax> names) => [.. names.Select(static name => name.Name.Value as string ?? "")];
 
     /// <summary>
     /// Gets the classes and interfaces, which can have or inherit nested types, whose bodies are around
