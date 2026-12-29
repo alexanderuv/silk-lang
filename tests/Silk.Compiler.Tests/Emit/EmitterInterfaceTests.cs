@@ -5,8 +5,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// The .NET interfaces that those of the program become, and the methods of the classes and structs that implement them
-/// (runtime semantics 10.13).
+/// The .NET interfaces that those of the program become, and the methods of the classes and structs that implement them.
 /// </summary>
 public sealed class EmitterInterfaceTests
 {
@@ -345,8 +344,7 @@ public sealed class EmitterInterfaceTests
     });
 
     /// <summary>
-    /// The method that fills in omitted arguments is beside the declaration that has the default values (runtime semantics
-    /// 10.10).
+    /// The method that fills in omitted arguments is beside the declaration that has the default values.
     /// </summary>
     [Fact]
     public void DefaultValues_AreFilledInByAStaticMethodOfTheInterface() => WithTypes(Defaults, static type =>
@@ -446,7 +444,7 @@ public sealed class EmitterInterfaceTests
 
     /// <summary>
     /// A member of the struct itself runs on its address. A default of an interface runs on a boxed copy, which the runtime
-    /// makes unless it is called on <c>super</c> (runtime semantics 10.3).
+    /// makes unless it is called on <c>super</c>.
     /// </summary>
     [Fact]
     public void CallOnAStruct_IsBoxedOnlyForSuper()

@@ -7,7 +7,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// The classes that a program declares: their symbols, what the names in them mean, and the errors
-/// about them (sections 4.3, 4.4 and 4.9). The forms that come later are each reported once.
+/// about them. The forms that come later are each reported once.
 /// </summary>
 public sealed class BinderClassTests
 {
@@ -482,10 +482,10 @@ public sealed class BinderClassTests
     [InlineData("func F(init: Int) { }")]
     [InlineData("func F( { self.init(1) }")]
     [InlineData("let B Int = 1 { init(a: Int) { } }")]
-    public void InitThatDeclaresNoConstructor_LeavesTheUnassignedPropertyReported(string member)
+    public void InitThatDeclaresNoConstructor_LeavesCreationsToBeChecked(string member)
         => Assert.Same(
-            DiagnosticDescriptors.Binder.PropertyNotInitialized,
-            Assert.Single(AnalyzeWithSyntaxErrors($"class C {{\nlet A: Int\n{member}\n}}\nfunc Main() {{ }}").Diagnostics).Descriptor);
+            DiagnosticDescriptors.Binder.TooManyArguments,
+            Assert.Single(AnalyzeWithSyntaxErrors($"class C {{\n{member}\n}}\nfunc Main() {{ C(1) }}").Diagnostics).Descriptor);
 
     [Theory]
     [InlineData(": self.init(1) { }")]

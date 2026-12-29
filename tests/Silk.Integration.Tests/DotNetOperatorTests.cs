@@ -4,8 +4,8 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Operators on .NET values. One that the types define is not yet supported (chapter 9), and any
-/// other is not defined (rule 5.4.1).
+/// Operators on .NET values. One that the types define is not yet supported, and any
+/// other is not defined.
 /// </summary>
 public sealed class DotNetOperatorTests
 {
@@ -26,7 +26,7 @@ public sealed class DotNetOperatorTests
     [InlineData("SubSum() + SubSum()", 10)]
     [InlineData("2 * SubSum()", 3)]
     [InlineData("-SubSum()", 1)]
-    [InlineData("Weight(1) < Weight(2)", 11)] // Ordered by IComparable<T> (rule 9.7)
+    [InlineData("Weight(1) < Weight(2)", 11)] // Ordered by IComparable<T>
     [InlineData("Weight(1) >= Load(2)", 11)]
     [InlineData("Load(1) > Weight(2)", 9)]
     [InlineData("Mass() + Mass()", 8)]
@@ -53,7 +53,7 @@ public sealed class DotNetOperatorTests
     [InlineData("DayOfWeek.Monday + \"b\"", 18, "+", "DayOfWeek", "String")]
     [InlineData("DayOfWeek.Monday + 1", 18, "+", "DayOfWeek", "Int")]
     [InlineData("DayOfWeek.Monday < DayOfWeek.Friday", 18, "<", "DayOfWeek", "DayOfWeek")]
-    [InlineData("Decimal(5) + 1", 12, "+", "Decimal", "Int")] // Conversion operators are not applied (rule 3.8.2).
+    [InlineData("Decimal(5) + 1", 12, "+", "Decimal", "Int")] // Conversion operators are not applied.
     [InlineData("TimeSpan.Zero * TimeSpan.Zero", 15, "*", "TimeSpan", "TimeSpan")]
     [InlineData("TimeSpan.Zero < 1", 15, "<", "TimeSpan", "Int")]
     [InlineData("\"a\" - TimeSpan.Zero", 5, "-", "String", "TimeSpan")]

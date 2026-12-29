@@ -5,7 +5,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Which structs may change, and the errors about the others (rules 4.4 to 4.4.4, 4.5.5 and 6.6).
+/// Which structs may change, and the errors about the others.
 /// </summary>
 public sealed class BinderStructMutationTests
 {

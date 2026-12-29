@@ -22,8 +22,8 @@ func Main() {
 | Document | What it covers |
 |----------|----------------|
 | [Language Specification](docs/lang-spec/README.md) | Syntax and semantics: types, declarations, expressions, null safety, generics, operators, interop |
-| [Grammar (`silk.ebnf`)](grammar/silk.ebnf) | The authoritative EBNF grammar; the spec's grammar chapter is a readable excerpt |
-| [.NET Runtime Semantics](docs/dotnet-runtime-semantics.md) | How Silk constructs map onto CLR types, value/reference semantics, and IL |
+| [Grammar (`silk.ebnf`)](grammar/silk.ebnf) | The authoritative EBNF grammar |
+| [.NET Runtime Semantics](docs/dotnet-runtime-semantics.md) | Which .NET construct stands for each Silk construct, and why |
 | [Roadmap](plan/README.md) | Current state and the vertical slices still to build, each tracked as a GitHub issue |
 | [CONTEXT.md](CONTEXT.md) | Glossary of compiler-internal terms |
 

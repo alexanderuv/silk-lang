@@ -36,14 +36,14 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
 
     /// <summary>
     /// Gets whether an error can suggest a cast of <c>self</c>. In a constructor that depends on what is assigned before, so it does not
-    /// count (rule 4.6.3).
+    /// count.
     /// </summary>
     public bool CanBeCast { get; init; }
 
     /// <summary>
     /// Gets the base class whose member is used if this is written <c>super</c>, which is <c>Any</c> in a struct or an
     /// interface, or the interface in its angle brackets, and <see langword="null"/> for <c>self</c>. A call on <c>super</c>
-    /// runs the method that it names and no override of it (rule 5.5.9).
+    /// runs the method that it names and no override of it.
     /// </summary>
     public TypeSymbol? SuperType { get; init; }
 

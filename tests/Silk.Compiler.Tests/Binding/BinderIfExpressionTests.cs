@@ -335,14 +335,19 @@ public sealed class BinderIfExpressionTests
         Assert.Equal("An expression of type 'Unit' does not produce a value", d.Message);
     }
 
-    [Fact]
-    public void BranchEndingInADeclaration_HasNoValue()
+    [Theory]
+    [InlineData("let y = 1")]
+    [InlineData("n = 1")]
+    [InlineData("for i in 1...2 { }")]
+    [InlineData("")]
+    public void BranchThatDoesNotEndInAnExpression_HasNoValue(string statement)
     {
-        AssertSingleError("""
+        AssertSingleError($$"""
             func Main() {
-                let v = if true { let y = 1 } else { 2 }
+                var n = 0
+                let v = if true { {{statement}} } else { 2 }
             }
-            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 2, 21);
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 3, 21);
     }
 
     [Fact]

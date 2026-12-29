@@ -5,7 +5,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The attributes that say what a method overrides or implements and which subclass can override it (runtime semantics 10.13).
+/// The attributes that say what a method overrides or implements and which subclass can override it.
 /// </summary>
 internal static class InheritanceAttributes
 {
@@ -103,6 +103,7 @@ internal static class InheritanceAttributes
             attributes |= MethodAttributes.Abstract;
         if (isFinal)
             attributes |= MethodAttributes.Final;
+        // As in C#, so that a method of another assembly, which cannot see this one, does not override it by accident.
         else if (function.Visibility == Visibility.Internal)
             attributes |= MethodAttributes.CheckAccessOnOverride;
         return attributes;

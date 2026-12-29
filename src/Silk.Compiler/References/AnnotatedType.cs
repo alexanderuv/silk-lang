@@ -4,7 +4,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// A type in the signature of a .NET member with what the annotations of the member say about null (rule 10.1).
+/// A type in the signature of a .NET member with what the annotations of the member say about null.
 /// </summary>
 /// <param name="WithoutNull">
 /// The type without the <c>?</c> that comes from an annotation. A <c>Nullable</c> of a value type has its own.
@@ -24,13 +24,13 @@ internal sealed record AnnotatedType(TypeSymbol WithoutNull, ValueNullability Nu
             : WithoutNull;
 
     /// <summary>
-    /// Gets whether the value may be null only because nothing is said about that (rule 7.16).
+    /// Gets whether the value may be null only because nothing is said about that.
     /// </summary>
     public bool IsUnannotated { get => field && Nullability == ValueNullability.Nullable && !IsRefined; init; }
 
     /// <summary>
     /// Gets whether <see cref="Nullability"/> comes from an attribute such as <c>[NotNull]</c>, so that it also holds for a
-    /// reference type that a type parameter stands for (rule 10.1.1).
+    /// reference type that a type parameter stands for.
     /// </summary>
     public bool IsRefined { get; init; }
 
@@ -75,7 +75,7 @@ internal sealed record AnnotatedType(TypeSymbol WithoutNull, ValueNullability Nu
 
     /// <summary>
     /// Gets whether this and <paramref name="other"/>, the same type for the runtime, are arrays, or arrays of arrays, of which
-    /// only one says that an element may be null, so that neither converts to the other (rules 8.5 and 10.1.4).
+    /// only one says that an element may be null, so that neither converts to the other.
     /// </summary>
     public bool DiffersInElements(AnnotatedType other)
         => ElementOf(this) is { } element

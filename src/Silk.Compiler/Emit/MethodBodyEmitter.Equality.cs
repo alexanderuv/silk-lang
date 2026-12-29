@@ -5,8 +5,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The bodies of the methods that the compiler generates to compare structs (rule 4.4.5 and
-/// runtime semantics 11.1). They use the backing fields.
+/// The bodies of the methods that the compiler generates to compare structs.
+/// They use the backing fields.
 /// </summary>
 internal sealed partial class MethodBodyEmitter
 {
@@ -59,7 +59,7 @@ internal sealed partial class MethodBodyEmitter
 
     /// <summary>
     /// Emits the body of <c>Equals</c> of a struct with another value of it where the program declares the one with an object,
-    /// which it calls with the boxed value (rule 4.4.6).
+    /// which it calls with the boxed value.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
     /// <param name="type">The struct.</param>

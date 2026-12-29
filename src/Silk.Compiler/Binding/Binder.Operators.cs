@@ -57,7 +57,7 @@ internal sealed partial class Binder
     /// <param name="operatorSpan">Where it is.</param>
     /// <param name="left">The left operand, a value.</param>
     /// <param name="right">The right operand, a value.</param>
-    /// <param name="isAssignment">Whether this is a compound assignment, which a type can define on its own (rule 9.10).</param>
+    /// <param name="isAssignment">Whether this is a compound assignment, which a type can define on its own.</param>
     /// <returns>Whether that is so; otherwise nothing is reported, and the operator is not defined.</returns>
     private bool ReportDotNetOperator(BinaryOperatorKind kind, TextSpan operatorSpan, BoundExpression left, BoundExpression right, bool isAssignment)
     {
@@ -112,7 +112,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="left"/> is a .NET type that implements <c>IComparable&lt;T&gt;</c>
-    /// for a type that <paramref name="right"/> converts to, which orders the two (rule 9.7).
+    /// for a type that <paramref name="right"/> converts to, which orders the two.
     /// </summary>
     private bool IsComparable(TypeSymbol left, BoundExpression right)
         => DotNetPartOf(left) is { } definition
@@ -129,8 +129,8 @@ internal sealed partial class Binder
             || (parameter == SignatureType.Unrepresentable && declaring.Arity > 0 && _core.IsSubtype(operand.Type, declaring));
 
     /// <summary>
-    /// Gets the name of the .NET method that defines unary operator <paramref name="kind"/>
-    /// (section 9.10), or <see langword="null"/> if none does.
+    /// Gets the name of the .NET method that defines unary operator <paramref name="kind"/>,
+    /// or <see langword="null"/> if none does.
     /// </summary>
     private static string? MethodName(UnaryOperatorKind kind) => kind switch
     {
@@ -143,9 +143,9 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Gets the name of the .NET method that defines binary operator <paramref name="kind"/>
-    /// (section 9.10), or <see langword="null"/> if none does. Equality is not among them, because
-    /// it calls <c>Equals</c> (rule 5.5.4).
+    /// Gets the name of the .NET method that defines binary operator <paramref name="kind"/>,
+    /// or <see langword="null"/> if none does. Equality is not among them, because
+    /// it calls <c>Equals</c>.
     /// </summary>
     private static string? MethodName(BinaryOperatorKind kind) => kind switch
     {

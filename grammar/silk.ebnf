@@ -36,9 +36,9 @@ importDirective
     ;
 
 (* The end of the file also ends a directive. A line starting with '.' continues the
-   qualified name before it, but `as` must be on the line where the name ends
-   (rule 4.3.5). Semantic validation: `as` is only
-   valid for a type; a namespace imported with an alias is an error. *)
+   qualified name before it, but `as` must be on the line where the name ends.
+   Semantic validation: `as` is only valid for a type; a namespace imported with an
+   alias is an error. *)
 
 qualifiedName
     = IDENTIFIER { "." IDENTIFIER }
@@ -168,7 +168,7 @@ delegationSpecifiers
     ;
 
 (* A "{" after the expression of a "by", outside parentheses and brackets, opens the
-   body of the declaration and is not a trailing lambda (rule 5.5.12). *)
+   body of the declaration and is not a trailing lambda. *)
 delegationSpecifier
     = constructorInvocation
     | qualifiedType [ "by" expression ]
@@ -203,8 +203,8 @@ constructorDeclaration
     = modifiers "init" "(" [ parameters ] ")" [ ":" constructorCall ] block
     ;
 
-(* Calls another constructor of the type with `self` (rule 4.6), or one of the base class
-   with `super` (rule 4.7.2), before the body runs. A "{" after it opens the body and is
+(* Calls another constructor of the type with `self`, or one of the base class
+   with `super`, before the body runs. A "{" after it opens the body and is
    not a trailing lambda. *)
 constructorCall
     = ( "self" | "super" ) "(" [ arguments ] ")"
@@ -235,8 +235,8 @@ interfaceMember
 
 (* Before the name of a function or property in the body of a class, struct or
    interface: `override func A.F()` implements the member F of the interface A for
-   A only (spec rule 4.10.6). Without `override`, the member is meant to extend the
-   type before its name (rule 4.20). That the type is an interface of the type
+   A only. Without `override`, the member is meant to extend the
+   type before its name. That the type is an interface of the type
    around the member is a semantic check. *)
 explicitInterface
     = qualifiedType "."
@@ -296,7 +296,7 @@ extensionMember
    ============================================================================
 
    `mutating` marks struct methods and setters that modify the struct. They can only
-   be used on a struct that may change (spec rule 4.4). `mutating` is an error on
+   be used on a struct that may change. `mutating` is an error on
    anything that is not a struct member. Both are semantic checks.
    ============================================================================ *)
 
@@ -351,12 +351,12 @@ block
    them. A line starting with '...', '..<' or an assignment operator continues
    nothing. Two lines start a when entry instead, after the body of the entry
    before it: an 'else' followed by '->', and a '.' and a name whose line leads to
-   a '->' outside any brackets and type arguments, over a ',' at its end too (rule
-   5.10.4). NEWLINEs inside '(' or '[' are suppressed so multi-line argument lists
+   a '->' outside any brackets and type arguments, over a ',' at its end too.
+   NEWLINEs inside '(' or '[' are suppressed so multi-line argument lists
    / array literals work.
    The header of a declaration continues over NEWLINEs until its body opens or the
    declaration is complete: ':', ',', 'where', 'by', '=' and the '{' of the body may each
-   start a line or end one (rule 4.3.7).
+   start a line or end one.
    The lexer keeps a line break as EndOfLine trivia: the first one trails the
    token before it, and any more lead the token after it. The parser checks
    both to apply the rule. *)
@@ -377,8 +377,7 @@ propertyDeclaration
       | ":" type "by" expression )
     ;
 
-(* Accessors may start on a new line, and have no braces around them
-   (rule 4.22.8). *)
+(* Accessors may start on a new line, and have no braces around them. *)
 propertyAccessors
     = getter [ setter ]
     | setter [ getter ]
@@ -449,7 +448,7 @@ enumEntry
 
    Silk provides built-in constraints for generic math:
      Numeric, Integer, FloatingPoint, Signed, Unsigned
-   They can be used only as bounds (rule 8.4.3).
+   They can be used only as bounds.
    ============================================================================ *)
 
 typeParameters
@@ -464,8 +463,8 @@ typeBound
     = type { "&" type }
     ;
 
-(* Only on the type parameters of an interface (rule 8.5.1). There is no variance
-   at a use: MutableList<out Any> is an error (rule 8.9.1). *)
+(* Only on the type parameters of an interface. There is no variance
+   at a use: MutableList<out Any> is an error. *)
 varianceModifier
     = "in" | "out"
     ;
@@ -510,14 +509,14 @@ simpleType
     = IDENTIFIER [ typeArguments ]
     ;
 
-(* The "?" touches its type (rule 5.9.7): Int?. "T??" is not a type, because "??"
-   is an operator (rule 3.7.2). *)
+(* The "?" touches its type: Int?. "T??" is not a type, because "??"
+   is an operator. *)
 nullableType
     = ( typeReference | parenthesizedType ) "?"
     ;
 
 (* In a nullable receiver, String?.() -> Int, the "?." token is the receiver's
-   "?" followed by its "." (rule 5.9.7). *)
+   "?" followed by its ".". *)
 functionType
     = [ receiverType "." ] "(" [ parameterTypes ] ")" "->" type
     ;
@@ -555,7 +554,7 @@ assignmentOperator
     ;
 
 (* "self = value" replaces a whole struct; "self" takes no other assignment
-   operator (rule 4.4.4). *)
+   operator. *)
 assignableExpression
     = IDENTIFIER
     | "self"
@@ -617,8 +616,8 @@ expression
    token: a?b:c is a ternary, and a?:b is a ternary missing its first branch, an
    error. The nullableType "?" touches its type, so after the type of "as", "as?"
    or "is" a "?" with whitespace before it starts a ternary: x as Int? casts to
-   Int?, x as Int ? a : b is a ternary, and x as Int?? y is (x as Int) ?? y
-   (rule 5.9.7). The ternary may break its line before or after "?" and ":". *)
+   Int?, x as Int ? a : b is a ternary, and x as Int?? y is (x as Int) ?? y.
+   The ternary may break its line before or after "?" and ":". *)
 ternaryExpression
     = disjunction [ "?" expression ":" ternaryExpression ]
     ;
@@ -652,8 +651,7 @@ comparisonOperator
     ;
 
 (* Precedence 7: Type check. The type is the end of the operand, so no operator that
-   binds tighter can follow it: a is T + b is an error, (a is T) + b is not
-   (rule 3.15.3). *)
+   binds tighter can follow it: a is T + b is an error, (a is T) + b is not. *)
 typeCheck
     = infixOperation { ( "is" | "!is" ) type }
     ;
@@ -703,8 +701,8 @@ multiplicativeOperator
 
 (* Precedence 13: Type cast. A postfix operator after the type applies to the result
    of the cast: v as? Int!! is (v as? Int)!!, and x as Int?.ToString() is
-   (x as Int)?.ToString() (rule 5.9.7). After a name, a "." and another name are part of
-   the type (rule 3.15.3). A "{" after the type is not a trailing lambda. *)
+   (x as Int)?.ToString(). After a name, a "." and another name are part of
+   the type. A "{" after the type is not a trailing lambda. *)
 asExpression
     = prefixUnaryExpression { asOperator type { postfixUnarySuffix } }
     ;
@@ -760,8 +758,8 @@ indexingSuffix
     ;
 
 (* A member name after "." or "?." may be any keyword, without backticks:
-   token.class, range.in. A hard keyword must be on the line of the operator
-   (rule 5.5.8): on a later line it is no member name, and starts a statement or
+   token.class, range.in. A hard keyword must be on the line of the operator:
+   on a later line it is no member name, and starts a statement or
    declaration of its own. An IDENTIFIER may be on a later line, except an "infix" or
    "extension" that starts a declaration there (see Keywords). The same goes for
    keyPathExpression. Type.init is a constructor reference and Type.self is metatype
@@ -804,7 +802,7 @@ primaryExpression
 
 (* A static member of the expected type, whose name is left out: .Monday, or
    .Parse("1.2") with a callSuffix. Any other suffix leaves it without an expected
-   type, which is a semantic error (rule 5.5.13). *)
+   type, which is a semantic error. *)
 implicitMember
     = "." memberName [ typeArguments ]
     ;
@@ -831,13 +829,12 @@ selfExpression
     = "self" [ "@" IDENTIFIER ]
     ;
 
-(* Always followed by "." and a member (rule 5.5.9). *)
+(* Always followed by "." and a member. *)
 superExpression
     = "super" [ "<" type ">" ] [ "@" IDENTIFIER ]
     ;
 
-(* In an expression, the "<" of type arguments touches the name before it
-   (rule 5.5.12). *)
+(* In an expression, the "<" of type arguments touches the name before it. *)
 simpleIdentifier
     = IDENTIFIER [ typeArguments ]
     ;

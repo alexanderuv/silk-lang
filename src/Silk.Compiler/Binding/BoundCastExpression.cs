@@ -10,8 +10,8 @@ namespace Silk.Compiler.Binding;
 /// value type, the value in the box. It is an <c>as</c> or <c>as?</c> of the program, or one that
 /// the lowerer makes after a <see cref="BoundTypeTestExpression"/>, of an object that is known to be of
 /// the type. The lowerer also makes one of a variable of a nullable value type <c>T?</c> that holds a
-/// <c>T</c>, to get that. The binder makes one of a value that tests have proved to be of the type
-/// (rule 7.12), and one of the object that such a value is in, for a member that runs on it (rule 7.12.2).
+/// <c>T</c>, to get that. The binder makes one of a value that tests have proved to be of the type,
+/// and one of the object that such a value is in, for a member that runs on it.
 /// An implicit conversion is a <see cref="BoundConversionExpression"/>.
 /// </summary>
 internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
@@ -53,7 +53,7 @@ internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
     public override TypeSymbol Type { get; }
 
     /// <summary>
-    /// Gets the other types that a value has which tests have proved to be of <see cref="Type"/> (rule 7.12.2), without their
+    /// Gets the other types that a value has which tests have proved to be of <see cref="Type"/>, without their
     /// <c>?</c>, in the order in which they count: those that a test names, the last one first, then the declared one, and then
     /// those that only an <c>as</c> proves.
     /// </summary>

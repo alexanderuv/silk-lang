@@ -38,37 +38,38 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     public override bool IsValueType => true;
 
     /// <summary>
-    /// Gets the generated method that compares the struct with another value of it (rule 4.4.5).
+    /// Gets the generated method that compares the struct with another value of it.
     /// </summary>
     public MethodSymbol EqualsMethod { get; }
 
     /// <summary>
     /// Gets the method that compares the struct with any value: the generated one, which only a value of the same struct can
-    /// equal, or the one that the program declares instead (rule 4.4.6). <see cref="EqualsMethod"/> then calls it.
+    /// equal, or the one that the program declares instead. <see cref="EqualsMethod"/> then calls it.
     /// </summary>
     public MethodSymbol ObjectEqualsMethod { get; private set; }
 
     /// <summary>
     /// Gets the method that returns the hash code, which is the same for equal values: the generated
-    /// one, or the one that the program declares instead (rule 4.4.6).
+    /// one, or the one that the program declares instead.
     /// </summary>
     public MethodSymbol GetHashCodeMethod { get; private set; }
 
     /// <summary>
-    /// Gets the method that returns the text form, unless the struct is formattable (rule 3.12.2):
-    /// the generated one, or the one that the program declares instead (rule 4.4.6).
+    /// Gets the method that returns the text form, unless the struct is formattable:
+    /// the generated one, or the one that the program declares instead.
     /// </summary>
     public MethodSymbol ToStringMethod { get; private set; }
 
     /// <summary>
-    /// Gets the generated method that returns a copy with some properties replaced (rule 4.4.8). It has
+    /// Gets the generated method that returns a copy with some properties replaced. It has
     /// a parameter for each of <see cref="ReplaceableProperties"/>, whose default is the value of the property.
     /// </summary>
     public MethodSymbol CopyMethod => _copyMethod ?? throw new UnreachableException($"The members of '{Name}' are not defined yet.");
 
     /// <summary>
     /// Gets the constructor that <see cref="CopyMethod"/> calls, which no program can: it takes a value
-    /// to copy and then the new value of each of <see cref="ReplaceableProperties"/>. It is
+    /// to copy and then the new value of each of <see cref="ReplaceableProperties"/>. The value is an <c>in</c>
+    /// parameter, which no constructor of a program can have, so its signature is never that of another one. It is
     /// <see langword="null"/> for a struct without any.
     /// </summary>
     public ConstructorSymbol? CopyConstructor { get; private set; }
@@ -81,14 +82,14 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
 
     /// <summary>
     /// Gets the properties that make up the value of the struct, which are compared and in its text
-    /// form (rule 4.4.5): those with a backing field.
+    /// form: those with a backing field.
     /// </summary>
     public IEnumerable<PropertySymbol> StoredProperties => AllProperties.Where(static property => property is { HasBackingField: true, MayLackBackingField: false });
 
     /// <summary>
     /// Gives the struct its <see cref="CopyMethod"/>, once, after the primary constructor if it has one.
     /// It is as visible as the least visible property that it takes a value for, whose type is at least as
-    /// visible (rule 4.5.3).
+    /// visible.
     /// </summary>
     public void DefineCopy()
     {
@@ -126,7 +127,7 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     }
 
     /// <summary>
-    /// Gets whether no member changes the struct (rule 4.5): it has no <c>mutating</c> setter,
+    /// Gets whether no member changes the struct: it has no <c>mutating</c> setter,
     /// generated ones included, and no <c>mutating</c> method.
     /// </summary>
     public bool IsReadOnly => AllProperties.All(static property => !property.HasMutatingSetter) && Methods.Concat(ExplicitMethods).All(static method => !method.IsMutating);
@@ -141,7 +142,7 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
 
     /// <summary>
     /// Gets whether one of the <see cref="ChangingImplementations"/> can replace the struct inside an object, with its <c>let</c>
-    /// properties (rule 7.12). The setter generated for a <c>var</c> property changes only that property.
+    /// properties. The setter generated for a <c>var</c> property changes only that property.
     /// </summary>
     public bool CanBeReplacedInObject
         => ChangingImplementations.Any(static member => member is not PropertySymbol property || property.Declaration?.Accessors?.Setter?.Body is not null);

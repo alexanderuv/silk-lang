@@ -475,6 +475,8 @@ public sealed class BinderBrokenImplementationTests
     [InlineData("func F(n: ): Int = 1", "let P: = 1")]
     [InlineData("open func F(n: Int) Int { return 1 }", "open let P Int = 1")]
     [InlineData("public F(n: Int): Int = 1", "public P: Int = 1")]
+    // The checks go by name, whatever the visibility.
+    [InlineData("private func F(n: ): Int = 1", "private let P: = 1")]
     public void MemberWithASyntaxErrorInABaseClass_IsReportedAlone(string method, string property)
     {
         foreach (var subclass in new[] { "class C : B(), I", "open class M : B()\nclass C : M(), I", "abstract class M : B(), I\nclass C : M()" })
@@ -541,8 +543,7 @@ public sealed class BinderBrokenImplementationTests
     /// It is no accessor of the property before it, whose errors are still reported.
     /// </summary>
     [Theory]
-    [InlineData("let X: Int\noverride I.F(n: Int): Int = 1", "SILK2138 3:5: Property 'X' must be assigned by an initializer or an 'init' block")]
-    [InlineData("let X: Int; override I.F(n: Int): Int = 1", "SILK2138 3:5: Property 'X' must be assigned by an initializer or an 'init' block")]
+    [InlineData("let X: Int = 1; override I.F(n: Int): Int = 1\nfunc G() { X = 2 }", "SILK2022 4:12: Cannot assign to 'X' because it is declared with 'let'; declare it with 'var' to allow changes")]
     [InlineData("let X: Int = 1\noverride I.F(n: Int): Int = 1\nfunc G() { X = 2 }", "SILK2022 5:12: Cannot assign to 'X' because it is declared with 'let'; declare it with 'var' to allow changes")]
     public void ExplicitImplementationWithoutItsKeyword_IsNoAccessor(string members, string error)
         => AssertErrorBesideSyntaxErrors($"interface I {{ func F(n: Int): Int }}\nclass C : I {{\n{members}\n}}{Main}", error);

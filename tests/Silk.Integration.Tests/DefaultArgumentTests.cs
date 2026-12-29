@@ -189,7 +189,8 @@ public sealed class DefaultArgumentTests
             func Two(): Int = 2
             public func F(a: Int, b: Int = 1 + 2, c: Int = Two(), d: String = "n${1}",
                 e: String = "" + "q", f: String = "" + "", g: String = "${""}s", h: String = "${"r"}",
-                i: Int = throw ArgumentException("i"), j: Int = try { 7 } catch { 7 }, k: String? = try { null } finally { }): Int = a
+                i: Int = throw ArgumentException("i"), j: Int = try { 7 } catch { 7 }, k: String? = try { null } finally { },
+                l: Any = 1, m: IComparable = "a"): Int = a
             func Main() { }
             """, program => Assert.All(Method(program, "F").GetParameters(), static parameter =>
             {
@@ -428,7 +429,7 @@ public sealed class DefaultArgumentTests
 
     /// <summary>
     /// A parameter whose default is <c>null</c>, or a literal for a nullable primitive type, is optional for .NET callers in every
-    /// function, with the constant that C# writes (rule 10.5.1). One with any other default is not.
+    /// function, with the constant that C# writes. One with any other default is not.
     /// </summary>
     [Fact]
     public void NullAndLiteralsForNullablePrimitives_AreOptionalInMetadata() => WithLoadedProgram(

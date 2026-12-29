@@ -52,7 +52,7 @@ internal sealed class BoundCallExpression(
 
     /// <summary>
     /// Gets whether this is a call of a constructor that initializes the object that is being created,
-    /// instead of creating one: <c>self(...)</c> in the header of a constructor (rule 4.6) or the call of a base constructor (rule 4.7.2).
+    /// instead of creating one: <c>self(...)</c> in the header of a constructor or the call of a base constructor.
     /// </summary>
     public bool InitializesReceiver => Receiver is not null && Function is ConstructorSymbol or MetadataMethod { IsConstructor: true };
 
@@ -63,20 +63,20 @@ internal sealed class BoundCallExpression(
 
     /// <summary>
     /// Gets whether the call is one on <c>super</c>, which runs <see cref="Function"/> itself, also where the class of
-    /// the object overrides it (rule 5.5.9).
+    /// the object overrides it.
     /// </summary>
     public bool IsSuperCall => Receiver is BoundSelfExpression { SuperType: not null };
 
     /// <summary>
     /// Gets the property that the call reads, or <see langword="null"/> if it is not a call of a
     /// getter. Assigning a member of the struct it returns depends on whether the property can be
-    /// assigned (rule 4.4.2).
+    /// assigned.
     /// </summary>
     public MetadataProperty? Property { get; init; }
 
     /// <summary>
     /// Gets the interface method that declares the default values of <see cref="Function"/>, if that is a member of a base
-    /// class which implements the method only in the class that the call is made on (rule 4.9.3), or if
+    /// class which implements the method only in the class that the call is made on, or if
     /// <see cref="HiddenOverride"/> has the values of that method. It is <see langword="null"/> for a function that has its
     /// own default values.
     /// </summary>
@@ -84,13 +84,13 @@ internal sealed class BoundCallExpression(
 
     /// <summary>
     /// Gets the override of <see cref="Function"/> that a call on <c>super</c> runs, if the code cannot see the interface
-    /// that it is in (rule 5.5.9). It is <see langword="null"/> where <see cref="Function"/> itself runs.
+    /// that it is in. It is <see langword="null"/> where <see cref="Function"/> itself runs.
     /// </summary>
     public MethodSymbol? HiddenOverride { get; init; }
 
     /// <summary>
     /// Gets, by the index of its parameter, after which results of the call each argument is not null that a .NET method says so
-    /// about (rule 10.1.1), or <see langword="null"/> if there is none.
+    /// about, or <see langword="null"/> if there is none.
     /// </summary>
     public IReadOnlyDictionary<int, CallResults>? ProvedParameters { get; init; }
 
@@ -102,7 +102,7 @@ internal sealed class BoundCallExpression(
     /// <summary>
     /// Gets whether <see cref="Receiver"/> must be stored in a local before the call: the method
     /// takes its address, but it is not in a place, or it is in one where it cannot change and
-    /// the method may change it (rule 4.4.3). The lowerer rewrites every call that does.
+    /// the method may change it. The lowerer rewrites every call that does.
     /// </summary>
     public bool NeedsReceiverCopy
         => ReceiverPassing is ReceiverPassing.Address or ReceiverPassing.ConstrainedAddress
@@ -111,7 +111,7 @@ internal sealed class BoundCallExpression(
     /// <summary>
     /// Gets the bound arguments, in source order, which is the order they are evaluated
     /// in. One for a <c>ref</c> or <c>out</c> parameter is a variable, whose address is
-    /// passed (rule 4.19.1). They fill the parameters <see cref="ParameterForArgument"/> maps them to, or
+    /// passed. They fill the parameters <see cref="ParameterForArgument"/> maps them to, or
     /// the leading parameters when it is <see langword="null"/>; each remaining
     /// parameter takes its default.
     /// </summary>
@@ -167,7 +167,7 @@ internal sealed class BoundCallExpression(
     public override TypeSymbol Type => InitializesReceiver ? TypeSymbol.Unit : Function.ReturnType;
 
     /// <summary>
-    /// Gets whether the function returns <c>Nothing</c>, so that no code after the call runs (rule 3.4.2).
+    /// Gets whether the function returns <c>Nothing</c>, so that no code after the call runs.
     /// </summary>
     public bool NeverReturns => Type == TypeSymbol.Nothing;
 

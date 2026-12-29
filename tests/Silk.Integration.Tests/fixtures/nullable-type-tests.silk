@@ -1,4 +1,4 @@
-// Type tests and casts with values that may be null, and with nullable types (rules 3.15.1, 7.10 and 7.11).
+// Type tests and casts with values that may be null, and with nullable types.
 interface Loud { func Shout(): String }
 open class Animal(let Name: String) { let Friend: Animal? = null }
 class Dog(name: String, var Age: Int) : Animal(name), Loud { override func Shout(): String = "WOOF" }
@@ -8,7 +8,7 @@ struct Point(var X: Int, let Y: Int) {
     mutating func Add(n: Int): Int { X += n; return X }
 }
 
-// The usual form of 'Equals' (rule 4.9.6).
+// The usual form of 'Equals'.
 class Release(let Major: Int, let Tag: String?) {
     override func Equals(other: Any?): Bool = other is Release && (other as Release).Major == Major && (other as Release).Tag == Tag
     override func GetHashCode(): Int = Major

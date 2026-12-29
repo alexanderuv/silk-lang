@@ -28,7 +28,7 @@ public sealed class FlowAnalysisTests
     }
 
     /// <summary>
-    /// A branch reads what the condition assigns on the paths that lead to it, with a value for each path (rule 6.7.1).
+    /// A branch reads what the condition assigns on the paths that lead to it, with a value for each path.
     /// </summary>
     [Fact]
     public Task AssignmentInACondition_CanBeReadInItsBranch()
@@ -177,7 +177,7 @@ public sealed class FlowAnalysisTests
 
     /// <summary>
     /// The first statement after a call that never returns, or after a <c>try</c> that cannot complete, never runs. The code in a
-    /// <c>finally</c> and in a <c>catch</c> that nothing leads to is not reported (rule 6.28).
+    /// <c>finally</c> and in a <c>catch</c> that nothing leads to is not reported.
     /// </summary>
     [Fact]
     public void CodeAfterATryThatCannotComplete_ProducesNoAssembly() => AssertDiagnostics("""
@@ -249,7 +249,7 @@ public sealed class FlowAnalysisTests
 
     /// <summary>
     /// A body that only runs after a condition that never ends is reported once, at its first statement, and the code after it is not
-    /// reported again (rule 6.28).
+    /// reported again.
     /// </summary>
     [Fact]
     public void BodyBehindAConditionThatNeverEnds_ProducesNoAssembly() => AssertDiagnostics("""
@@ -506,7 +506,7 @@ public sealed class FlowAnalysisTests
         """, "unfinished\nno name\ninitialized\nsquare 1\n");
 
     /// <summary>
-    /// Unreachable code is reported only where the function has no other error, whichever phase finds that (rule 6.28).
+    /// Unreachable code is reported only where the function has no other error, whichever phase finds that.
     /// </summary>
     [Fact]
     public void UnreachableCode_IsReportedOnlyInAFunctionWithoutAnotherError() => AssertDiagnostics("""
@@ -692,7 +692,7 @@ public sealed class FlowAnalysisTests
                 Print(y)
             }
             """);
-        // The missing return of F waits for the binding error in its body (rule 6.29).
+        // The missing return of F waits for the binding error in its body.
         Assert.Collection(diagnostics,
             d => Assert.Equal(DiagnosticDescriptors.Binder.UndefinedBinaryOperator.Id, d.Descriptor.Id),
             d =>

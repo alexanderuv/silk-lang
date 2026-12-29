@@ -1,7 +1,7 @@
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// The name of a member that implements one of an interface explicitly (rule 4.10.6): <c>A.F</c> in
+/// The name of a member that implements one of an interface explicitly: <c>A.F</c> in
 /// <c>override func A.F()</c>. No code finds the member by it.
 /// </summary>
 /// <param name="Interface">The interface as the program writes it there.</param>

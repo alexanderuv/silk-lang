@@ -3,8 +3,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// The instructions that read and assign .NET properties, fields and constants (runtime
-/// semantics 10.3 and 10.12).
+/// The instructions that read and assign .NET properties, fields and constants.
 /// </summary>
 public sealed class EmitterMemberTests
 {

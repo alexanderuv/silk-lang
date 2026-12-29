@@ -70,7 +70,7 @@ public sealed class BinderNullableTypeTests
     public void NullableValue_HasAText(string statements) => AssertErrorsIn(statements);
 
     /// <summary>
-    /// Parentheses mean nothing in a type, and a second <c>?</c> changes nothing (rule 3.7.2).
+    /// Parentheses mean nothing in a type, and a second <c>?</c> changes nothing.
     /// </summary>
     [Theory]
     [InlineData("(Int)", "Int")]
@@ -160,7 +160,7 @@ public sealed class BinderNullableTypeTests
         => AssertErrorsIn(statement, $"SILK2355 {Line}:{column}: 'null' has no type; write a value here instead");
 
     /// <summary>
-    /// Nothing gives a type to a <c>null</c> that is discarded (rule 6.1). A conditional is one statement, unless its branches are.
+    /// Nothing gives a type to a <c>null</c> that is discarded. A conditional is one statement, unless its branches are.
     /// </summary>
     [Theory]
     [InlineData("null", 15)]
@@ -222,7 +222,7 @@ public sealed class BinderNullableTypeTests
 
     /// <summary>
     /// The last statement of a block is not what its function returns, so without the <c>return</c> its value is discarded. The missing
-    /// value is reported once that is fixed (rule 6.29).
+    /// value is reported once that is fixed.
     /// </summary>
     [Fact]
     public void DiscardedNullInsteadOfAReturn_IsAnError()
@@ -273,7 +273,7 @@ public sealed class BinderNullableTypeTests
 
     /// <summary>
     /// The parameters keep their nullability. The type can lose the <c>?</c> of a reference type, but not that of a value type, and
-    /// never gets one (rule 4.9.1).
+    /// never gets one.
     /// </summary>
     [Theory]
     [InlineData("func F(s: String): String? = null", "override func F(s: String?): String? = null", "SILK2125 2:31: 'F(String?)' overrides nothing; 'A' declares 'F(String)'")]
@@ -323,7 +323,7 @@ public sealed class BinderNullableTypeTests
     }
 
     /// <summary>
-    /// A method that differs from an inherited one only in null is no overload of it (rule 4.17.1). A default of an interface is
+    /// A method that differs from an inherited one only in null is no overload of it. A default of an interface is
     /// inherited as well.
     /// </summary>
     [Theory]
@@ -401,7 +401,7 @@ public sealed class BinderNullableTypeTests
             "SILK2225 7:16: 'B' cannot inherit both 'A.P' and 'I.P' because no return type fits both\n6:46: 'A.P' is declared here\n1:38: 'I.P' is declared here");
 
     /// <summary>
-    /// Two bodies whose types differ in null are a choice like any other two (rule 4.11).
+    /// Two bodies whose types differ in null are a choice like any other two.
     /// </summary>
     [Theory]
     [InlineData("interface C : I, J", 18)]

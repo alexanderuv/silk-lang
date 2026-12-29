@@ -3,8 +3,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// The instructions that pass an argument to an <c>in</c> or <c>ref readonly</c> parameter
-/// (rule 10.4.2).
+/// The instructions that pass an argument to an <c>in</c> or <c>ref readonly</c> parameter.
 /// </summary>
 public sealed class EmitterReadOnlyReferenceTests
 {

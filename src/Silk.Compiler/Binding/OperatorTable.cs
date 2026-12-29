@@ -74,7 +74,7 @@ internal static class OperatorTable
 
     /// <summary>
     /// Applies <c>==</c>, <c>!=</c>, <c>===</c> or <c>!==</c>, whichever <paramref name="kind"/> is, to two bound operands of any
-    /// types. Those that may be null are compared by their types without the <c>?</c>, and null equals only null (rule 5.5.4).
+    /// types. Those that may be null are compared by their types without the <c>?</c>, and null equals only null.
     /// At most one operand is the literal <c>null</c>, and the other one may then be null.
     /// </summary>
     public static BinaryOperatorApplication ApplyAnyEquality(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right, CoreTypes core)
@@ -125,8 +125,8 @@ internal static class OperatorTable
     /// </summary>
     /// <returns>
     /// The comparison, or <see langword="null"/> if <paramref name="kind"/> is another operator,
-    /// the types are unrelated, or both operands are arrays, whose contents <c>==</c> compares
-    /// (rule 5.5.5.1), which is not yet supported.
+    /// the types are unrelated, or both operands are arrays, whose contents <c>==</c> compares,
+    /// which is not yet supported.
     /// </returns>
     public static BoundBinaryExpression? ApplyEquality(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right, CoreTypes core)
     {
@@ -174,13 +174,13 @@ internal static class OperatorTable
     /// <summary>
     /// Gets whether <c>===</c> applies to values of <paramref name="type"/>: they are references,
     /// and the type says so, which <c>Any</c> does not. Whether two equal strings are one object
-    /// is up to .NET, so it does not apply to <c>String</c> either (rule 5.5.6).
+    /// is up to .NET, so it does not apply to <c>String</c> either.
     /// </summary>
     public static bool HasReferenceEquality(TypeSymbol type)
         => type is { HasValue: true, IsValueType: false } && type != TypeSymbol.String && type != TypeSymbol.Any;
 
     /// <summary>
-    /// Finds the one of two types that the other is a subtype of (rule 5.5.4), or
+    /// Finds the one of two types that the other is a subtype of, or
     /// <see langword="null"/> if they are unrelated.
     /// </summary>
     private static TypeSymbol? FindWiderType(TypeSymbol left, TypeSymbol right, CoreTypes core)
@@ -190,9 +190,14 @@ internal static class OperatorTable
 
     /// <summary>
     /// Makes <c>==</c> or <c>!=</c> for two values of <paramref name="type"/>, by <c>Equals</c>. The
-    /// default comparer of the type calls the <c>Equals</c> that rule 5.5.4 names, and handles
-    /// null. The values of an enum are equal when their numbers are, so they need no call.
+    /// default comparer of the type calls the <c>Equals</c> of <c>IEquatable</c> if the type
+    /// implements that for itself, or else the one that takes any object, and handles null. The values of an enum are equal
+    /// when their numbers are, so they need no call.
     /// </summary>
+    /// <remarks>
+    /// <c>Object.Equals(left, right)</c> would not do: it boxes a struct, never uses <c>IEquatable&lt;T&gt;</c>, and does not call
+    /// <c>Equals</c> when both operands are the same object.
+    /// </remarks>
     private static BoundBinaryOperator ValueEquality(BinaryOperatorKind kind, TypeSymbol type)
     {
         var isEqual = kind == BinaryOperatorKind.Equals;
@@ -205,7 +210,7 @@ internal static class OperatorTable
 
     /// <summary>
     /// Gets the IL that compares two values of a property of type <paramref name="type"/> for the
-    /// generated equality of its struct (rule 4.4.5): that of <c>==</c>, except that <c>Float</c>
+    /// generated equality of its struct: that of <c>==</c>, except that <c>Float</c>
     /// and <c>Double</c>, nullable or not, are compared by <c>Equals</c>, so that a <c>NaN</c> equals a <c>NaN</c>.
     /// </summary>
     public static OperatorIL PropertyEquality(TypeSymbol type)

@@ -6,7 +6,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Lowering;
 
 /// <summary>
-/// <see cref="BranchHoister"/> stores what is evaluated before a <c>try</c> in locals (runtime semantics 10.14).
+/// <see cref="BranchHoister"/> stores what is evaluated before a <c>try</c> in locals.
 /// </summary>
 public sealed class BranchHoisterTests
 {

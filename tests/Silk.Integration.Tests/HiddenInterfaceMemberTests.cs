@@ -7,8 +7,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Classes of a program that extend one of a Silk library which has an interface that the program cannot use, such as an
-/// <c>internal</c> one. What runs for the members of that interface is the same as in one program, or the class is an error
-/// (rule 4.10.3 and runtime semantics 10.13).
+/// <c>internal</c> one. What runs for the members of that interface is the same as in one program, or the class is an error.
 /// </summary>
 public sealed class HiddenInterfaceMemberTests
 {

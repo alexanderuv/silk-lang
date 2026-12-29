@@ -7,7 +7,7 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Lowering;
 
 /// <summary>
-/// Turns values into their text forms (spec section 3.8) with calls of .NET methods. <c>Print</c>,
+/// Turns values into their text forms with calls of .NET methods. <c>Print</c>,
 /// string templates and <c>String + value</c> all go through here, so they always agree.
 /// </summary>
 /// <param name="core">The .NET types whose methods it calls.</param>
@@ -222,6 +222,10 @@ internal sealed class TextConversion(CoreTypes core)
     /// </code>
     /// A test that the type of <paramref name="value"/> answers is left out.
     /// </summary>
+    /// <remarks>
+    /// <c>Convert.ToString(object)</c> would not do: it prefers <c>IConvertible</c> to <c>IFormattable</c>, and so gives another
+    /// text for an object that has both.
+    /// </remarks>
     private BoundBlockExpression TextOfObject(BoundExpression value, SyntaxNode syntax)
     {
         // Null is tested for below, also where the type says that there is none.

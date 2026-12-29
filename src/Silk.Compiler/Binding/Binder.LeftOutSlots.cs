@@ -5,8 +5,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members of base classes that an abstract member takes the place of, which an abstract class has for one that it leaves out
-/// (runtime semantics 10.13). A class like that has a bridge from the one to the other, because what overrides the first in the
+/// The members of base classes that an abstract member takes the place of, which an abstract class has for one that it leaves out.
+/// A class like that has a bridge from the one to the other, because what overrides the first in the
 /// program overrides both. In .NET they stay two, so that a subclass can run something else for each.
 /// </summary>
 internal sealed partial class Binder
@@ -31,7 +31,9 @@ internal sealed partial class Binder
                 var isReached = isLed && !isLeftOut;
                 if (own.OverriddenLeftOut is null)
                 {
-                    // .NET does not let a method with a more specific type override one that already has a bridge.
+                    // .NET does not let a method with a more specific type override one that already has a bridge: with
+                    // [PreserveBaseOverrides] it would also put it in the slot of that bridge, and then throw a
+                    // TypeLoadException for a class further down.
                     if (OverridesInDotNet(type, own, @abstract))
                         own.OverriddenLeftOut = @abstract;
                     else if (own.HasMoreSpecificReturnType)

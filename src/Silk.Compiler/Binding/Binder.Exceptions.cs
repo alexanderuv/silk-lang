@@ -76,7 +76,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds a <c>try</c>. Where its value is used, its type is the unification of its <c>try</c> and <c>catch</c> blocks
-    /// (<see cref="UnifyBranches"/>), which are its branches (rule 5.20). The value of a <c>finally</c> block is always discarded.
+    /// (<see cref="UnifyBranches"/>), which are its branches. The value of a <c>finally</c> block is always discarded.
     /// </summary>
     private FlexibleTry BindTry(TryExpression syntax, BindingContext context, ExpressionUse use)
     {
@@ -94,7 +94,7 @@ internal sealed partial class Binder
         var body = BindBlock(syntax.Body, context, use);
         var ends = EndsOfBranch(syntax.Body, body, context);
 
-        // What the block tests proves nothing in a 'catch' or 'finally' (rule 7.15.1), and a note about an unused test from before the 'try' would be
+        // What the block tests proves nothing in a 'catch' or 'finally', and a note about an unused test from before the 'try' would be
         // wrong where the block changes the value.
         var afterThrow = context with { SmartCasts = WithoutTestsOfChangedIn(syntax.Body, context.SmartCasts, onlyUnbound: false) };
         List<FlexibleCatch> catches = [];
@@ -135,7 +135,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds a <c>catch</c>. Its variable is in a scope around that of the block, which may shadow it (rule 6.21.5).
+    /// Binds a <c>catch</c>. Its variable is in a scope around that of the block, which may shadow it.
     /// </summary>
     private FlexibleCatch BindCatch(CatchClause syntax, BindingContext context, ExpressionUse use)
     {
@@ -157,7 +157,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the type of a <c>catch</c>, or reports that it is not <c>Exception</c> or a class derived from it (rule 6.21.4).
+    /// Binds the type of a <c>catch</c>, or reports that it is not <c>Exception</c> or a class derived from it.
     /// </summary>
     private TypeSymbol BindCaughtType(TypeSyntax? syntax, BindingContext context)
     {
@@ -179,8 +179,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports a <c>catch</c> of <paramref name="type"/> when one of the <paramref name="earlier"/> ones handles all its exceptions
-    /// (rule 6.21.6).
+    /// Reports a <c>catch</c> of <paramref name="type"/> when one of the <paramref name="earlier"/> ones handles all its exceptions.
     /// </summary>
     private void ReportIfNeverRuns(CatchClause syntax, TypeSymbol type, List<FlexibleCatch> earlier)
     {
@@ -192,8 +191,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds a <c>throw</c>. Its operand must convert to <c>Exception</c> (rule 6.23). Without one, it must be in a <c>catch</c> block
-    /// (rule 6.23.1). A <c>throw</c> that breaks these rules has been reported, and the path ends all the same.
+    /// Binds a <c>throw</c>. Its operand must convert to <c>Exception</c>. Without one, it must be in a <c>catch</c> block.
+    /// A <c>throw</c> that breaks these rules has been reported, and the path ends all the same.
     /// </summary>
     private BoundThrowExpression BindThrow(ThrowExpression syntax, BindingContext context)
     {

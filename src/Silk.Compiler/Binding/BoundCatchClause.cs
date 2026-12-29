@@ -21,7 +21,7 @@ internal sealed class BoundCatchClause(
     void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitCatchClause(this);
 
     /// <summary>
-    /// Gets the type of the exceptions that the block handles: <c>Exception</c> for <c>catch { }</c> (rule 6.21.3).
+    /// Gets the type of the exceptions that the block handles: <c>Exception</c> for <c>catch { }</c>.
     /// </summary>
     public TypeSymbol ExceptionType { get; } = exceptionType;
 

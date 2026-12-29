@@ -6,7 +6,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// The bodies that a C# interface gives to members of the interfaces it extends, which settle the conflicts of these with other
-/// members as an explicit implementation in Silk does (rules 4.10.6 and 10.5.4).
+/// members as an explicit implementation in Silk does.
 /// </summary>
 public sealed class DotNetInterfaceBodyTests
 {
@@ -331,7 +331,7 @@ public sealed class DotNetInterfaceBodyTests
             WithLibrary);
 
     /// <summary>
-    /// A member of a class does not implement one of an interface that only the .NET base class has (rule 4.10.3). Directly below
+    /// A member of a class does not implement one of an interface that only the .NET base class has. Directly below
     /// an <c>abstract</c> class, .NET runs it all the same if it is virtual, as in C#, because no code can call the body.
     /// </summary>
     [Fact]

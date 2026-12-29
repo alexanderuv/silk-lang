@@ -10,8 +10,13 @@ namespace Silk.Compiler.Emit;
 /// bit <c>i % 32</c> of mask <c>i / 32</c> is set when parameter <c>i</c> was omitted.
 /// Callers that omit an argument pass the type's zero value for it. A constructor has
 /// <c>init$default</c> instead, and a method that can be overridden a static <c>F$default</c>, which
-/// only compute the defaults, and the caller then calls the function itself (runtime semantics 10.10).
+/// only compute the defaults, and the caller then calls the function itself.
 /// </summary>
+/// <remarks>
+/// The defaults are in a method beside the function and not in its callers, so that a changed default can reach a caller
+/// that is not compiled again. The one of a constructor needs no object, so it serves the creation of one and a call of
+/// another constructor in a header alike.
+/// </remarks>
 internal static class DefaultStub
 {
     /// <summary>

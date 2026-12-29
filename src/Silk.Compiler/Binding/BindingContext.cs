@@ -16,7 +16,7 @@ namespace Silk.Compiler.Binding;
 internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, ImmutableStack<LoopTarget> Loops)
 {
     /// <summary>
-    /// Gets what tests that run before this position prove about variables (rule 7.12.1).
+    /// Gets what tests that run before this position prove about variables.
     /// </summary>
     public SmartCasts SmartCasts { get; init; } = SmartCasts.None;
 
@@ -32,14 +32,14 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public bool IsInArgument { get; init; }
 
     /// <summary>
-    /// Gets the loops around the innermost <c>finally</c> block that this position is in, which no jump in the block can go to
-    /// (rule 6.22.3), or <see langword="null"/> outside one.
+    /// Gets the loops around the innermost <c>finally</c> block that this position is in, which no jump in the block can go to,
+    /// or <see langword="null"/> outside one.
     /// </summary>
     public ImmutableStack<LoopTarget>? LoopsAroundFinally { get; private init; }
 
     /// <summary>
     /// Gets whether the innermost <c>catch</c> or <c>finally</c> block around this position is a <c>catch</c>, whose exception a
-    /// <c>throw</c> alone throws again (rule 6.23.1).
+    /// <c>throw</c> alone throws again.
     /// </summary>
     public bool IsInCatch { get; private init; }
 
@@ -51,7 +51,7 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
 
     /// <summary>
     /// Gets the parameter of a constructor whose default value this position is inside, where
-    /// there is no <c>self</c> yet (rule 4.16.4), or <see langword="null"/> anywhere else.
+    /// there is no <c>self</c> yet, or <see langword="null"/> anywhere else.
     /// </summary>
     public ParameterSymbol? ConstructorDefaultOf => Function is ConstructorSymbol ? DefaultOf : null;
 
@@ -64,20 +64,20 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
 
     /// <summary>
     /// Gets what this position is inside that runs in a constructor, or before <c>Main</c>, and cannot
-    /// <c>return</c> from it (rule 4.6.4), as a message names it: a property initializer, an initializer
+    /// <c>return</c> from it, as a message names it: a property initializer, an initializer
     /// block or the arguments of <c>self(...)</c> or of a base constructor. It is <see langword="null"/> anywhere else.
     /// </summary>
     public string? PlaceWithoutReturn { get; private init; }
 
     /// <summary>
     /// Gets the property whose initializer this position is inside, or <see langword="null"/> anywhere
-    /// else. The code in one at the top level cannot name a property that is initialized later (rule 4.22.7).
+    /// else. The code in one at the top level cannot name a property that is initialized later.
     /// </summary>
     public PropertySymbol? InitializerOf { get; private init; }
 
     /// <summary>
-    /// Gets the name of the member that this position is inside, as <c>[CallerMemberName]</c> gives it
-    /// (rule 10.4.4): that of the property in an accessor or an initializer, and <c>.ctor</c> in the
+    /// Gets the name of the member that this position is inside, as <c>[CallerMemberName]</c> gives it:
+    /// that of the property in an accessor or an initializer, and <c>.ctor</c> in the
     /// rest of a constructor, which an initializer block is part of. It has no interface before it in a
     /// member that implements one of an interface explicitly.
     /// </summary>
@@ -91,13 +91,13 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
 
     /// <summary>
     /// Gets whether this position is inside the arguments of <c>self(...)</c> in the header of a constructor,
-    /// which cannot use <c>self</c> because they run before the object exists (rule 4.6).
+    /// which cannot use <c>self</c> because they run before the object exists.
     /// </summary>
     public bool IsInDelegation { get; private init; }
 
     /// <summary>
     /// Gets whether this position is inside the arguments of the base constructor, in the header of a class
-    /// or of a constructor, which cannot use <c>self</c> either (rule 4.7.2).
+    /// or of a constructor, which cannot use <c>self</c> either.
     /// </summary>
     public bool IsInBaseCall { get; private init; }
 
@@ -114,13 +114,13 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
 
     /// <summary>
     /// Gets whether the code at this position creates the object that is <c>self</c>, so that it may
-    /// assign a <c>let</c> property of it (rule 4.6.3).
+    /// assign a <c>let</c> property of it.
     /// </summary>
     public bool IsConstruction => Function is ConstructorSymbol && DefaultOf is null;
 
     /// <summary>
     /// Gets whether this position is in the body of an <c>init(...)</c>, where a call of another constructor is a mistake for
-    /// one in the header (rule 4.6).
+    /// one in the header.
     /// </summary>
     public bool IsInConstructorBody => IsConstruction && PlaceWithoutReturn is null;
 
@@ -131,7 +131,7 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
 
     /// <summary>
     /// Gets whether this position is in an initializer block or in the body of a constructor, which set the <c>init</c>
-    /// properties that the class inherits from a .NET class (rule 4.7.3).
+    /// properties that the class inherits from a .NET class.
     /// </summary>
     public bool CanSetInitProperties => IsInBodyOrInitializerBlock;
 

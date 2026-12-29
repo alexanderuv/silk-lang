@@ -6,13 +6,13 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// What a member of a C# class says about null for the variable of an <c>out</c> or <c>ref</c> argument, and for the value that
-/// a setter takes, decides whether it implements a member of a C# interface (rule 4.10.3).
+/// a setter takes, decides whether it implements a member of a C# interface.
 /// </summary>
 public sealed class NullableVariableTests
 {
     /// <summary>
     /// An <c>out</c> variable that may be null does not implement one that never is, and a <c>ref</c> one needs the same type.
-    /// Neither does an indexer with another type. No member of Silk can implement these instead (rule 10.5.4).
+    /// Neither does an indexer with another type. No member of Silk can implement these instead.
     /// </summary>
     [Theory]
     [InlineData("GappedText(), ITextTry", "TryGet", "out")]

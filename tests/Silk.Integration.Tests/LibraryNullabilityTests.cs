@@ -6,8 +6,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// A program sees the types of a Silk library with the <c>?</c> that they were declared with, as if both were one program
-/// (section 10.6).
+/// A program sees the types of a Silk library with the <c>?</c> that they were declared with, as if both were one program.
 /// </summary>
 public sealed class LibraryNullabilityTests
 {
@@ -127,7 +126,7 @@ public sealed class LibraryNullabilityTests
         => AssertFailsWithLibrary(Kennel, $"{program}\nfunc Main() {{ }}", expected);
 
     /// <summary>
-    /// A type that the library infers from a .NET value about which nothing is said has a <c>?</c> (rule 7.16). So a C# member
+    /// A type that the library infers from a .NET value about which nothing is said has a <c>?</c>. So a C# member
     /// that may be null implements one with such a type.
     /// </summary>
     [Fact]
@@ -145,7 +144,7 @@ public sealed class LibraryNullabilityTests
 
     /// <summary>
     /// A property that can be assigned has the same type as that of the interface, so that no null comes back from one that is never
-    /// null (rule 4.10.3).
+    /// null.
     /// </summary>
     [Theory]
     [InlineData("class C : Full(), IGappedTextSlot", "SILK2225 2:19: 'C' cannot inherit both 'Full.Slot' and 'IGappedTextSlot.Slot' because no return type fits both")]
@@ -191,7 +190,7 @@ public sealed class LibraryNullabilityTests
 
     /// <summary>
     /// What a library class runs for the interface may be null if it was declared with a <c>?</c>, also where it only calls a
-    /// method that is never null, so it implements no member that is never null (rule 4.10.3).
+    /// method that is never null, so it implements no member that is never null.
     /// </summary>
     [Theory]
     [InlineData("Hidden")]

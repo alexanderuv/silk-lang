@@ -5,13 +5,13 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// Reads what .NET members say about null for the types in their signatures (rules 10.1 and 10.1.1).
+/// Reads what .NET members say about null for the types in their signatures.
 /// </summary>
 internal static class NullableAnnotations
 {
     private const string CodeAnalysis = "System.Diagnostics.CodeAnalysis";
 
-    /// <summary>The annotation of a type about which nothing is said, so that it may be null (rule 7.16).</summary>
+    /// <summary>The annotation of a type about which nothing is said, so that it may be null.</summary>
     public const byte Unannotated = 0;
 
     /// <summary>The annotation of a type that is never null.</summary>
@@ -22,7 +22,7 @@ internal static class NullableAnnotations
 
     /// <summary>
     /// Annotates the type of the value that a property or a return value gives. <c>[MaybeNull]</c> and <c>[NotNull]</c>
-    /// come before what the type says (rule 10.1.1).
+    /// come before what the type says.
     /// </summary>
     /// <param name="reader">The metadata that has the type.</param>
     /// <param name="type">The type.</param>
@@ -34,7 +34,7 @@ internal static class NullableAnnotations
 
     /// <summary>
     /// Annotates the type of the value that a field gives, as <see cref="OfValueRead"/> does. A null that gets into a field stays in it,
-    /// so <c>[AllowNull]</c> counts too, unless one of the other attributes says what the field gives (rule 10.1.1).
+    /// so <c>[AllowNull]</c> counts too, unless one of the other attributes says what the field gives.
     /// </summary>
     /// <inheritdoc cref="OfValueRead" path="/param"/>
     public static AnnotatedType OfFieldRead(
@@ -46,7 +46,7 @@ internal static class NullableAnnotations
 
     /// <summary>
     /// Annotates the type of the value that is assigned to a field. <c>[AllowNull]</c> and <c>[DisallowNull]</c> come before what
-    /// the type says (rule 10.1.1).
+    /// the type says.
     /// </summary>
     /// <inheritdoc cref="OfValueRead" path="/param"/>
     public static AnnotatedType OfValueAssigned(
@@ -56,7 +56,7 @@ internal static class NullableAnnotations
     /// <summary>
     /// Annotates the type of a parameter: that of the values that it takes, as <see cref="OfValueAssigned"/> does, or, for a
     /// <c>ref</c> or <c>out</c> one, that of its variable, which <c>[MaybeNull]</c> and <c>[MaybeNullWhen]</c> say may be null
-    /// after a call (rule 10.1.1).
+    /// after a call.
     /// </summary>
     /// <param name="reader">The metadata that has the type.</param>
     /// <param name="type">The type.</param>
@@ -70,7 +70,7 @@ internal static class NullableAnnotations
             : OfValueAssigned(reader, type, attributes, context);
 
     /// <summary>
-    /// Adds what the attributes of a <c>ref</c> or <c>out</c> parameter say beyond the type of an argument (rule 10.1.1), to
+    /// Adds what the attributes of a <c>ref</c> or <c>out</c> parameter say beyond the type of an argument, to
     /// compare two methods. After a call, a variable with <c>[NotNull]</c> is not null, and one with <c>[AllowNull]</c> may be
     /// null before it.
     /// </summary>
@@ -90,7 +90,7 @@ internal static class NullableAnnotations
     }
 
     /// <summary>
-    /// Finds the results of a call after which the argument for a parameter is not null (rule 10.1.1). <c>[NotNull]</c> and
+    /// Finds the results of a call after which the argument for a parameter is not null. <c>[NotNull]</c> and
     /// <c>[NotNullWhen]</c> say so. <c>[MaybeNullWhen]</c> only says that a variable has the type of the parameter after the other
     /// result, so that type must not be one that may be null.
     /// </summary>
@@ -168,7 +168,7 @@ internal static class NullableAnnotations
 
     /// <summary>
     /// Annotates <paramref name="type"/> with <paramref name="annotations"/>: none, for those of <paramref name="context"/>, one
-    /// for every type in it, or one for each, from the outside in and from left to right (runtime semantics 10.4).
+    /// for every type in it, or one for each, from the outside in and from left to right.
     /// </summary>
     internal static AnnotatedType Annotate(SignatureType type, ImmutableArray<byte> annotations, Lazy<byte?> context)
     {

@@ -8,7 +8,8 @@ namespace Silk.Compiler.References;
 /// <summary>
 /// The assemblies a program is compiled against: the reference assemblies of the target
 /// framework and those given in <see cref="CompilationOptions.ReferencePaths"/>. Every .NET
-/// type the compiler knows comes from here, and none from the runtime it runs on.
+/// type the compiler knows comes from here, and none from the runtime it runs on: its types are in
+/// <c>System.Private.CoreLib</c>, which the output must not refer to.
 /// </summary>
 /// <remarks>
 /// A set belongs to one compilation. It makes each type's symbol when the type is first looked
@@ -175,7 +176,7 @@ internal sealed class ReferenceSet
     /// <param name="type">The handle. For a constructed type, the result is its generic definition.</param>
     /// <param name="includesInternal">
     /// Whether the result can be a type of another assembly that is not public, which no signature of a public member has. A class
-    /// can still implement a member of such an interface (runtime semantics 10.13).
+    /// can still implement a member of such an interface.
     /// </param>
     /// <returns>The type, or <see langword="null"/> if the references do not have it.</returns>
     public MetadataTypeSymbol? ResolveType(ReferenceAssembly assembly, MetadataReader reader, EntityHandle type, bool includesInternal = false)

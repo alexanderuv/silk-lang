@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Arguments of <c>ref</c> and <c>out</c> parameters, marked with <c>&amp;</c> (rules 4.19.1 to 4.19.3).
+/// Arguments of <c>ref</c> and <c>out</c> parameters, marked with <c>&amp;</c>.
 /// </summary>
 public sealed class ReferenceArgumentTests
 {

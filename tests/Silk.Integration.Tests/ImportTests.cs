@@ -7,7 +7,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Imports of types and namespaces, the namespace of the file, and the levels in which a
-/// simple type name is looked up (rules 4.2.1, 4.3 to 4.3.4 and 6.26.2).
+/// simple type name is looked up.
 /// </summary>
 public sealed class ImportTests
 {

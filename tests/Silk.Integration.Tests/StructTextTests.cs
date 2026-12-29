@@ -6,8 +6,8 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The text of a struct that the program declares: its name and properties (rule 3.12.2), or what
-/// its own <c>ToString</c> returns, which like its own <c>GetHashCode</c> is used everywhere (rule 4.4.6).
+/// The text of a struct that the program declares: its name and properties, or what
+/// its own <c>ToString</c> returns, which like its own <c>GetHashCode</c> is used everywhere.
 /// One that implements <c>IFormattable</c> has its default format instead.
 /// </summary>
 public sealed class StructTextTests
@@ -349,7 +349,7 @@ public sealed class StructTextTests
         Assert.Equal(7, id.GetHashCode());
         Assert.Equal("Point(X=1, Y=2)", Create("Point", 1, 2).ToString());
 
-        // The zero value, whose String is null (rule 4.4.12).
+        // The zero value, whose String is null.
         var zero = Create("Named");
         Assert.Equal("Named(Name=null, At=Point(X=0, Y=0))", zero.ToString());
         Assert.Equal(true, Call(zero, "Same"));

@@ -8,8 +8,8 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// The two members that start with <c>init</c> (rule 4.6.1): an initializer block, and, with
-/// parentheses, an additional constructor, which may call another one in its header (rules 4.6 and 4.7.2).
+/// The two members that start with <c>init</c>: an initializer block, and, with
+/// parentheses, an additional constructor, which may call another one in its header.
 /// </summary>
 public sealed class ParserInitializerTests
 {

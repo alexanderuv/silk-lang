@@ -1,4 +1,4 @@
-// 'throw' has no value of its own, so something else has to give the type (rule 3.4.1).
+// 'throw' has no value of its own, so something else has to give the type.
 func Failure(): Exception = FormatException("failure")
 
 func Alone(c: Bool) {

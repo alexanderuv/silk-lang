@@ -291,7 +291,7 @@ public sealed class OverloadTests
 
     /// <summary>
     /// Other arguments leave out one of the overloads, or make one more specific than both others. The first <c>H</c> is more
-    /// specific than the third only because <c>Dog?</c> is closer than <c>Animal</c> (rule 4.17.2).
+    /// specific than the third only because <c>Dog?</c> is closer than <c>Animal</c>.
     /// </summary>
     [Fact]
     public Task CallWithAClosestOverload_Runs() => AssertRunsAsync($$"""
