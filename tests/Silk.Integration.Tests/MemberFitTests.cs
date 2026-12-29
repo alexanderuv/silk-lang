@@ -205,6 +205,23 @@ public sealed class MemberFitTests
             error);
     }
 
+    /// <summary>One that takes no null where the C# interface does is reported where it is, and not again in a subclass.</summary>
+    [Fact]
+    public void OverrideInASubclassOfOneThatTakesNoNull_IsNotReported() => AssertDiagnostics(
+        TestReferences.WithLibrary,
+        """
+        import System
+        interface J : IGappedTextSlot {
+            override var IGappedTextSlot.Slot: String?
+                get() = "j"
+                set(v) { }
+        }
+        open class B : NarrowSlot() { override var Slot: String = "b" }
+        class D : B(), J { override var Slot: String = "d" }
+        func Main() { }
+        """,
+        "SILK2198 7:44: 'B' does not implement 'IGappedTextSlot.Slot: String?'");
+
     private static void AssertRuns(string source, string output, CompilationOptions options) => AssertRunsAsync(source, output, options).GetAwaiter().GetResult();
 
     /// <summary>
