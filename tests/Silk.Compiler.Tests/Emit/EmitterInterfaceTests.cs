@@ -565,6 +565,39 @@ public sealed class EmitterInterfaceTests
         });
 
     /// <summary>
+    /// A class that lists an interface again keeps the explicit implementation of a base class, also where the property of that is
+    /// never null and the setter of the C# interface takes null.
+    /// </summary>
+    [Fact]
+    public void ExplicitImplementationInALibrary_HasBridgesWhateverTheSetterSaysAboutNull()
+    {
+        const string Library = """
+            import System
+            public open class E : NarrowSureSlot(), ISureTextSlot { override var ISureTextSlot.Slot: String = "e" }
+            public open class H : E() { override var Slot: String = "h" }
+            func Main() { }
+            """;
+        using var library = new SilkLibrary("Library", Library, TestReferences.WithLibrary);
+        MetadataTestHelper.Inspect(
+            """
+            import System
+            class Listed : H(), ISureTextSlot
+            abstract class Abstract : H(), ISureTextSlot
+            func Main() { }
+            """,
+            static reader =>
+            {
+                foreach (var type in (string[])["Listed", "Abstract"])
+                {
+                    Assert.Equal(
+                        ["System.ISureTextSlot.get_Slot$left", "System.ISureTextSlot.set_Slot$left"],
+                        MetadataTestHelper.FindType(reader, type).GetMethods().Select(method => NameOf(reader, method)).Where(static name => name.Contains('$', StringComparison.Ordinal)));
+                }
+            },
+            library.Options);
+    }
+
+    /// <summary>
     /// The abstract method and the member of the base class have a slot each. A subclass that runs something else for the first
     /// has a bridge that gives the second back, and one that overrides both needs a bridge only where another one is in the way.
     /// </summary>

@@ -205,6 +205,24 @@ public sealed class MemberFitTests
             error);
     }
 
+    /// <summary>A C# class can also implement an interface of Silk with a property that is never null, although the interface lets it be.</summary>
+    [Fact]
+    public void OverrideOfAPropertyOfAnotherLanguage_ImplementsAnInterfaceOfSilk()
+    {
+        // No Silk compiler accepts such a class, so it is compiled with an interface that has no null yet.
+        const string Main = "\nfunc Main() { }";
+        using var older = new SilkLibrary("Interfaces", $"public interface I {{ let P: String }}{Main}");
+        using var ofClass = SilkLibrary.OfAnotherLanguage("Classes", $"public open class C : I {{ override var P: String = \"c\" }}{Main}", older.Options);
+        using var newer = new SilkLibrary("Interfaces", $"public interface I {{ let P: String? }}{Main}");
+
+        AssertRuns(
+            """
+            open class B : C() { override var P: String = "b" }
+            class D : B(), I
+            func Main() { Print((D() as I).P ?? "null") }
+            """, "b\n", newer.Options with { ReferencePaths = [.. newer.Options.ReferencePaths, ofClass.Options.ReferencePaths[^1]] });
+    }
+
     /// <summary>One that takes no null where the C# interface does is reported where it is, and not again in a subclass.</summary>
     [Fact]
     public void OverrideInASubclassOfOneThatTakesNoNull_IsNotReported() => AssertDiagnostics(

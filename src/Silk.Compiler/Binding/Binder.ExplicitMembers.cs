@@ -910,12 +910,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>, one of an
-    /// interface that is not either.
+    /// interface, itself. Implementing one that <paramref name="member"/> overrides is not enough.
     /// </summary>
     private static bool IsImplementedOutsideSilk(NamedTypeSymbol type, ValueSymbol member)
-        => IsOfOtherLanguage(member)
-            && ClosestOutsideSilk(type) is { } dotNet
-            && SlotsOf(member).Any(slot => slot is MetadataMethod method && dotNet.Implements(method));
+        => ClosestOutsideSilk(type) is { } dotNet
+            && SlotsOf(member).Any(slot => slot is MetadataMethod method && method.DeclaringType == member.ContainingType && dotNet.Implements(method));
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a <paramref name="type"/> that has it

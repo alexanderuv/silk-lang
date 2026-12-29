@@ -1176,14 +1176,13 @@ internal sealed partial class Binder
                 .. type.ReimplementedInterfaces
                     .Union(InterfacesMatchedAgain(type))
                     .SelectMany(PublicMembersOf)
-                    // An abstract class leaves out what another of its interfaces overrides with a type that is too specific. One that
-                    // may be null keeps its bridge for the subclasses in C#, unless the abstract member can override it.
+                    // An abstract class leaves out what another of its interfaces overrides with a type that is too specific.
                     .Where(member => type is not ClassSymbol { IsAbstract: true }
                         || (FindExplicitImplementation(type, member) ?? FindImplementation(type, member)) is not { } running
-                        || FindSharedMembers(member, type).All(shared => Fits(running, shared, IsOverridable(running) ? Misfits.Visibility : Misfits.Visibility | Misfits.Null) || CanImplement(running, shared)))
+                        || FindSharedMembers(member, type).All(shared => Fits(running, shared, MisfitsOfBridge(running)) || CanImplement(running, shared)))
                     .SelectMany(member => FindExplicitImplementation(type, member) is { } known
                         // An abstract class can leave a member to its subclasses because the implementation does not fit.
-                        ? Fits(known, member, ignored: Misfits.Visibility | Misfits.Null) ? BridgesToExplicit(type, member, known, forwarders) : []
+                        ? Fits(known, member, MisfitsOfBridge(known)) ? BridgesToExplicit(type, member, known, forwarders) : []
                         : !IsLeftToDotNet(type, member) && FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
                         : BridgesToKept(type, member)),
                 .. BridgesToDefaultsOfDotNetBase(type),
@@ -1198,6 +1197,13 @@ internal sealed partial class Binder
 
         DefineLeftOutMembers(forwarders);
         DefineHiddenBridges(forwarders);
+
+        // What may be null keeps its bridge for the subclasses in C#, unless the abstract member can override it. An explicit
+        // implementation has been compared with what it is written for, and runs for the others whatever they say about null.
+        Misfits MisfitsOfBridge(ValueSymbol running)
+            => IsExplicit(running) ? Misfits.Visibility | Misfits.Null | Misfits.SetterNull
+                : IsOverridable(running) ? Misfits.Visibility
+                : Misfits.Visibility | Misfits.Null;
 
         bool IsOverridable(ValueSymbol running)
             => running is FunctionSymbol method ? FindReasonNotToOverride(method) is null : CanBeOverridden((ValueMemberSymbol)running);
