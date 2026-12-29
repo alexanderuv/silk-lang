@@ -172,48 +172,6 @@ internal readonly partial record struct AbandonedDeclaration
     }
 
     /// <summary>
-    /// Finds the names after a row of names that ends with the one at <paramref name="last"/>, when nothing but
-    /// invalid characters, literals and marks of a type (<see cref="IsTypeMark"/>) is between them on their line,
-    /// as in <c>let static $X</c>, <c>func extern "C" F()</c> or <c>let Int* X</c>. The names of the row may then
-    /// be a type, or words that Silk does not have. Any other operator more likely belongs to a value whose
-    /// <c>=</c> is missing. So does a literal, unless a name, a <c>:</c>, a <c>=</c> or a <c>(</c> follows it.
-    /// </summary>
-    /// <returns>The indexes of the names, or <see langword="null"/> when there are none.</returns>
-    private static List<int>? RowAfterStrayTokens(ReadOnlySpan<Token> tokens, int last)
-    {
-        var line = tokens[..EndOfLine(tokens, last)];
-        if (PastType(line, last) is not { } start)
-            return null;
-
-        for (var i = start; i < line.Length; i++)
-        {
-            var kind = line[i].Kind;
-            if (IsNameAt(line, i))
-                return i > start ? Row(line, i) : null;
-
-            if (NameInLiteral(line, i) is { } literal)
-            {
-                var next = PastLiteral(line, i);
-                if (IsNameAt(line, next) || IsAt(line, next, TokenKind.Colon) || IsAt(line, next, TokenKind.OpenParen) || IsAtValue(line, next))
-                    return Row(line, literal);
-                i = next - 1;
-            }
-            else if (kind == TokenKind.StringStart)
-            {
-                if (PastBrackets(line, i) is not { } end)
-                    return null;
-                i = end - 1;
-            }
-            else if (!(kind is TokenKind.Invalid or (>= TokenKind.IntegerLiteral and <= TokenKind.CharacterLiteral) || IsTypeMark(line, i)))
-            {
-                return null;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
     /// Gets whether the token at <paramref name="index"/> is a <c>*</c> or <c>&amp;</c> that marks a type, as in
     /// C++: it is written against the name on one side of it only, as in <c>Int* X</c> or <c>Int *X</c>. In
     /// <c>Price * Count</c> it is an operator.

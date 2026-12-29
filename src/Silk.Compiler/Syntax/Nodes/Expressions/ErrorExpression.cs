@@ -5,11 +5,8 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
 /// <summary>
-/// Represents an abandoned statement, or the rest of a line skipped after a statement,
-/// as the expression of an expression statement; or an expression parsed on its own that
-/// failed. It also stands for a member after a missing <c>}</c>, which is read as a statement, and
-/// for a condition, or what a loop iterates over, that is unknown because other text follows it
-/// where a <c>{</c> is missing, as in <c>if a and b</c>.
+/// Represents an abandoned statement, or the rest of a line skipped after a statement, as the expression of an
+/// expression statement; or an expression parsed on its own that failed.
 /// </summary>
 internal sealed class ErrorExpression(TextSpan span, string message, ImmutableArray<Token> skippedTokens) : Expression
 {
@@ -17,14 +14,9 @@ internal sealed class ErrorExpression(TextSpan span, string message, ImmutableAr
     public string Message { get; } = message;
 
     /// <summary>
-    /// Gets the tokens the abandoned construct consumed and skipped.
+    /// Gets the tokens the abandoned construct consumed and skipped, which only say what text the node covers.
     /// </summary>
     public ImmutableArray<Token> SkippedTokens { get; } = skippedTokens;
-
-    /// <summary>
-    /// Gets the declaration the abandoned statement started, also in brackets or without a keyword of Silk, if it started one.
-    /// </summary>
-    public AbandonedDeclaration? Declaration => AbandonedDeclaration.FromStatement(SkippedTokens);
 
     public override string Description => "invalid expression";
 
