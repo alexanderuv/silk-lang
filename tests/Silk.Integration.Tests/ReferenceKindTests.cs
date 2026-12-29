@@ -111,7 +111,7 @@ public sealed class ReferenceKindTests
         => AssertDiagnostics(
             WithLibrary,
             $"interface Both : {supertypes}\nfunc Use(both: Both): String {{ var x = \"\"; return both.Probe(&x) }}\nfunc Main() {{ }}",
-            $"SILK2056 2:54: The call to '{declaring}.Probe' is ambiguous between 2 overloads");
+            $"SILK2056 2:56: The call to '{declaring}.Probe' is ambiguous between 2 overloads");
 
     /// <summary>
     /// A method that takes the variable as <c>in</c> does not hide the abstract one that takes it as <c>ref</c>, so an override of that
