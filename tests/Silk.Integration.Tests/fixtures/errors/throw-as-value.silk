@@ -14,8 +14,10 @@ func Inferred() {
 
 func Operand(s: String?): Int {
     let text = s ?? throw "missing"
-    return text.Length + s.Length + (s.Length > 5 ? 1 : throw null)
+    return text.Length + s.Length
 }
+
+func Null(c: Bool): Int = c ? 1 : throw null
 
 func Fail() = throw Failure()
 

@@ -10,9 +10,18 @@ func Read(text: String?): Int {
         n = 0
     } catch e: Exception {
         e = Exception()
-        Print(text.Length)
     }
     return n
+}
+
+func Uncertain(text: String?) {
+    try {
+        if text == null {
+            throw FormatException()
+        }
+    } catch {
+        Print(text.Length)
+    }
 }
 
 func Clean() {

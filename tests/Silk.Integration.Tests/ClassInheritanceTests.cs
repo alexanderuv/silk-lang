@@ -1258,12 +1258,14 @@ public sealed class ClassInheritanceTests
             class A : Awkward(1) {
                 func F(g: Generic, h: A.Generic) {
                     Print(Maybe)
-                    Maybe.Length
                     Print(MaybeToo)
-                    Maybe += "x"
                     Maybe = "x"
                     Changed
                     Generic()
+                }
+                func AboutNull() {
+                    Maybe.Length
+                    Maybe += "x"
                 }
             }
             class V : Vehicle() { func F() { Int.TryParse("1", &Speed); Int.TryParse("1", &Wheels) } }
@@ -1274,12 +1276,12 @@ public sealed class ClassInheritanceTests
             """,
             "SILK2015 2:15: A generic type is not yet supported by the compiler",
             "SILK2015 2:27: A generic type is not yet supported by the compiler",
-            "SILK2351 4:15: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
-            "SILK2020 6:15: Operator '+=' cannot be applied to operands of type 'String?' and 'String'",
-            "SILK2068 8:9: 'Awkward.Changed' needs events, which is not yet supported by the compiler",
-            "SILK2068 9:9: 'Awkward.Generic' needs generic types, which is not yet supported by the compiler",
-            "SILK2093 12:53: '&' needs a variable, and a property is not one",
-            "SILK2020 15:65: Operator '===' cannot be applied to operands of type 'Final' and 'IDisposable'");
+            "SILK2068 6:9: 'Awkward.Changed' needs events, which is not yet supported by the compiler",
+            "SILK2068 7:9: 'Awkward.Generic' needs generic types, which is not yet supported by the compiler",
+            "SILK2351 10:15: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+            "SILK2020 11:15: Operator '+=' cannot be applied to operands of type 'String?' and 'String'",
+            "SILK2093 14:53: '&' needs a variable, and a property is not one",
+            "SILK2020 17:65: Operator '===' cannot be applied to operands of type 'Final' and 'IDisposable'");
 
     /// <summary>
     /// The base class and its constructor are used in the header, and an obsolete one is reported there.

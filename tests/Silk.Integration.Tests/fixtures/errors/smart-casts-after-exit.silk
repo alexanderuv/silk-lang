@@ -18,9 +18,10 @@ func Main() {
     var changing: String? = "a"
     if changing == null { return }
     Print(changing.Length)
+}
 
-    // The error in the exit is the only one.
-    let s: String? = "a"
+// The error in the exit is the only one.
+func Exit(s: String?) {
     if s == null { throw Missing() }
     Print(s.Length)
 }

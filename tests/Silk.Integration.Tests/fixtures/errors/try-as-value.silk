@@ -1,5 +1,5 @@
 // The blocks of a 'try' that gives a value have to agree on its type.
-func Blocks(s: String?) {
+func Blocks() {
     let mixed = try {
         1
     } catch {
@@ -16,9 +16,17 @@ func Blocks(s: String?) {
         throw TimeoutException()
     }
     let length = try {
-        s.Length
+        1
     } catch e: Int {
         missing
+    }
+}
+
+func AboutNull(s: String?) {
+    let length = try {
+        s.Length
+    } catch {
+        2
     } finally {
         s + 1 - 2
     }

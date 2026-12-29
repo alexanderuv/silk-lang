@@ -7,7 +7,7 @@ func Default(n: Int = Maybe()) { }
 
 struct Node(let Value: Int, let Next: Node?)
 
-func Main(): Int? {
+func AboutNull() {
     let number: Int = Maybe()
     Take(Maybe())
     Maybe() + 1
@@ -18,7 +18,9 @@ func Main(): Int? {
     !Flag()
     if Flag() { }
     for i in 0..<Maybe() { }
+}
 
+func Main(): Int? {
     // Without the '?', these do not convert either, so nothing is said about null.
     let small: UInt8? = 300
     let narrow: Int? = Wide()
