@@ -14,7 +14,10 @@ namespace Silk.Compiler.Tests.Helpers;
 /// <param name="Operand">The type, method or field that it does it with.</param>
 internal readonly record struct Instruction(MethodBase Method, OpCode Code, MemberInfo Operand)
 {
-    private const BindingFlags Declared =
+    /// <summary>
+    /// Finds every member that a type declares itself, and none that it inherits.
+    /// </summary>
+    public const BindingFlags Declared =
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 
     private static readonly FrozenDictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)

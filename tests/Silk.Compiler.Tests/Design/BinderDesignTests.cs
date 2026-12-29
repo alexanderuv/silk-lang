@@ -20,17 +20,26 @@ public sealed class BinderDesignTests
 {
     private const int PlacesThatRemoveErrors = 12;
     private const int PlacesThatSwapCollectedErrors = 16;
-    private const int PlacesThatAskForMetadata = 316;
-    private const int FieldsOfBinder = 96;
+    private const int PlacesThatAskForMetadata = 331;
+    private const int FieldsOfBinder = 97;
 
+    /// <summary>
+    /// The methods that take errors out of the list, or leave them out when they copy it.
+    /// </summary>
     private static readonly string[] MethodsThatRemoveErrors =
     [
-        nameof(DiagnosticBag.AddRangeExcept), nameof(DiagnosticBag.Remove), nameof(DiagnosticBag.RemoveIn), nameof(DiagnosticBag.Truncate),
+        nameof(DiagnosticBag.AddRangeExcept),
+        .. Instruction.In(typeof(DiagnosticBag))
+            .Where(static instruction => instruction.Operand.DeclaringType == typeof(List<Diagnostic>)
+                && (instruction.Operand.Name.StartsWith("Remove", StringComparison.Ordinal) || instruction.Operand.Name == "Clear"))
+            .Select(static instruction => instruction.Method.Name),
     ];
 
     private static readonly List<Instruction> Binding =
     [
-        .. typeof(Binder).Assembly.GetTypes().Where(static type => type.Namespace == typeof(Binder).Namespace).SelectMany(Instruction.In),
+        .. typeof(Binder).Assembly.GetTypes()
+            .Where(static type => $"{type.Namespace}.".StartsWith($"{typeof(Binder).Namespace}.", StringComparison.Ordinal))
+            .SelectMany(Instruction.In),
     ];
 
     /// <summary>
@@ -46,32 +55,31 @@ public sealed class BinderDesignTests
     }
 
     /// <summary>
-    /// Code that is only tried out gets its own place for errors, instead of one that is put into a field for a while. To
+    /// Code that is only tried out gets its own place for errors, instead of one that is put into a field or property for a while. To
     /// swap it and to put the old one back are two places.
     /// </summary>
     [Fact]
     public void Binding_SwapsTheCollectedErrorsInFewerPlaces()
     {
         var count = Binding.Count(static instruction =>
-            instruction.Code == OpCodes.Stfld
-            && instruction.Method is not ConstructorInfo
-            && instruction.Operand is FieldInfo field
-            && field.FieldType == typeof(DiagnosticBag)
-            && !IsCapturedVariable(field));
+            instruction.Method is not ConstructorInfo
+            && !IsSetterOfErrors(instruction.Method)
+            && (IsSetterOfErrors(instruction.Operand) || instruction.Code == OpCodes.Stfld && IsFieldOfErrors((FieldInfo)instruction.Operand)));
 
         AssertOnlyFalls(PlacesThatSwapCollectedErrors, nameof(PlacesThatSwapCollectedErrors), "places in Binding swap the collected errors", count);
     }
 
     /// <summary>
-    /// Symbols of Silk code and of .NET answer the same questions, so nobody has to ask which of them one is.
+    /// Symbols of Silk code and of .NET answer the same questions, so nobody has to ask which of them one is. A cast counts as
+    /// well: it is where the answer to the opposite question is used.
     /// </summary>
     [Fact]
     public void Binding_AsksInFewerPlacesWhetherASymbolComesFromMetadata()
     {
         var count = Binding.Count(static instruction => instruction.Operand switch
         {
-            Type type => instruction.Code == OpCodes.Isinst && IsFromMetadata(type),
-            MethodInfo { Name: nameof(Enumerable.OfType), IsGenericMethod: true } method => IsFromMetadata(method.GetGenericArguments()[^1]),
+            Type type => (instruction.Code == OpCodes.Isinst || instruction.Code == OpCodes.Castclass) && IsFromMetadata(type),
+            MethodInfo { Name: nameof(Enumerable.OfType) or nameof(Enumerable.Cast), IsGenericMethod: true } method => IsFromMetadata(method.GetGenericArguments()[^1]),
             _ => false,
         });
 
@@ -79,22 +87,28 @@ public sealed class BinderDesignTests
     }
 
     /// <summary>
-    /// Every field is state that all files of the binder share. Constants and tables that never change are not counted.
+    /// Every field is state that all files of the binder share. Constants are not counted.
     /// </summary>
     [Fact]
     public void Binder_HasFewerFields()
     {
         var count = typeof(Binder)
-            .GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .Count(static field => field is { IsLiteral: false } and not { IsStatic: true, IsInitOnly: true });
+            .GetFields(Instruction.Declared)
+            .Count(static field => !field.IsLiteral);
 
         AssertOnlyFalls(FieldsOfBinder, nameof(FieldsOfBinder), "fields are in Binder", count);
     }
 
+    private static bool IsSetterOfErrors(MemberInfo member)
+        => member is MethodInfo { IsSpecialName: true } method
+            && method.Name.StartsWith("set_", StringComparison.Ordinal)
+            && method.GetParameters()[^1].ParameterType == typeof(DiagnosticBag);
+
     /// <summary>
-    /// Whether <paramref name="field"/> is one that the C# compiler made for a variable that a lambda uses.
+    /// Whether <paramref name="field"/> holds errors, and is not one that the C# compiler made for a variable that a lambda uses.
     /// </summary>
-    private static bool IsCapturedVariable(FieldInfo field) => field.DeclaringType!.IsDefined(typeof(CompilerGeneratedAttribute));
+    private static bool IsFieldOfErrors(FieldInfo field)
+        => field.FieldType == typeof(DiagnosticBag) && !field.DeclaringType!.IsDefined(typeof(CompilerGeneratedAttribute));
 
     private static bool IsFromMetadata(Type type)
         => type.IsAssignableTo(typeof(Symbol)) && type.Namespace == typeof(MetadataTypeSymbol).Namespace;
