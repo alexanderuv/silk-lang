@@ -4,7 +4,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Type arguments in expressions (rule 5.5.12), which are an error until there are generic
+/// Type arguments in expressions, which are an error until there are generic
 /// types and methods, and the comparisons next to them.
 /// </summary>
 public sealed class TypeArgumentTests

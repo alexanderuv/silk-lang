@@ -3,8 +3,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The examples of the language specification about exceptions, in sections 3.1, 5.5, 5.8, 6.2, 6.5, 7.2, 7.3 and 10.8, with calls that show
-/// what their comments say.
+/// The examples of the language specification about exceptions, with calls that show what their comments say.
 /// </summary>
 public sealed class SpecExceptionExampleTests
 {
@@ -30,7 +29,7 @@ public sealed class SpecExceptionExampleTests
         """, "42\nerror\n");
 
     /// <summary>
-    /// The handlers of sections 6.5 and 10.8, which have the same order: the first that fits handles the exception.
+    /// Handlers for an exception and for its base class: the first that fits handles the exception.
     /// </summary>
     [Fact]
     public Task TryCatchFinally() => AssertRunsAsync("""

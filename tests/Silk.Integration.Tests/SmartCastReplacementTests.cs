@@ -4,7 +4,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Smart casts of the properties of a struct that is held as an object, where a member of an interface can replace it between the
-/// test and the use (rule 7.12): that is an error, and what its note says gives a program that runs. The others are smart-cast.
+/// test and the use: that is an error, and what its note says gives a program that runs. The others are smart-cast.
 /// </summary>
 public sealed class SmartCastReplacementTests
 {

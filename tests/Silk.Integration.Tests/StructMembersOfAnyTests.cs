@@ -6,8 +6,8 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// The members of <c>Any</c> used through a struct: the static ones, those of the instance and the
-/// protected ones (rules 4.5.7, 4.9.4, 4.17.6, 4.17.7 and 5.5.11). A struct that the program declares
-/// has the same ones as a struct of another assembly.
+/// protected ones. A struct that the program declares has the same ones as a struct of another
+/// assembly.
 /// </summary>
 public sealed class StructMembersOfAnyTests : IDisposable
 {
