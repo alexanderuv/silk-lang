@@ -1,4 +1,4 @@
-// 'throw e' throws the exception that a 'catch' got again, with its original stack trace (rule 6.23.1).
+// 'throw' alone throws again the exception that a 'catch' got, with its original stack trace. 'throw e' starts a new one (rule 6.23.1).
 class AppError(message: String, inner: Exception) : Exception(message, inner)
 
 var Thrown: Exception = Exception()
@@ -12,7 +12,7 @@ func Directly() {
     try {
         ThrowFirst("directly")
     } catch e: FormatException {
-        throw e
+        throw
     }
 }
 
@@ -21,7 +21,7 @@ func AfterATest() {
         ThrowFirst("after a test")
     } catch e: Exception {
         if e is FormatException {
-            throw e
+            throw
         }
         Print("not here")
     }
@@ -32,7 +32,7 @@ func InNestedTry() {
         ThrowFirst("in 'try'")
     } catch e: Exception {
         try {
-            throw e
+            throw
         } catch other: ArgumentException {
             Print("not here")
         } finally {
@@ -46,10 +46,10 @@ func InNestedTryThatCatchesIt() {
         ThrowFirst("caught in between")
     } catch e: Exception {
         try {
-            throw e
+            throw
         } catch again: FormatException {
             Print(again === e)
-            throw again
+            throw
         }
     }
 }
@@ -103,7 +103,7 @@ func AfterANestedCatch() {
         } catch other: TimeoutException {
             Print(other.Message)
         }
-        throw e
+        throw
     }
 }
 
@@ -113,7 +113,7 @@ func InALoop() {
             ThrowFirst("attempt $i")
         } catch e: Exception {
             if i == 3 {
-                throw e
+                throw
             }
             continue
         }
@@ -127,17 +127,43 @@ func ThroughSeveralCalls(depth: Int) {
     try {
         ThroughSeveralCalls(depth - 1)
     } catch e: Exception {
-        throw e
+        throw
     }
 }
 
-// Another variable is thrown like any other exception: its stack trace starts here.
-func FromAnotherVariable() {
+func WithTheVariable() {
     try {
-        ThrowFirst("from another variable")
+        ThrowFirst("with the variable")
     } catch e: Exception {
-        let copy = e
-        throw copy
+        if e is FormatException {
+            throw e
+        }
+    }
+}
+
+func WithoutAVariable() {
+    try {
+        ThrowFirst("without a variable")
+    } catch {
+        Print("failed")
+        throw
+    }
+}
+
+// It belongs to the innermost 'catch', also in a 'finally'.
+func OfANestedCatch() {
+    try {
+        ThrowFirst("not this one")
+    } catch {
+        try {
+            Print("tried")
+        } finally {
+            try {
+                ThrowFirst("of the nested 'catch'")
+            } catch {
+                throw
+            }
+        }
     }
 }
 
@@ -148,16 +174,16 @@ func AsAValue(form: Int, text: String?): Int {
         ThrowFirst("as a value ${form}")
     } catch e: Exception {
         when form {
-            0 -> return text?.Length ?? throw e
-            1 -> return text != null ? 1 : throw e
-            2 -> return 100 + Add(1, text?.Length ?? throw e, 3)
+            0 -> return text?.Length ?? throw
+            1 -> return text != null ? 1 : throw
+            2 -> return 100 + Add(1, text?.Length ?? throw, 3)
             3 -> return if text != null {
                 1
             } else {
-                throw e
+                throw
             }
-            4 -> Print("${form} ${text ?? throw e}")
-            else -> return e is FormatException ? throw e : 1
+            4 -> Print("${form} ${text ?? throw}")
+            else -> return e is FormatException ? throw : 1
         }
     }
     return 0
@@ -169,7 +195,7 @@ func AsAValueInNestedTry(text: String?): Int {
         ThrowFirst("as a value in 'try'")
     } catch e: Exception {
         try {
-            return 100 + Add(1, text?.Length ?? throw e, 3)
+            return 100 + Add(1, text?.Length ?? throw, 3)
         } catch other: ArgumentException {
             Print("not here")
         } finally {
@@ -217,16 +243,18 @@ func Run(form: Int) {
         7 -> AfterANestedCatch()
         8 -> InALoop()
         9 -> ThroughSeveralCalls(2)
-        10 -> FromAnotherVariable()
+        10 -> WithTheVariable()
         11 -> Print(AsAValueInNestedTry(null))
         12 -> Print(AsAValueInNestedCatch(null))
         13 -> Print(AsAValueInNestedFinally(null))
-        else -> Print(AsAValue(form - 14, null))
+        14 -> WithoutAVariable()
+        15 -> OfANestedCatch()
+        else -> Print(AsAValue(form - 16, null))
     }
 }
 
 func Main() {
-    for form in 0...19 {
+    for form in 0...21 {
         try {
             Run(form)
             Print("not here")

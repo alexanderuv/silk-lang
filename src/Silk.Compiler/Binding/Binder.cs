@@ -537,7 +537,7 @@ internal sealed partial class Binder
     /// </remarks>
     private T BindToInfer<T>(ValueSymbol symbol, Func<T> bind)
     {
-        var (diagnostics, trialDepth, hasLostStatement, foundChanges) = (_diagnostics, _trialDepth, _hasLostStatement, _foundChanges);
+        var (diagnostics, trialDepth, foundChanges) = (_diagnostics, _trialDepth, _foundChanges);
         var held = trialDepth > 0 ? new DiagnosticBag() : null;
         _diagnostics = held ?? diagnostics;
         _trialDepth = 0;
@@ -545,7 +545,7 @@ internal sealed partial class Binder
         _beingInferred.Add(symbol);
         var bound = bind();
         _beingInferred.RemoveAt(_beingInferred.Count - 1);
-        (_diagnostics, _trialDepth, _hasLostStatement, _foundChanges) = (diagnostics, trialDepth, hasLostStatement, foundChanges);
+        (_diagnostics, _trialDepth, _foundChanges) = (diagnostics, trialDepth, foundChanges);
         if (held is not null)
             _heldInferenceDiagnostics.Add(symbol, held);
         return bound;
@@ -830,13 +830,8 @@ internal sealed partial class Binder
         var kind = PathEndKind.Continues;
         foreach (var statement in statements.Take(count ?? statements.Length))
         {
-            var around = _hasLostStatement;
-            _hasLostStatement = false;
             bound.Add(BindStatement(statement, context));
             var end = EndOf(statement, context);
-            if (_hasLostStatement)
-                end = MayLeave(statement, end, context);
-            _hasLostStatement = around;
             kind = Last(kind, end.Kind);
             context = After(end, context);
         }

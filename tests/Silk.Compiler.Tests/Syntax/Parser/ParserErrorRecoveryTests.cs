@@ -181,21 +181,8 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("try { } catch { } finally { }  catch e: X { F() } finally { }", 32, "SILK1025", "'catch' must come before 'finally'")]
     [InlineData("let x = try { 1 } finally { } catch { 2 }", 31, "SILK1025", "'catch' must come before 'finally'")]
     [InlineData("try { } finally { } finally { }", 21, "SILK1026", "A 'try' can have only one 'finally' block")]
-    [InlineData("try { } catch { throw }", 17, "SILK1027", "'throw' needs an exception")]
-    [InlineData("throw", 1, "SILK1027", "'throw' needs an exception")]
-    [InlineData("throw; F()", 1, "SILK1027", "'throw' needs an exception")]
-    [InlineData("throw )", 1, "SILK1027", "'throw' needs an exception")]
-    [InlineData("if a ?? throw { }", 9, "SILK1027", "'throw' needs an exception")]
-    [InlineData("F(throw, 1)", 3, "SILK1027", "'throw' needs an exception")]
-    [InlineData("let x = c ? throw : 1", 13, "SILK1027", "'throw' needs an exception")]
-    [InlineData("throw\nx = 5", 1, "SILK1027", "'throw' needs an exception")]
-    [InlineData("throw\nx.Y += 5", 1, "SILK1027", "'throw' needs an exception")]
-    [InlineData("throw\nwhile c { F() }", 1, "SILK1027", "'throw' needs an exception")]
-    [InlineData("throw\na@ while c { F() }", 1, "SILK1027", "'throw' needs an exception")]
+    [InlineData("throw )", 7, "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline")]
     [InlineData("throw while c { F() }", 7, "SILK1002", "Unexpected 'while'")]
-    [InlineData("let y = a ?? throw\nx = 5", 14, "SILK1027", "'throw' needs an exception")]
-    [InlineData("F(throw\nx = 5)", 3, "SILK1027", "'throw' needs an exception")]
-    [InlineData("when c { true -> throw\nx = 5 }", 18, "SILK1027", "'throw' needs an exception")]
     [InlineData("throw x = 5", 9, "SILK1002", "Unexpected '='")]
     [InlineData("try { F() }; catch { F() }", 14, "SILK1002", "Unexpected 'catch'")]
     public void BrokenPartOfTryOrThrow_IsOneError(string statement, int column, string id, string message)
@@ -213,40 +200,6 @@ public sealed class ParserErrorRecoveryTests
                 Assert.Equal((2, column), SourceText.From(source).GetLineAndColumn(error.Span.Start));
             },
             next => Assert.Equal(source.IndexOf(";\n}\nfunc", StringComparison.Ordinal), next.Span.Start));
-    }
-
-    /// <summary>
-    /// An assignment on the line after a <c>throw</c> is a statement of its own.
-    /// </summary>
-    [Fact]
-    public void AssignmentAfterAThrowWithoutOperand_IsTheNextStatement()
-    {
-        var unit = ParseWithOneError("func Main() {\nthrow\nx = 5\n}\n", "SILK1027", "'throw' needs an exception", "throw");
-
-        Assert.Collection(BodyOf(Assert.Single(unit.Declarations)).Statements,
-            static first => Assert.IsType<ThrowExpression>(Assert.IsType<ExpressionStatement>(first).Expression),
-            static second => Assert.IsType<AssignmentStatement>(second));
-    }
-
-    /// <summary>
-    /// An error in the assignment after a <c>throw</c> is reported once.
-    /// </summary>
-    [Theory]
-    [InlineData("a[throw] = 5", "3:3 'throw' needs an exception")]
-    [InlineData("a[try { let q = ; 1 } catch { 2 }] = 5", "3:17 Unexpected ';'")]
-    [InlineData("x = = 5", "3:5 Unexpected '='")]
-    public void ErrorInAnAssignmentAfterAThrow_IsReportedOnce(string assignment, string expected)
-    {
-        var text = SourceText.From($"func Main() {{\nthrow\n{assignment}\n}}\n");
-        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
-
-        parser.Parse();
-
-        Assert.Equal(["2:1 'throw' needs an exception", expected], parser.Diagnostics.Select(error =>
-        {
-            var (line, column) = text.GetLineAndColumn(error.Span.Start);
-            return $"{line}:{column} {error.Message}";
-        }));
     }
 
     /// <summary>

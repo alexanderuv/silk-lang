@@ -138,9 +138,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // walked, with what is assigned at each, or null outside one.
     private List<(SyntaxNode Syntax, State Path)>? _returns;
 
-    // Whether the statement being walked has a 'throw' that took the jump after it as its operand (rule 6.23).
-    private bool _hasLostStatement;
-
     // The states at the jumps to each loop's exit and to its continue point.
     private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
     private readonly Dictionary<LoopTarget, List<State>> _continues = new();
@@ -394,8 +391,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
             ReportIfUnreachable(statement.Syntax, StartsAfter(statement.Syntax, previous));
             isReached = _state.IsReachable;
-            var around = _hasLostStatement;
-            _hasLostStatement = false;
 
             // A local that the lowerer stores an operand in has the syntax of the construct that the block stands for. The
             // block of a 'when' only stores its subject.
@@ -418,7 +413,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             // A safe call on a receiver whose type is not nullable always runs (rule 6.7.1).
             if (statement is BoundVariableDeclaration { Variable: { IsCopyOfNullable: true } receiver, Initializer: { } value } && !MayBeNull(value))
                 _storedOutcomes[receiver] = (State.Impossible(_state), _state.Clone());
-            FollowLostStatement(around);
             if (isReached)
                 isEndReported = IsReportedUnreachable(_state);
             previous = statement.Syntax?.Span ?? previous;
@@ -446,19 +440,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// </summary>
     private void LeaveBlock(SyntaxNode? syntax, bool wasEntered)
         => _mayReportUnreachable |= wasEntered && syntax is Block;
-
-    /// <summary>
-    /// Makes the outcome unknown where the statement or block just walked has a <c>throw</c> that took the jump after it as its operand.
-    /// That has been reported. The jump was probably meant to be the next statement, as in <c>let x = s ?? throw</c> with <c>return 5</c>
-    /// on the next line, and would have ended the path. The code around, walked so far, has another such <c>throw</c> if
-    /// <paramref name="around"/> says so.
-    /// </summary>
-    private void FollowLostStatement(bool around)
-    {
-        if (_hasLostStatement && _state.IsReachable)
-            _state = State.Unknown();
-        _hasLostStatement = around;
-    }
 
     /// <summary>
     /// Reports the statement <paramref name="syntax"/> if it is the first one that can't be reached. Code that the lowerer adds,
@@ -1048,17 +1029,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         var wasEntered = _state.IsReachable;
         VisitSequence(node.Statements, node.Syntax, node);
-        if (node.Syntax is not Block)
-        {
-            VisitOptional(node.Value);
-            return;
-        }
-
-        var around = _hasLostStatement;
-        _hasLostStatement = false;
         VisitOptional(node.Value);
         LeaveBlock(node.Syntax, wasEntered);
-        FollowLostStatement(around);
     }
 
     /// <summary>
@@ -1158,13 +1130,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitThrowExpression(BoundThrowExpression node)
     {
-        // Where the exception is missing, that has been reported, and the code after it is not reported as well. That is also the operand
-        // on a later line, which was meant as the next statement.
+        // Where the exception is missing, that has been reported, and the code after it is not reported as well.
         var lacksException = node.Type == TypeSymbol.Error && _state.IsReachable;
-        if (lacksException && node.Syntax is ThrowExpression { IsOperandOnLaterLine: true })
-            LosePath();
-        Visit(node.Exception);
-        _hasLostStatement |= node.Exception.Type == TypeSymbol.Nothing;
+        VisitOptional(node.Exception);
         if (lacksException)
             LosePath();
         else

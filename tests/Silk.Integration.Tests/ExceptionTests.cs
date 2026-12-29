@@ -178,10 +178,10 @@ public sealed class ExceptionTests
     }
 
     /// <summary>
-    /// The operand may be on the next line, and a line that starts with a name after a complete <c>try</c> is a statement of its own.
+    /// A line that starts with a name after a complete <c>try</c> is a statement of its own.
     /// </summary>
     [Fact]
-    public async Task NextLine_IsTheOperandOfAThrowButNotPartOfATry()
+    public async Task NextLine_IsNotPartOfATry()
     {
         var result = await RunAsync("""
             func cacth(text: String) {
@@ -191,8 +191,7 @@ public sealed class ExceptionTests
             func Main() {
                 var finaly = 1
                 try {
-                    throw
-                    FormatException("thrown")
+                    throw FormatException("thrown")
                 } catch e: FormatException {
                     Print(e.Message)
                 }
@@ -799,7 +798,7 @@ public sealed class ExceptionTests
                 try {
             {{string.Concat(Enumerable.Repeat("try {\n", 50))}}
                     throw FormatException("innermost")
-            {{string.Concat(Enumerable.Repeat("} catch e: FormatException {\n    caught++\n    throw e\n} finally {\n    left++\n}\n", 50))}}
+            {{string.Concat(Enumerable.Repeat("} catch e: FormatException {\n    caught++\n    throw\n} finally {\n    left++\n}\n", 50))}}
                 } catch e: Exception {
                     Print("${e.Message} $caught $left")
                 }
@@ -843,7 +842,7 @@ public sealed class ExceptionTests
                     try {
                         Thrower.ThrowText()
                     } catch e: Exception {
-                        throw e
+                        throw
                     }
                 } catch e: RuntimeWrappedException {
                     Print(e.WrappedException as String)

@@ -38,6 +38,12 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public ImmutableStack<LoopTarget>? LoopsAroundFinally { get; private init; }
 
     /// <summary>
+    /// Gets whether the innermost <c>catch</c> or <c>finally</c> block around this position is a <c>catch</c>, whose exception a
+    /// <c>throw</c> alone throws again (rule 6.23.1).
+    /// </summary>
+    public bool IsInCatch { get; private init; }
+
+    /// <summary>
     /// Gets the type whose members have a meaning by their names alone at this position, or
     /// <see langword="null"/> outside a type.
     /// </summary>
@@ -205,7 +211,12 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public BindingContext InLoop(LoopTarget loop) => this with { Loops = Loops.Push(loop) };
 
     /// <summary>
+    /// Creates the context of a <c>catch</c> block.
+    /// </summary>
+    public BindingContext InCatch() => this with { IsInCatch = true };
+
+    /// <summary>
     /// Creates the context of a <c>finally</c> block.
     /// </summary>
-    public BindingContext InFinally() => this with { LoopsAroundFinally = Loops };
+    public BindingContext InFinally() => this with { LoopsAroundFinally = Loops, IsInCatch = false };
 }

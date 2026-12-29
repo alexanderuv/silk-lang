@@ -50,10 +50,9 @@ func Sign(n: Int): Int {
     return sign
 }
 
-// The operand ends at the ':', and may be on the next line.
+// The operand ends at the ':'.
 func Half(n: Int): Int {
-    let even = n % 2 == 0 ? n : throw
-        ArgumentException("odd")
+    let even = n % 2 == 0 ? n : throw ArgumentException("odd")
     return n < 0 ? throw ArgumentException("negative") : even / 2
 }
 

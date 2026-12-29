@@ -543,8 +543,12 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
 
     public override object? VisitThrowExpression(ThrowExpression node)
     {
-        Append("throw ");
-        node.Expression.Accept(this);
+        Append("throw");
+        if (node.Expression is not null)
+        {
+            Append(" ");
+            node.Expression.Accept(this);
+        }
 
         return null;
     }

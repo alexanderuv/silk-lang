@@ -151,7 +151,7 @@ public sealed class EmitterExceptionTests
     /// </summary>
     [Theory]
     [InlineData("try { throw FormatException() } catch { throw TimeoutException() }", "newobj FormatException::.ctor", "throw", "pop", "newobj TimeoutException::.ctor", "throw")]
-    [InlineData("try { throw FormatException() } catch e: Exception { throw e }", "newobj FormatException::.ctor", "throw", "stloc.0", "rethrow")]
+    [InlineData("try { throw FormatException() } catch { throw }", "newobj FormatException::.ctor", "throw", "pop", "rethrow")]
     [InlineData("try { throw FormatException() } finally { GC.Collect() }", "nop", "newobj FormatException::.ctor", "throw", "call GC::Collect", "endfinally")]
     [InlineData("try { throw FormatException() } finally { }", "newobj FormatException::.ctor", "throw")]
     [InlineData("try { return } finally { }", "ret")]
@@ -164,51 +164,40 @@ public sealed class EmitterExceptionTests
         => Assert.Equal(expected, ILReader.Instructions($"func F() {{ {statements} }}\nfunc Main() {{ }}", "F"));
 
     /// <summary>
-    /// <c>rethrow</c> means the innermost handler, so it is right only where that is the one of the variable (rule 6.23.1). A <c>try</c>
-    /// block is no handler.
+    /// A <c>throw</c> alone is <c>rethrow</c>, which means the innermost handler. A <c>try</c> block is no handler.
     /// </summary>
     [Theory]
-    [InlineData("throw e")]
-    [InlineData("throw (e)")]
-    [InlineData("if e is FormatException { throw e }")]
-    [InlineData("while true { throw e }")]
-    [InlineData("let n = 1 == 2 ? 1 : throw e")]
-    [InlineData("try { let n = 1 == 2 ? 1 : throw e } catch { }")]
-    [InlineData("try { throw e } catch { }")]
-    [InlineData("try { throw e } finally { }")]
-    [InlineData("try { } catch f: Exception { throw f }")]
-    [InlineData("try { } catch f: Exception { }; throw e")]
-    [InlineData("try { } finally { }; throw e")]
-    [InlineData("try { } finally { try { } catch f: Exception { throw f } }")]
-    public void ThrowOfTheInnermostCatchVariable_IsRethrow(string statements)
+    [InlineData("throw")]
+    [InlineData("while true { throw }")]
+    [InlineData("let n = 1 == 2 ? 1 : throw")]
+    [InlineData("try { throw } catch { }")]
+    [InlineData("try { throw } finally { }")]
+    [InlineData("try { } catch { throw }")]
+    [InlineData("try { } catch { }; throw")]
+    [InlineData("try { } finally { try { } catch { throw } }")]
+    public void ThrowAlone_IsRethrow(string statements)
     {
-        var il = ILReader.MainBody($"try {{ }} catch e: Exception {{ {statements} }}");
+        var il = ILReader.MainBody($"try {{ }} catch {{ {statements} }}");
 
         Assert.Single(il, "rethrow");
         Assert.DoesNotContain("throw", il);
-        Assert.DoesNotContain(il, static instruction => instruction.StartsWith("call", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// The variable of a <c>catch</c> is thrown like any other value.
+    /// </summary>
     [Theory]
+    [InlineData("throw e")]
     [InlineData("try { } catch { throw e }")]
-    [InlineData("try { } catch f: Exception { throw e }")]
-    [InlineData("try { } catch f: Exception { try { throw e } catch { } }")]
     [InlineData("try { } finally { throw e }")]
-    [InlineData("try { } catch { let n = 1 == 2 ? 1 : throw e }")]
-    [InlineData("try { } finally { let n = 1 == 2 ? 1 : throw e }")]
-    [InlineData("try { } finally { try { throw e } catch { } }")]
-    [InlineData("try { } finally { try { } catch { }; throw e }")]
-    public void ThrowOfAnOuterCatchVariable_KeepsTheStackTraceWithACall(string statements)
+    public void ThrowOfACatchVariable_IsAPlainThrow(string statements)
     {
         var il = ILReader.MainBody($"try {{ }} catch e: Exception {{ {statements} }}");
 
-        ILReader.AssertContainsRun(il, "ldloc.0", "call ExceptionDispatchInfo::Throw", "ldnull", "throw");
+        ILReader.AssertContainsRun(il, "ldloc.0", "throw");
         Assert.DoesNotContain("rethrow", il);
+        Assert.DoesNotContain(il, static instruction => instruction.StartsWith("call", StringComparison.Ordinal));
     }
-
-    [Fact]
-    public void ThrowOfAnotherLocal_IsAPlainThrow()
-        => ILReader.AssertContainsRun(ILReader.MainBody("try { } catch e: Exception { let e = Exception(); throw e }"), "ldloc.1", "throw");
 
     [Fact]
     public void MaxStack_CoversEveryBlockOfATry()
@@ -221,7 +210,7 @@ public sealed class EmitterExceptionTests
                     Print(Add(1, 2, 3))
                 } catch e: FormatException {
                     Print(Add(1, 2, 3))
-                    throw e
+                    throw
                 } catch {
                     Print(4)
                 } finally {
@@ -229,7 +218,7 @@ public sealed class EmitterExceptionTests
                 }
             }
             """));
-        Assert.Equal(1, ILReader.MaxStack("func Main() { try { } catch e: Exception { throw e } finally { } }"));
+        Assert.Equal(1, ILReader.MaxStack("func Main() { try { } catch { throw } finally { } }"));
     }
 
     /// <summary>
@@ -248,16 +237,14 @@ public sealed class EmitterExceptionTests
     }
 
     /// <summary>
-    /// Nor does <c>rethrow</c>, or the method that throws the exception of an outer <c>catch</c>.
+    /// Nor does <c>rethrow</c>.
     /// </summary>
-    [Theory]
-    [InlineData("return 100 + (n ?? throw e)", "rethrow")]
-    [InlineData("try { return 1 } finally { Print(100 + (n ?? throw e)) }", "call ExceptionDispatchInfo::Throw", "ldnull", "throw")]
-    public void ThrowOfACatchVariable_LeavesTheOperandsBeforeItOnTheStack(string statements, params string[] expected)
+    [Fact]
+    public void ThrowAlone_LeavesTheOperandsBeforeItOnTheStack()
     {
-        var il = ILReader.Instructions($"func F(n: Int?): Int {{ try {{ return 1 }} catch e: Exception {{ {statements} }} }}\nfunc Main() {{ }}", "F");
+        var il = ILReader.Instructions("func F(n: Int?): Int { try { return 1 } catch e: Exception { return 100 + (n ?? throw) } }\nfunc Main() { }", "F");
 
-        ILReader.AssertContainsRun(il, expected);
+        Assert.Contains("rethrow", il);
         Assert.DoesNotContain("pop", il);
     }
 
@@ -475,7 +462,7 @@ public sealed class EmitterExceptionTests
     [InlineData("Add(try { 1 } catch { 2 }, try { Add(3, try { 4 } catch { 5 }) } catch { 6 })")]
     [InlineData("let x = c && try { c } catch { false } || try { c } catch { true }")]
     [InlineData("let x = if c { try { Print(1) } catch { }; 1 } else { try { 2 } catch { 3 } }")]
-    [InlineData("let x = try { Fail() } catch { 1 }; let y = try { 1 } catch e: Exception { throw e }")]
+    [InlineData("let x = try { Fail() } catch { 1 }; let y = try { 1 } catch { throw }")]
     [InlineData("let x: Int = try { Add(if true { Fail() } else { 1 }, try { Fail() } catch { 1 }) } catch { Fail() }")]
     [InlineData("let x = c ? 1 : Fail()")]
     [InlineData("let x: IComparable = c ? Fail() : 1")]

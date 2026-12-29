@@ -782,18 +782,22 @@ public sealed class CompilationTests
             in 'try': true true
             true
             caught in between: true true
-            in 'catch': true true
-            in 'catch' with a name: true true
-            in 'finally': true true
+            in 'catch': true false
+            in 'catch' with a name: true false
+            in 'finally': true false
             handled
             after another 'catch': true true
             attempt 3: true true
             through several calls: true true
-            from another variable: true false
+            with the variable: true false
             finally of the nested 'try'
             as a value in 'try': true true
-            as a value in 'catch': true true
-            as a value in 'finally': true true
+            as a value in 'catch': true false
+            as a value in 'finally': true false
+            failed
+            without a variable: true true
+            tried
+            of the nested 'catch': true true
             as a value 0: true true
             as a value 1: true true
             as a value 2: true true
@@ -3713,8 +3717,8 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 13:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.UnassignedVariable.Id} 15:12: Variable 'n' must be assigned before it is used",
                 $"{Binder.TryWithoutHandler.Id} 24:5: 'try' must be followed by a 'catch' or 'finally' block",
-                $"{Parser.ThrowWithoutException.Id} 34:9: 'throw' needs an exception",
-                $"{Binder.OnlyExceptionsCanBeThrown.Id} 40:11: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
+                $"{Binder.ThrowWithoutException.Id} 34:9: 'throw' needs an exception",
+                $"{Binder.OnlyExceptionsCanBeThrown.Id} 39:11: Only an exception can be thrown; type 'Nothing?' does not convert to 'Exception'",
             ]
         },
         {
@@ -3737,7 +3741,6 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedToken.Id} 12:26: Expected '{{', got 'when'",
                 $"{Parser.CatchAfterFinally.Id} 19:7: 'catch' must come before 'finally'",
                 $"{Binder.CaughtTypeMustBeException.Id} 24:16: The type of a 'catch' must be 'Exception' or a class derived from it, not 'Exception?'",
-                $"{Parser.ThrowWithoutException.Id} 27:9: 'throw' needs an exception",
                 $"{Binder.CatchNeverRuns.Id} 33:16: This 'catch' can never run because an earlier 'catch' handles 'Exception'",
                 $"{Binder.UndefinedIdentifier.Id} 34:15: The name 'missing' does not exist in the current context",
             ]
@@ -3777,9 +3780,11 @@ public sealed class CompilationTests
                 $"{Parser.MissingSeparator.Id} 18:20: Consecutive statements on a line must be separated by ';' or a newline",
                 $"{Parser.MissingSeparator.Id} 25:7: Consecutive statements on a line must be separated by ';' or a newline",
                 $"{Parser.MissingSeparator.Id} 31:12: Consecutive statements on a line must be separated by ';' or a newline",
-                $"{Parser.ThrowWithoutException.Id} 42:9: 'throw' needs an exception",
-                $"{Parser.ThrowWithoutException.Id} 48:9: 'throw' needs an exception",
-                $"{Binder.UndefinedFunction.Id} 56:9: The function 'Excepton' does not exist",
+                $"{Binder.ThrowWithoutException.Id} 39:16: 'throw' needs an exception",
+                $"{Binder.ThrowWithoutException.Id} 43:25: 'throw' needs an exception",
+                $"{Binder.ThrowWithoutException.Id} 45:9: 'throw' needs an exception",
+                $"{Binder.UndefinedFunction.Id} 46:9: The function 'Excepton' does not exist",
+                $"{Binder.ThrowWithoutException.Id} 54:13: 'throw' needs an exception",
                 $"{Parser.UnexpectedToken.Id} 63:8: Unexpected 'catch'",
                 $"{Parser.UnexpectedToken.Id} 70:5: Unexpected 'finally'",
                 $"{Binder.ExpressionHasNoValue.Id} 76:10: An expression of type 'Nothing' does not produce a value",
