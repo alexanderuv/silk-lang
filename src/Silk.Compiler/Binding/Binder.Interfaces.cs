@@ -7,6 +7,7 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.VisibilityRules;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
