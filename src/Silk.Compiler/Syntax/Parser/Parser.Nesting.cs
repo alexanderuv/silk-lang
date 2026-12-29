@@ -20,7 +20,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Abandons the whole top-level declaration that is being parsed, because it nests too deeply.
     /// </summary>
-    private sealed class NestingTooDeepException(string message) : AbandonedSyntaxException(message);
+    private sealed class NestingTooDeepException(Diagnostic error) : AbandonedSyntaxException(error);
 
     /// <summary>
     /// Starts a <paramref name="construct"/> one level below the current one, at the current token.
@@ -55,5 +55,5 @@ internal sealed partial class Parser
     }
 
     private NestingTooDeepException NestingTooDeep(string construct, TextSpan span)
-        => new(Report(DiagnosticDescriptors.Parser.NestingTooDeep, span, construct));
+        => new(new Diagnostic(DiagnosticDescriptors.Parser.NestingTooDeep, span, [], construct));
 }

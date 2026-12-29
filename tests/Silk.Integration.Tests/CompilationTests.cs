@@ -3120,13 +3120,7 @@ public sealed class CompilationTests
             ]
         },
         // The line break cuts off three strings, one inside the other; only the innermost is reported.
-        {
-            "errors/nested-unterminated-strings.silk",
-            [
-                $"{Lexer.UnterminatedString.Id} 2:22: Unterminated string literal",
-                $"{Parser.ExpectedToken.Id} 3:1: Expected ')', got '}}'",
-            ]
-        },
+        { "errors/nested-unterminated-strings.silk", [$"{Lexer.UnterminatedString.Id} 2:22: Unterminated string literal"] },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
         {
             "errors/struct-constructors.silk",

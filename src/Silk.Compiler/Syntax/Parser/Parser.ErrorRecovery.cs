@@ -9,8 +9,8 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax;
 
 /// <summary>
-/// Error recovery. An error anywhere in a statement, a member or a declaration is reported once and abandons the innermost
-/// one of them (<see cref="Error"/>), which becomes an error node. Parsing goes on where the next one can start
+/// Error recovery. An error anywhere in a statement, a member or a declaration abandons the innermost one of them (<see cref="Error"/>),
+/// which becomes an error node. Parsing goes on where the next one can start
 /// (<see cref="SkipToRecoveryPoint"/>). What the abandoned text was meant to be is never worked out. Where the braces of the file do not match
 /// up, the first error is the only one, and the whole file is one error node (<see cref="IsStructureUnknown"/>).
 /// </summary>
@@ -32,21 +32,23 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Abandons the construct being parsed, after its one error is reported.
+    /// Abandons the construct being parsed. What catches it reports <paramref name="error"/>, because only that knows where the construct starts.
     /// </summary>
-    private class AbandonedSyntaxException(string message) : Exception(message);
+    private class AbandonedSyntaxException(Diagnostic error) : Exception(error.Message)
+    {
+        public Diagnostic Error { get; } = error;
+    }
 
     /// <summary>
-    /// The start of the last error that was reported, or left to the lexer's own error, so that a construct that is
-    /// abandoned where one in it already failed, such as each body that the end of the file leaves open, reports nothing more there.
+    /// The start of the last error of the parser, so that a construct that is abandoned where one in it already failed, such as each body that
+    /// the end of the file leaves open, reports nothing more there.
     /// </summary>
     private int _lastErrorStart = -1;
 
     /// <summary>
-    /// Where the errors of the lexer start. The parser recovers from its own errors there as from any other,
-    /// but does not report them.
+    /// Where the lexer found an error, in source order.
     /// </summary>
-    private readonly HashSet<int> _lexerErrorStarts = [];
+    private ImmutableArray<int> _lexerErrorStarts = [];
 
     /// <summary>
     /// Whether the file has an error and its braces do not match up. What the code after the error belongs to is not known then.
@@ -54,24 +56,41 @@ internal sealed partial class Parser
     private bool IsStructureUnknown => _diagnostics.HasErrors && Brackets.HasUnmatchedBrace;
 
     /// <summary>
-    /// Reports <paramref name="descriptor"/> at the current token and returns the exception
-    /// that abandons the statement or declaration around it. Call sites throw it.
+    /// Returns the exception that abandons the statement or declaration around the current token, with <paramref name="descriptor"/> as its
+    /// error. Call sites throw it.
     /// </summary>
     private AbandonedSyntaxException Error(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-        => new(Report(descriptor, Current.Span, args));
+        => new(new Diagnostic(descriptor, Current.Span, [], args));
 
     /// <summary>
-    /// Reports a parser diagnostic at <paramref name="span"/>, unless the parser or the lexer already
-    /// reported one at its start or the structure of the file is unknown, and returns its formatted message.
+    /// Reports an error at <paramref name="span"/>, which is all of the text that is broken, and returns its formatted message.
     /// </summary>
     private string Report(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
     {
-        var isReported = span.Start == _lastErrorStart || _lexerErrorStarts.Contains(span.Start) || IsStructureUnknown;
-        _lastErrorStart = span.Start;
-        if (isReported)
-            return new Diagnostic(descriptor, span, [], args).Message;
+        var error = new Diagnostic(descriptor, span, [], args);
+        Report(error, span.Start);
+        return error.Message;
+    }
 
-        return _diagnostics.Report(descriptor, span, args).Message;
+    /// <summary>
+    /// Reports <paramref name="error"/>, which abandons the construct that starts at <paramref name="start"/>, unless it may follow from
+    /// another one: from one at the same place, from one of the lexer in the construct or before it on its line, or from any if the
+    /// structure of the file is unknown.
+    /// </summary>
+    private void Report(Diagnostic error, int start)
+    {
+        var startOfLine = start - (_lexer.Source.GetLineAndColumn(start).Column - 1);
+        if (_lastErrorStart == error.Span.Start || HasLexerErrorIn(startOfLine, error.Span.Start) || IsStructureUnknown)
+            return;
+
+        _lastErrorStart = error.Span.Start;
+        _diagnostics.Add(error);
+    }
+
+    private bool HasLexerErrorIn(int start, int end)
+    {
+        var index = _lexerErrorStarts.BinarySearch(start);
+        return index >= 0 || ~index < _lexerErrorStarts.Length && _lexerErrorStarts[~index] <= end;
     }
 
     /// <summary>
@@ -87,6 +106,7 @@ internal sealed partial class Parser
         catch (AbandonedSyntaxException abandoned) when (!AbandonsWholeDeclaration(abandoned))
         {
             _nesting = nesting;
+            Report(abandoned.Error, _tokens[start].Span.Start);
             SkipToRecoveryPoint(start, RecoveryScope.Statement);
             return AbandonedStatement(start, abandoned.Message);
         }
@@ -118,6 +138,7 @@ internal sealed partial class Parser
         catch (AbandonedSyntaxException abandoned) when (scope == RecoveryScope.TopLevel || !AbandonsWholeDeclaration(abandoned))
         {
             _nesting = nesting;
+            Report(abandoned.Error, _tokens[start].Span.Start);
             SkipToRecoveryPoint(start, scope);
             return ErrorNodeFrom(start, abandoned.Message);
         }
@@ -127,7 +148,7 @@ internal sealed partial class Parser
     /// Whether <paramref name="error"/> abandons the whole declaration at the top level: nothing in it can be placed if the structure of the
     /// file is unknown, and after code that nests too deeply, each line that follows would nest too deeply as well.
     /// </summary>
-    private bool AbandonsWholeDeclaration(AbandonedSyntaxException error) => IsStructureUnknown || error is NestingTooDeepException;
+    private bool AbandonsWholeDeclaration(AbandonedSyntaxException error) => Brackets.HasUnmatchedBrace || error is NestingTooDeepException;
 
     /// <summary>
     /// Skips a run of tokens that starts no declaration or member, as one error node with

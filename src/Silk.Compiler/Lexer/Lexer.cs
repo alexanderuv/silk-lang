@@ -188,6 +188,10 @@ internal sealed class Lexer(SourceText source)
         {
             (kind, value) = ScanCharacter();
         }
+        else if (Current == '/' && Peek() == '*')
+        {
+            kind = ScanUnterminatedBlockComment();
+        }
         else
         {
             kind = ScanOperatorOrPunctuation();
@@ -457,6 +461,10 @@ internal sealed class Lexer(SourceText source)
         {
             (kind, value) = ScanCharacter();
         }
+        else if (Current == '/' && Peek() == '*')
+        {
+            kind = ScanUnterminatedBlockComment();
+        }
         else
         {
             kind = ScanOperatorOrPunctuation();
@@ -521,11 +529,7 @@ internal sealed class Lexer(SourceText source)
             {
                 ScanLineComment(trivia);
             }
-            else if (Current == '/' && Peek() == '*')
-            {
-                ScanBlockComment(trivia);
-            }
-            else
+            else if (!(Current == '/' && Peek() == '*' && TryScanBlockComment(trivia)))
             {
                 break;
             }
@@ -545,7 +549,11 @@ internal sealed class Lexer(SourceText source)
         trivia.Add(new SyntaxTrivia(SyntaxTriviaKind.SingleLineComment, new TextSpan(start, _position - start)));
     }
 
-    private void ScanBlockComment(ImmutableArray<SyntaxTrivia>.Builder trivia)
+    /// <summary>
+    /// Scans a block comment. One that the file ends in is left where it is: it hides the rest of the file, so it is
+    /// a token (<see cref="ScanUnterminatedBlockComment"/>), which the parser cannot miss.
+    /// </summary>
+    private bool TryScanBlockComment(ImmutableArray<SyntaxTrivia>.Builder trivia)
     {
         var start = _position;
         _position += 2; // Skip /*
@@ -576,10 +584,19 @@ internal sealed class Lexer(SourceText source)
 
         if (depth > 0 && IsAtEnd)
         {
-            ReportUnterminatedBlockComment(new TextSpan(start, _position - start));
+            _position = start;
+            return false;
         }
 
         trivia.Add(new SyntaxTrivia(SyntaxTriviaKind.MultiLineComment, new TextSpan(start, _position - start)));
+        return true;
+    }
+
+    private TokenKind ScanUnterminatedBlockComment()
+    {
+        Diagnostics.Report(DiagnosticDescriptors.Lexer.UnterminatedBlockComment, TextSpan.FromBounds(_position, Source.Length));
+        _position = Source.Length;
+        return TokenKind.Invalid;
     }
 
     private (TokenKind Kind, object? Value) ScanIdentifierOrKeyword()
@@ -1141,11 +1158,6 @@ internal sealed class Lexer(SourceText source)
 
         _lastCutOff = _position;
         Diagnostics.Report(DiagnosticDescriptors.Lexer.UnterminatedString, span);
-    }
-
-    private void ReportUnterminatedBlockComment(TextSpan span)
-    {
-        Diagnostics.Report(DiagnosticDescriptors.Lexer.UnterminatedBlockComment, span);
     }
 
     private void ReportNumericOverflow(TextSpan span, string text, string typeName)

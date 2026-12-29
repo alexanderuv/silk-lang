@@ -236,24 +236,15 @@ public sealed class ParserDiagnosticTests
     }
 
     [Fact]
-    public void InterpolationCutOffByAStringInsideIt_IsDescribedAsTheEndOfTheString()
+    public void InterpolationCutOffByAStringInsideIt_IsOneError()
     {
         const string source = "func F() = \"${(1 + \"a\nfunc G() = 1";
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         parser.Parse();
 
-        // The inner string is reported at its content, and the missing ')' at the line break.
-        Assert.Collection(
-            parser.Diagnostics,
-            d =>
-            {
-                Assert.Equal("Unterminated string literal", d.Message);
-                Assert.Equal(new TextSpan(source.IndexOf('a', StringComparison.Ordinal), 1), d.Span);
-            },
-            d =>
-            {
-                Assert.Equal("Expected ')', got end of string", d.Message);
-                Assert.Equal(new TextSpan(source.IndexOf('\n', StringComparison.Ordinal), 0), d.Span);
-            });
+        // The inner string is reported at its content.
+        var error = Assert.Single(parser.Diagnostics);
+        Assert.Equal("Unterminated string literal", error.Message);
+        Assert.Equal(new TextSpan(source.IndexOf('a', StringComparison.Ordinal), 1), error.Span);
     }
 }
