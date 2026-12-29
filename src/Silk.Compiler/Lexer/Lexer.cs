@@ -1,4 +1,3 @@
-using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
@@ -32,77 +31,6 @@ internal sealed class Lexer(SourceText source)
     /// is raw, and so may span lines.
     /// </summary>
     private readonly record struct Interpolation(int BraceDepth, bool InRawString);
-
-    private static readonly FrozenDictionary<string, TokenKind> HardKeywords = new Dictionary<string, TokenKind>(StringComparer.Ordinal)
-    {
-        ["abstract"] = TokenKind.AbstractKeyword,
-        ["as"] = TokenKind.AsKeyword,
-        ["break"] = TokenKind.BreakKeyword,
-        ["catch"] = TokenKind.CatchKeyword,
-        ["class"] = TokenKind.ClassKeyword,
-        ["const"] = TokenKind.ConstKeyword,
-        ["continue"] = TokenKind.ContinueKeyword,
-        ["do"] = TokenKind.DoKeyword,
-        ["else"] = TokenKind.ElseKeyword,
-        ["enum"] = TokenKind.EnumKeyword,
-        ["false"] = TokenKind.FalseKeyword,
-        ["final"] = TokenKind.FinalKeyword,
-        ["finally"] = TokenKind.FinallyKeyword,
-        ["for"] = TokenKind.ForKeyword,
-        ["func"] = TokenKind.FuncKeyword,
-        ["get"] = TokenKind.GetKeyword,
-        ["if"] = TokenKind.IfKeyword,
-        ["import"] = TokenKind.ImportKeyword,
-        ["in"] = TokenKind.InKeyword,
-        ["init"] = TokenKind.InitKeyword,
-        ["interface"] = TokenKind.InterfaceKeyword,
-        ["internal"] = TokenKind.InternalKeyword,
-        ["is"] = TokenKind.IsKeyword,
-        ["let"] = TokenKind.LetKeyword,
-        ["local"] = TokenKind.LocalKeyword,
-        ["mutating"] = TokenKind.MutatingKeyword,
-        ["namespace"] = TokenKind.NamespaceKeyword,
-        ["null"] = TokenKind.NullKeyword,
-        ["object"] = TokenKind.ObjectKeyword,
-        ["open"] = TokenKind.OpenKeyword,
-        ["operator"] = TokenKind.OperatorKeyword,
-        ["out"] = TokenKind.OutKeyword,
-        ["override"] = TokenKind.OverrideKeyword,
-        ["private"] = TokenKind.PrivateKeyword,
-        ["protected"] = TokenKind.ProtectedKeyword,
-        ["public"] = TokenKind.PublicKeyword,
-        ["ref"] = TokenKind.RefKeyword,
-        ["return"] = TokenKind.ReturnKeyword,
-        ["sealed"] = TokenKind.SealedKeyword,
-        ["self"] = TokenKind.SelfKeyword,
-        ["set"] = TokenKind.SetKeyword,
-        ["stackalloc"] = TokenKind.StackallocKeyword,
-        ["struct"] = TokenKind.StructKeyword,
-        ["subscript"] = TokenKind.SubscriptKeyword,
-        ["super"] = TokenKind.SuperKeyword,
-        ["throw"] = TokenKind.ThrowKeyword,
-        ["true"] = TokenKind.TrueKeyword,
-        ["try"] = TokenKind.TryKeyword,
-        ["var"] = TokenKind.VarKeyword,
-        ["when"] = TokenKind.WhenKeyword,
-        ["where"] = TokenKind.WhereKeyword,
-        ["while"] = TokenKind.WhileKeyword,
-    }.ToFrozenDictionary(StringComparer.Ordinal);
-
-    private static readonly FrozenDictionary<string, TokenKind> SoftKeywords = new Dictionary<string, TokenKind>(StringComparer.Ordinal)
-    {
-        ["by"] = TokenKind.ByKeyword,
-        ["extension"] = TokenKind.ExtensionKeyword,
-        ["field"] = TokenKind.FieldKeyword,
-        ["infix"] = TokenKind.InfixKeyword,
-        ["it"] = TokenKind.ItKeyword,
-        ["vararg"] = TokenKind.VarargKeyword,
-    }.ToFrozenDictionary(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Gets whether <paramref name="name"/> is a hard keyword, which is a name only in backticks.
-    /// </summary>
-    public static bool IsHardKeyword(string name) => HardKeywords.ContainsKey(name);
 
     /// <summary>
     /// Gets the source text being lexed.
@@ -273,7 +201,7 @@ internal sealed class Lexer(SourceText source)
             end++;
 
         var name = Source.Text[position..end];
-        return name != "self" && IsHardKeyword(name) ? null : name;
+        return name != "self" && Keywords.IsHard(name) ? null : name;
     }
 
     /// <summary>
@@ -608,13 +536,7 @@ internal sealed class Lexer(SourceText source)
 
         var text = Source.Text[start.._position];
 
-        if (HardKeywords.TryGetValue(text, out var hardKind))
-            return (hardKind, text);
-
-        if (SoftKeywords.TryGetValue(text, out var softKind))
-            return (softKind, text);
-
-        return (TokenKind.Identifier, text);
+        return (Keywords.KindOf(text) ?? TokenKind.Identifier, text);
     }
 
     /// <summary>

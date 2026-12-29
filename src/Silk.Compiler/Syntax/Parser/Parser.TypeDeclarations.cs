@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -504,7 +503,7 @@ internal sealed partial class Parser
 
         SyntaxNode member = Current.Kind switch
         {
-            var kind when !IsKeywordIn(RecoveryScope.TypeMember, kind, owner) => throw Expected(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
+            var kind when !CanBeIn(owner, kind) => throw Expected(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
             TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers, isMember: true),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers, isMember: true),
             TokenKind.InitKeyword => ParseInitializer(modifiers),
@@ -515,7 +514,7 @@ internal sealed partial class Parser
             TokenKind.ObjectKeyword => ParseObjectDeclaration(modifiers),
             TokenKind.ExtensionKeyword => ParseExtensionDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
-            _ => throw new UnreachableException("Every keyword of a member has its own case."),
+            _ => throw Expected(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
         };
         LeaveNested(outer);
         return member;

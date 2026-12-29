@@ -42,66 +42,6 @@ internal static partial class TokenSpelling
         TokenKind.InterpolationStart => "'${'",
         TokenKind.InterpolationEnd => "'}'",
 
-        TokenKind.AbstractKeyword => "'abstract'",
-        TokenKind.AsKeyword => "'as'",
-        TokenKind.BreakKeyword => "'break'",
-        TokenKind.CatchKeyword => "'catch'",
-        TokenKind.ClassKeyword => "'class'",
-        TokenKind.ConstKeyword => "'const'",
-        TokenKind.ContinueKeyword => "'continue'",
-        TokenKind.DoKeyword => "'do'",
-        TokenKind.ElseKeyword => "'else'",
-        TokenKind.EnumKeyword => "'enum'",
-        TokenKind.FalseKeyword => "'false'",
-        TokenKind.FinalKeyword => "'final'",
-        TokenKind.FinallyKeyword => "'finally'",
-        TokenKind.ForKeyword => "'for'",
-        TokenKind.FuncKeyword => "'func'",
-        TokenKind.GetKeyword => "'get'",
-        TokenKind.IfKeyword => "'if'",
-        TokenKind.ImportKeyword => "'import'",
-        TokenKind.InKeyword => "'in'",
-        TokenKind.InitKeyword => "'init'",
-        TokenKind.InterfaceKeyword => "'interface'",
-        TokenKind.InternalKeyword => "'internal'",
-        TokenKind.IsKeyword => "'is'",
-        TokenKind.LetKeyword => "'let'",
-        TokenKind.LocalKeyword => "'local'",
-        TokenKind.MutatingKeyword => "'mutating'",
-        TokenKind.NamespaceKeyword => "'namespace'",
-        TokenKind.NullKeyword => "'null'",
-        TokenKind.ObjectKeyword => "'object'",
-        TokenKind.OpenKeyword => "'open'",
-        TokenKind.OperatorKeyword => "'operator'",
-        TokenKind.OutKeyword => "'out'",
-        TokenKind.OverrideKeyword => "'override'",
-        TokenKind.PrivateKeyword => "'private'",
-        TokenKind.ProtectedKeyword => "'protected'",
-        TokenKind.PublicKeyword => "'public'",
-        TokenKind.RefKeyword => "'ref'",
-        TokenKind.ReturnKeyword => "'return'",
-        TokenKind.SealedKeyword => "'sealed'",
-        TokenKind.SelfKeyword => "'self'",
-        TokenKind.SetKeyword => "'set'",
-        TokenKind.StackallocKeyword => "'stackalloc'",
-        TokenKind.StructKeyword => "'struct'",
-        TokenKind.SubscriptKeyword => "'subscript'",
-        TokenKind.SuperKeyword => "'super'",
-        TokenKind.ThrowKeyword => "'throw'",
-        TokenKind.TrueKeyword => "'true'",
-        TokenKind.TryKeyword => "'try'",
-        TokenKind.VarKeyword => "'var'",
-        TokenKind.WhenKeyword => "'when'",
-        TokenKind.WhereKeyword => "'where'",
-        TokenKind.WhileKeyword => "'while'",
-
-        TokenKind.ByKeyword => "'by'",
-        TokenKind.ExtensionKeyword => "'extension'",
-        TokenKind.FieldKeyword => "'field'",
-        TokenKind.InfixKeyword => "'infix'",
-        TokenKind.ItKeyword => "'it'",
-        TokenKind.VarargKeyword => "'vararg'",
-
         TokenKind.Plus => "'+'",
         TokenKind.Minus => "'-'",
         TokenKind.Star => "'*'",
@@ -133,7 +73,9 @@ internal static partial class TokenSpelling
         TokenKind.Semicolon => "';'",
         TokenKind.At => "'@'",
 
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The token kind has no spelling."),
+        _ => Keywords.TextOf(kind) is { } keyword
+            ? $"'{keyword}'"
+            : throw new ArgumentOutOfRangeException(nameof(kind), kind, "The token kind has no spelling."),
     };
 
     /// <summary>
@@ -168,5 +110,5 @@ internal static partial class TokenSpelling
     /// itself everywhere else.
     /// </summary>
     public static string InCode(string name)
-        => Word.Replace(name, static word => Lexer.Lexer.IsHardKeyword(word.Value) ? $"`{word.Value}`" : word.Value);
+        => Word.Replace(name, static word => Keywords.IsHard(word.Value) ? $"`{word.Value}`" : word.Value);
 }
