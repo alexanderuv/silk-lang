@@ -200,7 +200,7 @@ public sealed class BinderAssignmentTests
             }
             func Main() { }
             """,
-            ["SILK2014 4:24: The type 'Shap' could not be found", .. errors]);
+            ["SILK2014 4:24: The type 'Shap' could not be found\n4:24: Did you mean 'Shape'?", .. errors]);
 
     [Fact]
     public void ValueAssignedToAnUnknownName_StillReportsItsOwnErrors()

@@ -73,6 +73,18 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     }
 
     /// <summary>
+    /// Gets the names of the members and nested types that <paramref name="type"/> has or inherits, in any order. The code may not be able
+    /// to use all of them.
+    /// </summary>
+    public IEnumerable<string> NamesOf(NamedType type)
+        => types.HierarchyOf(type)
+            .SelectMany(static declaring => declaring.Type is DeclaredTypeSymbol declared ? (IEnumerable<NamedTypeSymbol>)[declared] : declaring.Levels.SelectMany(static level => level))
+            .Concat(type.InheritingType?.AllInterfaces ?? [])
+            .Append(core.Object)
+            .SelectMany(static declaring => declaring.NamesOfMembers)
+            .Concat(NumericConversion.NamesFor(type.Type));
+
+    /// <summary>
     /// Gets whether <paramref name="declaring"/>, which <paramref name="type"/> is or derives from, has a public method
     /// <paramref name="name"/> that <paramref name="type"/> does not only have through the interface.
     /// </summary>

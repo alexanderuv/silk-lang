@@ -306,6 +306,12 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public override IEnumerable<ValueSymbol> InstanceMembers => _methods.Concat<ValueSymbol>(Properties);
 
     /// <inheritdoc/>
+    public override IEnumerable<string> NamesOfMembers
+        => InstanceMembers.Concat(CommonMethods).Concat(StaticMethodsOfAny).Select(static member => member.Name)
+            .Concat(Declaration.NamesOfMembers)
+            .Concat(Declaration.Members.OfType<TypeDeclaration>().Select(static nested => nested.Name.Value).OfType<string>());
+
+    /// <inheritdoc/>
     public override IEnumerable<ValueSymbol> ExplicitMembers => _explicitMethods.Concat<ValueSymbol>(_explicitProperties);
 
     /// <summary>

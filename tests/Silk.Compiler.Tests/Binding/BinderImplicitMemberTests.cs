@@ -104,7 +104,7 @@ public sealed class BinderImplicitMemberTests
         => AssertStatementErrors(statement, $"SILK2183 {position}: Nothing here says which type '.{name}' is a member of; write the type before the '.'");
 
     [Theory]
-    [InlineData("let x: DayOfWeek = .Mondy", "SILK2065 8:21: The type 'DayOfWeek' has no member named 'Mondy'")]
+    [InlineData("let x: DayOfWeek = .Mondy", "SILK2065 8:21: The type 'DayOfWeek' has no member named 'Mondy'\n8:21: Did you mean 'Monday'?")]
     [InlineData("let x: Any = .Monday", "SILK2065 8:15: The type 'Any' has no member named 'Monday'")]
     [InlineData("let x: Int = .init(5)", "SILK2065 8:15: The type 'Int' has no member named 'init'")]
     [InlineData("let x: Int = .self", "SILK2065 8:15: The type 'Int' has no member named 'self'")]
@@ -112,7 +112,7 @@ public sealed class BinderImplicitMemberTests
     [InlineData("let x: String = .ToString()", "SILK2067 8:18: 'String.ToString' is not static; use it through a value of type 'String'")]
     [InlineData("let x: Int = .MaxValue()", "SILK2058 8:15: 'MaxValue' is a constant of type 'Int' and cannot be called")]
     [InlineData("when d { .Foo -> 1 }", "SILK2065 8:11: The type 'DayOfWeek' has no member named 'Foo'")]
-    [InlineData("One(.Mondy, 1)", "SILK2065 8:6: The type 'DayOfWeek' has no member named 'Mondy'")]
+    [InlineData("One(.Mondy, 1)", "SILK2065 8:6: The type 'DayOfWeek' has no member named 'Mondy'\n8:6: Did you mean 'Monday'?")]
     public void MemberThatTheTypeDoesNotHave_IsAnError(string statement, string expected)
         => AssertStatementErrors(statement, expected);
 

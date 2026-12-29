@@ -100,8 +100,9 @@ internal sealed partial class Binder
             return;
         }
 
-        _diagnostics.Report(
-            DiagnosticDescriptors.Binder.ImportNotFound, parts[known].Span, import.Name.FullName, string.Join('.', names[..(known + 1)]));
+        var (span, name) = (parts[known].Span, names[known]);
+        var notes = type is null ? NotesOnSimilarIn(string.Join('.', names[..known]), span, name) : [];
+        _diagnostics.Report(DiagnosticDescriptors.Binder.ImportNotFound, span, notes, import.Name.FullName, string.Join('.', names[..(known + 1)]));
     }
 
     /// <summary>

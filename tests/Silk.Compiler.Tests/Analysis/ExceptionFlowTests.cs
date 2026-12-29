@@ -298,10 +298,10 @@ public sealed class ExceptionFlowTests
         => AssertIn(statements, [$"SILK2002 {call}: The function 'Fial' does not exist", .. others]);
 
     [Theory]
-    [InlineData("if c { return 1 }; Environment.Exitt(1)", "SILK2065 2:32: The type 'Environment' has no member named 'Exitt'")]
+    [InlineData("if c { return 1 }; Environment.Exitt(1)", "SILK2065 2:32: The type 'Environment' has no member named 'Exitt'\n2:32: Did you mean 'Exit'?")]
     [InlineData("let x: Int; if c { x = 1 } else { e.Dei() }; return x", "SILK2065 2:37: The type 'E' has no member named 'Dei'")]
     [InlineData("if c { return 1 }; let Environment = 1; Environment.Exit(1)", "SILK2250 2:53: The type 'Int' has no member named 'Exit'; 'Environment' is a value here, not a type")]
-    [InlineData("if c { return 1 }; Enviroment.Exit(1)", "SILK2001 2:20: The name 'Enviroment' does not exist in the current context")]
+    [InlineData("if c { return 1 }; Enviroment.Exit(1)", "SILK2001 2:20: The name 'Enviroment' does not exist in the current context\n2:20: Did you mean 'Environment'?")]
     [InlineData("(maybe ?? lgger).Fail(\"x\")", "SILK2001 2:11: The name 'lgger' does not exist in the current context")]
     [InlineData("(e as Lgger).Fail(\"x\")", "SILK2014 2:7: The type 'Lgger' could not be found")]
     public void CallOfAMemberOfSomethingNonexistent_IsTheOnlyErrorOfItsFunction(string statements, params string[] expected) => AssertWithMembers(statements, expected);

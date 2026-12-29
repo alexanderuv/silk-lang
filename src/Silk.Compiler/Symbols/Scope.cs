@@ -144,6 +144,36 @@ internal abstract class Scope(Scope? parent = null)
         => _values.GetValueOrDefault(name, []);
 
     /// <summary>
+    /// Gets the names of the values that code in this scope can look up here and further out, in any order.
+    /// </summary>
+    public IEnumerable<string> NamesOfValues
+    {
+        get
+        {
+            for (var scope = this; scope is not null; scope = scope.ParentOfValues)
+            {
+                foreach (var name in scope._values.Keys)
+                    yield return name;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the names of the types that this scope and those further out declare, in any order.
+    /// </summary>
+    public IEnumerable<string> NamesOfTypes
+    {
+        get
+        {
+            for (var scope = this; scope is not null; scope = scope.Parent)
+            {
+                foreach (var name in scope._types.Keys)
+                    yield return name;
+            }
+        }
+    }
+
+    /// <summary>
     /// Attempts to declare <paramref name="value"/> in this scope's value namespace.
     /// Returns false if a value of the same name is already declared here.
     /// </summary>

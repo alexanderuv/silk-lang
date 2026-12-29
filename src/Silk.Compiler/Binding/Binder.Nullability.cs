@@ -628,7 +628,7 @@ internal sealed partial class Binder
             var present = PresentOf(receiver, target);
             check(present);
             return present;
-        });
+        }, mayReport: true);
 
         // An error that is further right, such as one about a member of the member, is another question.
         if (trial.Diagnostics.FirstOrDefault(error => error.Severity == DiagnosticSeverity.Error

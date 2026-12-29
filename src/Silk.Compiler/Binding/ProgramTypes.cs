@@ -766,6 +766,24 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
             || (Namespace.StartsWith(@namespace, StringComparison.Ordinal) && Namespace[@namespace.Length] == '.');
 
     /// <summary>
+    /// Gets the names of the types and namespaces in <paramref name="namespace"/>, in any order.
+    /// </summary>
+    public IEnumerable<string> NamesIn(string @namespace)
+    {
+        var own = @namespace == Namespace
+            ? InOrder.Where(static type => type.DeclaringType is null).Select(static type => type.Name)
+            : new[] { ReferenceSet.FindNameIn(@namespace, Namespace) }.OfType<string>();
+        return own.Concat(core.References.NamesIn(@namespace));
+    }
+
+    /// <summary>
+    /// Gets the names that may mean a type or namespace alone in <paramref name="scope"/>, in any order, without those that the types around
+    /// it inherit.
+    /// </summary>
+    public IEnumerable<string> NamesOfTypes(Scope scope)
+        => scope.NamesOfTypes.Append(TypeSymbol.Nothing.Name).Concat(_importedTypes.Keys).Concat(OpenNamespaces.Append("").SelectMany(NamesIn));
+
+    /// <summary>
     /// Finds the type <paramref name="name"/> of <paramref name="namespace"/>, whatever number of
     /// type parameters it has: one that the program declares, or else a public one of the
     /// references. It is erroneous if its declaration in the program failed.
@@ -784,14 +802,19 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     /// <paramref name="scope"/>.
     /// </summary>
     public TypeNameLookup LookUpTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
+        => LookUpTypeInPlaceOf(syntax, [.. names.Select(static name => name.Text)], names.Any(static name => name.TypeArguments is not null), scope);
+
+    /// <summary>
+    /// Finds what <paramref name="parts"/>, outermost first, would mean in place of <paramref name="syntax"/>.
+    /// </summary>
+    public TypeNameLookup LookUpTypeInPlaceOf(TypeSyntax syntax, string[] parts, bool hasTypeArguments, Scope scope)
     {
         // This can resolve an import or a header that was put off. What is wrong with that one is among the results for the checks.
-        string[] parts = [.. names.Select(static name => name.Text)];
         var first = LookUpType(parts[0], scope);
         var (types, next) = FindTypeByName(parts, first, scope);
         if (types is [.., { Type: var closest }] && closest == TypeSymbol.Error)
             return first is { IsWaiting: true } ? new TypeNameLookup.Pending() : new TypeNameLookup.Unknown();
-        if (names.Any(static name => name.TypeArguments is not null))
+        if (hasTypeArguments)
             return new TypeNameLookup.Generic();
 
         for (var i = 1; i < types.Length; i++)

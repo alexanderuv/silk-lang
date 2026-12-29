@@ -559,7 +559,10 @@ internal sealed partial class Binder
             var name = LabelName(labelToken);
             target = context.Loops.FirstOrDefault(loop => loop.Name == name);
             if (target is null)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownLoopLabel, labelToken.Span, name);
+            {
+                var notes = NotesOnSimilar(labelToken.Span, name, context.Loops.Select(static loop => loop.Name).OfType<string>());
+                _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownLoopLabel, labelToken.Span, notes, name);
+            }
         }
 
         if (target is not null && context.LoopsAroundFinally?.Contains(target) == true)

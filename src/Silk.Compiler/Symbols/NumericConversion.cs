@@ -36,6 +36,11 @@ internal sealed class NumericConversion : FunctionSymbol
     public static string NameFor(TypeSymbol target) => $"To{target.Name}";
 
     /// <summary>
+    /// Gets the names of the conversion members of <paramref name="source"/>.
+    /// </summary>
+    public static IEnumerable<string> NamesFor(TypeSymbol source) => source.IsNumeric ? Targets.Keys : [];
+
+    /// <summary>
     /// Finds the conversion member <paramref name="name"/> of <paramref name="source"/>.
     /// </summary>
     /// <returns>The member, or <see langword="null"/> if it is not one or the type is not numeric.</returns>

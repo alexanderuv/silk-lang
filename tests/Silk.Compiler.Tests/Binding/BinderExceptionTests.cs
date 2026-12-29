@@ -303,7 +303,7 @@ public sealed class BinderExceptionTests
         AssertErrors("func F() {\nthrow\nG()\n}\nfunc G() = if true {\nPrint(missing)\n}\nfunc Main() { }",
             "SILK2375 2:1: 'throw' needs an exception", "SILK2001 6:7: The name 'missing' does not exist in the current context");
         AssertErrorsIn("throw\nPrint(missing)", "SILK2375 2:1: 'throw' needs an exception", "SILK2001 3:7: The name 'missing' does not exist in the current context");
-        AssertErrorsIn("throw\nExcepton(\"a\")", "SILK2375 2:1: 'throw' needs an exception", "SILK2002 3:1: The function 'Excepton' does not exist");
+        AssertErrorsIn("throw\nExcepton(\"a\")", "SILK2375 2:1: 'throw' needs an exception", "SILK2002 3:1: The function 'Excepton' does not exist\n3:1: Did you mean 'Exception'?");
         AssertErrorsIn("let n: Int\nthrow\nPrint(n)", "SILK2375 3:1: 'throw' needs an exception");
         AssertErrorsIn("let n: Int\nif c {\nthrow\nPrint(1)\n}\nreturn n", "SILK2375 4:1: 'throw' needs an exception");
     }

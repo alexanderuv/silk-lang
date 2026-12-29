@@ -212,7 +212,7 @@ internal sealed partial class Binder
     /// </summary>
     private Diagnostic MissingMemberError(MissingMember reason, in MemberUse use) => reason switch
     {
-        MissingMember.NotFound => UnknownMemberError(use.Type, use.Name, use.Span),
+        MissingMember.NotFound => UnknownMemberError(use),
         MissingMember.OfOtherKind { IsStatic: var isStatic } => WrongKindError(use.Name, use.Span, use.Type, !isStatic, use.Context),
         MissingMember.Inaccessible { Member: var member, Site: var site } => InaccessibleError(use.Span, use.Name, member, site),
         MissingMember.Unusable { Declaring: var declaring, Name: var name, Obstacle: var obstacle } => ObstacleError(use.Span, declaring, name, obstacle),
@@ -703,14 +703,27 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the error that <paramref name="type"/> has no member <paramref name="name"/> for the code at <paramref name="span"/>, and,
+    /// Gets the error that the type has no member of the name that <paramref name="use"/> gives, and,
     /// where the type or namespace that has it is hidden by the value before the dot, that the name there means the value.
     /// A type that shares its simple name with the value has its full name in that message.
     /// </summary>
-    private static Diagnostic UnknownMemberError(NamedType type, string name, TextSpan span)
-        => type.HiddenByValue is var (hiddenName, kind)
-            ? new(DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue, span, notes: [], type.Name == hiddenName ? type.FullName : type.Name, name, hiddenName, kind)
-            : new(DiagnosticDescriptors.Binder.UnknownMember, span, notes: [], type.Name, name);
+    private Diagnostic UnknownMemberError(MemberUse use)
+    {
+        var (type, name, span, isStatic, context) = use;
+        if (type.HiddenByValue is var (hiddenName, kind))
+            return new(DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue, span, notes: [], type.Name == hiddenName ? type.FullName : type.Name, name, hiddenName, kind);
+
+        // A smart cast has the members of several types.
+        NamedType[] types = [type, .. type.Receiver is { } receiver ? AsEachType(receiver).Skip(1).Select(typed => NamedTypeOf(typed.Type.NonNullable)) : []];
+        var notes = NotesOnSimilar(
+            span,
+            name,
+            types.Append(type.NamedByValue ?? type).SelectMany(_members.NamesOf),
+            other => types.Any(each => _members.LookUpMemberOfType(each, other, isStatic, context.Scope) is not MemberLookup.Missing)
+                || isStatic && _types.FindNestedType(type, other, context.Scope) is not null
+                || type.NamedByValue is { } named && IsUsedThroughType(named, other, context.Scope));
+        return new(DiagnosticDescriptors.Binder.UnknownMember, span, notes, type.Name, name);
+    }
 
     /// <summary>
     /// Reports that no program can use <paramref name="member"/> of <paramref name="type"/>.

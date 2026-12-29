@@ -2005,8 +2005,9 @@ internal sealed partial class Binder : IMembersFromInterfaces
             {
                 case ArgumentMappingErrorKind.UnknownName:
                     var named = arguments[error.ArgumentIndex];
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownArgumentName, named.Name?.Span ?? named.Span,
-                        function.DisplayName, names[error.ArgumentIndex] ?? "");
+                    var (at, written) = (named.Name?.Span ?? named.Span, names[error.ArgumentIndex] ?? "");
+                    var notes = NotesOnSimilar(at, written, function.Parameters.Select(static parameter => parameter.Name));
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownArgumentName, at, notes, function.DisplayName, written);
                     break;
                 case ArgumentMappingErrorKind.ParameterAlreadyGiven:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.ParameterAlreadyGiven, arguments[error.ArgumentIndex].Span,
