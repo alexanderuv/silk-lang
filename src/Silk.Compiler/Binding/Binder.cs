@@ -21,16 +21,8 @@ internal sealed partial class Binder
 {
     // The diagnostics of the program that are not in _bodies: those about declarations.
     private readonly DiagnosticBag _programDiagnostics = new();
-    // Where diagnostics are reported now: the program's bag, that of the body that is being bound, or the discarded one of a trial binding.
-    private DiagnosticBag _diagnostics;
     // Each body or initializer that is bound, with what is reported about it (see BindBody).
     private readonly List<(SyntaxNode Code, DiagnosticBag Diagnostics)> _bodies = [];
-    // How many trial bindings enclose the binding in progress.
-    private int _trialDepth;
-    // Trial bindings of call arguments, by argument and how it is used. An argument binds
-    // the same wherever it is bound from, so nested calls do not repeat their trials for
-    // every trial of the calls around them.
-    private Dictionary<(Argument Argument, ExpressionUse Use), ArgumentTrial> _argumentTrials = [];
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
 
@@ -42,8 +34,9 @@ internal sealed partial class Binder
     private readonly TypeInference _inference = new();
     // Whether every declaration is known, so that types can be inferred.
     private bool _areAllDeclared;
-    // The state of the body that is being bound. Outside one, it only says that nothing encloses the next body, and nothing is recorded in it.
-    private BodyState _body = new(nestingDepth: 0);
+    // The state of the body that is being bound. Outside one, it has the diagnostics about declarations and says that nothing encloses the
+    // next body, and nothing is recorded in it.
+    private BodyState _body;
     private readonly UnknownUses _unknownUses = new();
 
     // The .NET types the program can name.
@@ -68,8 +61,11 @@ internal sealed partial class Binder
         _core = core;
         _globalScope = new GlobalScope();
         _topLevelScope = new TopLevelScope(_globalScope);
-        _diagnostics = _programDiagnostics;
+        _body = new(_programDiagnostics, nestingDepth: 0, new UndoLog());
     }
+
+    // Where diagnostics are reported now.
+    private DiagnosticBag _diagnostics => _body.Diagnostics;
 
     private bool HasErrors => _programDiagnostics.HasErrors || _bodies.Exists(static body => body.Diagnostics.HasErrors);
 
@@ -468,20 +464,17 @@ internal sealed partial class Binder
     /// </summary>
     /// <remarks>
     /// To infer a type, a body is bound while another one is, at the first use of its function, which may be in a trial. So it has
-    /// diagnostics of its own, and the program gets them once from here, whoever needed the body first.
+    /// a state and diagnostics of its own, and the program gets these once from here, whoever needed the body first.
     /// </remarks>
     /// <returns>What is bound, and what was reported about it.</returns>
     private (T Bound, DiagnosticBag Diagnostics) BindBody<T>(SyntaxNode code, Func<T> bind)
     {
-        var (diagnostics, trialDepth, trials) = (_diagnostics, _trialDepth, _argumentTrials);
         var own = new DiagnosticBag();
         _bodies.Add((code, own));
-        (_diagnostics, _trialDepth, _argumentTrials) = (own, 0, []);
         var around = _body;
-        _body = new BodyState(around.NestingDepth);
+        _body = new BodyState(own, around.NestingDepth, new UndoLog());
         var bound = bind();
         _body = around;
-        (_diagnostics, _trialDepth, _argumentTrials) = (diagnostics, trialDepth, trials);
         return (bound, own);
     }
 
@@ -504,7 +497,7 @@ internal sealed partial class Binder
     private void InferReturnType(FunctionSymbol symbol, InferredType returnType)
     {
         var declaration = DeclarationOf(symbol);
-        _inference.Infer(symbol, returnType, isTrial: _trialDepth > 0, Bind, TypeOfBody);
+        _inference.Infer(symbol, returnType, isTrial: _body.IsTrial, Bind, TypeOfBody);
 
         (TypeSymbol? Type, DiagnosticBag Diagnostics) Bind()
         {
@@ -538,7 +531,7 @@ internal sealed partial class Binder
     /// is inferred.
     /// </summary>
     private void AddUseOfInferred(TextSpan span, ValueSymbol used, BindingContext context)
-        => _inference.AddUse(span, used, isInDefault: context.DefaultOf is not null, isTrial: _trialDepth > 0);
+        => _inference.AddUse(span, used, isInDefault: context.DefaultOf is not null, isTrial: _body.IsTrial);
 
     /// <summary>
     /// Gets whether a declaration that nests <paramref name="depth"/> deep cannot be bound inside the code that is being bound now. The
@@ -1837,7 +1830,7 @@ internal sealed partial class Binder
 
         // Whether the function implements the method with the default values can depend on a type that is not known yet.
         // The binding that keeps a trial's result chooses again, so a trial assumes nothing.
-        if (defaults is not null && _trialDepth == 0 && _inference.Current is not null && candidates.CalledOn is { } type && candidates.FindInheritedDefaults(function) == defaults)
+        if (defaults is not null && !_body.IsTrial && _inference.Current is not null && candidates.CalledOn is { } type && candidates.FindInheritedDefaults(function) == defaults)
             _assumedDefaults.AddRange(function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0).Select(omitted => (list.Close.Span, function, omitted, defaults, type)));
 
         return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet

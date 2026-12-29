@@ -153,16 +153,16 @@ internal sealed partial class Binder
     {
         if (argument is IdentifierExpression or MemberAccessExpression or IndexExpression)
         {
-            if (WithoutReports(() => BindReferenceOperand(argument, context) is { Type: var type } variable
+            if (_body.Try(() => BindReferenceOperand(argument, context) is { Type: var type } variable
                 && type != TypeSymbol.Error && variable is not BoundVariableExpression { Variable: { IsMutable: false, HasInitializer: true } }
-                && DescribeNonVariable(argument, variable, context) is null && FindMismatch(variable, parameter) is null && CheckCanReference(argument, variable, parameter, context)))
+                && DescribeNonVariable(argument, variable, context) is null && FindMismatch(variable, parameter) is null && CheckCanReference(argument, variable, parameter, context)) is { Value: true, Diagnostics.HasErrors: false })
             {
                 return "; write '&' before the argument";
             }
 
             if (context.CanDeclareLocal && CanRepeat(argument) && argument is not (MemberAccessExpression { IsSafeNavigation: true } or IndexExpression { IsSafeNavigation: true })
-                && WithoutReports(() => BindAssignmentTarget(argument, argument.Span, context, isRead: false) is (MemberTarget or IndexerTarget) and var target
-                    && IsExactType(target.ReadType, parameter.Type)))
+                && _body.Try(() => BindAssignmentTarget(argument, argument.Span, context, isRead: false) is (MemberTarget or IndexerTarget) and var target
+                    && IsExactType(target.ReadType, parameter.Type)) is { Value: true, Diagnostics.HasErrors: false })
             {
                 return parameter.IsOut ? $"; pass a variable with '&' and assign that to '{TextOf(argument)}'"
                     : $"; copy '{TextOf(argument)}' into a 'var', pass that with '&' and assign it back";

@@ -62,6 +62,12 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public Expression? Negated { get; init; }
 
     /// <summary>
+    /// Gets the innermost expression before this position that may be null and that no test rules that out for, but that is taken for not
+    /// null here to see which errors are left then, or <see langword="null"/> if there is none. So arguments may be bound differently here.
+    /// </summary>
+    public Expression? AssumedPresent { get; init; }
+
+    /// <summary>
     /// Gets the innermost <c>try</c> with a <c>finally</c> that has this position in its <c>try</c> or a <c>catch</c> block, so that a jump
     /// out of that runs the <c>finally</c>, or <see langword="null"/> if there is none.
     /// </summary>

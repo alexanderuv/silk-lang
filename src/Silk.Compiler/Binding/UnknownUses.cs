@@ -31,7 +31,9 @@ internal sealed class UnknownUses
     public void Add(SyntaxNode code)
     {
         var (start, end) = (code.Span.Start, code.Span.End);
-        if (!_unknown.GetViewBetween(start, Math.Max(start, end - 1)).Any())
+
+        // 'Any' would count all that is in the range.
+        if (_unknown.GetViewBetween(start, Math.Max(start, end - 1)).FirstOrDefault(-1) < 0)
             _starts.Add(start);
         _unknown.Add(start);
     }

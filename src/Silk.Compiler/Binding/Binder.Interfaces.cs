@@ -133,10 +133,7 @@ internal sealed partial class Binder
                     listsUnknownTypes = true;
 
                     // A class that it lists is noted as one that it cannot (see 'FindListedType'), but not reported again.
-                    var diagnostics = _diagnostics;
-                    _diagnostics = new DiagnosticBag();
-                    var isInterface = BindListedType(specifier.Type, type) is not null;
-                    _diagnostics = diagnostics;
+                    var isInterface = _body.Try(() => BindListedType(specifier.Type, type)).Value is not null;
                     if (specifier is ConstructorDelegation)
                         _diagnostics.Report(DiagnosticDescriptors.Binder.StructListsOnlyInterfaces, span, isInterface ? "; remove the parentheses" : "");
                     else

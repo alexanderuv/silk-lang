@@ -250,7 +250,7 @@ internal sealed partial class Binder
 
             // It may call a function that never returns. In a trial, a member of the expected type is an error only because that type is
             // not known.
-            if (syntax is CallExpression call && !(_trialDepth > 0 && call.Callee is ImplicitMemberExpression))
+            if (syntax is CallExpression call && !(_body.IsTrial && call.Callee is ImplicitMemberExpression))
                 ends = MayLeave(syntax, ends, context);
         }
 

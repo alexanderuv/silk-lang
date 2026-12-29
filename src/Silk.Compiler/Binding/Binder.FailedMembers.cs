@@ -142,16 +142,14 @@ internal sealed partial class Binder
     /// <returns>Whether nothing is wrong. If something is, the caller calls <see cref="DeclareFailedMember"/>.</returns>
     private bool CheckAgainstInherited(DeclaredTypeSymbol type, ValueSymbol member, Func<bool> check)
     {
-        var isUnchecked = IsUnchecked(type, NameOf(member));
-        var diagnostics = _diagnostics;
-        if (isUnchecked)
-            _diagnostics = new DiagnosticBag();
+        if (IsUnchecked(type, NameOf(member)))
+        {
+            // What seems to override nothing may override a member that is not known.
+            var isValid = _body.Try(check) is { Value: true, Diagnostics.HasErrors: false };
+            return _overridesOfNothing.Remove(member) || isValid;
+        }
 
         var reported = _diagnostics.Count;
-        var isValid = check() && !_diagnostics.HasErrorsAfter(reported);
-        _diagnostics = diagnostics;
-
-        // What seems to override nothing may override a member that is not known.
-        return isUnchecked && _overridesOfNothing.Remove(member) || isValid;
+        return check() && !_diagnostics.HasErrorsAfter(reported);
     }
 }
