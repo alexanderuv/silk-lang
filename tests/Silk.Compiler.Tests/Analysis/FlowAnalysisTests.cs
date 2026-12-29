@@ -338,35 +338,15 @@ public sealed class FlowAnalysisTests
             """);
 
     /// <summary>
-    /// A property that is assigned with an error is not reported again.
+    /// Nothing else is reported about a property with an error, or that is assigned with one.
     /// </summary>
     [Theory]
     [InlineData("var A: Int set(v) { field = v }\ninit { F() }", "SILK2137 2:5: Property 'A' must have an initializer because it has a backing field and a custom setter")]
     [InlineData("let A: Int get() { let field = 1; return field }\ninit { F() }", "SILK2140 2:24: 'field' is a keyword inside a property accessor and cannot be declared")]
-    [InlineData("let A: Int\ninit { A = Missing; F() }", "SILK2001 3:12: The name 'Missing' does not exist in the current context")]
     [InlineData("let A: Int\ninit { Missing(A); F() }", "SILK2002 3:8: The function 'Missing' does not exist")]
-    [InlineData("let A: Int\ninit { Missing(self.A); F() }", "SILK2002 3:8: The function 'Missing' does not exist")]
-    [InlineData("let A: Int\ninit { Missing((self).A); F() }", "SILK2002 3:8: The function 'Missing' does not exist")]
     [InlineData("var A: Int\ninit { Int.TryParse(\"5\", &A); F() }", "SILK2093 3:27: '&' needs a variable, and a property is not one")]
-    [InlineData("var A: Int\ninit { Int.TryParse(\"5\", &self.A); F() }", "SILK2093 3:27: '&' needs a variable, and a property is not one")]
-    public void PropertyWithAnError_CountsAsAssigned(string members, string error)
+    public void PropertyWithAnError_IsNotReportedAgain(string members, string error)
         => AssertErrors($"class C {{\n{members}\nfunc F() {{ }} }}\nfunc Main() {{ }}", error);
-
-    // What the abandoned statement does, and so what is assigned after it, is not known.
-    [Fact]
-    public void AbandonedStatementInABlock_LeavesTheRestOfConstructionUnknown()
-        => AssertOnlySyntaxErrors("class C {\nlet A: Int\ninit { let = 1 }\ninit { F() }\nfunc F() { } }\nfunc Main() { }");
-
-    // Whether the block ends is not known, so the constructor may run.
-    [Theory]
-    [InlineData("init { while true { let = 1 } }")]
-    [InlineData("init { let = 1 }\ninit { while true { break } }")]
-    [InlineData("init { let = 1; do { if 1 < 2 { break } } while true }")]
-    public void AbandonedStatementInABlock_LeavesConstructorsPossiblyReachable(string blocks)
-    {
-        foreach (var keyword in new[] { "class", "struct" })
-            AssertOnlySyntaxErrors($"{keyword} C {{\n{blocks}\ninit(n: Int) {{ Print(1) }} }}\nfunc Main() {{ }}");
-    }
 
     // ---- Methods, and functions without a body ----
 
@@ -563,16 +543,7 @@ public sealed class FlowAnalysisTests
     public void ArgumentOfASafeCallThatJumps_LeavesTheCodeAfterItReachable(string call)
         => AssertNoDiagnostics($"func F(s: String?) {{\nlet x = {call}\nPrint(1) }}\nfunc Main() {{ }}");
 
-    [Theory]
-    [InlineData("s?.PadLeft(true, if true { return } else { return })", "SILK2007 2:20: Argument for parameter 'totalWidth' of 'String.PadLeft': cannot convert type 'Bool' to 'Int'")]
-    [InlineData("s?.Trim()?.PadLeft(true, if true { return } else { return })", "SILK2007 2:28: Argument for parameter 'totalWidth' of 'String.PadLeft': cannot convert type 'Bool' to 'Int'")]
-    [InlineData("s?[if true { return } else { return }, true]", "SILK2006 2:48: Too many arguments for 'String.subscript': it takes 1")]
-    public void ArgumentOfARejectedSafeCallThatJumps_LeavesTheCodeAfterItReachable(string call, string error)
-        => AssertErrors(
-            $"func F(s: String?) {{\nlet x = {call}\nPrint(1) }}\nfunc Main() {{ }}",
-            error);
-
-    // The index and the value of a safe assignment run only if there is a receiver (rule 6.9.3.1), also in rejected code.
+    // The index and the value of a safe assignment run only if there is a receiver (rule 6.9.3.1).
     [Theory]
     [InlineData("b?.Count = if true { return } else { return }")]
     [InlineData("b?.Count += n ?? return")]
@@ -580,27 +551,9 @@ public sealed class FlowAnalysisTests
     [InlineData("b?.Count = n ?? return")]
     [InlineData("s?[return] = 'a'")]
     [InlineData("s?[n ?? return] = return")]
-    [InlineData("b?.Missing = if true { return } else { return }", "SILK2065 3:4: The type 'Box' has no member named 'Missing'")]
-    [InlineData("s?[true, if true { return } else { return }] = 'a'", "SILK2006 3:10: Too many arguments for 'StringBuilder.subscript': it takes 1")]
-    [InlineData("s?[true] = if true { return } else { return }", "SILK2007 3:4: Argument for parameter 'index' of 'StringBuilder.subscript': cannot convert type 'Bool' to 'Int'")]
-    [InlineData("missing?.Count = if true { return } else { return }", "SILK2001 3:1: The name 'missing' does not exist in the current context")]
-    [InlineData("missing?.F(if true { return } else { return })", "SILK2001 3:1: The name 'missing' does not exist in the current context")]
-    public void JumpInASafeAssignment_LeavesTheCodeAfterItReachable(string statement, params string[] errors)
-        => AssertErrors(
-            $"class Box(var Count: Int, var Next: Box?)\nfunc F(b: Box?, s: System.Text.StringBuilder?, n: Int?) {{\n{statement}\nPrint(1) }}\nfunc Main() {{ }}",
-            errors);
-
-    // With '?.' the end can be reached, and with '!!' or on a value that is never null it cannot, so neither is reported.
-    [Theory]
-    [InlineData("b.Count = if true { return 1 } else { return 2 }", "SILK2351 3:3: Cannot use 'Count' on a value of type 'Box?' because it may be null; use '?.', '!!' or check for null first")]
-    [InlineData("b?.Next.Count = if true { return 1 } else { return 2 }", "SILK2351 3:9: Cannot use 'Count' on a value of type 'Box?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
-    [InlineData("s[0] = if true { return 1 } else { return 2 }", "SILK2352 3:1: Cannot index a value of type 'StringBuilder?' because it may be null; use '?[', '!!' or check for null first")]
-    [InlineData("missing?.Count = if true { return 1 } else { return 2 }", "SILK2001 3:1: The name 'missing' does not exist in the current context")]
-    public void JumpInAnAssignmentThatMayLackAQuestionMark_LeavesOpenWhatIsReachable(string statement, string error)
-    {
-        AssertErrors($"class Box(var Count: Int, var Next: Box?)\nfunc F(b: Box?, s: System.Text.StringBuilder?): Int {{\n{statement}\nPrint(1) }}\nfunc Main() {{ }}", error);
-        AssertErrors($"class Box(var Count: Int, var Next: Box?)\nfunc F(b: Box?, s: System.Text.StringBuilder?): Int {{\n{statement} }}\nfunc Main() {{ }}", error);
-    }
+    public void JumpInASafeAssignment_LeavesTheCodeAfterItReachable(string statement)
+        => AssertNoDiagnostics(
+            $"class Box(var Count: Int, var Next: Box?)\nfunc F(b: Box?, s: System.Text.StringBuilder?, n: Int?) {{\n{statement}\nPrint(1) }}\nfunc Main() {{ }}");
 
     [Theory]
     [InlineData("b?.Count = if true { n = 1; 1 } else { n = 2; 2 }")]
@@ -632,36 +585,9 @@ public sealed class FlowAnalysisTests
     public void JumpForNull_LeavesTheCodeAfterItReachable(string function, params string[] errors)
         => AssertErrors($"{function}\nfunc Main() {{ }}", errors);
 
-    [Theory]
-    [InlineData("let x: Int = s ?? break", "SILK2009 2:27: Cannot convert type 'String?' to 'Int?'")]
-    [InlineData("let x: Bool = s ?? (break)", "SILK2009 2:28: Cannot convert type 'String?' to 'Bool?'")]
-    [InlineData("Print(1 - (s ?? break))", "SILK2020 2:22: Operator '-' cannot be applied to operands of type 'Int' and 'String'")]
-    public void JumpForNullInRejectedCode_MayLeaveTheLoop(string statement, string error)
-        => AssertErrors($"func F(s: String?): Int {{\nwhile true {{ {statement} }}\nreturn 1 }}\nfunc Main() {{ }}", error);
-
     [Fact]
     public void ValueBeforeACoalesce_IsAlwaysEvaluated()
-    {
-        AssertNoDiagnostics("func F(s: String?) { let n: Int\nlet x = (if true { n = 1; s } else { n = 2; s }) ?? \"a\"\nPrint(n) }\nfunc Main() { }");
-        AssertErrors(
-            "func F(i: Int?) { let n: Int\nlet x = (if true { n = 1; i } else { n = 2; i }) ?? true\nPrint(n) }\nfunc Main() { }",
-            "SILK2034 2:50: The branches of '??' have incompatible types 'Int' and 'Bool'");
-    }
-
-    [Theory]
-    [InlineData("func F(c: Bool, s: String?) { let n: Int\nlet x = (if c { n = 1; s } else { n = 2; s })?.PadLeft(true)\nPrint(n) }", 56)]
-    [InlineData("func F(c: Bool, s: String?): Int {\nlet x = G(if c { return 1 } else { return 2 })?.PadLeft(true) }", 57)]
-    public void ReceiverOfARejectedSafeCall_IsFollowed(string function, int column)
-        => AssertErrors(
-            $"{function}\nfunc G(s: String?): String? = s\nfunc Main() {{ }}",
-            $"SILK2007 2:{column}: Argument for parameter 'totalWidth' of 'String.PadLeft': cannot convert type 'Bool' to 'Int'");
-
-    // The arguments always run after a '.', which is right after a type.
-    [Fact]
-    public void ArgumentAfterATypeAndAQuestionDot_CountsAsEvaluated()
-        => AssertErrors(
-            "func Main() { let n: Int\nlet x = Int?.TryParse(\"1\", &n)\nPrint(n) }",
-            "SILK2357 2:12: '?.' needs a value on its left, but 'Int' is a type");
+        => AssertNoDiagnostics("func F(s: String?) { let n: Int\nlet x = (if true { n = 1; s } else { n = 2; s }) ?? \"a\"\nPrint(n) }\nfunc Main() { }");
 
     [Theory]
     [InlineData("s?.PadLeft(if true { n = 1; 1 } else { n = 2; 2 })")]
@@ -1793,9 +1719,6 @@ public sealed class FlowAnalysisTests
     [InlineData("if b == null { return 0 }; b?.F(Try(&n) ? 1 : 2); Print(n)")]
     [InlineData("while c { there?.F(Try(&v) ? 1 : 2); Print(v) }; Print(^v)")]
     [InlineData("there?.F(1)?.F(Try(&n) ? 1 : 2); Print(^n)")]
-    [InlineData("there?.F(^missing + (Try(&n) ? 1 : 2)); Print(n)")]
-    [InlineData("there?.X = ^missing + (Try(&n) ? 1 : 2); Print(n)")]
-    [InlineData("if b == null { return 0 }; b?.F(^missing + (Try(&n) ? 1 : 2)); Print(n)")]
     [InlineData("if c { n = 1 } else { there?.F(return 2) }; Print(n)")]
     public void SafeCallOnAReceiverThatIsNeverNull_Assigns(string statement) => AssertMarkedErrors(statement, mayWarn: true);
 
@@ -1822,7 +1745,7 @@ public sealed class FlowAnalysisTests
 
     /// <summary>
     /// Asserts that <paramref name="statement"/> has an error exactly where it is marked: <c>^</c> is before a local that is read
-    /// too early, or the unknown name <c>missing</c>, and <c>~</c> before a <c>let</c> that is assigned again. <c>Try(&amp;n)</c>
+    /// too early, and <c>~</c> before a <c>let</c> that is assigned again. <c>Try(&amp;n)</c>
     /// stands for a call that assigns <c>n</c>.
     /// </summary>
     private static void AssertMarkedErrors(string statement, bool mayWarn = false)
@@ -1833,11 +1756,9 @@ public sealed class FlowAnalysisTests
         {
             var isRead = body[mark] == '^';
             body = body.Remove(mark, 1);
-            errors.Add(body[mark..].StartsWith("missing", StringComparison.Ordinal)
-                ? $"SILK2001 5:{mark + 1}: The name 'missing' does not exist in the current context"
-                : isRead
-                    ? $"SILK2030 5:{mark + 1}: Variable '{body[mark]}' must be assigned before it is used"
-                    : $"SILK2031 5:{mark + 1}: Cannot assign to '{body[mark]}' because it is declared with 'let' and may already have been assigned");
+            errors.Add(isRead
+                ? $"SILK2030 5:{mark + 1}: Variable '{body[mark]}' must be assigned before it is used"
+                : $"SILK2031 5:{mark + 1}: Cannot assign to '{body[mark]}' because it is declared with 'let' and may already have been assigned");
         }
 
         Action<string, string[]> assert = mayWarn ? AssertErrorsBesideWarnings : AssertErrors;
@@ -2185,8 +2106,7 @@ public sealed class FlowAnalysisTests
     }
 
     /// <summary>
-    /// A conditional without the value that its use needs still assigns what every one of its branches does
-    /// (rule 6.7.1), wherever it is.
+    /// A conditional without the value that its use needs is one error, wherever it is.
     /// </summary>
     [Theory]
     [InlineData("let y: Int = if B() { x = 5 } else { x = 6 }", 14)]
@@ -2215,27 +2135,8 @@ public sealed class FlowAnalysisTests
     [InlineData("for i in 1...(if B() { x = 5 } else { x = 6 }) { }", 15)]
     [InlineData("when (if B() { x = 5 } else { x = 6 }) { 1 -> { }; else -> { } }", 7)]
     [InlineData("when 1 { in (if B() { x = 5 } else { x = 6 })...3 -> { }; else -> { } }", 14)]
-    public void ConditionalWithoutAValue_AssignsWhatItsBranchesDo(string statement, int column)
+    public void ConditionalWithoutAValue_IsTheOnlyError(string statement, int column)
         => AssertErrors(BeforeUseOfX(statement), $"SILK2016 6:{column}: An expression of type 'Unit' does not produce a value");
-
-    /// <summary>
-    /// So does one in code that is rejected for another reason, and one that lacks its <c>else</c>, as what that would
-    /// do is not known.
-    /// </summary>
-    [Theory]
-    [InlineData("let y: Int = if B() { x = 5; 1 } else { x = 6 }", "SILK2016 6:39: An expression of type 'Unit' does not produce a value")]
-    [InlineData("F(1, if B() { x = 5; 1 } else { x = 6; 2 })", "SILK2006 6:6: Too many arguments for 'F': it takes 1")]
-    [InlineData("F(if B() { x = 5; \"a\" } else { x = 6; 2 })", "SILK2009 6:19: Cannot convert type 'String' to 'Int'")]
-    [InlineData("let y: String = F(if B() { x = 5; 1 } else { x = 6; 2 })", "SILK2009 6:17: Cannot convert type 'Int' to 'String'\n6:17: use a template to convert it, as in '\"${F(if B() { x = 5; 1 } else { x = 6; 2 })}\"'")]
-    [InlineData("missing = if B() { x = 5 } else { x = 6 }", "SILK2001 6:1: The name 'missing' does not exist in the current context")]
-    [InlineData("when missing { in 1...(if B() { x = 5; 1 } else { x = 6; 2 }) -> { }; else -> { } }", "SILK2001 6:6: The name 'missing' does not exist in the current context")]
-    [InlineData("when 1 { in 1...(if B() { x = 5; \"a\" } else { x = 6; \"b\" }) -> { }; else -> { } }", "SILK2037 6:18: The bounds of a range must be integers, not 'String'")]
-    [InlineData("when true { in 1...(if B() { x = 5; 1 } else { x = 6; 2 }) -> { }; else -> { } }", "SILK2045 6:13: A subject of type 'Bool' cannot be tested against a range of 'Int'")]
-    [InlineData("let y: Int = if B() { x = 5; 1 }", "SILK2033 6:14: 'if' must have an 'else' branch when its value is used")]
-    [InlineData("let y: Int = when { B() -> { x = 5; 1 } }", "SILK2042 6:14: 'when' must have an 'else' branch when its value is used, unless its entries cover every value")]
-    [InlineData("while true { F(1, if B() { x = 5; break } else { 2 }) }", "SILK2006 6:19: Too many arguments for 'F': it takes 1")]
-    public void ConditionalInRejectedCode_AssignsWhatItsBranchesDo(string statement, params string[] errors)
-        => AssertErrors(BeforeUseOfX(statement), errors);
 
     private static string BeforeUseOfX(string statement) => $$"""
         func B(): Bool = true
@@ -2248,22 +2149,7 @@ public sealed class FlowAnalysisTests
         """;
 
     /// <summary>
-    /// A <c>break</c> in rejected code may leave the loop, also after a <c>when</c> with an unknown outcome, as in code
-    /// that is accepted.
-    /// </summary>
-    [Theory]
-    [InlineData("F(if B() { break } else { 2 })", "SILK2001")]
-    [InlineData("F(1, if B() { break } else { 2 })", "SILK2001", "SILK2006")]
-    public void BreakInAConditional_LeavesTheLoop(string call, params string[] errors)
-    {
-        // The error of 'missing' leaves it unknown whether the call is reached.
-        var (_, diagnostics, _) = Analyze(BeforeUseOfX($"x = 1; while true {{ when missing {{ 1 -> return }}; {call} }}"));
-
-        Assert.Equal(errors, diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id));
-    }
-
-    /// <summary>
-    /// The same goes for the properties of an object that is being created (rule 4.6.3).
+    /// The same goes for one that assigns the properties of an object that is being created.
     /// </summary>
     [Theory]
     [InlineData("let Y: Int = if true { X = 5 } else { X = 6 }", "SILK2016 3:14: An expression of type 'Unit' does not produce a value")]
@@ -2271,20 +2157,13 @@ public sealed class FlowAnalysisTests
     [InlineData("let Y: Int = when { true -> X = 5; else -> X = 6 }", "SILK2016 3:14: An expression of type 'Unit' does not produce a value")]
     [InlineData("init { let y: Int = if true { X = 5 } else { self.X = 6 }; F() }", "SILK2016 3:21: An expression of type 'Unit' does not produce a value")]
     [InlineData("init { Print(if true { X = 5 } else { X = 6 }) }", "SILK2016 3:14: An expression of type 'Unit' does not produce a value")]
-    public void ConditionalWithoutAValue_AssignsPropertiesInConstruction(string member, string error)
+    public void ConditionalWithoutAValue_IsTheOnlyErrorInConstruction(string member, string error)
     {
         foreach (var keyword in new[] { "class", "struct" })
             AssertErrors($"{keyword} C {{\nlet X: Int\n{member}\nfunc F() {{ }} }}\nfunc Main() {{ }}", error);
     }
 
-    /// <summary>
-    /// A syntax error elsewhere changes nothing: the call of a function that the parser abandoned keeps the conditional.
-    /// </summary>
-    [Fact]
-    public void ConditionalInTheCallOfAnAbandonedFunction_AssignsWhatItsBranchesDo()
-        => AssertOnlySyntaxErrors("func Broken(1) { }\nfunc Main() {\nlet x: Int\nBroken(if 1 < 2 { x = 5; 1 } else { x = 6; 2 })\nPrint(x) }");
-
-    // ---- Flow analysis: an abandoned statement ends its path with an unknown outcome ----
+    // ---- Programs with syntax errors ----
 
     [Fact]
     public void AbandonedReturn_DoesNotReportAMissingReturn()
@@ -2365,130 +2244,6 @@ public sealed class FlowAnalysisTests
     [Fact]
     public void TextThatStartsNoStatement_IsNotReportedUnreachable_InAConstructorThatNeverRuns()
         => AssertOnlySyntaxErrors("class C {\ninit { while true { } }\ninit(n: Int) { ) } }\nfunc Main() { }");
-
-    [Fact]
-    public void AbandonedAssignment_DoesNotReportAnUnassignedReadAfterIt()
-    {
-        AssertOnlySyntaxErrors("""
-            func Main() {
-                var x: Int
-                x = )
-                Print(x)
-            }
-            """);
-    }
-
-    [Fact]
-    public void CodeAfterAnAbandonedStatement_IsNotReportedUnreachable()
-    {
-        AssertOnlySyntaxErrors("""
-            func Main() {
-                Print(1 +)
-                Print(2)
-            }
-            """);
-    }
-
-    [Fact]
-    public void CodeAfterBranchesThatEndAbandonedOrJump_IsNotReportedUnreachable()
-    {
-        AssertOnlySyntaxErrors("""
-            func F(c: Bool) {
-                if c { Print(1 +) } else { return }
-                Print(2)
-            }
-            func Main() { }
-            """);
-    }
-
-    [Theory]
-    [InlineData("while true {\n    let x = )\n    break\n}")]
-    [InlineData("while true {\n    let x = )\n}")]
-    [InlineData("do {\n    Print(1 +)\n} while true")]
-    public void CodeAfterALoopAnAbandonedStatementMayHaveLeft_IsNotReportedUnreachable(string loop)
-    {
-        AssertOnlySyntaxErrors($$"""
-            func Main() {
-            {{loop}}
-                Print(1)
-            }
-            """);
-    }
-
-    [Theory]
-    [InlineData("while true { break }")]
-    [InlineData("do { if b { continue }; break } while true")]
-    [InlineData("do { continue } while b")]
-    public void CodeAfterALoopThatCanEndPastAnAbandonedStatement_IsNotReportedUnreachable(string loop)
-        => AssertOnlySyntaxErrors($$"""
-            func F(b: Bool) {
-                if b { let = 1; {{loop}} } else { return }
-                Print(1)
-            }
-            func Main() { }
-            """);
-
-    [Fact]
-    public void AbandonedStatementGivingABranchValue_DoesNotReportAnUnassignedReadAfterIt()
-    {
-        AssertOnlySyntaxErrors("""
-            func Main() {
-                var x: Int
-                let c = true
-                let y = if c {
-                    Print(1)
-                    x = )
-                } else {
-                    x = 1
-                    2
-                }
-                Print(x)
-            }
-            """);
-    }
-
-    [Fact]
-    public void ConditionalWithIncompatibleBranches_KeepsWhatItsBranchesAssign()
-    {
-        // The conditional is typed Error but keeps its branches, so x is assigned on both.
-        AssertSingleError("""
-            func F(c: Bool) {
-                var x: Int
-                let y = if c {
-                    x = 1
-                    1
-                } else {
-                    x = 2
-                    "a"
-                }
-                Print(x)
-            }
-            func Main() { }
-            """, DiagnosticDescriptors.Binder.IncompatibleBranchTypes, 3, 13);
-    }
-
-    [Fact]
-    public void WhenWithIncompatibleBranches_KeepsWhatItsBranchesAssign()
-    {
-        // The 'when' is typed Error but keeps its branches, so x is assigned on both.
-        AssertSingleError("""
-            func F(c: Bool) {
-                var x: Int
-                let y = when c {
-                    true -> {
-                        x = 1
-                        1
-                    }
-                    false -> {
-                        x = 2
-                        "a"
-                    }
-                }
-                Print(x)
-            }
-            func Main() { }
-            """, DiagnosticDescriptors.Binder.IncompatibleBranchTypes, 3, 13);
-    }
 
     [Fact]
     public void VariableTheBodyDoesNotDeclare_IsNotTrackedForAssignment()

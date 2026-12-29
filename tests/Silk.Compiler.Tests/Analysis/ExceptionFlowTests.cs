@@ -254,41 +254,6 @@ public sealed class ExceptionFlowTests
             "SILK2138 3:9: Property 'Q' must be assigned by an initializer or an 'init' block");
 
     /// <summary>
-    /// A jump in code that did not bind ends the path too.
-    /// </summary>
-    [Theory]
-    [InlineData("G(missing, return 1)", 3)]
-    [InlineData("G(missing, throw FormatException())", 3)]
-    [InlineData("G(missing, return 1); Print(1)", 3)]
-    [InlineData("let x: Int; if missing && try { x = 1; c } catch { false } { return x }; return 1", 16)]
-    [InlineData("if G(missing, return 1) { Print(1) }; Print(2)", 6)]
-    [InlineData("let x: Int; if c { x = 1 } else { G(missing, return 1) }; return x", 37)]
-    [InlineData("let x: Int; while true { x = 1; G(missing, break) }; return x", 35)]
-    [InlineData("let x: Int; do { if c { G(missing, continue) }; return 1 } while c; return 2", 27)]
-    public void JumpInRejectedCode_EndsThePath(string statements, int missing)
-        => AssertIn(statements, $"SILK2001 2:{missing}: The name 'missing' does not exist in the current context");
-
-    /// <summary>
-    /// The function needs no <c>return</c> at its end, which no path gets to.
-    /// </summary>
-    [Fact]
-    public void RejectedCodeAfterAJump_KeepsTheCodeAfterItUnreachable()
-        => AssertErrors("""
-            func F(c: Bool): Int {
-                if c {
-                    return 1
-                    G(missing, return 2)
-                } else {
-                    return 3
-                }
-                Print(3)
-            }
-            func G(a: Int, b: Int): Int = a + b
-            func Main() { }
-            """,
-            "SILK2001 4:11: The name 'missing' does not exist in the current context");
-
-    /// <summary>
     /// A call that never returns ends its path as a <c>throw</c> does.
     /// </summary>
     [Theory]
@@ -302,29 +267,14 @@ public sealed class ExceptionFlowTests
     [InlineData("let x: Int; if c { x = 1 } else { Fail(1) }; return x")]
     [InlineData("while true { try { Fail(1) } catch { break } }", MissingReturn)]
     [InlineData("c || Fail(1) == 1; return 1", "SILK2016 2:6: An expression of type 'Nothing' does not produce a value")]
-    [InlineData("G(missing, Fail(1))", "SILK2001 2:3: The name 'missing' does not exist in the current context")]
     public void CallThatNeverReturns_EndsThePath(string statements, params string[] expected) => AssertWithFail(statements, expected);
-
-    /// <summary>
-    /// Nothing is reported for the path after a call that was only rejected for its arguments.
-    /// </summary>
-    [Theory]
-    [InlineData("Fail(c)", 6)]
-    [InlineData("if c { return 1 } else { Fail(c) }", 31)]
-    [InlineData("let x: Int; if c { x = 1 } else { Fail(c) }; return x", 40)]
-    [InlineData("while true { Fail(c) }; return 1", 19)]
-    public void RejectedCallOfAFunctionThatNeverReturns_MayEndThePath(string statements, int argument)
-        => AssertWithFail(statements, $"SILK2007 2:{argument}: Argument for parameter 'n' of 'Fail': cannot convert type 'Bool' to 'Int'");
 
     [Theory]
     [InlineData("l.Fail()", "SILK2351 7:3: Cannot use 'Fail' on a value of type 'L?' because it may be null; use '?.', '!!' or check for null first")]
     [InlineData("L.Fail()", "SILK2067 7:3: 'L.Fail' is not static; use it through a value of type 'L'")]
-    [InlineData("L().Hide()", "SILK2066 7:5: 'Hide' is private and cannot be used here")]
     [InlineData("}\nclass M : L() {\nfunc G(): Int { Hide() }", "SILK2010 6:6: Function 'F' must return a value of type 'Int'", "SILK2066 9:17: 'Hide' is private and cannot be used here")]
-    [InlineData("s.Up()", "SILK2105 7:3: Cannot call 'mutating' method 'S.Up' because 's' is a parameter; copy it into a 'var' first")]
-    [InlineData("let x: Int; if s.N == 1 { x = 1 } else { l.Fail() }; return x", "SILK2351 7:44: Cannot use 'Fail' on a value of type 'L?' because it may be null; use '?.', '!!' or check for null first")]
     [InlineData("L()?.Fail()", "SILK2010 6:6: Function 'F' must return a value of type 'Int'")]
-    public void RejectedCallOfAMethodThatNeverReturns_MayEndThePath(string statements, params string[] expected)
+    public void RejectedCallOfAMethodThatNeverReturns_IsTheOnlyErrorOfItsFunction(string statements, params string[] expected)
         => AssertErrorsBesideWarnings($$"""
             open class L { func Fail(): Nothing { throw FormatException() }
                 private func Hide(): Nothing { Fail() } }
@@ -338,54 +288,27 @@ public sealed class ExceptionFlowTests
             """, expected);
 
     /// <summary>
-    /// A call of a function or member that does not exist may be meant to never return. So nothing is reported only because the path goes on
-    /// after it.
+    /// A call of a function or member that does not exist may be meant to never return, so the errors about the end of the function and
+    /// about what is assigned wait for it, as for any other error (rule 6.29).
     /// </summary>
     [Theory]
     [InlineData("if c { return 1 }; Fial(1)", "2:20")]
-    [InlineData("return if c { 1 } else { Fial(1) }", "2:26")]
-    [InlineData("Math.Sqrt(Fial(1))", "2:11")]
     [InlineData("G(missing, Fial(1))", "2:12", "SILK2001 2:3: The name 'missing' does not exist in the current context")]
-    [InlineData("if Fial(1) == 1 && c { return 1 }", "2:4")]
-    [InlineData("let y = Maybe(c) ?? Fial(1); if c { return y }; Fial2(1)", "2:21", "SILK2002 2:49: The function 'Fial2' does not exist")]
-    [InlineData("try { return 1 } catch { Fial(1) }", "2:26")]
-    [InlineData("try { return 1 } catch { } finally { Fial(1) }", "2:38")]
-    [InlineData("when c { true -> return 1; else -> Fial(1) }", "2:36")]
     [InlineData("let x: Int; if c { x = 1 } else { Fial(1) }; return x", "2:35")]
-    [InlineData("let x: Int; try { x = 1 } catch { Fial(1) }; return x", "2:35")]
-    [InlineData("let x: Int; when c { true -> x = 1; else -> Fial(1) }; return x", "2:45")]
-    [InlineData("let x: Int; while true { if c { x = 1; break }; Fial(1) }; return x", "2:49")]
-    [InlineData("let x: Int; if c { x = 1; Fial(1) }; x = 2; return x", "2:27")]
-    [InlineData("Fial(1); let x: Int; return x", "2:1")]
-    public void CallOfANonexistentFunction_MayEndThePath(string statements, string call, params string[] others)
+    public void CallOfANonexistentFunction_IsTheOnlyErrorOfItsFunction(string statements, string call, params string[] others)
         => AssertIn(statements, [$"SILK2002 {call}: The function 'Fial' does not exist", .. others]);
 
     [Theory]
     [InlineData("if c { return 1 }; Environment.Exitt(1)", "SILK2065 2:32: The type 'Environment' has no member named 'Exitt'")]
-    [InlineData("if c { return 1 }; e.Dei()", "SILK2065 2:22: The type 'E' has no member named 'Dei'")]
-    [InlineData("if c { return 1 }; E().Dei()", "SILK2065 2:24: The type 'E' has no member named 'Dei'")]
     [InlineData("let x: Int; if c { x = 1 } else { e.Dei() }; return x", "SILK2065 2:37: The type 'E' has no member named 'Dei'")]
-    [InlineData("return n ?? e.Dei()", "SILK2065 2:15: The type 'E' has no member named 'Dei'")]
     [InlineData("if c { return 1 }; let Environment = 1; Environment.Exit(1)", "SILK2250 2:53: The type 'Int' has no member named 'Exit'; 'Environment' is a value here, not a type")]
-    [InlineData("maybe?.Dei()!!", "SILK2065 2:8: The type 'E' has no member named 'Dei'")]
-    [InlineData("e.Die(missing())", "SILK2002 2:7: The function 'missing' does not exist")]
     [InlineData("if c { return 1 }; Enviroment.Exit(1)", "SILK2001 2:20: The name 'Enviroment' does not exist in the current context")]
-    [InlineData("let x: Int; if c { x = 1 } else { lgger.Fail(\"x\") }; return x", "SILK2001 2:35: The name 'lgger' does not exist in the current context")]
-    [InlineData("e.Lgger.Fail(\"x\")", "SILK2065 2:3: The type 'E' has no member named 'Lgger'")]
-    [InlineData("lgger.Inner.Fail(\"x\")", "SILK2001 2:1: The name 'lgger' does not exist in the current context")]
-    [InlineData("(lggers[0]!!).Fail(\"x\")", "SILK2001 2:2: The name 'lggers' does not exist in the current context")]
     [InlineData("(maybe ?? lgger).Fail(\"x\")", "SILK2001 2:11: The name 'lgger' does not exist in the current context")]
-    [InlineData("(c ? e : lgger).Die(1)", "SILK2001 2:10: The name 'lgger' does not exist in the current context")]
-    [InlineData("(maybe ?? Lgger()).Fail(\"x\")", "SILK2002 2:11: The function 'Lgger' does not exist")]
-    [InlineData("(c ? e : GetLgger().Next).Die(1)", "SILK2002 2:10: The function 'GetLgger' does not exist")]
-    [InlineData("(lgger as E).Die(1)", "SILK2001 2:2: The name 'lgger' does not exist in the current context")]
     [InlineData("(e as Lgger).Fail(\"x\")", "SILK2014 2:7: The type 'Lgger' could not be found")]
-    [InlineData("System.Enviroment.Exit(1)", "SILK2073 2:8: The namespace 'System' has no type named 'Enviroment'")]
-    [InlineData("return n ?? Enviroment.Exit(1)", "SILK2001 2:13: The name 'Enviroment' does not exist in the current context")]
-    public void CallOfAMemberOfSomethingNonexistent_MayEndThePath(string statements, params string[] expected) => AssertWithMembers(statements, expected);
+    public void CallOfAMemberOfSomethingNonexistent_IsTheOnlyErrorOfItsFunction(string statements, params string[] expected) => AssertWithMembers(statements, expected);
 
     [Fact]
-    public void CallOnANonexistentEnclosingType_MayEndThePath()
+    public void CallOnANonexistentEnclosingType_IsTheOnlyErrorOfItsFunction()
         => AssertErrors("""
             class C {
                 func Get(): Int {
@@ -413,17 +336,6 @@ public sealed class ExceptionFlowTests
             """, expected);
 
     /// <summary>
-    /// Unreachable code is not reported beside another error in the function (rule 6.28).
-    /// </summary>
-    [Theory]
-    [InlineData("Fial(1); Print(1); return 1", 1)]
-    [InlineData("Fial(1); return 1; Print(1)", 1)]
-    [InlineData("while true { Fial(1) }; return 1", 14)]
-    [InlineData("return 1; Fial(1)", 11)]
-    public void CallOfANonexistentFunction_IsTheOnlyError(string statements, int call)
-        => AssertErrors($"func F(): Int {{\n{statements}\n}}\nfunc Main() {{ }}", $"SILK2002 2:{call}: The function 'Fial' does not exist");
-
-    /// <summary>
     /// A <c>throw</c> ends the path wherever it stands alone. Outside a <c>catch</c> it lacks its exception, which is the only error.
     /// </summary>
     [Theory]
@@ -434,10 +346,10 @@ public sealed class ExceptionFlowTests
         => AssertErrors($"func F() {{\n{statements}\n}}\nfunc Main() {{\n}}", error);
 
     /// <summary>
-    /// The errors that a getter, a function that returns <c>Nothing</c> and a constructor have at their end depend on the path too.
+    /// The errors that a getter, a function that returns <c>Nothing</c> and a constructor have at their end wait too.
     /// </summary>
     [Fact]
-    public void CallOfANonexistentFunction_MayEndEveryKindOfBody()
+    public void CallOfANonexistentFunction_IsTheOnlyErrorOfEveryKindOfBody()
         => AssertErrors("""
             func Stop(n: Int?): Nothing {
                 n ?? Fial(1)
