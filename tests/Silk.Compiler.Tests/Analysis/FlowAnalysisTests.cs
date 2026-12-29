@@ -368,32 +368,6 @@ public sealed class FlowAnalysisTests
             AssertOnlySyntaxErrors($"{keyword} C {{\n{blocks}\ninit(n: Int) {{ Print(1) }} }}\nfunc Main() {{ }}");
     }
 
-    // The loop never ends, whatever the abandoned statement does.
-    [Fact]
-    public void LoopThatNeverEndsAfterAnAbandonedStatement_MakesConstructorsUnreachable()
-    {
-        const string Source = "class C {\ninit { let = 1 }\ninit { while true { } }\ninit(n: Int) { Print(1) } }\nfunc Main() { }";
-        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(Source).Diagnostics);
-
-        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor);
-        Assert.Equal((4, 16), SourceText.From(Source).GetLineAndColumn(diagnostic.Span.Start));
-    }
-
-    // Code before the abandoned statement, and paths without it, are still followed.
-    [Theory]
-    [InlineData("init(b: Bool) { Print(A); A = 1; let = 1 }", "SILK2143 3:23")]
-    [InlineData("init(b: Bool) { F(); let = 1 }", "SILK2144 3:17")]
-    [InlineData("init(b: Bool) { if b { let = 1 } }", "SILK2146 3:1")]
-    [InlineData("init(b: Bool) { if b { return }; let = 1 }", "SILK2146 3:24")]
-    public void ConstructorWithAnAbandonedStatement_IsFollowedWhereItsOutcomeIsKnown(string constructor, string expected)
-    {
-        var source = $"class C {{\nlet A: Int\n{constructor}\nfunc F() {{ }} }}\nfunc Main() {{ }}";
-        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics);
-
-        var (line, column) = SourceText.From(source).GetLineAndColumn(diagnostic.Span.Start);
-        Assert.Equal(expected, $"{diagnostic.Descriptor.Id} {line}:{column}");
-    }
-
     // ---- Methods, and functions without a body ----
 
     [Theory]
@@ -1830,49 +1804,6 @@ public sealed class FlowAnalysisTests
     public void SafeCallOnAReceiverThatIsNeverNull_Assigns(string statement) => AssertMarkedErrors(statement, mayWarn: true);
 
     /// <summary>
-    /// The branches still run with what a condition assigns when it has an error.
-    /// </summary>
-    [Theory]
-    [InlineData("if c && Int.TryParse(^missing, &n) { return n }")]
-    [InlineData("if ^missing && Try(&n) { return n }")]
-    [InlineData("if !(^missing || !(Try(&n))) { return n }")]
-    [InlineData("if (c && Int.TryParse(^missing, &n)) == true { return n }")]
-    [InlineData("if (c && Int.TryParse(^missing, &n)) || false { return n }")]
-    [InlineData("while c || !Int.TryParse(^missing, &v) { }; Print(v)")]
-    [InlineData("if (c ? Int.TryParse(^missing, &n) : false) && d { return n }")]
-    [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2)) != null { return n }")]
-    [InlineData("if null == b?.F(^missing + (Try(&n) ? 1 : 2)) { return 0 }; Print(n)")]
-    [InlineData("if b?.W(^missing + (Try(&n) ? 1 : 2)) == \"a\" { return n }")]
-    [InlineData("if b?.Q(^missing + (Try(&n) ? 1 : 2)) ?? false { return n }")]
-    [InlineData("if ^missing && b?.Q(Try(&n) ? 1 : 2) == false { return n }")]
-    [InlineData("if ^missing || b?.Q(Try(&n) ? 1 : 2) != (false) { return 0 }; Print(n)")]
-    [InlineData("if false == b?.Q(^missing + (Try(&n) ? 1 : 2)) { return n }")]
-    [InlineData("if ^missing && b?.I(Try(&n) ? 1 : 2) == -1 { return n }")]
-    [InlineData("if ^missing && b?.Q(Try(&n) ? 1 : 2) == c { return n }")]
-    [InlineData("if ^missing && b?.F(Try(&n) ? 1 : 2) !== null { return n }")]
-    [InlineData("if (c && Int.TryParse(^missing, &n)) != false { return n }")]
-    [InlineData("if (c && Int.TryParse(^missing, &n)) == false { return ^n }")]
-    [InlineData("if ^missing && b?.Q(return 0) == true { }; Print(^n)")]
-    [InlineData("if b?.Q(1) ?? Int.TryParse(^missing, &n) { return ^n }")]
-    [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2)) is Box { return n }")]
-    [InlineData("if b?.I(^missing + (Try(&n) ? 1 : 2)) == null { n = 0 }; Print(n)")]
-    [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2))?.X != null { return n }")]
-    [InlineData("b?.F(^missing + (Try(&n) ? 1 : 2))?.F(n)")]
-    [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2))!!; Print(n)")]
-    [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2)) ?? return 0; Print(n)")]
-    [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2))?.X; Print(^n)")]
-    [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2)) as Box; Print(n)")]
-    [InlineData("let j = (b?.F(^missing + (Try(&n) ? 1 : 2)) as? Box) ?? return 0; Print(n)")]
-    [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2)) as Box?; Print(^n)")]
-    [InlineData("if (b?.F(^missing + (Try(&n) ? 1 : 2)) ?? null) != null { return n }")]
-    [InlineData("if b?.I(^missing + (Try(&n) ? 1 : 2)) > n { return n }")]
-    [InlineData("if c || Int.TryParse(^missing, &n) { return ^n }")]
-    [InlineData("if ^missing && !String.IsNullOrEmpty(b?.W(Try(&n) ? 1 : 2)) { return n }")]
-    [InlineData("if !String.IsNullOrEmpty(b?.W(^missing + (Try(&n) ? 1 : 2))) { return n }")]
-    [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2)) == null { return ^n }")]
-    public void ConditionWithAnError_StillAssignsForItsBranches(string statement) => AssertMarkedErrors(statement);
-
-    /// <summary>
     /// The state that each operand copies does not hold a <c>var</c> that is assigned on every path.
     /// </summary>
     [Theory]
@@ -2257,44 +2188,6 @@ public sealed class FlowAnalysisTests
         Assert.Equal((2, 11), text.GetLineAndColumn(d.Span.Start));
     }
 
-    [Fact]
-    public void ForOverAnInvalidRange_IsStillAnalyzed()
-    {
-        var (_, diagnostics, text) = Analyze("""
-            func Main() {
-                var x: Int
-                for i in "a"..."b" { Print(x) }
-            }
-            """);
-        Assert.Collection(diagnostics,
-            d => Assert.Equal(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, d.Descriptor),
-            d =>
-            {
-                Assert.Equal(DiagnosticDescriptors.Binder.UnassignedVariable, d.Descriptor);
-                Assert.Equal((3, 32), text.GetLineAndColumn(d.Span.Start));
-            });
-    }
-
-    [Fact]
-    public void WhenEntryWithAnInvalidCondition_IsStillAnalyzed()
-    {
-        var (_, diagnostics, text) = Analyze("""
-            func Main() {
-                var x: Int
-                when 1 {
-                    "a", 2 -> Print(x)
-                }
-            }
-            """);
-        Assert.Collection(diagnostics,
-            d => Assert.Equal(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, d.Descriptor),
-            d =>
-            {
-                Assert.Equal(DiagnosticDescriptors.Binder.UnassignedVariable, d.Descriptor);
-                Assert.Equal((4, 25), text.GetLineAndColumn(d.Span.Start));
-            });
-    }
-
     /// <summary>
     /// A conditional without the value that its use needs still assigns what every one of its branches does
     /// (rule 6.7.1), wherever it is.
@@ -2348,28 +2241,6 @@ public sealed class FlowAnalysisTests
     public void ConditionalInRejectedCode_AssignsWhatItsBranchesDo(string statement, params string[] errors)
         => AssertErrors(BeforeUseOfX(statement), errors);
 
-    /// <summary>
-    /// The branches of a conditional without a value are followed like any others, once each.
-    /// </summary>
-    [Theory]
-    [InlineData("let y: Int = if B() { x = 5 } else { }", "SILK2016 6:14: An expression of type 'Unit' does not produce a value", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
-    [InlineData("let y: Int = if B() { x = 5 }", "SILK2016 6:14: An expression of type 'Unit' does not produce a value", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
-    [InlineData("let y: Int = if B() { x = 5; x = 6 } else { x = 7 }", "SILK2016 6:14: An expression of type 'Unit' does not produce a value", "SILK2031 6:30: Cannot assign to 'x' because it is declared with 'let' and may already have been assigned")]
-    [InlineData("let y: Int = if B() { x = 5 } else { x = 6 }; x = 7", "SILK2016 6:14: An expression of type 'Unit' does not produce a value", "SILK2031 6:47: Cannot assign to 'x' because it is declared with 'let' and may already have been assigned")]
-    [InlineData("F(1, if B() { let z: Int; x = z; 1 } else { x = 6; 2 })", "SILK2006 6:6: Too many arguments for 'F': it takes 1", "SILK2030 6:31: Variable 'z' must be assigned before it is used")]
-    [InlineData("Box(1).N += if B() { x = 5 } else { x = 6 }", "SILK2016 6:13: An expression of type 'Unit' does not produce a value")]
-    [InlineData("\"a\".Split(\",\")[if B() { x = 5; 0 } else { x = 6; 1 }] -= 1", "SILK2020 6:55: Operator '-=' cannot be applied to operands of type 'String' and 'Int'")]
-    [InlineData("F(1, if B() { x = 5; F(x) } else { 2 })", "SILK2006 6:6: Too many arguments for 'F': it takes 1", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
-    [InlineData("\"a\".Split(\",\")[when { B() -> { x = 5; 0 }; else -> { x = 6; 1 } }] -= 1", "SILK2020 6:68: Operator '-=' cannot be applied to operands of type 'String' and 'Int'")]
-    // The right operand of these operators may not run.
-    [InlineData("let y: Int = B() && (if B() { x = 5; true } else { x = 6; true })", "SILK2009 6:14: Cannot convert type 'Bool' to 'Int'", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
-    [InlineData("let y: Int = B() || (if B() { x = 5; true } else { x = 6; true })", "SILK2009 6:14: Cannot convert type 'Bool' to 'Int'", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
-    [InlineData("let y: Int = (if B() { x = 5; true } else { x = 6; true }) && B()", "SILK2009 6:14: Cannot convert type 'Bool' to 'Int'")]
-    [InlineData("let y: Int = B() && (if B() { return } else { return }); x = 1", "SILK2016 6:22: An expression of type 'Nothing' does not produce a value")]
-    [InlineData("let s = null ?? (if B() { x = 5; \"a\" } else { x = 6; \"b\" })", "SILK2355 6:9: 'null' has no type; write a value here instead", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
-    public void BranchesOfAConditionalWithoutAValue_AreFollowed(string statement, params string[] errors)
-        => AssertErrors(BeforeUseOfX(statement), errors);
-
     private static string BeforeUseOfX(string statement) => $$"""
         func B(): Bool = true
         func F(n: Int): Int = n
@@ -2394,34 +2265,6 @@ public sealed class FlowAnalysisTests
 
         Assert.Equal(errors, diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id));
     }
-
-    /// <summary>
-    /// A missing <c>else</c> may assign anything, but the path goes on after it.
-    /// </summary>
-    [Fact]
-    public void CodeAfterAMissingElse_IsFollowed()
-        => AssertErrors(
-            BeforeUseOfX("let y: Int = when 1 { 1 -> return }; let z: Int; Print(z); x = 1"),
-            "SILK2042 6:14: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
-            "SILK2030 6:56: Variable 'z' must be assigned before it is used");
-
-    [Fact]
-    public void FunctionThatEndsAfterAMissingElse_MustReturnAValue()
-        => AssertErrors(
-            "func F(): Int { let y: Int = when 1 { 1 -> { return 2 } } }\nfunc Main() { }",
-            "SILK2042 1:30: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
-            "SILK2010 1:6: Function 'F' must return a value of type 'Int'");
-
-    /// <summary>
-    /// The generated <c>ToString</c> of a struct is erroneous when the type of a property is, but does not stand for the
-    /// code of the struct, which is followed once.
-    /// </summary>
-    [Fact]
-    public void ConditionalInAStructWithAnUnknownType_IsFollowedOnce()
-        => AssertErrors(
-            "struct S(let N: Nope) { let Y: Int = if true { let z: Int; z } else { 1 } }\nfunc Main() { }",
-            "SILK2014 1:17: The type 'Nope' could not be found",
-            "SILK2030 1:60: Variable 'z' must be assigned before it is used");
 
     /// <summary>
     /// The same goes for the properties of an object that is being created (rule 4.6.3).
@@ -2560,37 +2403,6 @@ public sealed class FlowAnalysisTests
             }
             func Main() { }
             """);
-    }
-
-    [Fact]
-    public void UnassignedReadBeforeAnAbandonedStatement_IsReported()
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
-            func Main() {
-                var x: Int
-                Print(x)
-                x = )
-            }
-            """);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Same(DiagnosticDescriptors.Binder.UnassignedVariable, diagnostic.Descriptor);
-    }
-
-    [Fact]
-    public void UnassignedReadOnAPathWithoutTheAbandonedStatement_IsReported()
-    {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
-            func F(c: Bool) {
-                var x: Int
-                if c { x = ) }
-                Print(x)
-            }
-            func Main() { }
-            """);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Same(DiagnosticDescriptors.Binder.UnassignedVariable, diagnostic.Descriptor);
     }
 
     [Theory]

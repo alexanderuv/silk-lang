@@ -25,15 +25,23 @@ func Blocks(s: String?) {
 }
 
 func Flow(s: String?): Int {
-    let n: Int
     let first = try {
-        n = Int.Parse("1")
         s!!.Length
     } catch {
         2
     }
-    Print(n)
     return first + s.Length
+}
+
+func Assigned() {
+    let n: Int
+    let first = try {
+        n = Int.Parse("1")
+        1
+    } catch {
+        2
+    }
+    Print(n + first)
 }
 
 func Main() {
