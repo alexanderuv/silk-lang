@@ -182,7 +182,9 @@ Silk reads and writes the same attributes as the C# compiler, so each language s
 
 ## 6. Equality and Text
 
-For structs and objects, `==` calls `EqualityComparer<T>.Default`, where `T` is the wider type of the two operands. It handles null, uses `IEquatable<T>` where the type has it, and doesn't box a struct. A `==` operator that a .NET type defines isn't used. This will change: `==` will be the operator of the type, and compare references for a class without one. Not built yet ([#975](https://github.com/alexanderuv/silk-lang/issues/975)). Numbers, enums and `String` are compared directly, so `NaN` doesn't equal itself.
+For structs and objects, `==` calls `EqualityComparer<T>.Default`, where `T` is the wider type of the two operands. It handles null, uses `IEquatable<T>` where the type has it, and doesn't box a struct. A `==` operator that a .NET type defines isn't used. Numbers, enums and `String` are compared directly, so `NaN` doesn't equal itself.
+
+For structs and objects this will change: `==` will be the operator of the type, and compare references for a class without one. Not built yet ([#975](https://github.com/alexanderuv/silk-lang/issues/975)).
 
 The text of a value in a template or in `Print` doesn't depend on the language of the machine. For a .NET type that is what `IFormattable` gives with the invariant culture, and otherwise `ToString()`, which may use the language of the machine.
 
