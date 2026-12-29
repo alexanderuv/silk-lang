@@ -7,7 +7,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Overloads whose parameter types differ in whether they are nullable (rules 4.17.1 and 4.17.2), and methods that .NET would
+/// Overloads whose parameter types differ in whether they are nullable, and methods that .NET would
 /// take for one another because only that tells them apart.
 /// </summary>
 public sealed class NullableOverloadTests
@@ -529,7 +529,7 @@ public sealed class NullableOverloadTests
 
     /// <summary>
     /// A C# class implements a method of a C# interface although only that takes null, as in C#, which warns. With Silk on one
-    /// side it does not (rules 4.9.1 and 4.10.3).
+    /// side it does not.
     /// </summary>
     [Fact]
     public async Task DotNetMethodThatTakesNoNull_ImplementsOnlyOneOfDotNet()
@@ -574,7 +574,7 @@ public sealed class NullableOverloadTests
 
     /// <summary>
     /// Once a class of Silk overrides a C# method that takes no null, that does not implement the one of a C# interface that
-    /// does (rule 4.10.3). The class that lists the interface can be the one with the override, or one below or above it.
+    /// does. The class that lists the interface can be the one with the override, or one below or above it.
     /// </summary>
     [Theory]
     [InlineData("", "class A : Tagger(), ITagger { override func Tag(text: String): String = text }", "'A.Tag(text: String)' takes no null for 'text'; implement")]
@@ -643,7 +643,7 @@ public sealed class NullableOverloadTests
     }
 
     /// <summary>
-    /// The override itself keeps the null of the C# method (rule 4.9.1), and a property with a setter has the type of both.
+    /// The override itself keeps the null of the C# method, and a property with a setter has the type of both.
     /// </summary>
     [Fact]
     public void OverrideOfADotNetMember_KeepsWhatItTakes() => AssertDiagnostics(
@@ -729,7 +729,7 @@ public sealed class NullableOverloadTests
     }
 
     /// <summary>
-    /// An interface without annotations takes null (rule 10.1), and C# does not warn about a class that does not.
+    /// An interface without annotations takes null, and C# does not warn about a class that does not.
     /// </summary>
     [Fact]
     public void OverrideInAClassWhoseInterfaceSaysNothing_IsReported()

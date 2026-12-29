@@ -1,4 +1,4 @@
-// 'finally' runs once whenever control leaves the 'try' and 'catch' blocks (rule 6.22).
+// 'finally' runs once whenever control leaves the 'try' and 'catch' blocks.
 func Fail(message: String) {
     throw FormatException(message)
 }
@@ -35,7 +35,7 @@ func WithoutCatch(fails: Bool) {
     Print("after")
 }
 
-// The value is computed before the 'finally' block runs (rule 6.22.1).
+// The value is computed before the 'finally' block runs.
 func ReturnFromTry(): Int {
     var x = 1
     try {
@@ -144,7 +144,7 @@ func LeaveAll(kind: String): Int {
     return 0
 }
 
-// An exception thrown in 'finally' replaces a pending exception or 'return' (rule 6.22.2).
+// An exception thrown in 'finally' replaces a pending exception or 'return'.
 func Replace(fails: Bool): Int {
     try {
         if fails {
@@ -188,7 +188,7 @@ func Work(label: String) {
     }
 }
 
-// Both blocks can hold loops, calls, another 'try' and a 'throw' (rule 6.22.3).
+// Both blocks can hold loops, calls, another 'try' and a 'throw'.
 func Nested() {
     try {
         try {

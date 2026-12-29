@@ -33,7 +33,7 @@ class Kept(let P: Int) {
     let Self: Kept = self
 }
 
-// The code that creates an object has errors of its own here, so what it assigns is not checked (rule 6.29).
+// The code that creates an object has errors of its own here, so what it assigns is not checked.
 class Place {
     let X: Int
     let Y: Int

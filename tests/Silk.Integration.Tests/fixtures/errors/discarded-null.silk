@@ -1,4 +1,4 @@
-// Nothing gives a type to a 'null' whose value is discarded (rule 6.1).
+// Nothing gives a type to a 'null' whose value is discarded.
 func Main() {
     let c = true
     null

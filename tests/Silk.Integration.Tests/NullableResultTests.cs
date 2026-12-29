@@ -9,7 +9,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Methods and properties of C# that may be null where the C# interface never is, and an interface of Silk that overrides the
-/// member (the last point of rule 4.10.3). The parameters are in <see cref="NullableOverloadTests"/>.
+/// member. The parameters are in <see cref="NullableOverloadTests"/>.
 /// </summary>
 public sealed class NullableResultTests
 {

@@ -7,7 +7,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Uses of .NET types and members marked <c>[Obsolete]</c> or <c>[Experimental]</c> (rule 10.4.5).
+/// Uses of .NET types and members marked <c>[Obsolete]</c> or <c>[Experimental]</c>.
 /// </summary>
 public sealed class UsageAttributeTests
 {

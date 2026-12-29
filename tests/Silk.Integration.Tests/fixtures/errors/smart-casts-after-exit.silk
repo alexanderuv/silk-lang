@@ -1,4 +1,4 @@
-// A branch that can fall through, or a path without the test, leaves a variable with its type (rule 7.12.1).
+// A branch that can fall through, or a path without the test, leaves a variable with its type.
 func Unknown(s: String?, c: Bool) {
     if s == null { Print("none") }
     Print(s.Length)

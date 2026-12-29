@@ -1,4 +1,4 @@
-// A variable that cannot change has the type that a test proved for it, in the branches and in the rest of the condition (section 7.3).
+// A variable that cannot change has the type that a test proved for it, in the branches and in the rest of the condition.
 interface Shape { func Area(): Int }
 interface Named { func Tag(): String; var Rank: Int }
 open class Animal(let Id: Int) {
@@ -17,7 +17,7 @@ struct Tile(var Side: Int) : Shape {
     mutating func Grow() { Side += 1 }
 }
 
-// The usual form of an 'Equals' (rules 4.4.6 and 4.9.6).
+// The usual form of an 'Equals'.
 class Point(let X: Int, let Y: Int) {
     override func Equals(other: Any?): Bool = other is Point ? other.X == X && other.Y == Y : false
     override func GetHashCode(): Int = X * 31 + Y

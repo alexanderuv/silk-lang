@@ -5,7 +5,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The text form of .NET values (section 3.8): <c>Print(x)</c>, <c>"$x"</c> and <c>"" + x</c> agree on
+/// The text form of .NET values: <c>Print(x)</c>, <c>"$x"</c> and <c>"" + x</c> agree on
 /// it, and it does not depend on the current culture or on the type the value is held as.
 /// </summary>
 public sealed class TextFormTests

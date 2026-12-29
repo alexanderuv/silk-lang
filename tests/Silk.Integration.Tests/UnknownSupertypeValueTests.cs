@@ -178,7 +178,7 @@ public sealed class UnknownSupertypeValueTests
             "SILK2072 2:23: 'W.Null' is static; use it through the type 'W'",
             "SILK2067 2:29: 'W.Encoding' is not static; use it through a value of type 'W'");
 
-    /// <summary>They are no members (rule 5.5.8).</summary>
+    /// <summary>They are no members.</summary>
     [Fact]
     public void KeywordAfterAType_IsReported()
         => AssertDiagnostics(

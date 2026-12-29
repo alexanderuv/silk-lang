@@ -1,4 +1,4 @@
-// What each block of a 'try' assigns counts after it as rule 6.7.2 says, for locals and for properties.
+// After a 'try', a local or a property is assigned if each block that can complete assigned it, or 'finally' did.
 func Parse(text: String): Int {
     let n: Int
     try {

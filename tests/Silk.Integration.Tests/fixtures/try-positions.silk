@@ -1,4 +1,4 @@
-// A 'try' works wherever a value does (rule 5.20), and runs only when that part of the code is evaluated.
+// A 'try' works wherever a value does, and runs only when that part of the code is evaluated.
 // Each result is printed after what ran for it, where 'A' is an attempt.
 var Trace: String = ""
 
@@ -106,7 +106,7 @@ func Sometimes(text: String, c: Bool, known: Int?) {
     })
 }
 
-// What follows the last block applies to the whole 'try' (rule 5.20.1).
+// What follows the last block applies to the whole 'try'.
 func Suffixes(text: String) {
     Show(try {
         text.Substring(2)
