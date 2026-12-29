@@ -101,5 +101,3 @@ A design finding blocks the merge like a bug does. "It works", "it is only a sma
 - Trace a real coming change through the code and count the places it touches.
 - Before a large refactoring, record what the code does now, so that you can compare it after every step.
 - Split a class that does too much in steps: give a responsibility its own class with its own state, move the callers, delete the old code. A split that must pass half of the old class along is worse than none.
-
-[SOURCES.md](SOURCES.md) says where the principles come from.
