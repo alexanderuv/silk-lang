@@ -4,7 +4,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// The note that an error has where a test would have prevented it if smart casts applied to the value (rules 7.12 to 7.15).
+/// The note that an error has where a test would have prevented it if smart casts applied to the value.
 /// <see cref="BinderSmartCastPropertyTests"/> has the kinds of properties.
 /// </summary>
 public sealed class BinderUnusedTestTests
@@ -203,7 +203,7 @@ public sealed class BinderUnusedTestTests
     public void ClosestTest_IsNoted(string statements, params string[] expected) => AssertNotes(statements, expected);
 
     /// <summary>
-    /// A copy has all types that are proved for it, and the declared one (rule 7.12.2). The note is at the test for the one that the use needs.
+    /// A copy has all types that are proved for it, and the declared one. The note is at the test for the one that the use needs.
     /// </summary>
     [Theory]
     [InlineData("if a is Animal && a is System.ICloneable { a.Clone(); let p: Animal = a; Both(a, a); a.Trim() }", "46 <- 19 " + AIsVar, "71 <- 4 " + AIsVar, "79 <- 19 " + AIsVar, "82 <- 4 " + AIsVar, "88")]

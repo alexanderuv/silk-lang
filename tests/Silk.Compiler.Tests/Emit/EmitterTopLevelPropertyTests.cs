@@ -6,7 +6,7 @@ namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
 /// The static members of <c>Program</c> that the top-level properties become, and the static
-/// constructor that runs their initializers (rules 4.22.7, 10.5.2 and 10.5.5).
+/// constructor that runs their initializers.
 /// </summary>
 public sealed class EmitterTopLevelPropertyTests
 {

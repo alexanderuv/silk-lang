@@ -4,7 +4,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// The type of <c>a ?? b</c> and of a conditional with a branch that may be null (rules 5.9.2 and 7.6), and their errors.
+/// The type of <c>a ?? b</c> and of a conditional with a branch that may be null, and their errors.
 /// </summary>
 public sealed class BinderNullCoalescingTests
 {
@@ -141,7 +141,7 @@ public sealed class BinderNullCoalescingTests
     public void OperandsThatDoNotFit_AreReported(string statement, params string[] errors) => AssertErrorsIn(statement, errors);
 
     /// <summary>
-    /// A <c>??</c> beside a bound applies to the whole range (rule 5.5.7.1), so the error shows where the parentheses go. A range in
+    /// A <c>??</c> beside a bound applies to the whole range, so the error shows where the parentheses go. A range in
     /// parentheses is meant as it is written, and so are two ranges.
     /// </summary>
     [Theory]
@@ -176,7 +176,7 @@ public sealed class BinderNullCoalescingTests
     public void OperandsForDotNet_AreCheckedByWhatTheParameterTakes(string statement, params string[] errors) => AssertErrorsIn(statement, errors);
 
     /// <summary>
-    /// Where one operand is a <c>String</c>, the other becomes text, whatever its type is (rule 7.6.1).
+    /// Where one operand is a <c>String</c>, the other becomes text, whatever its type is.
     /// </summary>
     [Theory]
     [InlineData("n ?? \"x\"", "String")]

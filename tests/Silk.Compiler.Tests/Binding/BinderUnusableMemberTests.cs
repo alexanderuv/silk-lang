@@ -3,7 +3,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Uses of a member or element of a value that may be null (rule 7.3.1): where the use would be an error on any value because of the
+/// Uses of a member or element of a value that may be null: where the use would be an error on any value because of the
 /// member itself, that is the error, and otherwise it is that the value may be null.
 /// </summary>
 public sealed class BinderUnusableMemberTests

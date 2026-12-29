@@ -6,8 +6,8 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The abstract members that a <c>public abstract</c> class has for what it leaves out (runtime semantics 10.13) change nothing
-/// about which member runs (rules 4.10 to 4.11): the programs print what they do without <c>public</c>.
+/// The abstract members that a <c>public abstract</c> class has for what it leaves out change nothing
+/// about which member runs: the programs print what they do without <c>public</c>.
 /// </summary>
 public sealed class LeftOutMemberSlotTests
 {

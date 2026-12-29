@@ -6,7 +6,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Classes and structs with a property and an interface method that is named like its accessor, or the reverse, such as
-/// <c>X</c> and <c>get_X</c> (rule 4.10.7).
+/// <c>X</c> and <c>get_X</c>.
 /// </summary>
 public sealed class AccessorNameTests
 {
@@ -305,8 +305,7 @@ public sealed class AccessorNameTests
     }
 
     /// <summary>
-    /// The method of <c>Implements</c> does not replace the default either, because no class of the program lists the interface
-    /// (rule 4.10.3).
+    /// The method of <c>Implements</c> does not replace the default either, because no class of the program lists the interface.
     /// </summary>
     [Fact]
     public Task MemberThatDotNetDoesNotTake_LeavesTheDefault()

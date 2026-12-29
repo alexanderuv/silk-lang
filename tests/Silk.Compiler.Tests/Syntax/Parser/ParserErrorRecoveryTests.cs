@@ -159,7 +159,7 @@ public sealed class ParserErrorRecoveryTests
 
     /// <summary>
     /// A part of a <c>try</c> or <c>throw</c> that is missing or out of place is one error at its <paramref name="column"/>, and
-    /// the statement after it is parsed (rules 6.21.1, 6.21.2 and 6.23.1).
+    /// the statement after it is parsed.
     /// </summary>
     [Theory]
     [InlineData("try { F() } catch X { F() }", 21, "SILK1012", "Expected ':' after 'catch' parameter name")]
@@ -275,7 +275,7 @@ public sealed class ParserErrorRecoveryTests
     public void NullCoalescingAssignment_DoesNotExist()
         => ParseWithOneError("func F() {\n    a ??= b\n}\n", "SILK1002", "Unexpected '='", "=");
 
-    // It is not among the lines that continue an expression (rule 6.27).
+    // It is not among the lines that continue an expression.
     [Fact]
     public void LineStartingWithASafeSubscript_ContinuesNothing()
         => ParseWithOneError("func F() {\n    a\n    ?[0]\n}\n", "SILK1002", "Unexpected '?['", "?[");
@@ -335,7 +335,7 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    // The nullable '?' touches its type (rule 5.9.7), and no ternary can start after
+    // The nullable '?' touches its type, and no ternary can start after
     // a type condition, so the '?' is where the arrow belongs.
     [InlineData("func F(x: Int) { when (x) { is Int ? -> 1 } }")]
     [InlineData("func F(x: Int) { when (x) { !is Int ? -> 1 } }")]
@@ -3342,7 +3342,7 @@ public sealed class ParserErrorRecoveryTests
     }
 
     // The keyword on the line after the '.' starts a declaration, statement or accessor, whatever the unfinished
-    // line would name with it (rule 5.5.8).
+    // line would name with it.
     [Theory]
     [InlineData("let X: Int = s.", "SILK1007", "Expected member name")]
     [InlineData("let X: Int = s?.", "SILK1007", "Expected member name")]

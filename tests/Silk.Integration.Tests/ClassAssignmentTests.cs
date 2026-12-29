@@ -4,8 +4,8 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Assignments, compound assignments, and <c>++</c> and <c>--</c> on the properties of a class: the
-/// order in which the object, the accessors and the value run, and what cannot be assigned (rules
-/// 6.9.1 to 6.9.5) or passed with <c>&amp;</c> (rule 4.19.1).
+/// order in which the object, the accessors and the value run, and what cannot be assigned
+/// or passed with <c>&amp;</c>.
 /// </summary>
 public sealed class ClassAssignmentTests
 {

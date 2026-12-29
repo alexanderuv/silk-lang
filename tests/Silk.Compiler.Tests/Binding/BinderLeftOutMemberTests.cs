@@ -5,8 +5,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Matching the interface members that an abstract class leaves out with the abstract members that it has for them in .NET
-/// (rule 4.10, runtime semantics 10.13).
+/// Matching the interface members that an abstract class leaves out with the abstract members that it has for them in .NET.
 /// </summary>
 public sealed class BinderLeftOutMemberTests
 {

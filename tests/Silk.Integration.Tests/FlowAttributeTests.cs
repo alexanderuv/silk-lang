@@ -5,7 +5,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// .NET members whose <c>[AllowNull]</c>, <c>[DisallowNull]</c>, <c>[MaybeNull]</c> or <c>[NotNull]</c> gives them one type for
-/// reading and another for writing (rule 10.1.1).
+/// reading and another for writing.
 /// </summary>
 public sealed class FlowAttributeTests
 {
@@ -164,8 +164,7 @@ public sealed class FlowAttributeTests
         """, "4 echo 5\n1 b\nnull b c\n");
 
     /// <summary>
-    /// A field is passed for <c>out</c> if no null gets into one that takes none, and for <c>ref</c> if none gets out either
-    /// (rule 10.1.3).
+    /// A field is passed for <c>out</c> if no null gets into one that takes none, and for <c>ref</c> if none gets out either.
     /// </summary>
     [Fact]
     public Task Field_IsPassedByReference() => AssertBodyRunsAsync("""
@@ -197,7 +196,7 @@ public sealed class FlowAttributeTests
             $"SILK2094 3:{8 + method.Length}: Parameter 'x' of 'Flow.{method}' needs a variable of type '{expected}', not '{actual}'");
 
     /// <summary>
-    /// An overload that takes no null is not applicable for one (rule 4.17.2).
+    /// An overload that takes no null is not applicable for one.
     /// </summary>
     [Fact]
     public Task ParameterThatTakesNoNull_LeavesItToAnotherOverload() => AssertBodyRunsAsync("""
