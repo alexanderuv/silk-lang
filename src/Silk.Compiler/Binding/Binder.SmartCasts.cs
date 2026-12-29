@@ -737,6 +737,8 @@ internal sealed partial class Binder
         BoundVariableExpression { Variable: { IsMutable: false } variable } => _subjectValues.GetValueOrDefault(variable) ?? new(variable),
         BoundParameterExpression { Parameter: { ReferenceKind: ReferenceKind.None } parameter } => new(parameter),
         // Nothing can replace a struct before the property that an initializer is for has its value.
+        // In a member that is not 'mutating', 'self' is assumed to stay the same. Other code can still replace the struct while the member
+        // runs, for example through the object that holds it, and what is proved about a property is then no longer true.
         BoundSelfExpression => context is { EnclosingType: StructSymbol } and ({ Function.IsMutating: true } or { IsConstruction: true, InitializerOf: null }) ? null : StableValue.Self,
         BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var owner } => FindStableProperty(property, owner, context),
         BoundFieldExpression { Field: BackingFieldSymbol { Property: var property }, Receiver: var owner } => FindStableProperty(property, owner, context),
@@ -779,7 +781,8 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Gets whether <paramref name="property"/> always has the same value in one object or struct.
+    /// Gets whether <paramref name="property"/> always has the same value in one object or struct. That it has none before the constructor
+    /// assigns it is ignored: code sees that only through an object that is still being created.
     /// </summary>
     private static bool IsStable(PropertySymbol property)
         => property is { IsMutable: false, HasBackingField: true, HasCustomAccessor: false, IsOverride: false, CanBeOverridden: false, DeclaringType: not InterfaceSymbol };
