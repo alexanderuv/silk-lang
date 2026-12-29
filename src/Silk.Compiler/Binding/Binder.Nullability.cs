@@ -418,7 +418,7 @@ internal sealed partial class Binder
     /// <c>Bool</c> if it is not, also not by an <see cref="UnusedTest"/>. One whose type is not known has been tested before.
     /// </summary>
     private bool IsUsedAsNullTest(BoundExpression value)
-        => value.Type is NullableTypeSymbol && value.Type != TypeSymbol.Null && !_unknownReads.Contains(value)
+        => value.Type is NullableTypeSymbol && value.Type != TypeSymbol.Null && !_body.UnknownReads.Contains(value)
             && AsEachType(AsIfSmartCast(value)).All(static typed => typed.Type.NonNullable != TypeSymbol.Bool);
 
     /// <summary>

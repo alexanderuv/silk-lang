@@ -19,10 +19,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The 'this' and 'base' in calls that cannot be meant as 'self' and 'super', because something has the name or because those would
-    // call no constructor there.
-    private readonly HashSet<IdentifierExpression> _ordinaryNames = [];
-
     /// <summary>
     /// Declares the additional constructor <paramref name="syntax"/> of <paramref name="type"/>, or
     /// reports that an earlier one, the primary one included, has the same parameter types.
@@ -166,7 +162,7 @@ internal sealed partial class Binder
         => syntax is TKeyword
             || syntax is IdentifierExpression name
                 && name.Name == (typeof(TKeyword) == typeof(SelfExpression) ? "this" : "base")
-                && !_ordinaryNames.Contains(name);
+                && !_body.IsOrdinaryName(name);
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> has a <c>this</c> or <c>base</c> that nothing in scope has as its name, and the call, with
@@ -183,7 +179,7 @@ internal sealed partial class Binder
         if ((ofInit is not null || context.IsInConstructorBody) && IsUndefined(name, context))
             return true;
 
-        _ordinaryNames.Add(name);
+        _body.RecordOrdinaryName(name);
         return false;
     }
 
@@ -257,7 +253,7 @@ internal sealed partial class Binder
         var call = new BoundCallExpression(list.Syntax, constructor, arguments, parameters, self) { ProvedParameters = FindProvedParameters(list.Syntax, context) };
 
         // What the call proves holds in the body of the constructor.
-        if (_testedArguments.ContainsKey(list.Syntax))
+        if (_body.FindTestedArguments(list.Syntax) is not null)
             RecordEnd(list.Syntax, EndOfCall(list.Syntax, EndOfParts(list.Syntax, context), context), context);
 
         if (!CheckChangedProperties(call))

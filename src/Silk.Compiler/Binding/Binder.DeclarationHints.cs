@@ -17,8 +17,6 @@ internal sealed partial class Binder
 {
     private const string EntryPointName = "Main";
 
-    // What each function without a return type returns, with the error of a value, or null for a 'return' alone.
-    private readonly Dictionary<FunctionSymbol, List<(BoundExpression? Value, Diagnostic? Error)>> _returnsWithoutType = [];
     // The overrides without a return type that have been reported because the overridden method has one.
     private readonly HashSet<FunctionSymbol> _overridesWithoutReturnType = [];
     // The errors about top-level properties that an initializer uses too early (see BoundProgram.EarlyUses).
@@ -40,9 +38,7 @@ internal sealed partial class Binder
 
         var count = _diagnostics.Count;
         var converted = value is null ? null : BindConversion(value, function.ReturnType);
-        if (!_returnsWithoutType.TryGetValue(function, out var returns))
-            _returnsWithoutType.Add(function, returns = []);
-        returns.Add((value, _diagnostics.Count > count ? _diagnostics.Last() : null));
+        _body.RecordReturnWithoutType(value, _diagnostics.Count > count ? _diagnostics.Last() : null);
         return converted;
     }
 
@@ -52,15 +48,15 @@ internal sealed partial class Binder
     /// </summary>
     private void NoteMissingReturnType(FunctionSymbol function)
     {
-        if (!_returnsWithoutType.Remove(function, out var returns)
-            || returns.Find(static returned => returned.Error is not null).Error is not { } error
-            || returns.Exists(static returned => returned.Value is null || returned.Value.Type == TypeSymbol.Unit)
+        var returns = _body.ReturnsWithoutType;
+        if (returns.FirstOrDefault(static returned => returned.Error is not null).Error is not { } error
+            || returns.Any(static returned => returned.Value is null || returned.Value.Type == TypeSymbol.Unit)
             || function is MethodSymbol { IsOverride: true } or { Implemented.IsEmpty: false })
         {
             return;
         }
 
-        var values = returns.ConvertAll(static returned => returned.Value!);
+        List<BoundExpression> values = [.. returns.Select(static returned => returned.Value!)];
         var type = values.Select(static value => value.Type).Where(static type => type.HasValue && type != TypeSymbol.Null && type != TypeSymbol.Error)
             .FirstOrDefault(type => values.TrueForAll(value => value.Type == TypeSymbol.Null || CanConvert(value, type)));
         if (type is not null && values.Exists(static value => value.Type == TypeSymbol.Null))

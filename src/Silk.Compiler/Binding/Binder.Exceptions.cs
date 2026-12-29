@@ -23,12 +23,12 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.TryWithoutHandler, syntax.TryKeyword.Span);
 
         // The parts of a 'try' are searched after it has been bound, so those in each other would each be searched again.
-        SearchForChanges(syntax);
+        _body.SearchForChanges(syntax, FindChanges);
 
-        var around = context.TryWithFinally;
+        var start = context;
         if (syntax.FinallyClause is not null)
         {
-            _jumpsInTry[syntax] = [];
+            _body.BeginTry(syntax);
             context = context with { TryWithFinally = syntax };
         }
 
@@ -52,20 +52,13 @@ internal sealed partial class Binder
         {
             var beforeFinally = afterThrow.InFinally() with
             {
-                TryWithFinally = around,
+                TryWithFinally = start.TryWithFinally,
                 SmartCasts = syntax.CatchClauses.Aggregate(
                     afterThrow.SmartCasts, (casts, clause) => WithoutTestsOfChangedIn(clause.Body, casts, onlyUnbound: false)),
             };
             last = Settle(BindBlock(clauseOfFinally.Body, beforeFinally, ExpressionUse.Discarded));
             var endOfFinally = EndOf(clauseOfFinally.Body, beforeFinally);
-            foreach (var jump in _jumpsInTry[syntax].Where(jump => context.Loops.Contains(jump.Loop)))
-            {
-                if (jump.JumpsOfLoop.TryGetValue(jump.Jump, out var path))
-                    jump.JumpsOfLoop[jump.Jump] = ThroughFinally(path);
-                if (around is not null)
-                    _jumpsInTry[around].Add(jump);
-            }
-
+            _body.RecordFinally(syntax, start, ThroughFinally);
             ends = ends.Select(ThroughFinally);
 
             PathEnd ThroughFinally(PathEnd path) => ThenOperand(path, clauseOfFinally.Body, endOfFinally, beforeFinally);

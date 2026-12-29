@@ -42,9 +42,8 @@ internal sealed partial class Binder
     private readonly TypeInference _inference = new();
     // Whether every declaration is known, so that types can be inferred.
     private bool _areAllDeclared;
-    // How many statements and expressions enclose the binding in progress, those around the call
-    // that a return type is being inferred for included.
-    private int _nestingDepth;
+    // The state of the body that is being bound. Outside one, it only says that nothing encloses the next body, and nothing is recorded in it.
+    private BodyState _body = new(nestingDepth: 0);
     private readonly UnknownUses _unknownUses = new();
 
     // The .NET types the program can name.
@@ -474,13 +473,15 @@ internal sealed partial class Binder
     /// <returns>What is bound, and what was reported about it.</returns>
     private (T Bound, DiagnosticBag Diagnostics) BindBody<T>(SyntaxNode code, Func<T> bind)
     {
-        var (diagnostics, trialDepth, trials, foundChanges, reads) = (_diagnostics, _trialDepth, _argumentTrials, _foundChanges, _unknownReads.Count);
+        var (diagnostics, trialDepth, trials) = (_diagnostics, _trialDepth, _argumentTrials);
         var own = new DiagnosticBag();
         _bodies.Add((code, own));
         (_diagnostics, _trialDepth, _argumentTrials) = (own, 0, []);
+        var around = _body;
+        _body = new BodyState(around.NestingDepth);
         var bound = bind();
-        (_diagnostics, _trialDepth, _argumentTrials, _foundChanges) = (diagnostics, trialDepth, trials, foundChanges);
-        _unknownReads.RemoveRange(reads, _unknownReads.Count - reads);
+        _body = around;
+        (_diagnostics, _trialDepth, _argumentTrials) = (diagnostics, trialDepth, trials);
         return (bound, own);
     }
 
@@ -543,7 +544,7 @@ internal sealed partial class Binder
     /// Gets whether a declaration that nests <paramref name="depth"/> deep cannot be bound inside the code that is being bound now. The
     /// parser limits how deeply one body nests, but not a chain of functions whose bodies are each bound inside the one before.
     /// </summary>
-    private bool IsTooDeepToInfer(int depth) => _nestingDepth + depth > Nesting.MaxDepth;
+    private bool IsTooDeepToInfer(int depth) => _body.NestingDepth + depth > Nesting.MaxDepth;
 
     /// <summary>
     /// Reports each function and property found in a cycle of inference, at its name, with
@@ -771,7 +772,7 @@ internal sealed partial class Binder
 
     private BoundStatement BindStatement(Statement syntax, BindingContext context)
     {
-        _nestingDepth++;
+        _body.Begin(syntax, context);
         BoundStatement statement = syntax switch
         {
             AssignmentStatement assignment => BindAssignmentStatement(assignment, context),
@@ -783,7 +784,7 @@ internal sealed partial class Binder
             DeclarationStatement declaration => BindDeclarationStatement(declaration, context),
             _ => throw new UnreachableException($"Unbound statement kind '{syntax.GetType().Name}'."),
         };
-        _nestingDepth--;
+        _body.End();
         return statement;
     }
 
@@ -943,7 +944,7 @@ internal sealed partial class Binder
         };
 
         if (initialNumber is not null)
-            _initialNumbers.Add(variable, initialNumber);
+            _body.RecordInitialNumber(variable, initialNumber);
         if (declaredType is null && boundInitializer is not null)
             RecordInferred(variable, boundInitializer);
 
@@ -960,7 +961,6 @@ internal sealed partial class Binder
         var expression = BindDiscarded(syntax.Expression, context);
 
         // 'retrun' or 'retrun -1' may be a misspelled 'return'.
-        ForgetUnknownEnd(syntax, context);
         if (expression.Type == TypeSymbol.Error)
             RecordUnknownEnd(syntax, syntax.Expression, context);
         return new BoundExpressionStatement(syntax, expression);
@@ -1005,12 +1005,7 @@ internal sealed partial class Binder
             return new SettledValue(new BoundErrorExpression(syntax));
         }
 
-        _nestingDepth++;
-
-        // In a trial, the call or member may have been one of another type.
-        if (syntax is CallExpression or MemberAccessExpression)
-            _conditionOutcomes.Remove(syntax);
-
+        _body.Begin(syntax, context);
         var value = syntax switch
         {
             // What parentheses hold is a value, even in an expression statement.
@@ -1026,7 +1021,7 @@ internal sealed partial class Binder
         RecordEnd(syntax, value.Type, context);
         if (value is SettledValue { Expression: var read })
             RecordRead(syntax, read, context);
-        _nestingDepth--;
+        _body.End();
         return value;
     }
 
@@ -1838,7 +1833,7 @@ internal sealed partial class Binder
 
         // A subscript is no call.
         if (testedArguments.Count > 0 && list.Syntax is not IndexExpression)
-            _testedArguments[list.Syntax] = testedArguments;
+            _body.RecordTestedArguments(list.Syntax, testedArguments);
 
         // Whether the function implements the method with the default values can depend on a type that is not known yet.
         // The binding that keeps a trial's result chooses again, so a trial assumes nothing.
