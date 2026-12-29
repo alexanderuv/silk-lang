@@ -103,7 +103,7 @@ public sealed class CompilationReferencesTests : IDisposable
 
         Assert.Equal(2, errors.Length);
         Assert.StartsWith("SILK2062 0:", errors[0], StringComparison.Ordinal);
-        Assert.StartsWith("SILK1002 22:", errors[1], StringComparison.Ordinal);
+        Assert.StartsWith("SILK1001 22:", errors[1], StringComparison.Ordinal);
     }
 
     [Fact]

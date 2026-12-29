@@ -431,8 +431,8 @@ public sealed class ParserTernaryTests
         var (_, diagnostics) = ParseUnit("func F() = x as Int? a : b");
 
         var only = Assert.Single(diagnostics);
-        Assert.Equal("SILK1002", only.Descriptor.Id);
-        Assert.Equal("Unexpected 'a'", only.Message);
+        Assert.Equal("SILK1001", only.Descriptor.Id);
+        Assert.Equal("Expected declaration, got 'a'", only.Message);
         Assert.Equal(new TextSpan(21, 5), only.Span);
     }
 

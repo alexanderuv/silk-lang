@@ -531,7 +531,7 @@ public sealed class ParserControlFlowTests
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("when x { 1 -> if y { A() } else -> C() }")));
         parser.ParseExpression();
-        Assert.Equal("Consecutive 'when' entries on a line must be separated by ';' or a newline", Assert.Single(parser.Diagnostics).Message);
+        Assert.Equal("Expected ';' or a newline, got 'else'", Assert.Single(parser.Diagnostics).Message);
     }
 
     private static Expression ParseWithoutErrors(string source)
@@ -549,7 +549,7 @@ public sealed class ParserControlFlowTests
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         parser.ParseExpression();
-        Assert.Contains(parser.Diagnostics, d => d.Message == "Consecutive 'when' entries on a line must be separated by ';' or a newline");
+        Assert.Contains(parser.Diagnostics, d => d.Message == "Expected ';' or a newline, got 'b'");
     }
 
     [Fact]

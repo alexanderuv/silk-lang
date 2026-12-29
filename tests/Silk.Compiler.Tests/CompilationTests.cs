@@ -136,7 +136,7 @@ public sealed class CompilationTests
         var diagnostics = new Compilation(SourceText.From(source), "program").Compile(new InMemoryAssemblyOutput());
 
         Assert.Equal(
-            [DiagnosticDescriptors.Parser.UnexpectedToken, DiagnosticDescriptors.Binder.TypeMismatch],
+            [DiagnosticDescriptors.Parser.ExpectedToken, DiagnosticDescriptors.Binder.TypeMismatch],
             diagnostics.Select(diagnostic => diagnostic.Descriptor));
     }
 
@@ -156,7 +156,7 @@ public sealed class CompilationTests
         var diagnostics = new Compilation(SourceText.From(source), "program").Compile(new InMemoryAssemblyOutput());
 
         Assert.Equal(
-            [DiagnosticDescriptors.Binder.TypeMismatch, DiagnosticDescriptors.Parser.UnexpectedToken],
+            [DiagnosticDescriptors.Binder.TypeMismatch, DiagnosticDescriptors.Parser.ExpectedToken],
             diagnostics.Select(diagnostic => diagnostic.Descriptor));
     }
 
@@ -177,7 +177,7 @@ public sealed class CompilationTests
         var diagnostics = new Compilation(SourceText.From(source), "program").Compile(new InMemoryAssemblyOutput());
 
         Assert.Equal(
-            [DiagnosticDescriptors.Binder.MissingReturnValue, DiagnosticDescriptors.Parser.UnexpectedToken, DiagnosticDescriptors.Binder.TypeMismatch],
+            [DiagnosticDescriptors.Binder.MissingReturnValue, DiagnosticDescriptors.Parser.ExpectedToken, DiagnosticDescriptors.Binder.TypeMismatch],
             diagnostics.Select(diagnostic => diagnostic.Descriptor));
     }
 

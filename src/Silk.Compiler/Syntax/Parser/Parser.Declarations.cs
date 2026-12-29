@@ -44,7 +44,7 @@ internal sealed partial class Parser
                     node = ParseDeclarationOrRecover(ParseDeclaration, RecoveryScope.TopLevel);
                     break;
                 default:
-                    node = SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+                    node = SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.ExpectedToken, "declaration", DescribeCurrent());
                     break;
             }
 
@@ -85,12 +85,10 @@ internal sealed partial class Parser
     /// </summary>
     private void ParseAfterDirective(ImmutableArray<SyntaxNode>.Builder declarations)
     {
-        if (Current.Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword)
-            Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, "directives");
-        else if (IsAtTopLevelDeclarationStart())
-            Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, NounOf(RecoveryScope.TopLevel));
+        if (Current.Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword || IsAtTopLevelDeclarationStart())
+            Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, DescribeCurrent());
         else
-            declarations.Add(SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent()));
+            declarations.Add(SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.MissingSeparator, DescribeCurrent()));
     }
 
     /// <summary>
@@ -104,7 +102,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Semicolon))
             semicolons.Add(Advance());
         else if (node is not ErrorNode && !IsAtStartOfLine() && IsKeywordIn(scope, PeekPastModifiers(), owner))
-            Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, NounOf(scope));
+            Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, DescribeCurrent());
     }
 
     /// <summary>
@@ -118,16 +116,6 @@ internal sealed partial class Parser
         TokenKind.ObjectKeyword => owner is not (TokenKind.InterfaceKeyword or TokenKind.ExtensionKeyword),
         TokenKind.ExtensionKeyword => owner is TokenKind.ClassKeyword or TokenKind.ObjectKeyword,
         _ => IsMemberKeyword(kind),
-    };
-
-    /// <summary>
-    /// What a missing separator is reported between in <paramref name="scope"/>.
-    /// </summary>
-    private static string NounOf(RecoveryScope scope) => scope switch
-    {
-        RecoveryScope.Statement => "statements",
-        RecoveryScope.TypeMember => "members",
-        _ => "declarations",
     };
 
     private NamespaceDirective ParseNamespaceDirective()

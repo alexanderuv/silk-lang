@@ -352,7 +352,7 @@ public sealed class CodeWithErrorsTests
     /// </summary>
     [Theory]
     [InlineData("class C {\nlet A: String? = null\nlet B: Int = A.Length\ninit {\nG(1 2)\n}\n}", "SILK1001 5:5")]
-    [InlineData("class C {\nlet P: Int\ninit {\nP = = 1\n}\n}", "SILK1002 4:5")]
+    [InlineData("class C {\nlet P: Int\ninit {\nP = = 1\n}\n}", "SILK1001 4:5")]
     [InlineData("class C {\nlet P: Int\nlet Q: Int = if true { 1 1 } else { 2 }\n}", "SILK1006 3:26")]
     public void BodyWithASyntaxError_CountsForTheCodeAroundIt(string code, params string[] errors) => AssertReported(code, errors);
 

@@ -176,7 +176,7 @@ public sealed class ParserPrecedenceTests
         ParseBlock("a = b = c", out var diagnostics);
 
         var error = Assert.Single(diagnostics);
-        Assert.Equal("Consecutive statements on a line must be separated by ';' or a newline", error.Message);
+        Assert.Equal("Expected ';' or a newline, got '='", error.Message);
         Assert.Equal(BodyStart + 6, error.Span.Start);
     }
 
@@ -325,7 +325,7 @@ public sealed class ParserPrecedenceTests
         ParseExpression(source, out var diagnostics);
 
         var error = Assert.Single(diagnostics);
-        Assert.Equal(("SILK1002", $"Unexpected '{spelling}'"), (error.Descriptor.Id, error.Message));
+        Assert.Equal(("SILK1001", $"Expected end of expression, got '{spelling}'"), (error.Descriptor.Id, error.Message));
         Assert.Equal(position, error.Span.Start);
     }
 

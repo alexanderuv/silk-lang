@@ -47,17 +47,17 @@ public sealed class ParserDiagnosticTests
     [InlineData("class C { init(x: Int) }", "SILK1001", "Expected '{', got '}'")]
     [InlineData("class C { init(x: Int)\nfunc F() { } }", "SILK1001", "Expected '{', got 'func'")]
     [InlineData("struct S { init() = 1 }", "SILK1001", "Expected '{', got '='")]
-    // SILK1002 UnexpectedToken: at top level and where an expression is required
-    [InlineData("+", "SILK1002", "Unexpected '+'")]
-    [InlineData("func F() = )", "SILK1002", "Unexpected ')'")]
-    [InlineData("}", "SILK1002", "Unexpected '}'")]
+    // Also at the top level and where an expression is required
+    [InlineData("+", "SILK1001", "Expected declaration, got '+'")]
+    [InlineData("func F() = )", "SILK1001", "Expected expression, got ')'")]
+    [InlineData("}", "SILK1001", "Expected declaration, got '}'")]
     // SILK1004 ExpectedFunctionTypeArrow
     [InlineData("func F(f: (Int, Int)) { }", "SILK1004", "Expected '->' for function type")]
     // SILK1005 ExpectedArrow
     [InlineData("func F(x: Int) { when (x) { 1 2 } }", "SILK1005", "Expected '->'")]
     // SILK1006 MissingSeparator: statements and when entries
-    [InlineData("func F() { Print(1) Print(2) }", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline")]
-    [InlineData("func F(x: Int) { when (x) { 1 -> 2 3 -> 4 } }", "SILK1006", "Consecutive 'when' entries on a line must be separated by ';' or a newline")]
+    [InlineData("func F() { Print(1) Print(2) }", "SILK1006", "Expected ';' or a newline, got 'Print'")]
+    [InlineData("func F(x: Int) { when (x) { 1 -> 2 3 -> 4 } }", "SILK1006", "Expected ';' or a newline, got '3'")]
     // SILK1007 ExpectedName
     [InlineData("class { }", "SILK1007", "Expected class name")]
     // A parameter must follow a comma, which cannot end the list
@@ -93,7 +93,7 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary")]
     // SILK1023 RepeatedAccessor
     [InlineData("class C { var A: Int get() = 1 get() = 2 }", "SILK1023", "A property can have only one 'get'")]
-    // SILK1001, SILK1002, SILK1003, SILK1007, SILK1010, SILK1011 and SILK1012 in further positions
+    // SILK1001, SILK1003, SILK1007, SILK1010, SILK1011 and SILK1012 in further positions
     [InlineData("func F(a: 1) { }", "SILK1003", "Expected type, got '1'")]
     [InlineData("func F(a: Int b) { }", "SILK1001", "Expected ')', got 'b'")]
     [InlineData("func F(a: vararg Int) { }", "SILK1003", "Expected type, got 'vararg'")]
@@ -105,7 +105,7 @@ public sealed class ParserDiagnosticTests
     [InlineData("class C(ref a: Int)", "SILK1007", "Expected parameter name")]
     [InlineData("class C(vararg vararg a: Int)", "SILK1007", "Expected parameter name")]
     [InlineData("struct S(vararg private a: Int)", "SILK1007", "Expected parameter name")]
-    [InlineData("\"a\"", "SILK1002", "Unexpected string")]
+    [InlineData("\"a\"", "SILK1001", "Expected declaration, got string")]
     [InlineData("func F(a: \"abc\") { }", "SILK1003", "Expected type, got string")]
     [InlineData("func F(a: 'x') { }", "SILK1003", "Expected type, got character literal")]
     [InlineData("func F(a: \"\"\"\nhello\n\"\"\") { }", "SILK1003", "Expected type, got raw string")]
@@ -123,7 +123,7 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F() = object : Foo", "SILK1012", "Expected '{' after 'object' header")]
     [InlineData("func F() = object { ", "SILK1012", "Expected '}' after 'object' body")]
     [InlineData("class C { subscript(i: Int) Int { } }", "SILK1012", "Expected ':' after 'subscript' parameters")]
-    [InlineData("\"it's text ${y} and more\"", "SILK1002", "Unexpected string")]
+    [InlineData("\"it's text ${y} and more\"", "SILK1001", "Expected declaration, got string")]
     [InlineData("func F() { try { } finally { } catch { } }", "SILK1025", "'catch' must come before 'finally'")]
     [InlineData("func F() { try { } finally { } finally { } }", "SILK1026", "A 'try' can have only one 'finally' block")]
     public void Error_ReportsDescriptorIdAndMessage(string source, string expectedId, string expectedMessage)
@@ -195,14 +195,14 @@ public sealed class ParserDiagnosticTests
         parser.Parse();
 
         Assert.Equal(
-            ["Invalid character '#'", "Invalid character '#'", "Unexpected ')'", "Unexpected ')'"],
+            ["Invalid character '#'", "Invalid character '#'", "Expected expression, got ')'", "Expected expression, got ')'"],
             parser.Diagnostics.Select(static d => d.Message));
     }
 
     [Theory]
-    [InlineData("a[]", "Unexpected ']'")]
-    [InlineData("a[0, ]", "Unexpected ']'")]
-    [InlineData("a?[]", "Unexpected ']'")]
+    [InlineData("a[]", "Expected expression, got ']'")]
+    [InlineData("a[0, ]", "Expected expression, got ']'")]
+    [InlineData("a?[]", "Expected expression, got ']'")]
     [InlineData("a[i: 0]", "Expected ']', got ':'")]
     public void SubscriptWithoutAnArgumentOrWithANamedOne_IsAnError(string expression, string expected)
     {

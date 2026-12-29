@@ -57,7 +57,7 @@ public sealed class ParserTerminatorTests
         var parser = ParserFor("func F() { Print(1) Print(2) }");
         parser.Parse();
         Assert.Contains(parser.Diagnostics,
-            d => d.Message.Contains("Consecutive statements", StringComparison.Ordinal));
+            d => d.Message.Contains("Expected ';' or a newline", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -236,7 +236,7 @@ public sealed class ParserTerminatorTests
 
         var function = Assert.IsType<FunctionDeclaration>(Assert.Single(parser.Parse().Declarations));
 
-        Assert.Equal("Unexpected '.'", Assert.Single(parser.Diagnostics).Message);
+        Assert.Equal("Expected expression, got '.'", Assert.Single(parser.Diagnostics).Message);
         var block = Assert.IsType<BlockFunctionBody>(function.Body).Block;
         Assert.Equal(2, block.Statements.Length);
         Assert.IsType<LiteralExpression>(Assert.IsType<LocalDeclarationStatement>(block.Statements[0]).Initializer);
@@ -256,7 +256,7 @@ public sealed class ParserTerminatorTests
 
         var function = Assert.IsType<FunctionDeclaration>(Assert.Single(parser.Parse().Declarations));
 
-        Assert.Equal($"Unexpected '{unexpected}'", Assert.Single(parser.Diagnostics).Message);
+        Assert.Equal($"Expected expression, got '{unexpected}'", Assert.Single(parser.Diagnostics).Message);
         var block = Assert.IsType<BlockFunctionBody>(function.Body).Block;
         Assert.Equal(3, block.Statements.Length);
         Assert.IsType<MemberAccessExpression>(Assert.IsType<ExpressionStatement>(block.Statements[0]).Expression);

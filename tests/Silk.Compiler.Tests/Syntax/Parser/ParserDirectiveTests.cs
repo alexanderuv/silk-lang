@@ -14,8 +14,6 @@ public sealed class ParserDirectiveTests
 {
     private const string NamespaceFirst = "'namespace' must come before every import and declaration";
     private const string ImportFirst = "An import must come before every other declaration";
-    private const string Directives = "Consecutive directives on a line must be separated by ';' or a newline";
-    private const string Declarations = "Consecutive declarations on a line must be separated by ';' or a newline";
 
     /// <summary>
     /// Parses <paramref name="source"/>, asserts that it reports exactly
@@ -93,7 +91,7 @@ public sealed class ParserDirectiveTests
         var unit = parser.Parse();
 
         var only = Assert.Single(parser.Diagnostics);
-        Assert.Equal(("SILK1006", Directives), (only.Descriptor.Id, only.Message));
+        Assert.Equal(("SILK1006", "Expected ';' or a newline, got 'import'"), (only.Descriptor.Id, only.Message));
         Assert.Equal(new TextSpan(offset, at.Length), only.Span);
         Assert.Equal("B", unit.Imports[^1].Name.FullName);
     }
@@ -102,15 +100,15 @@ public sealed class ParserDirectiveTests
     [InlineData("import A func F() { }", "func")]
     [InlineData("namespace N public class C { }", "public")]
     public void DeclarationOnTheLineOfADirective_IsOneError(string source, string at)
-        => Assert.IsNotType<ErrorNode>(Assert.Single(Parse(source, $"SILK1006 {at}: {Declarations}").Declarations));
+        => Assert.IsNotType<ErrorNode>(Assert.Single(Parse(source, $"SILK1006 {at}: Expected ';' or a newline, got '{at}'").Declarations));
 
     [Theory]
-    [InlineData("import A B\nimport C", "B: Unexpected 'B'")]
-    [InlineData("import A(1)\nimport C", "(1): Unexpected '('")]
-    [InlineData("import A\nas B\nimport C", "as B: Unexpected 'as'")]
-    [InlineData("import A;; import C", ";: Unexpected ';'")]
+    [InlineData("import A B\nimport C", "SILK1006 B: Expected ';' or a newline, got 'B'")]
+    [InlineData("import A(1)\nimport C", "SILK1006 (1): Expected ';' or a newline, got '('")]
+    [InlineData("import A\nas B\nimport C", "SILK1001 as B: Expected declaration, got 'as'")]
+    [InlineData("import A;; import C", "SILK1001 ;: Expected declaration, got ';'")]
     public void AnythingElseAfterADirective_IsOneError(string source, string expected)
-        => Assert.Equal(["A", "C"], ImportsOf(Parse(source, $"SILK1002 {expected}")));
+        => Assert.Equal(["A", "C"], ImportsOf(Parse(source, expected)));
 
     [Fact]
     public void ImportOfEveryName_IsASyntaxError() => Parse("import System.Text.*", "SILK1011 *: Expected identifier after '.'");
@@ -135,7 +133,7 @@ public sealed class ParserDirectiveTests
 
     [Fact]
     public void ImportAfterTokensThatStartNoDeclaration_IsInItsPlace()
-        => Assert.Equal(["A"], ImportsOf(Parse("123\nimport A", "SILK1002 123: Unexpected '123'")));
+        => Assert.Equal(["A"], ImportsOf(Parse("123\nimport A", "SILK1001 123: Expected declaration, got '123'")));
 
     [Fact]
     public void NamespaceAfterAnImport_IsOneError_AndIsKept()

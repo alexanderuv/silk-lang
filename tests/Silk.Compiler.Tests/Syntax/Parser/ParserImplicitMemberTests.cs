@@ -85,8 +85,8 @@ public sealed class ParserImplicitMemberTests
     [Theory]
     [InlineData("let x = . 5", "Expected member name")]
     [InlineData("let x = .", "Expected member name")]
-    [InlineData("let x = ...5", "Unexpected '.'")]
-    [InlineData("let x = ..A", "Unexpected '.'")]
+    [InlineData("let x = ...5", "Expected expression, got '.'")]
+    [InlineData("let x = ..A", "Expected expression, got '.'")]
     public void DotWithoutAName_IsASyntaxError(string statement, string message)
     {
         ParseBlock(statement, out var diagnostics);
@@ -210,7 +210,7 @@ public sealed class ParserImplicitMemberTests
     {
         ParseBlock(source, out var diagnostics);
 
-        Assert.Equal("Consecutive statements on a line must be separated by ';' or a newline", Assert.Single(diagnostics).Message);
+        Assert.Equal("Expected ';' or a newline, got '-'", Assert.Single(diagnostics).Message);
     }
 
     [Fact]

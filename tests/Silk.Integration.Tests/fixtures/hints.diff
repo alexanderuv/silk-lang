@@ -60,25 +60,25 @@ SILK1005 1:29: Expected '->'
   func Main() { F(1) }
 > 2
 === members
-SILK1006 1:26: Consecutive members on a line must be separated by ';' or a newline
+SILK1006 1:26: Expected ';' or a newline, got 'let'
 - class A { let M: Int = 3 let N: Int = 4 }
 + class A { let M: Int = 3; let N: Int = 4 }
   func Main() { Print(A().N) }
 > 4
 === functions
-SILK1006 1:23: Consecutive declarations on a line must be separated by ';' or a newline
+SILK1006 1:23: Expected ';' or a newline, got 'func'
 - func F() { Print(3) } func Main() { F() }
 + func F() { Print(3) }; func Main() { F() }
 > 3
 === directives
-SILK1006 1:13: Consecutive directives on a line must be separated by ';' or a newline
+SILK1006 1:13: Expected ';' or a newline, got 'import'
 - namespace A import System.Text
 + namespace A
 + import System.Text
   func Main() { Print(StringBuilder("a")) }
 > a
 === statements
-SILK1006 1:25: Consecutive statements on a line must be separated by ';' or a newline
+SILK1006 1:25: Expected ';' or a newline, got 'Print'
 - func Main() { let a = 3 Print(a) }
 + func Main() { let a = 3; Print(a) }
 > 3

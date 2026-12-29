@@ -317,8 +317,8 @@ public sealed class ClassAssignmentTests
         "SILK2021 13:11: Operator '++' cannot be applied to an operand of type 'Bool'");
 
     [Theory]
-    [InlineData("a.N = a.N = 1", "SILK1006 4:11: Consecutive statements on a line must be separated by ';' or a newline")]
-    [InlineData("let n = a.N += 1", "SILK1006 4:13: Consecutive statements on a line must be separated by ';' or a newline")]
+    [InlineData("a.N = a.N = 1", "SILK1006 4:11: Expected ';' or a newline, got '='")]
+    [InlineData("let n = a.N += 1", "SILK1006 4:13: Expected ';' or a newline, got '+'")]
     [InlineData("Print(a.N = 1)", "SILK1001 4:11: Expected ')', got '='")]
     public void AssignmentInsideAnExpression_IsAnError(string statement, string error)
         => AssertDiagnostics($"class A(var N: Int)\nfunc Main() {{\nlet a = A(1)\n{statement}\n}}", error);

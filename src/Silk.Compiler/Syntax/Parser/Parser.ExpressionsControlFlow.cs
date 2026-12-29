@@ -70,7 +70,7 @@ internal sealed partial class Parser
             if (Check(TokenKind.Semicolon))
                 semicolons.Add(Advance());
             else if (!IsAtBodyEnd && !IsAtStartOfLine())
-                throw Error(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
+                throw Error(DiagnosticDescriptors.Parser.MissingSeparator, DescribeCurrent());
         }
 
         LeaveNested(outer);
@@ -282,7 +282,7 @@ internal sealed partial class Parser
 
         var value = ParseExpressionCore((int)Precedence.None, ctx);
         return NextInfixOperator(ctx)?.Assignment is { } assignment
-            ? throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, $"'{assignment.Spelling}'")
+            ? throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "end of expression", $"'{assignment.Spelling}'")
             : value;
     }
 

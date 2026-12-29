@@ -172,7 +172,7 @@ internal sealed partial class Parser
             // Parenthesized expression
             TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
 
-            _ => throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent())
+            _ => throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "expression", DescribeCurrent())
         };
     }
 
@@ -238,7 +238,7 @@ internal sealed partial class Parser
                     break;
 
                 default:
-                    throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+                    throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "expression", DescribeCurrent());
             }
         }
 
@@ -315,7 +315,7 @@ internal sealed partial class Parser
                 return Error(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, DescribeCurrent());
         }
 
-        return Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        return Error(DiagnosticDescriptors.Parser.ExpectedToken, "expression", DescribeCurrent());
     }
 
     private UnaryExpression ParsePostfixUnary(UnaryOperatorKind kind, Expression operand, InfixOperator op)
@@ -448,7 +448,7 @@ internal sealed partial class Parser
     private Expression ParsePostfixExpression(in ExpressionContext ctx)
         => MatchPrefixOperator() is null
             ? ParseExpressionCore((int)Precedence.Prefix, ctx)
-            : throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+            : throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "expression", DescribeCurrent());
 
     private RangeExpression ParseRangeExpression(Expression start, InfixOperator op, in ExpressionContext ctx)
     {
@@ -472,7 +472,7 @@ internal sealed partial class Parser
         if (NextInfixOperator(ctx) is { Precedence: > Precedence.TypeCheck } op)
         {
             var spelling = TextSpan.FromBounds(Current.Span.Start, Peek(op.Tokens.Length - 1).Span.End);
-            throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, $"'{_lexer.Source.GetText(spelling)}'");
+            throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "end of expression", $"'{_lexer.Source.GetText(spelling)}'");
         }
 
         return new IsExpression(expression, bangToken, isKeyword, type);
