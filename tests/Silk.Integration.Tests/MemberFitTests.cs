@@ -145,6 +145,66 @@ public sealed class MemberFitTests
             "SILK2225 3:26: 'C' cannot inherit both 'OfUnrelated.Slot' and 'IGappedTextSource.Slot' because no return type fits both");
     }
 
+    /// <summary>
+    /// A class can override the property of a C# class and also implement what that implements, explicitly and with null, in the
+    /// same class or in one of the two before the other.
+    /// </summary>
+    [Theory]
+    [InlineData(false, "OpenQuietSound", "IQuietRadio", "Track", "")]
+    [InlineData(true, "OpenQuietSound", "IQuietRadio", "Track", "")]
+    [InlineData(false, "NarrowSlot", "IGappedTextSlot", "Slot", "\n set(v) { }")]
+    [InlineData(true, "NarrowSlot", "IGappedTextSlot", "Slot", "\n set(v) { }")]
+    public void OverrideBesideAnExplicitImplementation_IsApartFromIt(bool isInLibrary, string baseClass, string implemented, string name, string setter)
+    {
+        const string Import = "import System\n";
+        var explicitly = $"override var {implemented}.{name}: String?\n get() = \"explicit\"{setter}";
+        var overriding = $"override var {name}: String = \"own\"";
+        var library = $$"""
+            public open class Both : {{baseClass}}(), {{implemented}} {
+                {{overriding}}
+                {{explicitly}}
+            }
+            public open class First : {{baseClass}}(), {{implemented}} {
+                {{explicitly}}
+            }
+            public open class Second : First() { {{overriding}} }
+            """;
+        var program = $$"""
+            class A : Both()
+            class B : Both(), {{implemented}}
+            class C : Second()
+            class D : Second(), {{implemented}}
+            func Show(slot: {{implemented}}) { Print(slot.{{name}} ?? "null") }
+            func Main() { Show(A()); Show(B()); Show(C()); Show(D()); Print(D().{{name}}) }
+            """;
+        using var compiled = isInLibrary ? new SilkLibrary("Library", $"{Import}{library}\nfunc Main() {{ }}", TestReferences.WithLibrary) : null;
+
+        AssertRuns(
+            $"{Import}{program}{(isInLibrary ? "" : $"\n{library}")}",
+            "explicit\nexplicit\nexplicit\nexplicit\nown\n",
+            compiled?.Options ?? TestReferences.WithLibrary);
+    }
+
+    /// <summary>
+    /// If the property of the C# interface has a setter, an override that says something else about null does not implement it,
+    /// although the C# class does: null could be assigned to it, or could be missing where it is expected.
+    /// </summary>
+    [Theory]
+    [InlineData(true, "NarrowSureSlot", "ISureTextSlot", "SILK2198 2:7: 'D' does not implement 'ISureTextSlot.Slot: String'")]
+    [InlineData(false, "NarrowStrictSlot", "IStrictTextSlot", "SILK2198 2:7: 'D' does not implement 'IStrictTextSlot.Slot: String?'")]
+    public void OverrideOfAVarOfAnotherLanguage_DoesNotImplementOneWithOtherNulls(bool isInLibrary, string baseClass, string implemented, string error)
+    {
+        const string Import = "import System\n";
+        const string Main = "\nfunc Main() { }";
+        var library = $$"""public open class B : {{baseClass}}() { override var Slot: String = "b" }""";
+        using var compiled = isInLibrary ? new SilkLibrary("Library", $"{Import}{library}{Main}", TestReferences.WithLibrary) : null;
+
+        AssertDiagnostics(
+            compiled?.Options ?? TestReferences.WithLibrary,
+            $"{Import}class D : B(), {implemented}{Main}{(isInLibrary ? "" : $"\n{library}")}",
+            error);
+    }
+
     private static void AssertRuns(string source, string output, CompilationOptions options) => AssertRunsAsync(source, output, options).GetAwaiter().GetResult();
 
     /// <summary>

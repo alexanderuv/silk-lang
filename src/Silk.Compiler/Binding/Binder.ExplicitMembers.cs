@@ -880,25 +880,25 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="member"/> has the type and the setter that <paramref name="implemented"/> needs. One that is
-    /// not visible enough is reported where it is declared.
+    /// not visible enough is reported where it is declared. Where another language lets a property of its own with a setter
+    /// implement one without, an override in Silk does not undo that.
     /// </summary>
-    private bool FitsAsDeclared(ValueSymbol member, ValueSymbol implemented) => Fits(member, implemented, ignored: Misfits.Visibility);
+    private bool FitsAsDeclared(ValueSymbol member, ValueSymbol implemented)
+        => Fits(member, implemented, ignored: Misfits.Visibility)
+            || !HasSetter(implemented)
+                && Fits(member, implemented, ignored: Misfits.Visibility | Misfits.SetterNull)
+                && IsRunOutsideSilk(member.ContainingType!, implemented);
 
     /// <summary>
     /// Gets whether nothing but <paramref name="ignored"/> keeps <paramref name="member"/> from fitting
     /// <paramref name="implemented"/>. An error in the type of either has been reported, or will be once every body is bound.
     /// </summary>
     private bool Fits(ValueSymbol member, ValueSymbol implemented, Misfits ignored)
-    {
-        var misfits = MisfitsOf(member, implemented) & ~(ignored | Misfits.Unknown);
-        // What another language lets a property of its own implement is not undone by an override in Silk.
-        return misfits == Misfits.None
-            || misfits == Misfits.SetterNull && IsOfOtherLanguage(implemented) && IsRunOutsideSilk(member.ContainingType!, implemented);
-    }
+        => (MisfitsOf(member, implemented) & ~(ignored | Misfits.Unknown)) == Misfits.None;
 
     /// <summary>
-    /// Gets whether a base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>, one of an
-    /// interface, and no class of Silk does so explicitly. That comes before an explicit default, so a property of
+    /// Gets whether a base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/> (see
+    /// <see cref="IsImplementedOutsideSilk"/>), and no class of Silk does so explicitly. That comes before an explicit default, so a property of
     /// the type that overrides the one which implements <paramref name="member"/> is not apart from it.
     /// </summary>
     /// <remarks>
@@ -906,9 +906,16 @@ internal sealed partial class Binder
     /// <paramref name="member"/>. Until that is prevented, it is an error too (#799).
     /// </remarks>
     private bool IsRunOutsideSilk(NamedTypeSymbol type, ValueSymbol member)
-        => ClosestOutsideSilk(type) is { } dotNet
-            && SlotsOf(member).Any(slot => slot is MetadataMethod method && dotNet.Implements(method))
-            && FindExplicitImplementation(type, member) is not { ContainingType.IsInterface: false };
+        => IsImplementedOutsideSilk(type, member) && FindExplicitImplementation(type, member) is not { ContainingType.IsInterface: false };
+
+    /// <summary>
+    /// Gets whether a base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>, one of an
+    /// interface that is not either.
+    /// </summary>
+    private static bool IsImplementedOutsideSilk(NamedTypeSymbol type, ValueSymbol member)
+        => IsOfOtherLanguage(member)
+            && ClosestOutsideSilk(type) is { } dotNet
+            && SlotsOf(member).Any(slot => slot is MetadataMethod method && dotNet.Implements(method));
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a <paramref name="type"/> that has it

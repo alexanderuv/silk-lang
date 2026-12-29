@@ -1039,7 +1039,9 @@ internal sealed partial class Binder
             && CanImplement(found)
             && !(HasSetter(member) && found is MetadataProperty { SetMethod: { } setter } && !CanImplement(setter))
             && (Fits(found, member, ignored: Misfits.None)
-                || !HasSetter(member) && OverridesImplementation(found, member) && Fits(found, member, ignored: Misfits.SetterType | Misfits.SetterNull));
+                || !HasSetter(member)
+                    && (Fits(found, member, ignored: Misfits.SetterNull) && IsImplementedOutsideSilk(found.ContainingType!, member)
+                        || Fits(found, member, ignored: Misfits.SetterType | Misfits.SetterNull) && OverridesImplementation(found, member)));
 
     /// <summary>
     /// Gets whether <paramref name="found"/>, a property with a setter, does not implement <paramref name="member"/>, one of a C#
