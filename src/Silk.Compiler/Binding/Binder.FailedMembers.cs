@@ -1,6 +1,7 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Symbols;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -27,14 +28,9 @@ internal sealed partial class Binder
     /// </summary>
     private void DeclareIfTypeUnknown(ValueSymbol member)
     {
-        if (DeclaringTypeOfMember(member) is { } type && (HasFailedParameterType(member) || !IsTypeInferred(member) && TypeOf(member) == TypeSymbol.Error))
-            _unknownMembers.Add(type, NameOf(member));
+        if (member.ContainingType is DeclaredTypeSymbol type && (member is FunctionSymbol { HasFailedParameterType: true } || !IsTypeInferred(member) && TypeOf(member) == TypeSymbol.Error))
+            _unknownMembers.Add(type, member.SimpleName);
     }
-
-    /// <summary>
-    /// Gets the name of <paramref name="member"/>, without the interface before it if it implements one of that explicitly.
-    /// </summary>
-    internal static string NameOf(ValueSymbol member) => member.ExplicitName?.Member ?? member.Name;
 
     /// <summary>
     /// Takes back what has been reported about the uses on <c>super</c> that were bound before every type was checked, if they
@@ -57,7 +53,7 @@ internal sealed partial class Binder
     /// <returns>Whether nothing is wrong. If something is, the caller calls <see cref="UnknownMembers.Add"/>.</returns>
     private bool CheckAgainstInherited(DeclaredTypeSymbol type, ValueSymbol member, Func<bool> check)
     {
-        if (_unknownMembers.IsUnchecked(type, NameOf(member)))
+        if (_unknownMembers.IsUnchecked(type, member.SimpleName))
         {
             // What seems to override nothing may override a member that is not known.
             var isValid = _body.Try(check) is { Value: true, Diagnostics.HasErrors: false };

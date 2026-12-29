@@ -8,6 +8,7 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -73,7 +74,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasErrorInDeclaration(FunctionSymbol function)
         => function is not MetadataFunction
-            && (HasFailedParameters(function)
+            && (function.HasFailedParameters
                 || _duplicates.Contains(function)
                 || _membersBesideExplicit.Exists(beside => beside.Member == function) && WillBeReportedWithoutOverride(function));
 
@@ -811,10 +812,10 @@ internal sealed partial class Binder
                 Function = called,
                 Defaults = fit.FillsFromADefault && !HasTheDefaults(called) ? defaults.DefaultsDeclarations.First() : null,
             };
-            if (!fits.Exists(other => other.HasSamePlacesAs(fit) && !(fit.FillsFromADefault && HaveOtherDefaults(other.DefaultsFrom, fit.DefaultsFrom))))
+            if (!fits.Exists(other => other.HasSamePlacesAs(fit) && !(fit.FillsFromADefault && other.DefaultsFrom.HasOtherDefaultsThan(fit.DefaultsFrom))))
                 fits.Add(fit);
 
-            bool HasTheDefaults(FunctionSymbol declaration) => !HaveOtherDefaults(declaration, defaults);
+            bool HasTheDefaults(FunctionSymbol declaration) => !declaration.HasOtherDefaultsThan(defaults);
         }
     }
 

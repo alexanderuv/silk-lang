@@ -113,10 +113,10 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// </summary>
     public string MemberName => (InitializerOf, Function) switch
     {
-        ({ } property, _) => Binder.NameOf(property),
-        (_, AccessorSymbol accessor) => Binder.NameOf(accessor.Property),
+        ({ } property, _) => property.SimpleName,
+        (_, AccessorSymbol accessor) => accessor.Property.SimpleName,
         (_, ConstructorSymbol) => MetadataMethod.ConstructorName,
-        _ => Binder.NameOf(Function),
+        _ => Function.SimpleName,
     };
 
     /// <summary>

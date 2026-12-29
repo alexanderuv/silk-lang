@@ -1,6 +1,7 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -55,7 +56,7 @@ internal sealed partial class Binder
     {
         var baseClass = BaseClassOf(type);
         var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
-        foreach (var slot in SlotsOf(@interface))
+        foreach (var slot in @interface.InterfaceSlots)
         {
             // Where a .NET base class has one, it is reported with the others that would need a bridge (see 'CheckUnmatchedByDotNet').
             if (FindNamedMember(@interface, slot) is null
@@ -68,14 +69,6 @@ internal sealed partial class Binder
             }
         }
     }
-
-    /// <summary>
-    /// Gets the methods and accessors of <paramref name="interface"/> that the runtime matches with those of a class, whatever
-    /// their visibility is. An override in an interface of a Silk assembly is none, because it is called through what it overrides.
-    /// </summary>
-    private static IEnumerable<MetadataMethod> SlotsOf(MetadataTypeSymbol @interface)
-        => @interface.Methods.Concat(@interface.ProtectedMethods).Concat(@interface.InaccessibleMethods)
-            .Where(static method => method is { IsVirtual: true, IsStatic: false, CalledThrough.IsEmpty: true });
 
     /// <summary>
     /// Finds the member of <paramref name="interface"/> that <paramref name="slot"/> is or belongs to, or returns
@@ -94,7 +87,7 @@ internal sealed partial class Binder
         HashSet<ValueSymbol> reported = [];
         foreach (var inherited in InterfacesOfDotNetBase(type).Except(type.AllInterfaces).Cast<MetadataTypeSymbol>())
         {
-            foreach (var slot in SlotsOf(inherited))
+            foreach (var slot in inherited.InterfaceSlots)
             {
                 // The runtime does not look again for one that it has found in a base class, which has been reported there.
                 if (FindTakenOfOtherKind(type, slot) is not { } found || found.EnclosingType != type)

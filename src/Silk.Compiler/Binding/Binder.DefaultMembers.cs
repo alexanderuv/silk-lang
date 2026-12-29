@@ -5,6 +5,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -102,7 +103,7 @@ internal sealed partial class Binder
         return isSuper ? [.. found.Select(method => (FunctionSymbol)NamedOnSuper(method, site)).Distinct()] : [.. found];
 
         bool AreDistinct(FunctionSymbol first, FunctionSymbol second)
-            => !IsInConflict(type, first) && (HaveOtherDefaults(first, second) || HaveNoMostSpecific(first));
+            => !IsInConflict(type, first) && (first.HasOtherDefaultsThan(second) || HaveNoMostSpecific(first));
 
         bool HaveNoMostSpecific(FunctionSymbol method)
             => FindMostSpecific(members.FindAll(member => MemberSignatures.AreSame(member, method))) is null;
@@ -146,13 +147,6 @@ internal sealed partial class Binder
             || !HaveAmbiguousTypes(declaration, other) && HasAccessorsOf(declaration, other) && !HasMoreAccessorsOrMoreSpecificType(other, declaration));
 
     /// <summary>
-    /// Gets whether <paramref name="first"/> has default values that <paramref name="second"/> does not have from the same
-    /// declarations, or the reverse.
-    /// </summary>
-    private static bool HaveOtherDefaults(FunctionSymbol first, FunctionSymbol second)
-        => !first.DefaultsDeclarations.SequenceEqual(second.DefaultsDeclarations);
-
-    /// <summary>
     /// Gets <paramref name="candidates"/>, the methods or indexers of a value whose type is a .NET one, with those that several
     /// interfaces declare as one, as <see cref="InterfaceMethodsOf"/> gives them for a type of the program. One that another
     /// hides still counts for itself where that one does not fit the call.
@@ -171,7 +165,7 @@ internal sealed partial class Binder
         bool AreDistinct(FunctionSymbol first, FunctionSymbol second)
             => !members.Contains(first)
                 || !members.Contains(second)
-                || HaveOtherDefaults(first, second)
+                || first.HasOtherDefaultsThan(second)
                 || FindMostSpecific([.. members.Where(member => MemberSignatures.AreSame(member, first))]) is null;
     }
 
@@ -823,7 +817,7 @@ internal sealed partial class Binder
 
         foreach (var inherited in type.AllInterfaces.Except(InterfacesOfBaseClass(type)).OfType<MetadataTypeSymbol>())
         {
-            var unmatched = SlotsOf(inherited)
+            var unmatched = inherited.InterfaceSlots
                 .Where(dotNetBase.HasUnmatchedMethodFor)
                 .Where(method => !PublicMembersOf(inherited).Any(member => IsOrHasAccessor(member, method) && IsInConflict(type, member)))
                 .Select(inherited.DescribeMemberOf)
@@ -1047,8 +1041,6 @@ internal sealed partial class Binder
     /// </summary>
     private bool OnlyLacksOverride(DeclaredTypeSymbol type, ValueSymbol member)
         => MembersLike(type, member).FirstOrDefault() is { } own && own.ContainingType == type && LacksOverride(own, member);
-
-    private static bool IsAbstract(ValueSymbol member) => member is FunctionSymbol { IsAbstract: true } or ValueMemberSymbol { IsAbstract: true };
 
     /// <summary>
     /// Gets whether <paramref name="type"/> declares a member like <paramref name="member"/>, one of its interfaces, or has

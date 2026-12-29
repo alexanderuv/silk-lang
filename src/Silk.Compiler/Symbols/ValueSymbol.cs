@@ -24,6 +24,11 @@ internal abstract class ValueSymbol : Symbol
     public virtual ExplicitName? ExplicitName => null;
 
     /// <summary>
+    /// Gets the name of the symbol, without the interface before it if it has an <see cref="ExplicitName"/>.
+    /// </summary>
+    public string SimpleName => ExplicitName?.Member ?? Name;
+
+    /// <summary>
     /// Gets why a program cannot use the symbol, or <see langword="null"/> if it can.
     /// </summary>
     public virtual MemberObstacle? Obstacle => null;

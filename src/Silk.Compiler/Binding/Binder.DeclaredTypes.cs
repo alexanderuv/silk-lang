@@ -9,6 +9,7 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -174,7 +175,7 @@ internal sealed partial class Binder
         }
 
         (type as StructSymbol)?.DefineCopy();
-        foreach (var method in type.CommonMethods.Where(HasFailedParameters))
+        foreach (var method in type.CommonMethods.Where(static method => method.HasFailedParameters))
             _unknownMembers.Add(type, method.Name);
 
         // Those of a generic type belong to what has been reported.

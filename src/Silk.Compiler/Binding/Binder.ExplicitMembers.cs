@@ -12,6 +12,7 @@ using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
+using static Silk.Compiler.Symbols.InterfaceMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -130,7 +131,7 @@ internal sealed partial class Binder
         foreach (var (member, @interface) in _explicitMembersToAdd.GetValueOrDefault(type, []))
         {
             if (!CheckAgainstInherited(type, member, () => BindExplicitMember(member, @interface, type)))
-                failed.Add(NameOf(member));
+                failed.Add(member.SimpleName);
         }
 
         foreach (var name in failed)
@@ -234,14 +235,14 @@ internal sealed partial class Binder
     /// same name and parameters.
     /// </summary>
     private static ImmutableArray<ValueSymbol> FindSharedMembers(ValueSymbol member, NamedTypeSymbol type)
-        => InterfaceMembers.FindShared(member, (type is DeclaredTypeSymbol declared ? declared.AllInterfaces : InterfacesOf(type)).SelectMany(PublicMembersOf));
+        => FindShared(member, (type is DeclaredTypeSymbol declared ? declared.AllInterfaces : InterfacesOf(type)).SelectMany(PublicMembersOf));
 
     /// <summary>
     /// Gets what <see cref="FindSharedMembers"/> does, also among the interfaces that <paramref name="type"/> has only from its
     /// .NET base class. It has them itself once it lists one of them.
     /// </summary>
     private static ImmutableArray<ValueSymbol> FindSharedMembersWithBase(ValueSymbol member, DeclaredTypeSymbol type)
-        => InterfaceMembers.FindShared(member, type.AllInterfaces.Union(InterfacesOfDotNetBase(type)).SelectMany(PublicMembersOf));
+        => FindShared(member, type.AllInterfaces.Union(InterfacesOfDotNetBase(type)).SelectMany(PublicMembersOf));
 
     /// <summary>
     /// Gets what a message advises to do about <paramref name="member"/>, one of an interface that <paramref name="type"/> has
@@ -367,7 +368,7 @@ internal sealed partial class Binder
             // The base class can have the members apart.
             while (ofBase is [var first, ..])
             {
-                var together = InterfaceMembers.FindShared(first, ofBase);
+                var together = FindShared(first, ofBase);
                 ofBase.RemoveAll(together.Contains);
                 pending.Enqueue((baseClass!, together));
             }
@@ -714,7 +715,7 @@ internal sealed partial class Binder
     {
         List<ValueSymbol> withoutBody =
         [
-            .. InterfaceMembers.FindShared(member, interfaces.SelectMany(PublicMembersOf)).Where(static shared => IsAbstract(shared) && ImplementedBy(shared).Any()),
+            .. FindShared(member, interfaces.SelectMany(PublicMembersOf)).Where(static shared => IsAbstract(shared) && ImplementedBy(shared).Any()),
         ];
         // One that another interface overrides again takes nothing away.
         if (withoutBody.Count > 0 && withoutBody.Except(interfaces.SelectMany(MembersOf).SelectMany(ImplementedBy)).Any())
@@ -750,8 +751,6 @@ internal sealed partial class Binder
         => type is MetadataTypeSymbol && !IsExplicit(member)
             ? InterfaceMembersToRun(type, member.Name).Where(inherited => MemberSignatures.AreSameMember(inherited, member))
             : ImplementedBy(member);
-
-    private static bool IsExplicit(ValueSymbol member) => member.ExplicitName is not null;
 
     /// <summary>
     /// Gets the interface members that <paramref name="member"/>, a method or property of <paramref name="type"/>, implements
@@ -812,7 +811,7 @@ internal sealed partial class Binder
                 .SelectMany(PublicMembersOf)
                 .Where(other => other.Name == member.Name
                     && MemberSignatures.AreSameMember(other, member)
-                    && (FindExplicitImplementation(type, other) is { } known ? DeclaringTypeOfMember(known) != type : FindSettlingInterface(type, other) is not null)),
+                    && (FindExplicitImplementation(type, other) is { } known ? known.ContainingType != type : FindSettlingInterface(type, other) is not null)),
         ];
         if (hidden.Count == 0)
             return [];
@@ -854,13 +853,11 @@ internal sealed partial class Binder
     /// </summary>
     private bool WillBeReportedWithoutOverride(FunctionSymbol method)
         => !IsMarkedOverride(method)
-            && DeclaringTypeOfMember(method) is { } type
+            && method.ContainingType is DeclaredTypeSymbol type
             && FindMembersToImplementAgain(method, type).Any(shared => CanCompareTypes([method, .. shared]) && TypeOf(method) != TypeSymbol.Error && FitsAllOf(method, shared));
 
     private bool FitsAllOf(ValueSymbol member, ImmutableArray<ValueSymbol> shared)
         => shared.All(other => other.DeclarationObstacle is null && TypeOf(other) != TypeSymbol.Error && FitsAsDeclared(member, other));
-
-    private static bool IsMarkedOverride(ValueSymbol member) => member is MethodSymbol { IsOverride: true } or PropertySymbol { IsOverride: true };
 
     /// <summary>
     /// Gets whether <paramref name="member"/> has the type and the setter that <paramref name="implemented"/> needs. One that is
@@ -1262,7 +1259,7 @@ internal sealed partial class Binder
                 if (running.ExplicitlyImplemented[0] != slot)
                     yield return (slot, running);
             }
-            else if (!running.ExplicitlyImplemented.Contains(slot) || HasVirtualMethodLike(type, slot, DeclaringTypeOfMember(implementation))
+            else if (!running.ExplicitlyImplemented.Contains(slot) || HasVirtualMethodLike(type, slot, implementation.ContainingType as DeclaredTypeSymbol)
                 || HasVirtualMethodInDotNet(type, slot, implementation.ContainingType)
                 || IsBridgedInBase(slot))
             {
