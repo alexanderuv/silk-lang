@@ -1444,7 +1444,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Where a path ends, at an expression or a loop that never completes. Every state that no path gets to because of it shares the
-    /// object, so once a statement has been reported for one of them, none is for another.
+    /// object, so once a statement has been reported for one of them, none is for another. The code after a block that can be entered,
+    /// and the body of each constructor, gets an end of its own, so that it is reported as well.
     /// </summary>
     private sealed class PathEnd
     {

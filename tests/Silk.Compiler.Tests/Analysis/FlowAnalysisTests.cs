@@ -1404,6 +1404,37 @@ public sealed class FlowAnalysisTests
         }
         ^Print(4)
         """)]
+    [InlineData("""
+        if (if c {
+            return
+            ^true
+        } else {
+            return
+            ^false
+        }) {
+            ^Print("after the blocks")
+        }
+        """)]
+    [InlineData("""
+        let x = (if c {
+            return
+            ^s
+        } else {
+            return
+            ^null
+        }) ?? "none"
+        ^Print(x)
+        """)]
+    [InlineData("""
+        let x = (if c {
+            return
+            ^s
+        } else {
+            return
+            ^s
+        }) ?? "none"
+        ^Print(x)
+        """)]
     public void UnreachableBodies_AreReportedOncePerMistake(string statements) => AssertMarkedUnreachable(statements);
 
     /// <summary>
@@ -1584,6 +1615,17 @@ public sealed class FlowAnalysisTests
             else -> return
         }
         Print("behind both ends")
+        """)]
+    [InlineData("""
+        if try {
+            c
+        } finally {
+            Fail()
+        } {
+            ^Print("first")
+        } else {
+            Print("same cause")
+        }
         """)]
     public void CodeBehindAnEndThatIsReported_IsNotReportedAgain(string statements) => AssertMarkedUnreachable(statements);
 
