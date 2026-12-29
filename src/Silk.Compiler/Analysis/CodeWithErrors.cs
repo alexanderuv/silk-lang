@@ -55,7 +55,8 @@ internal sealed class CodeWithErrors
                 found._bodies.Add(bodies[^1]);
         }
 
-        // A missing 'Main' is in no code. Whether an override of a property without a value is an error is known only after this.
+        // A missing 'Main' is in no code. Whether an override of a property without a value is an error is known only after this, so
+        // that one counts for no code, even when it stays.
         var undecided = program.OverridesOfUnassigned.Select(static entry => entry.Error).ToHashSet();
         foreach (var error in program.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error
             && diagnostic.Descriptor != DiagnosticDescriptors.Binder.MissingMainFunction && !undecided.Contains(diagnostic)))

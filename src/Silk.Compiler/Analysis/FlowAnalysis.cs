@@ -213,8 +213,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         // An initializer that names a top-level property too early is reported by the binder (rule 4.22.7). After one that never ends, the
-        // next one can't be reached. One of a property whose type is unknown is no assignment. The first one that can't be
-        // may be one that is left out, and then the ones after it are not reported.
+        // next one can't be reached. One of a property whose type is unknown is no assignment. The first one that
+        // can't be reached may be one that is left out; the ones after it are then not reported.
         FlowAnalysis? before = null;
         foreach (var store in program.Properties.Initializers.Statements.OfType<BoundFieldAssignmentStatement>())
         {
