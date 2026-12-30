@@ -98,8 +98,6 @@ internal sealed class MetadataProperty : MetadataValueMember
     private MetadataMethod AnyAccessor
         => (Getter ?? Setter)?.Method ?? throw new UnreachableException("A property that the program can name has an accessor that it can use.");
 
-    public override bool IsLeftOut => (Getter ?? Setter)?.Method is { IsLeftOut: true } accessor && accessor.DeclaringType == DeclaringType;
-
     public override string? DeclarationObstacle => IsIndexer ? UndeclarableMember.Indexer
         : Setter?.Method?.DeclarationObstacle ?? Getter?.Method?.DeclarationObstacle ?? UndeclarableMember.Describe(Obstacle);
 

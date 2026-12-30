@@ -439,7 +439,7 @@ internal sealed partial class MemberChecks
         }
         else if (type.InterfacesOfDotNetBase
             .FirstOrDefault(inherited => inherited is MetadataTypeSymbol { IsPublicType: true }
-                && inherited.PublicMembers.Any(other => other.Name == name && (!type.IsOrImplements(inherited) || IsKeptFromLibrary(type, other)))) is { } unlisted)
+                && inherited.PublicMembers.Any(other => other.Name == name && !type.IsOrImplements(inherited))) is { } unlisted)
         {
             // Only a class that lists the interface itself implements its members. It can list no hidden one.
             var (implementing, owner) = TypeNames.Of(type, unlisted);
@@ -675,15 +675,12 @@ internal sealed partial class MemberChecks
             }
 
             var ofDotNet = dotNet.AbstractMembers.Select(static member => member.Symbol).OfType<MemberSymbol>();
-            // What overrides the member that a library's class adds for an interface also overrides the one that this replaces.
-            missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !unknown.MayMeanFailed(type, member.Name) && inheritedMembers.LacksDotNetMember(type, member)
-                && (member.IsLeftOut || !overridden.Any(other => other.IsLeftOut && MemberSignatures.AreLike(other, member))))]);
+            missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !unknown.MayMeanFailed(type, member.Name))]);
         }
 
         MemberSymbol[] symbols =
         [
             .. missing.SelectMany(static level => level),
-            .. FindMissingLikeLeftOut(type).Where(member => !unknown.MayMeanFailed(type, member.Name)),
             .. ReportNotPublic(type, [.. ofInterfaces]),
         ];
         foreach (var together in symbols.ToLookup(member => unlisted.GetValueOrDefault(member).Interface))

@@ -402,7 +402,7 @@ internal sealed partial class Binder
         {
             { Declaration.Accessors.Getter.Body: not null } => "has a custom getter",
             { IsMutable: true } => "is declared with 'var'",
-            { IsLeftOut: true } or { DeclaringType: InterfaceSymbol } => "is declared in an interface",
+            { DeclaringType: InterfaceSymbol } => "is declared in an interface",
             { IsOpen: true } => "is 'open'",
             { IsAbstract: true } => "is 'abstract'",
             { IsMarkedOverride: true } => "is 'override'",

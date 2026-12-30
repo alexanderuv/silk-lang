@@ -39,10 +39,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
                 hidden = found;
         }
 
-        // Those of interfaces that a class leaves out come after the members of every class.
-        var usable = ChooseOfInterfaces(ofInterfaces, site)
-            ?? (inherited.LeftOutMembersOf(type, name, site.IsThroughType).FirstOrDefault() is { } leftOut ? OwnMember.Of(leftOut) : null);
-        return usable is null ? hidden : new FoundMember(usable, IsUsable: true);
+        return ChooseOfInterfaces(ofInterfaces, site) is { } usable ? new FoundMember(usable, IsUsable: true) : hidden;
     }
 
     /// <summary>
@@ -81,7 +78,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// </summary>
     private bool IsPassedOver(MetadataTypeSymbol type, OwnMember member, Scope scope)
         => member.Symbol is MemberSymbol symbol
-            && (symbol.IsLeftOut || inherited.IsReplaced(type, symbol) || IsPassedOverStatic(type, symbol as MetadataValueMember, scope));
+            && (inherited.IsReplaced(type, symbol) || IsPassedOverStatic(type, symbol as MetadataValueMember, scope));
 
     /// <summary>
     /// Gets the names of the members and nested types that <paramref name="type"/> has or inherits, in any order. The code may not be able
@@ -141,7 +138,6 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         List<ImmutableArray<FunctionSymbol>> levels = [];
         ImmutableArray<FunctionSymbol> ofAny = [];
         var isDotNet = false;
-        ImmutableArray<FunctionSymbol> leftOut = [];
         // For each overridden method, the override of it that a call names.
         Dictionary<FunctionSymbol, FunctionSymbol> overrides = [];
         foreach (var declaring in types.HierarchyOf(type))
@@ -174,18 +170,9 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
                 .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
             isDotNet = true;
-            leftOut =
-            [
-                .. inherited.LeftOutMembersOf(
-                    declaring with { PlainSuperOf = type.PlainSuperOf },
-                    name,
-                    site.IsThroughType,
-                    member => overrides.Keys.Any(overridden => overridden.IsLeftOut && MemberSignatures.AreSameMember(member, overridden)))
-                    .OfType<FunctionSymbol>(),
-            ];
         }
 
-        var ofInterfaces = inherited.MethodsFromInterfaces(type, name, leftOut, site);
+        var ofInterfaces = inherited.MethodsFromInterfaces(type, name, site);
         if (type.Type is InterfaceSymbol extending)
             ofInterfaces = [.. ofInterfaces, .. StaticMethodsOfInterfaces(extending, name, scope)];
         // The last level of a .NET class is that of `Any`.
@@ -250,11 +237,10 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
 
     /// <summary>
     /// Gets whether <paramref name="method"/>, one of a type of the program, is looked up at the level that first declared what it
-    /// overrides, and not at that of its own type. One that implements a member of an interface counts as declared
-    /// by its own type, also if the program knows that member only as an abstract one of a library's class.
+    /// overrides, and not at that of its own type. One that implements a member of an interface counts as declared by its own type.
     /// </summary>
     public static bool IsAtLevelOfOverridden(FunctionSymbol method)
-        => method is MethodSymbol { Overridden: { } overridden } && !overridden.IsLeftOut || method is MethodSymbol { IsOverrideInInterface: true };
+        => method is MethodSymbol { Overridden: not null } or MethodSymbol { IsOverrideInInterface: true };
 
     /// <summary>
     /// Gets the static members <paramref name="name"/>, nested types included, that <paramref name="type"/>, an interface of the program that
@@ -626,12 +612,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         // The base classes of .NET come after those of the program.
         foreach (var declaring in types.HierarchyOf(NamedTypeOf(type)).Where(static declaring => declaring.Type is not DeclaredTypeSymbol))
         {
-            // A use means the property of an interface or a base class instead, but the override is one of both.
-            if (declaring.Definition?.LeftOutMembers.FirstOrDefault(member => member.Name == name && inherited.IsInheritedIfLeftOut(declaring, member)) is ValueMemberSymbol leftOut)
-            {
-                yield return leftOut;
-            }
-            else if (FindMember(declaring, name, new UseSite(types.MembersOf(type), type)) is { Member.Symbol: MetadataProperty { IsVisibleToDerivedTypes: true } dotNet })
+            if (FindMember(declaring, name, new UseSite(types.MembersOf(type), type)) is { Member.Symbol: MetadataProperty { IsVisibleToDerivedTypes: true } dotNet })
             {
                 yield return dotNet;
                 yield break;

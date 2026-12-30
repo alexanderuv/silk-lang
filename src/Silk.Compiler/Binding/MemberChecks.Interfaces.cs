@@ -231,15 +231,12 @@ internal sealed partial class MemberChecks
                 unfitting.Add(member, own);
         }
 
-        // An abstract member of the .NET base class is reported itself.
-        List<MemberSymbol> dotNetMembers = checkedBase is null ? [.. dotNetBase?.LeftOutMembers.Where(dotNetBase.StillLeavesOut) ?? []] : [];
         var members = type.AllInterfaces
             .SelectMany(static inherited => inherited.PublicMembers.OrderBy(static member => member.DeclaredAt?.Start))
             .Where(member => (unfitting.ContainsKey(member)
                     || (!checkedInterfaces.Contains(member.ContainingType) || LosesBody(member) || IsOverriddenOnlyHere(member)) && !overridden.Contains(member) && !member.Implemented.Any(unfitting.ContainsKey))
                 && member.DeclarationObstacle is null
                 && (checkedBase is null || !inheritedMembers.IsLeftOutByDotNet(checkedBase, member))
-                && (type.Knows(member) || !IsOfDotNetClass(member))
                 && (!unknown.MayMeanFailed(type, member.Name) || FindImplementationIfListed(type, member) is not null));
         foreach (var member in members)
         {
@@ -253,9 +250,8 @@ internal sealed partial class MemberChecks
 
             if (InheritsWrongImplementation(type, member) && !unknown.IsInConflict(type, member))
             {
-                // One of the other kind may be meant to implement it. One that the .NET class leaves out is reported itself.
+                // One of the other kind may be meant to implement it.
                 if (!HasMatchOfOtherKind(member)
-                    && !IsReportedOfDotNetClass(member)
                     && (inheritedMembers.FindMemberLike(type, member) is not { } own || !inheritedMembers.LacksOverride(own, member)))
                 {
                     missing.Add(member);
@@ -267,7 +263,6 @@ internal sealed partial class MemberChecks
             var running = runningMembers.Find(type, member);
             if (running is RunningMember.Unknown or RunningMember.Default or RunningMember.Several
                 || !unfitting.ContainsKey(member) && (implemented.Contains(member) || running is not RunningMember.None)
-                || running is RunningMember.None { Reason: ReasonNotToRun.KeptInLibrary } && IsReportedOfDotNetClass(member)
                 || HasMatchOfOtherKind(member)
                 // Once the base class implements what the member overrides, that may be all that is left to do.
                 || member.Implemented.Any(overridden => inheritedMembers.IsReportedInBaseClass(type, overridden))
@@ -303,10 +298,9 @@ internal sealed partial class MemberChecks
             List<MemberSymbol> leftOut =
             [
                 .. type.InterfacesOfDotNetBase.Except(type.AllInterfaces).SelectMany(static inherited => inherited.PublicMembers)
-                    .Where(member => inheritedMembers.IsLeftOutByDotNet(type, member) && inheritedMembers.FindMatchOfOtherKind(type, member) is null && !IsOfDotNetClass(member)),
+                    .Where(member => inheritedMembers.IsLeftOutByDotNet(type, member) && inheritedMembers.FindMatchOfOtherKind(type, member) is null && !unknown.MayMeanFailed(type, member.Name)),
             ];
             missing.AddRange(leftOut.Except(leftOut.SelectMany(static member => member.Implemented)));
-            ReportReplacedInLibrary(type);
         }
 
         return missing;
@@ -358,19 +352,10 @@ internal sealed partial class MemberChecks
 
         // Only a class of the library can list an interface that the type cannot use.
         bool IsLeftOutByLibrary(MemberSymbol member)
-        {
-            if (runningMembers.FindKeptInLibrary(type, member) is null)
-                return dotNetBase!.LeavesMemberToSubclasses(member);
-
-            // The library leaves the member out because what its own base class implements does not fit.
-            return runningMembers.Find(type, member) is RunningMember.None && !IsReportedOfDotNetClass(member);
-        }
-
-        bool IsOfDotNetClass(MemberSymbol member) => dotNetMembers.Exists(leftOut => StandsFor(leftOut, member));
-
-        bool IsReportedOfDotNetClass(MemberSymbol member) => dotNetMembers.Exists(leftOut => StandsFor(leftOut, member) && inheritedMembers.LacksDotNetMember(type, leftOut));
-
-        bool StandsFor(MemberSymbol leftOut, MemberSymbol member) => MemberSignatures.AreLike(member, leftOut) && comparison.SaysAtLeast(leftOut, member);
+            => runningMembers.FindKeptInLibrary(type, member) is null
+                ? member.Slots.Any(dotNetBase!.LeavesToSubclasses)
+                // The library leaves the member out because what its own base class implements does not fit.
+                : runningMembers.Find(type, member) is RunningMember.None;
     }
 
     /// <summary>

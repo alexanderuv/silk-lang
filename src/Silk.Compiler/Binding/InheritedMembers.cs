@@ -27,28 +27,10 @@ internal sealed partial class InheritedMembers(ProgramTypes types, UnknownMember
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> has from its interfaces, as far as the code at
-    /// <paramref name="site"/> can mean them, together with <paramref name="leftOut"/>, those that its .NET base class leaves out.
+    /// <paramref name="site"/> can mean them.
     /// </summary>
-    public ImmutableArray<FunctionSymbol> MethodsFromInterfaces(NamedType type, string name, ImmutableArray<FunctionSymbol> leftOut, UseSite site)
-    {
-        var methods = type.InheritingType is { } inheriting ? InterfaceMethodsOf(inheriting, name, type.IsSuper, site) : [];
-        // An abstract method that a library class has for interfaces which the code cannot use can say more than the others.
-        if (!site.IsThroughType)
-            methods = [.. methods.Where(method => !leftOut.Any(other => MemberSignatures.AreSameMember(method, other) && !comparison.SaysAtLeast(method, other)))];
-        return [.. methods, .. leftOut.Where(method => !methods.Any(other => MemberSignatures.AreSameMember(method, other)))];
-    }
-
-    /// <summary>
-    /// Gets the members <paramref name="name"/> of interfaces that <paramref name="type"/>, a .NET class, leaves out and that are used
-    /// through it, or that a class of the program inherits from it. A use through the type itself means none of them, so if
-    /// <paramref name="isThroughType"/>, they are all there, and no type is needed to find out which are used.
-    /// </summary>
-    /// <param name="type">The .NET class.</param>
-    /// <param name="name">The name.</param>
-    /// <param name="isThroughType">Whether they are used through the type itself.</param>
-    /// <param name="isOverridden">Gets whether the class of the program overrides a member, which is then not used, and whose type is not needed.</param>
-    public IEnumerable<MemberSymbol> LeftOutMembersOf(NamedType type, string name, bool isThroughType, Func<MemberSymbol, bool>? isOverridden = null)
-        => isThroughType ? AllLeftOutMembersOf(type, name) : LeftOutMembersOf(type, name, isOverridden);
+    public ImmutableArray<FunctionSymbol> MethodsFromInterfaces(NamedType type, string name, UseSite site)
+        => type.InheritingType is { } inheriting ? [.. InterfaceMethodsOf(inheriting, name, type.IsSuper, site)] : [];
 
     /// <summary>
     /// Gets whether a use of <paramref name="member"/> on a value of <paramref name="type"/>, if that is an interface of another assembly,

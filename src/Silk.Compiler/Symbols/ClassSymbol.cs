@@ -108,7 +108,7 @@ internal sealed class ClassSymbol(
                     yield return listed;
             }
 
-            foreach (var inherited in DotNetBaseClass?.InterfacesOfSubclasses ?? [])
+            foreach (var inherited in DotNetBaseClass?.AllInterfaces ?? [])
                 yield return inherited;
             foreach (var inherited in FindOverridingInterfacesOfDotNetBase())
                 yield return inherited;
@@ -131,8 +131,7 @@ internal sealed class ClassSymbol(
         if (overriding.Count == 0)
             return found;
 
-        IEnumerable<NamedTypeSymbol> listed = [.. baseClass.LeftOutInterfaces, .. ProgramClasses.SelectMany(static type => type.Interfaces)];
-        HashSet<NamedTypeSymbol> known = [.. WithInherited(listed)];
+        HashSet<NamedTypeSymbol> known = [.. WithInherited(ProgramClasses.SelectMany(static type => type.Interfaces))];
         // One that is found can extend an interface whose members yet another one overrides.
         while (overriding.Find(type => !known.Contains(type) && type.ExplicitImplementations.Any(own => known.Contains(own.Overridden.DeclaringType))) is { } next)
         {
@@ -143,12 +142,6 @@ internal sealed class ClassSymbol(
         return found;
     }
 
-    /// <summary>
-    /// Gets the interfaces of the .NET base class that this class implements members of but must not list again. .NET
-    /// would take another method of it for a member that the base class implements.
-    /// </summary>
-    public ImmutableArray<NamedTypeSymbol> InterfacesLeftToLibrary { get; set; } = [];
-
     // The runtime does not load a type with an interface that it cannot use. One that the class has only bridges for is
     // left out, because the runtime would also match its other members, which a base class can implement.
     public override IEnumerable<NamedTypeSymbol> ReimplementedInterfaces
@@ -158,7 +151,6 @@ internal sealed class ClassSymbol(
                 .Select(static member => member.ContainingType)
                 .OfType<NamedTypeSymbol>()
                 .Where(type => type.IsInterface && CanUse(type)))
-            .Except(InterfacesLeftToLibrary)
             .Distinct();
 
     public bool IsOrExtends(ClassSymbol other) => ProgramClasses.Contains(other);

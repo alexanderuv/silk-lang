@@ -119,12 +119,6 @@ internal abstract class MemberSymbol : ValueSymbol
     /// </summary>
     public virtual bool IsFinal => IsMarkedInClass(ModifierKind.Final) && !IsOpen && !IsAbstract;
 
-    /// <summary>
-    /// Gets whether the compiler adds the member to a class for one of an interface that the class leaves to its
-    /// subclasses.
-    /// </summary>
-    public virtual bool IsLeftOut => false;
-
     /// <summary>Gets whether the member is marked <c>override</c>, or generated as if it were.</summary>
     public virtual bool IsMarkedOverride => ContainingType is not null && IsMarked(ModifierKind.Override);
 

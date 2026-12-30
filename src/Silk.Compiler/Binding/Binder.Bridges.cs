@@ -37,14 +37,11 @@ internal sealed partial class Binder
         }
 
         // What a member with an error is meant for may not be known.
-        var hasErrors = HasErrors;
+        if (HasErrors)
+            return;
+
         foreach (var type in _types.InOrder.Where(static type => type is not InterfaceSymbol))
         {
-            if (type is ClassSymbol @class)
-                @class.InterfacesLeftToLibrary = FindInterfacesLeftToLibrary(@class);
-            if (hasErrors)
-                continue;
-
             // Below an abstract class, .NET looks again for every member that no class implements.
             var interfaces = type is ClassSymbol { HasAbstractBaseClass: true } ? type.AllInterfaces.Union(type.InterfacesOfDotNetBase) : type.ReimplementedInterfaces;
             ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges =
@@ -154,15 +151,6 @@ internal sealed partial class Binder
             MetadataTypeSymbol library => library.Implements(slot),
             _ => false,
         };
-    }
-
-    /// <summary>
-    /// Finds the <see cref="ClassSymbol.InterfacesLeftToLibrary"/> of <paramref name="type"/>.
-    /// </summary>
-    private ImmutableArray<NamedTypeSymbol> FindInterfacesLeftToLibrary(ClassSymbol type)
-    {
-        HashSet<NamedTypeSymbol> declaring = [.. _inherited.KeptWithMethodLike(type).Select(static slot => slot.DeclaringType)];
-        return declaring.Count == 0 ? [] : [.. type.AllInterfaces.Where(inherited => declaring.Contains(inherited) || declaring.Overlaps(inherited.AllInterfaces))];
     }
 
     /// <summary>

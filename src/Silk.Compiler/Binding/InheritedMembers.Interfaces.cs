@@ -287,7 +287,7 @@ internal sealed partial class InheritedMembers
     /// library that the type cannot use is there only if it overrides one that it can use.
     /// </summary>
     public IEnumerable<MemberSymbol> InterfaceMembersOf(NamedTypeSymbol type)
-        => type.MembersOfInterfaces.Where(member => type.Knows(member) && !IsOnlyInInterface(type, member) && !IsKeptFromLibrary(type, member));
+        => type.MembersOfInterfaces.Where(member => type.Knows(member) && !IsOnlyInInterface(type, member));
 
     /// <summary>
     /// Gets those of them that are named <paramref name="name"/>. An explicit implementation of <paramref name="type"/> itself
@@ -309,7 +309,7 @@ internal sealed partial class InheritedMembers
     /// <paramref name="type"/> cannot use. A default can call them.
     /// </summary>
     private IEnumerable<MemberSymbol> InterfaceMembersToRun(NamedTypeSymbol type, string name, bool includesOwn = true)
-        => type.MembersOfInterfaces.Where(member => member.Name == name && !IsOnlyInInterface(type, member, includesOwn) && !IsKeptFromLibrary(type, member));
+        => type.MembersOfInterfaces.Where(member => member.Name == name && !IsOnlyInInterface(type, member, includesOwn));
 
     /// <summary>
     /// Gets the members of the interfaces that <paramref name="type"/> has with the name of <paramref name="member"/>, one
@@ -334,7 +334,7 @@ internal sealed partial class InheritedMembers
                 .SelectMany(static declaring => declaring.Methods.Concat(declaring.ProtectedMethods))
                 .Where(own => own.IsNamed(method.Name) && MemberSignatures.AreSameButForReferenceKinds(own, method, dotNet.LookupLevels))
             : dotNet.FindProperties(member.Name);
-        ImmutableArray<MemberSymbol> all = [.. named.Where(static own => !own.IsLeftOut)];
+        ImmutableArray<MemberSymbol> all = [.. named];
         // One of a class of Silk comes first, also if it is not public and so implements nothing.
         if (all is [var closest, ..] && IsBelowDotNet(dotNet, closest) && !closest.IsPublicInstance)
             return null;
@@ -396,37 +396,27 @@ internal sealed partial class InheritedMembers
 
     /// <summary>
     /// Gets the members that <paramref name="type"/> declares, or inherits from its base classes, with the name of
-    /// <paramref name="member"/>, one of an interface, and for a method with its parameters, the closest first. The generated
-    /// methods of a struct count as declared. Those of the program are not there if the type keeps the implementation of its
-    /// .NET base class (see <see cref="IsKeptFromLibrary"/>). Without <paramref name="includesOwn"/>, only those that it
-    /// inherits and the generated ones are there.
+    /// <paramref name="member"/>, one of an interface, and for a method with its parameters, the closest first. Without
+    /// <paramref name="includesOwn"/>, only those that it inherits and the generated methods of a struct are there.
     /// </summary>
     public IEnumerable<MemberSymbol> MembersLike(DeclaredTypeSymbol type, MemberSymbol member, bool includesOwn = true)
     {
-        IEnumerable<MemberSymbol> alike;
-        if (member is FunctionSymbol method)
-        {
-            // The methods of 'Any' that it inherits as well never have the signature of an interface method.
-            alike = type.Methods.Where(own => includesOwn && own.Name == method.Name)
-                .Concat(type.FindGeneratedMethods(method.Name))
-                .Concat(InheritedMethodsOf(type, method.Name))
-                .Where(inherited => CanBeLike(inherited, method, type));
-        }
-        else
-        {
-            alike = includesOwn && type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
-        }
+        if (member is not FunctionSymbol method)
+            return includesOwn && type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
 
-        return IsKeptFromLibrary(type, member) ? alike.Where(static own => own.IsFromLibrary) : alike;
+        // The methods of 'Any' that it inherits as well never have the signature of an interface method.
+        return type.Methods.Where(own => includesOwn && own.Name == method.Name)
+            .Concat(type.FindGeneratedMethods(method.Name))
+            .Concat(InheritedMethodsOf(type, method.Name))
+            .Where(inherited => CanBeLike(inherited, method, type));
     }
 
     /// <summary>
     /// Gets whether <paramref name="inherited"/>, a method that <paramref name="type"/> has, has the parameters of
     /// <paramref name="method"/>, one of an interface. <c>ref</c> and <c>out</c> are the same here, as they are for .NET.
     /// </summary>
-    private bool CanBeLike(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
-        => !inherited.IsLeftOut
-            && MemberSignatures.AreSameButForReferenceKinds(inherited, method, LookupLevels.Of(type));
+    private static bool CanBeLike(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
+        => MemberSignatures.AreSameButForReferenceKinds(inherited, method, LookupLevels.Of(type));
 
     /// <summary>
     /// Gets the properties <paramref name="name"/> of the base classes of <paramref name="type"/> that an interface member can
@@ -435,7 +425,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public IEnumerable<ValueMemberSymbol> PropertiesToInheritOf(DeclaredTypeSymbol type, string name)
         => InheritedPropertiesOfProgram(type, name)
-            .Concat<ValueMemberSymbol>(type is ClassSymbol { DotNetBaseClass: { } baseClass } ? baseClass.FindProperties(name).Where(static property => !property.IsLeftOut) : []);
+            .Concat<ValueMemberSymbol>(type is ClassSymbol { DotNetBaseClass: { } baseClass } ? baseClass.FindProperties(name) : []);
 
     /// <summary>
     /// Finds which of <paramref name="alike"/>, members of <paramref name="baseClass"/>, the closest first, stands for
