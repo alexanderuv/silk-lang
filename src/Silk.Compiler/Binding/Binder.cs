@@ -256,29 +256,13 @@ internal sealed partial class Binder : IMemberCheckContext
         DefineBridges();
         FindTypesNeededInAssembly();
 
-        // Among overloads of Main, the first without parameters is the entry point;
-        // without one, the first Main is checked as the entry point and rejected. It has no
-        // bound function when it was reported as a duplicate, as one beside `struct Main` can be.
-        // A generic Main may be the entry point instead of one with parameters, and is not missing.
-        FunctionDeclaration[] mains = [.. unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function is { Name.Value: "Main", TypeParameters: null })];
-        var isMainFailed = _topLevelScope.MayMeanFailedFunction("Main");
-        var entryPoint = mains.FirstOrDefault(static main => main.Parameters.Count == 0) ?? (isMainFailed ? null : mains.FirstOrDefault());
-        var mainFunction = entryPoint is null ? null : boundFunctions.Find(function => function.Symbol.Declaration == entryPoint);
-
-        if (mainFunction is not null)
-        {
-            CheckEntryPoint(mainFunction.Symbol);
-        }
-        else if (entryPoint is null && !isMainFailed && _topLevelScope.LookupLocalValueCandidates("Main").All(static value => value is PropertySymbol))
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0), NotesOnMissingMain(unit));
-        }
+        var main = new EntryPoint(_programDiagnostics, _types, _topLevelScope).Find(unit, _declaredFunctions);
 
         return new BoundProgram(
             types: types,
             properties: properties,
             functions: boundFunctions,
-            mainFunction: mainFunction,
+            mainFunction: boundFunctions.Find(function => function.Symbol == main),
             overridesOfUnassigned: _checks.OverridesOfUnassigned,
             earlyUses: _earlyUses,
             unknownUses: _unknownUses.Starts,
@@ -412,26 +396,6 @@ internal sealed partial class Binder : IMemberCheckContext
             hasDefault,
             isVararg: varargModifier is not null,
             referenceKind: refModifier is not null ? ReferenceKind.Ref : ReferenceKind.None);
-    }
-
-    /// <summary>
-    /// Validates the entry point: no parameters, and a <c>Unit</c> or <c>Int</c>
-    /// return type (an <c>Int</c> becomes the process exit code).
-    /// </summary>
-    private void CheckEntryPoint(FunctionSymbol main)
-    {
-        var declaration = main.GetDeclaration();
-        if (declaration.Parameters.Count > 0)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MainHasParameters, declaration.Parameters[0].Span);
-
-        var returnType = main.ReturnType;
-        if (returnType != TypeSymbol.Unit && returnType != TypeSymbol.Int && returnType != TypeSymbol.Error)
-        {
-            var span = declaration.ReturnType?.Span ?? declaration.Name.Span;
-            var typeNames = new TypeNames([TypeSymbol.Unit, TypeSymbol.Int, returnType]);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MainInvalidReturnType, span,
-                typeNames.Of(TypeSymbol.Unit), typeNames.Of(TypeSymbol.Int), typeNames.Of(returnType));
-        }
     }
 
     /// <summary>
