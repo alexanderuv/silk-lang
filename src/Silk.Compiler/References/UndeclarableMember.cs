@@ -3,28 +3,23 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// Why a member of the program cannot override or implement one of .NET that a call may well be able to use: Silk cannot
-/// declare such a member yet. Each reason follows the word <c>because</c> in an error.
+/// Why a member of the program cannot override or implement one of .NET, although a call may be able to use it. Each
+/// reason follows the word <c>because</c> in an error.
 /// </summary>
 internal static class UndeclarableMember
 {
-    /// <summary>The reason for an event.</summary>
     public const string Event = "Silk cannot declare events yet";
 
-    /// <summary>The reason for an indexer.</summary>
     public const string Indexer = "Silk cannot declare indexers yet";
 
-    /// <summary>The reason for a member that no type can override, whatever Silk can declare.</summary>
     public const string NotVirtual = "it is not virtual in .NET";
 
-    /// <summary>The reason for a <c>static abstract</c> or <c>static virtual</c> member.</summary>
     public const string StaticAbstract = "Silk cannot declare static abstract members yet";
 
     /// <summary>
-    /// Finds the reason for <paramref name="method"/>, a method or an accessor. A reason about what it is comes before one
-    /// about the types in its signature.
+    /// Finds the reason for a method or an accessor, if there is one. What the method is comes before the types in its
+    /// signature.
     /// </summary>
-    /// <returns>The reason, or <see langword="null"/> if a method of the program can have the signature.</returns>
     public static string? FindObstacle(MetadataMethod method)
     {
         if (method.IsStatic)
@@ -52,8 +47,7 @@ internal static class UndeclarableMember
     }
 
     /// <summary>
-    /// Gets the reason that <paramref name="obstacle"/>, which keeps programs from using a member, is for declaring one like
-    /// it, or <see langword="null"/> if it is none.
+    /// Gets why a program that cannot use a member because of the obstacle cannot declare one like it either.
     /// </summary>
     public static string? Describe(MemberObstacle? obstacle)
     {

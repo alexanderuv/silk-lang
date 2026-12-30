@@ -7,27 +7,21 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// The assemblies a program is compiled against: the reference assemblies of the target
-/// framework and those given in <see cref="CompilationOptions.ReferencePaths"/>. Every .NET
-/// type the compiler knows comes from here, and none from the runtime it runs on: its types are in
-/// <c>System.Private.CoreLib</c>, which the output must not refer to.
+/// The assemblies that a program is compiled against. Every .NET type that the compiler knows comes from here, and none
+/// from the runtime it runs on, whose types are in an assembly that the output must not refer to.
 /// </summary>
-/// <remarks>
-/// A set belongs to one compilation. It makes each type's symbol when the type is first looked
-/// up and returns that same symbol from then on, whichever way the type is found.
-/// </remarks>
 internal sealed class ReferenceSet
 {
-    // The most type parameters a type of .NET itself has, Func with 16 parameters and a result.
+    // That of Func with 16 parameters and a result, the most type parameters that a type of .NET itself has.
     private const int MaxArity = 17;
 
-    // In lookup order: the target's assemblies by file name, then the extra ones as given.
+    // In lookup order: those of the target by file name, then the extra ones as given.
     private readonly ImmutableArray<ReferenceAssembly> _assemblies;
     private readonly Dictionary<string, ReferenceAssembly> _assembliesByName;
     private readonly Dictionary<(ReferenceAssembly Assembly, TypeDefinitionHandle Handle), MetadataTypeSymbol> _symbols = [];
 
-    // What was looked for by name, whether or not it was found. Most names of a program are
-    // looked for as a type or namespace too, and only every assembly together can say no.
+    // What was looked for by name, found or not. Most names of a program are looked for as a type or namespace too, and
+    // only all assemblies together can say no.
     private readonly Dictionary<(string Namespace, string Name), MetadataTypeSymbol?> _foundTypes = [];
     private readonly Dictionary<(string Namespace, string Name), MetadataTypeSymbol?> _foundGenericTypes = [];
     private readonly Dictionary<string, bool> _foundNamespaces = [];
@@ -39,13 +33,9 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
-    /// Reads the assemblies a compilation with <paramref name="options"/> references. Of
-    /// several with the same name, the one with the highest version is used, and of those the first.
+    /// Reads the assemblies, or reports why it cannot and returns <see langword="null"/>. Of several with the same
+    /// name, the one with the highest version is used, and of those the first.
     /// </summary>
-    /// <returns>
-    /// The assemblies, or <see langword="null"/> if the target's reference pack is missing or
-    /// an assembly cannot be read, which is reported to <paramref name="diagnostics"/>.
-    /// </returns>
     public static ReferenceSet? Load(CompilationOptions options, DiagnosticBag diagnostics)
     {
         var target = options.TargetFramework;
@@ -79,10 +69,8 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
-    /// Finds the public type <paramref name="name"/> declared in <paramref name="namespace"/>
-    /// by any assembly of the set. A generic type's name ends with its arity, such as <c>List`1</c>.
+    /// Finds a public type. The name of a generic one ends with its arity, such as <c>List`1</c>.
     /// </summary>
-    /// <returns>The type, or <see langword="null"/> if no assembly declares it.</returns>
     public MetadataTypeSymbol? FindType(string @namespace, string name)
     {
         if (_foundTypes.TryGetValue((@namespace, name), out var type))
@@ -102,8 +90,7 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
-    /// Gets whether any assembly of the set declares a public type in <paramref name="namespace"/>,
-    /// or in a namespace inside it.
+    /// Gets whether any assembly declares a public type in the namespace, or in one inside it.
     /// </summary>
     public bool HasNamespace(string @namespace)
     {
@@ -117,14 +104,14 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
-    /// Gets the names, without arity, of the public types in <paramref name="namespace"/>, and of the namespaces in it that have one.
+    /// Gets the names, without arity, of the public types in the namespace, and of the namespaces in it that have one.
     /// Nothing is kept, because only an error asks.
     /// </summary>
     public IEnumerable<string> NamesIn(string @namespace) => _assemblies.SelectMany(assembly => assembly.NamesIn(@namespace));
 
     /// <summary>
-    /// Gets the name that the namespace <paramref name="inner"/>, or the one around it, has in <paramref name="namespace"/>, or
-    /// <see langword="null"/> if it is not inside it.
+    /// Gets the first part of the name of <paramref name="inner"/> after <paramref name="namespace"/>, if it is inside
+    /// it: <c>IO</c> for <c>System.IO.Pipes</c> in <c>System</c>.
     /// </summary>
     public static string? FindNameIn(string @namespace, string inner)
     {
@@ -133,35 +120,22 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
-    /// Gets whether any assembly of the set declares a type <paramref name="name"/>, written
-    /// without its arity, in <paramref name="namespace"/> that is not public.
+    /// Gets whether any assembly declares a type that is not public with the name, which is without arity.
     /// </summary>
     public bool HasInternalType(string @namespace, string name) => _assemblies.Any(assembly => assembly.HasInternalType(@namespace, name));
 
     /// <summary>
-    /// Gets whether any assembly of the set declares a type that is not public in
-    /// <paramref name="namespace"/>, or in a namespace inside it.
+    /// Gets whether any assembly declares a type that is not public in the namespace, or in one inside it.
     /// </summary>
     public bool HasInternalNamespace(string @namespace) => _assemblies.Any(assembly => assembly.HasInternalNamespace(@namespace));
 
     /// <summary>
-    /// Finds the public type <paramref name="name"/> that metadata refers to in the assembly
-    /// <paramref name="assemblyName"/>. When that assembly forwards the type, the result is the
-    /// type it is forwarded to.
+    /// Finds the public type that metadata refers to in the assembly, or the one that the assembly forwards it to.
     /// </summary>
-    /// <returns>
-    /// The type, or <see langword="null"/> if the assembly is not referenced or does not have it.
-    /// </returns>
     public MetadataTypeSymbol? FindType(string assemblyName, string @namespace, string name)
         => FindType(assemblyName, @namespace, name, out _);
 
-    /// <summary>
-    /// Finds a type as <see cref="FindType(string, string, string)"/> does.
-    /// </summary>
-    /// <param name="assemblyName">The assembly metadata refers to.</param>
-    /// <param name="namespace">The namespace of the type.</param>
-    /// <param name="name">The name of the type.</param>
-    /// <param name="lastAssembly">The assembly the search ended in, the last one a forwarder names.</param>
+    /// <param name="lastAssembly">The assembly that the search ended in, the last one that a forwarder names.</param>
     private MetadataTypeSymbol? FindType(string assemblyName, string @namespace, string name, out string lastAssembly)
     {
         lastAssembly = assemblyName;
@@ -185,17 +159,13 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
-    /// Finds the type that <paramref name="type"/>, a handle in the metadata of
-    /// <paramref name="assembly"/>, refers to.
+    /// Finds the type that a handle in the metadata of an assembly refers to. For a constructed type, it is the generic
+    /// definition.
     /// </summary>
-    /// <param name="assembly">The assembly whose metadata holds the handle.</param>
-    /// <param name="reader">The metadata of <paramref name="assembly"/>.</param>
-    /// <param name="type">The handle. For a constructed type, the result is its generic definition.</param>
     /// <param name="includesInternal">
-    /// Whether the result can be a type of another assembly that is not public, which no signature of a public member has. A class
-    /// can still implement a member of such an interface.
+    /// Whether the result can be a type of another assembly that is not public. No signature of a public member has
+    /// one, but a class can implement a member of such an interface.
     /// </param>
-    /// <returns>The type, or <see langword="null"/> if the references do not have it.</returns>
     public MetadataTypeSymbol? ResolveType(ReferenceAssembly assembly, MetadataReader reader, EntityHandle type, bool includesInternal = false)
     {
         type = DefinitionOf(reader, type);
@@ -221,8 +191,8 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
-    /// Describes a type for which <see cref="ResolveType"/> finds nothing: its assembly is not
-    /// referenced, or the referenced version of the assembly does not have it.
+    /// Describes a type for which <see cref="ResolveType"/> finds nothing: its assembly is not referenced, or the
+    /// referenced version does not have it.
     /// </summary>
     public MemberObstacle DescribeMissing(MetadataReader reader, EntityHandle type)
     {
@@ -244,15 +214,12 @@ internal sealed class ReferenceSet
             : MemberObstacle.MissingReference(fullName, assembly);
     }
 
-    /// <summary>
-    /// Gets the definition of, or reference to, the generic type that <paramref name="type"/>
-    /// constructs, or <paramref name="type"/> itself if it is not constructed.
-    /// </summary>
+    /// <summary>Gets the handle of the generic type that a type constructs, or its own if it constructs none.</summary>
     private static EntityHandle DefinitionOf(MetadataReader reader, EntityHandle type)
     {
         if (type.Kind == HandleKind.TypeSpecification)
         {
-            // GENERICINST, CLASS or VALUETYPE, and the generic type (ECMA-335 II.23.2.12)
+            // GENERICINST, CLASS or VALUETYPE, and the generic type
             var signature = reader.GetBlobReader(reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature);
             if (signature.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance)
                 throw new BadImageFormatException("A base type is constructed from a generic type.");
@@ -267,9 +234,8 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
-    /// Gets the reference to the outermost type around <paramref name="type"/>, and the names of
-    /// the types in it that lead to <paramref name="type"/>, from the outside in. A reference to a
-    /// nested type is in the scope of one to the type around it.
+    /// Gets the reference to the outermost type around a type, and the names of the nested types that lead from it to
+    /// the type, from the outside in.
     /// </summary>
     private static (TypeReference Outermost, Stack<string> NestedNames) Unnest(MetadataReader reader, TypeReferenceHandle type)
     {
@@ -287,10 +253,8 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
-    /// Finds a public generic type <paramref name="name"/>, written without its arity, declared
-    /// in <paramref name="namespace"/>, whatever number of type parameters it has.
+    /// Finds the public generic type with the name, which is without arity, that has the fewest type parameters.
     /// </summary>
-    /// <returns>The type with the fewest type parameters, or <see langword="null"/> if there is none.</returns>
     public MetadataTypeSymbol? FindGenericType(string @namespace, string name)
     {
         if (_foundGenericTypes.TryGetValue((@namespace, name), out var type))
@@ -303,9 +267,7 @@ internal sealed class ReferenceSet
         return type;
     }
 
-    /// <summary>
-    /// Gets the one symbol of a type, by its definition in <paramref name="assembly"/>.
-    /// </summary>
+    /// <summary>Gets the symbol of a type, always the same one, whichever way the type is found.</summary>
     public MetadataTypeSymbol GetSymbol(ReferenceAssembly assembly, TypeDefinitionHandle handle)
     {
         if (!_symbols.TryGetValue((assembly, handle), out var symbol))
