@@ -223,4 +223,85 @@ internal sealed partial class Binder
             return null;
         }
     }
+
+    /// <summary>
+    /// Checks that <paramref name="member"/>, used at <paramref name="name"/>, does not lose a change if it is a default
+    /// interface member and <paramref name="receiver"/> is a struct, or reports that it may: it runs on a copy
+    /// of the struct, and can call a <c>mutating</c> member of it (see <see cref="FindChangeFrom"/>).
+    /// </summary>
+    /// <param name="member">The method or property.</param>
+    /// <param name="receiver">The value that it is used on, or <see langword="null"/> if there is none.</param>
+    /// <param name="name">Where the program names the member.</param>
+    /// <param name="context">The context of the use.</param>
+    private bool CheckDefaultOnStruct(ValueSymbol member, BoundExpression? receiver, TextSpan name, BindingContext context)
+    {
+        if (receiver?.Type is not NamedTypeSymbol { IsValueType: true } type || member.ContainingType is not { IsInterface: true } named)
+            return true;
+
+        // On 'super' the member itself runs, because a struct sees every interface that it lists. An abstract one is no default,
+        // which is reported where its accessors or the method are checked.
+        var isOnSuper = receiver is BoundSelfExpression { SuperType: not null };
+        if (isOnSuper && IsAbstract(member))
+            return true;
+
+        var ofInterface = FindRunningDefault(type, member);
+        if ((isOnSuper ? member : ofInterface) is not { } running
+            || FindChangeFrom(type, running.ContainingType!) is not { } mutating)
+        {
+            return true;
+        }
+
+        // For a default that 'super' reaches, a call through the interface may run a member of the struct or of another interface.
+        var isSameThroughInterface = running == ofInterface && !HasMemberLike(type, member);
+        var names = new TypeNames([named, type]);
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.DefaultChangesCopy,
+            name,
+            NotesAt(DeclaredAtOf(mutating), names.Of(type), mutating.Name),
+            names.Of(named),
+            member.Name,
+            names.Of(type),
+            mutating.Name,
+            isSameThroughInterface ? AdviceToUseThrough([named], receiver, changesStruct: true, context) : "");
+        return false;
+    }
+
+    /// <summary>
+    /// Finds the first member of <paramref name="type"/> that changes the struct and that a default in
+    /// <paramref name="start"/> may call: a <c>mutating</c> implementation of a member of that interface, of one
+    /// that it extends, or of one with a default that overrides a member of these and runs on the struct.
+    /// </summary>
+    /// <returns>The method or property, or <see langword="null"/> if there is none.</returns>
+    private ValueSymbol? FindChangeFrom(NamedTypeSymbol type, NamedTypeSymbol start)
+    {
+        List<ValueSymbol> changing = [.. ChangingImplementationsOf(type)];
+        if (changing.Count == 0)
+            return null;
+
+        HashSet<NamedTypeSymbol> reached = [];
+        Stack<NamedTypeSymbol> pending = new([start]);
+        while (pending.TryPop(out var next))
+        {
+            if (!reached.Add(next))
+                continue;
+
+            foreach (var extended in next.AllInterfaces)
+                pending.Push(extended);
+            foreach (var member in PublicMembersOf(next))
+            {
+                if (FindRunningMember(type, member) is not { ContainingType: { IsInterface: true } declaring })
+                    continue;
+
+                pending.Push(declaring);
+                foreach (var method in MethodsOf(member).OfType<MetadataMethod>())
+                {
+                    foreach (var (overriding, _) in OverridesInInterfacesOf(type, method))
+                        pending.Push(overriding);
+                }
+            }
+        }
+
+        return changing.Find(member => ImplementedIn(type, member)
+            .Any(implemented => implemented is not ValueMemberSymbol { HasSetter: false } && reached.Contains(implemented.ContainingType!)));
+    }
 }

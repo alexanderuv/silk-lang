@@ -353,4 +353,21 @@ internal sealed partial class Binder
 
         return true;
     }
+
+    /// <summary>
+    /// Finds the override that runs where the code at <paramref name="site"/> names <paramref name="function"/> on
+    /// <paramref name="super"/> because it cannot see the interface of the override (see <see cref="NamedOnSuper"/>).
+    /// </summary>
+    /// <returns>The override, or <see langword="null"/> if <paramref name="function"/> itself runs.</returns>
+    private FunctionSymbol? FindHiddenOverride(FunctionSymbol function, BoundSelfExpression super, UseSite site)
+        => function.ContainingType is { IsInterface: true } && InterfacesOnSuperOf(super) is { } type
+            ? RunningOnSuper(type, function.Name, site).Find(running => running != function && NamedOnSuper(running, site) == function)
+            : null;
+
+    /// <summary>
+    /// Gets the type whose interfaces the members of <paramref name="super"/> come from (see
+    /// <see cref="BoundSelfExpression.InheritingType"/>), also if it is a class of a library.
+    /// </summary>
+    private static NamedTypeSymbol? InterfacesOnSuperOf(BoundSelfExpression super)
+        => super.InheritingType ?? (NamedTypeSymbol?)(super.SuperType as MetadataTypeSymbol);
 }

@@ -28,21 +28,6 @@ internal sealed partial class Binder
     private readonly HashSet<ValueSymbol> _inferredImplementations = [];
 
     /// <summary>
-    /// Reports what is wrong with how <paramref name="specifier"/> lists <paramref name="type"/>, an interface, which the header may list
-    /// before it, or what the interface tells a program that uses it.
-    /// </summary>
-    private void CheckListedInterface(NamedTypeSymbol type, DelegationSpecifier specifier, bool isRepeated)
-    {
-        var span = specifier.Type.Span;
-        if (isRepeated)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceListedTwice, span, type.Name);
-        else if (specifier is ConstructorDelegation constructor)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceWithParentheses, constructor.OpenParen.Span, type.Name);
-        else if (type is MetadataTypeSymbol dotNet)
-            ReportUsageNotices(dotNet.UsageNotices, specifier.Type is QualifiedTypeSyntax { Right: var name } ? name.Span : span, type.Name);
-    }
-
-    /// <summary>
     /// Gets whether <paramref name="member"/>, one of an interface that <paramref name="type"/> has, has no body in its
     /// interfaces. For a .NET one, another .NET interface that the type has can give it one, or take it away (see
     /// <see cref="UnnamedOverridesOf"/>).
@@ -373,22 +358,6 @@ internal sealed partial class Binder
         => property.ContainingType is { IsInterface: true }
             ? EffectiveMembersOf(type, property.Name, isSuper: false, site).FirstOrDefault(other => other is ValueMemberSymbol && IsAmbiguous(type, property, other))
             : null;
-
-    /// <summary>
-    /// Gets the error that the use at <paramref name="span"/> can mean each of <paramref name="first"/> and
-    /// <paramref name="second"/>, members of two interfaces that a type extends. The code is in <paramref name="scope"/>.
-    /// </summary>
-    private Diagnostic AmbiguousMemberError(ValueSymbol first, ValueSymbol second, TextSpan span, Scope scope)
-    {
-        var (one, other) = (InCode(_types, OwnerOf(first), scope), InCode(_types, OwnerOf(second), scope));
-        return new(
-            DiagnosticDescriptors.Binder.AmbiguousInterfaceMember,
-            span,
-            [.. NotesAt(DeclaredAtOf(first), one, first.Name), .. NotesAt(DeclaredAtOf(second), other, second.Name)],
-            first.MemberName,
-            one,
-            other);
-    }
 
     /// <summary>
     /// Gets whether <paramref name="member"/> has a more specific type than <paramref name="other"/>, as far as both are known.

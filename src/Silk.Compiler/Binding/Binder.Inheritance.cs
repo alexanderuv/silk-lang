@@ -272,4 +272,19 @@ internal sealed partial class Binder
     /// </summary>
     private T UseName<T>(Expression use, BoundExpression? receiver, BindingContext context, Func<T> bind)
         => MayBeHidden(use, receiver, context) && _body.Try(bind) is { Diagnostics.HasErrors: true } unfit ? unfit.Value : bind();
+
+    /// <summary>
+    /// Reports what is wrong with how <paramref name="specifier"/> lists <paramref name="type"/>, an interface, which the header may list
+    /// before it, or what the interface tells a program that uses it.
+    /// </summary>
+    private void CheckListedInterface(NamedTypeSymbol type, DelegationSpecifier specifier, bool isRepeated)
+    {
+        var span = specifier.Type.Span;
+        if (isRepeated)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceListedTwice, span, type.Name);
+        else if (specifier is ConstructorDelegation constructor)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceWithParentheses, constructor.OpenParen.Span, type.Name);
+        else if (type is MetadataTypeSymbol dotNet)
+            ReportUsageNotices(dotNet.UsageNotices, specifier.Type is QualifiedTypeSyntax { Right: var name } ? name.Span : span, type.Name);
+    }
 }
