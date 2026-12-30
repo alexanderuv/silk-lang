@@ -331,7 +331,8 @@ public sealed class FlowAttributeTests
         CompileToBytes($"func F(x: {type}) {{ x[0] = \"a\"; x[0] += \"b\" }}\nfunc Main() {{ }}", options: WithLibrary);
     }
 
-    [Fact]
-    public void PropertyOfSeveralInterfacesThatAllTakeNull_TakesIt() => CompileToBytes(
-        "interface Both : ILenientFlow, IFlow\nfunc F(x: Both) { x.Allowed = null }\nfunc Main() { }", options: WithLibrary);
+    [Theory]
+    [InlineData("interface Both : ILenientFlow, IFlow\nfunc F(x: Both) { x.Allowed = null }")]
+    [InlineData("func F(x: IHidingTextTable) { x[0] = null }")] // Hides an indexer that takes none
+    public void MemberWhoseVisibleDeclarationsAllTakeNull_TakesIt(string code) => CompileToBytes($"{code}\nfunc Main() {{ }}", options: WithLibrary);
 }

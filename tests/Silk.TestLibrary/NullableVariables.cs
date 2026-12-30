@@ -535,6 +535,13 @@ public interface IGappedTextTable
     string? this[int index] { get; set; }
 }
 
+/// <summary>Hides an indexer that takes no null.</summary>
+public interface IHidingTextTable : ITextTable
+{
+    /// <inheritdoc cref="ITextTable.this"/>
+    new string? this[int index] { get; set; }
+}
+
 /// <summary>Only takes values that are never null.</summary>
 public interface ITextTableSink
 {

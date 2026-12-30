@@ -508,15 +508,18 @@ internal sealed partial class Binder
     private Candidates CandidatesOn(NamedType type, Candidates candidates, string name, bool isStatic, UseSite site)
     {
         candidates = type.InheritingType is { } inheritor
-            ? candidates with { InterfaceMembers = [.. _inherited.EffectiveMembersOf(inheritor, name, type.IsSuper, site).OfType<FunctionSymbol>()] }
+            ? WithDeclarations(candidates, [.. _inherited.EffectiveMembersOf(inheritor, name, type.IsSuper, site).OfType<FunctionSymbol>()], type.IsSuper)
             : type.IsSuper ? candidates : WithOneForSeveralInterfaces(candidates);
-        return candidates with
+
+        // A static method implements nothing.
+        if (!isStatic && _inherited.FindInheritedDefaults(type, name, site) is { } defaults)
         {
-            IsSuper = type.IsSuper,
-            // A static method implements nothing.
-            InheritedDefaults = isStatic ? null : _inherited.FindInheritedDefaults(type, name, site),
-            CalledOn = type,
-        };
+            // One that stands for an override which no program can use has the default values of the override.
+            candidates = candidates.Select(candidate
+                => candidate with { InheritedDefaults = defaults.GetValueOrDefault((candidate.Function as MetadataFunction)?.NamedBy ?? candidate.Function) });
+        }
+
+        return candidates with { IsSuper = type.IsSuper, CalledOn = type };
     }
 
     /// <summary>
@@ -535,7 +538,7 @@ internal sealed partial class Binder
                 .ConvertAll(level => level.Where(method => !method.IsStatic && (callee.TypeArguments is null || method.Arity > 0)));
             mayMeanUnknown |= _members.MayMeanUnknown(type, callee.Name, isStatic: false, scope) || ofObjects.Exists(level => level.Any(HasErrorInDeclaration));
             var candidates = SplitCandidates(ofObjects);
-            if (candidates.Levels.Any(level => level.Any(method => !methods.Exists(known => known.Contains(method)))))
+            if (candidates.Functions.Any(method => !methods.Exists(known => known.Contains(method))))
                 others.Add((other, CandidatesOn(type, candidates, callee.Name, isStatic: false, UseSite.Of(type, isStatic: false, scope))));
         }
 
@@ -669,16 +672,16 @@ internal sealed partial class Binder
     private static Candidates SplitCandidates(IEnumerable<IEnumerable<FunctionSymbol>> levels)
     {
         var unusable = ImmutableArray.CreateBuilder<FunctionSymbol>();
-        var usable = ImmutableArray.CreateBuilder<ImmutableArray<FunctionSymbol>>();
+        var usable = ImmutableArray.CreateBuilder<ImmutableArray<Candidate>>();
         foreach (var level in levels)
         {
-            var candidates = ImmutableArray.CreateBuilder<FunctionSymbol>();
+            var candidates = ImmutableArray.CreateBuilder<Candidate>();
             foreach (var function in level)
             {
                 if (function.Obstacle is not null)
                     unusable.Add(function);
                 else
-                    candidates.Add(function);
+                    candidates.Add(new(function));
             }
 
             if (candidates.Count > 0)

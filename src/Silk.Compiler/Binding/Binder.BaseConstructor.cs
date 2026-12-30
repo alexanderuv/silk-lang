@@ -92,7 +92,7 @@ internal sealed partial class Binder
         if (specifier is BaseTypeWithArguments || _broken.Contains(constructor.Body) || constructor.Body.Contains(node => FindBaseCall(node) is not null))
             return null;
 
-        if (!constructors.Levels.SelectMany(static level => level).Concat(constructors.Unusable).Any(static candidate => ArgumentMapping.Map(candidate.Parameters, []).Succeeded))
+        if (!constructors.Functions.Concat(constructors.Unusable).Any(static candidate => ArgumentMapping.Map(candidate.Parameters, []).Succeeded))
         {
             var hasAny = !constructors.Levels.IsEmpty || !constructors.Unusable.IsEmpty;
             _diagnostics.Report(
