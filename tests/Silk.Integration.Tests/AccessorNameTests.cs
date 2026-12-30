@@ -257,8 +257,8 @@ public sealed class AccessorNameTests
             "SILK2330 9:38: The getter of 'E.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'");
 
     /// <summary>
-    /// One explicit implementation is for both accessors, and the error of a base class stands for a class that lists the
-    /// interface.
+    /// One explicit implementation is for both accessors. The error of a base class stands for a subclass that lists the interface,
+    /// but only if the base class has that too.
     /// </summary>
     [Fact]
     public void MemberBelowAnAbstractClass_IsReportedOnceForAllItsAccessorsAndSubclasses()
@@ -271,11 +271,19 @@ public sealed class AccessorNameTests
             class C : B(), IGetsRank
             abstract class D : AbstractDefaultExtras() { open let Rank: Int = 1 }
             class E : D(), IHiddenRank
+            open class F : AbstractDefaultGrade() { open let Rank: Int = 1; open func get_Item(index: Int): Int = index }
+            class G : F(), IGetsRank, IRankExtras
+            open class H : AbstractInitRank() { open func get_Rank(): Int = 1 }
+            open class I : AbstractDefaultExtras() { open func get_Item(index: Int): Int = index }
             func Main() { }
             """,
             "SILK2330 2:51: The method 'A.get_Grade' cannot implement the getter of 'IHasGrade.Grade'; list 'IHasGrade' and implement the property explicitly, as 'override var IHasGrade.Grade'",
             "SILK2330 3:53: The getter of 'B.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'",
-            "SILK2330 5:55: The getter of 'D.Rank' cannot implement the method 'IHiddenRank.get_Rank'; give the property another name");
+            "SILK2330 5:55: The getter of 'D.Rank' cannot implement the method 'IHiddenRank.get_Rank'; give the property another name",
+            "SILK2330 8:16: The getter of 'F.Rank' cannot implement the method 'IGetsRank.get_Rank'; implement it explicitly, as 'override func IGetsRank.get_Rank'",
+            "SILK2330 8:27: The method 'F.get_Item' cannot implement the getter of 'IRankExtras.subscript'; give the method another name",
+            "SILK2330 9:47: The method 'H.get_Rank' cannot implement the getter of 'IInitRank.Rank'; give the method another name",
+            "SILK2330 10:52: The method 'I.get_Item' cannot implement the getter of 'IRankExtras.subscript'; give the method another name");
 
     /// <summary>
     /// Between .NET classes, too, .NET looks again only below an <c>abstract</c> one.
@@ -398,6 +406,7 @@ public sealed class AccessorNameTests
             abstract class D : Shape() { open let X: Int = 1 }
             class E : D()
             open class F : Hidden() { open let X: Int = 1 }
+            class G : Concealed(), Public { let X: Int = 1 }
             func Main() { }
             """,
             "SILK2330 2:35: The getter of 'A.X' cannot implement the method 'Sized.get_X'; list 'Sized' and implement it explicitly, as 'override func Sized.get_X'",
@@ -408,7 +417,9 @@ public sealed class AccessorNameTests
             "SILK2330 4:52: The method 'C.get_Y' cannot implement the getter of 'Sized.Y'; list 'Sized' and implement the property explicitly, as 'override let Sized.Y'",
             "SILK2330 5:39: The getter of 'D.X' cannot implement the method 'Sized.get_X'; list 'Sized' and implement it explicitly, as 'override func Sized.get_X'",
             "SILK2198 6:7: 'E' does not implement 'Sized.Y: Int'",
-            "SILK2330 7:36: The getter of 'F.X' cannot implement the method 'Shapes.Secret.get_X'; give the property another name");
+            "SILK2330 7:36: The getter of 'F.X' cannot implement the method 'Shapes.Secret.get_X'; give the property another name",
+            "SILK2330 8:37: The getter of 'G.X' cannot implement the method 'Shapes.Private.get_X'",
+            "SILK2330 8:37: The getter of 'G.X' cannot implement the method 'Public.get_X'; implement it explicitly, as 'override func Public.get_X'");
     }
 
     [Fact]
@@ -441,6 +452,9 @@ public sealed class AccessorNameTests
         public abstract class Shape : Sized
         internal interface Secret { func get_X(): Int = 9 }
         public abstract class Hidden : Secret
+        internal interface Private { func get_X(): Int }
+        public interface Public { func get_X(): Int }
+        public abstract class Concealed : Private
         func Main() { }
         """;
 }
