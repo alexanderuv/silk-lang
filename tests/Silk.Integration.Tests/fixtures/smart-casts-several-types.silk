@@ -13,7 +13,7 @@ class Tee : Shape(), Named, Loud {
     override func Named.Hello(): String = "tn"
     override func Loud.Hello(): String = "tl"
 }
-struct Tile(let Side: Int, override let Name: String) : Named { override func Named.Tag(): Int = Side }
+struct Tile(let Side: Int, override let Name: String) : Named { override func Tag(): Int = Side }
 open class Animal { func Test() { if self is Dog && self is Named { Print("${self.Tag()} ${self.Tag(5)} ${self.Name}") } } }
 open class Dog : Animal(), Named { override let Name: String = "dog"; override func Named.Tag(): Int = 3; func Tag(n: Int): Int = n }
 class Cat : Animal()

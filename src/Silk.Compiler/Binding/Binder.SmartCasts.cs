@@ -272,16 +272,23 @@ internal sealed partial class Binder
     private static bool IsNotNullAssertion(Expression? tested) => tested is not null && WithoutParentheses(tested) is UnaryExpression { Kind: UnaryOperatorKind.NotNull };
 
     /// <summary>
-    /// Gets what is proved after a test that proves <paramref name="type"/> for <paramref name="value"/>, or nothing if it is
-    /// <see langword="null"/>. If the type <paramref name="isTested"/>, it is then the one tested last, also if it was proved before. An
-    /// assertion adds a type, but takes no use of the value from those that it had. A struct that is not nullable converts to all
-    /// of its types by being boxed, so nothing is proved for it.
+    /// Gets what is proved after code that proves <paramref name="type"/>, if any, for <paramref name="value"/>. A supertype of the
+    /// declared type proves at most that the value is not null.
     /// </summary>
+    /// <param name="isTested">Whether the type comes before those tested earlier. One that is only asserted comes after all others.</param>
     private SmartCasts Proved(TestedValue value, TypeSymbol? type, bool isTested)
     {
         var types = value.Types;
-        if (type is null || Contains(types, TypeSymbol.Error) || type != TypeSymbol.Error && types[0].Type is { IsValueType: true } and not NullableTypeSymbol)
+        if (type is null || Contains(types, TypeSymbol.Error))
             return value.Before;
+
+        var declared = types[0].Type;
+        if (type.NonNullable != declared.NonNullable && _core.IsSubtype(declared.NonNullable, type.NonNullable))
+        {
+            if (type is NullableTypeSymbol || declared is not NullableTypeSymbol)
+                return value.Before;
+            (type, isTested) = (declared.NonNullable, false);
+        }
 
         var known = types.FirstOrDefault(proved => proved.Type == type);
         if (known.Type is null)

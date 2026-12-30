@@ -140,6 +140,8 @@ public sealed class BinderSmartCastTests
     [InlineData("v is Shape && v is Named && v is Plate", "v", "Plate")]
     [InlineData("v is Plate && v is Named && v is Shape", "v", "Plate")]
     [InlineData("v is Shape && v is Named && v is Any", "v", "Named")]
+    [InlineData("solid is Named && solid is Shape", "solid", "Shape")]
+    [InlineData("shape is Named && shape is Any", "shape", "Named")]
     [InlineData("(v is Shape && v is Named) || (v is Named && v is Shape)", "v", "Named")]
     [InlineData("v is Shape && v is Named && (c || v is Shape)", "v", "Named")]
     [InlineData("v is Shape && v is Named && (v is Shape || c)", "v", "Named")]
