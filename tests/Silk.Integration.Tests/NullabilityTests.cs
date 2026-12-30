@@ -559,37 +559,22 @@ public sealed class NullabilityTests
 
         """, WithLibrary);
 
-    private const string OnlyInNull = "is already declared; overloads cannot differ only in whether a reference type is nullable";
-
     /// <summary>
-    /// .NET would take a method for the one that is given null, and a caller could give it null.
+    /// A parameter accepts null where that of the inherited member does, and what comes back is never null where that is not.
     /// </summary>
     [Theory]
     [InlineData("class C : Intricate() { override func Quote(text: String): String = text }",
-        "SILK2125 2:39: 'Quote(String)' overrides nothing; 'Intricate' declares 'Quote(String?)'")]
-    [InlineData("class C : Intricate() { func Quote(text: String): String = text }",
-        $"SILK2363 2:30: Function 'Intricate.Quote' {OnlyInNull}")]
-    [InlineData("class C : Rejecting() { func Repeat(text: String?): String = \"$text\" }", $"SILK2363 2:30: Function 'Rejecting.Repeat' {OnlyInNull}")]
-    [InlineData("class C : Unsaying() { func Repeat(text: String): String = text }", $"SILK2363 2:29: Function 'Unsaying.Repeat' {OnlyInNull}")]
+        "SILK2376 2:51: Parameter 'text' must accept null like that of 'Intricate.Quote'")]
+    [InlineData("class C : Rejecting() { func Repeat(text: String?): String = \"$text\" }", "SILK2122 2:30: 'Repeat' must be marked 'override' because it overrides 'Rejecting.Repeat'")]
     [InlineData("class C : Annotating() { override func Repeat(text: String): String = text }",
-        "SILK2125 2:40: 'Repeat(String)' overrides nothing; 'Annotating' declares 'Repeat(String?)'")]
+        "SILK2376 2:53: Parameter 'text' must accept null like that of 'Annotating.Repeat'")]
     [InlineData("class C : Unsaying() { override func Repeat(text: String): String = text }",
-        "SILK2125 2:38: 'Repeat(String)' overrides nothing; 'Unsaying' declares 'Repeat(String?)'")]
+        "SILK2376 2:51: Parameter 'text' must accept null like that of 'Unsaying.Repeat'")]
     [InlineData("class C : HalfLabeling() { override func Label(text: String?, suffix: String): String = suffix }",
-        "SILK2125 2:42: 'Label(String?, String)' overrides nothing; 'HalfLabeling' declares 'Label(String?, String?)'")]
-    [InlineData("interface I { func Repeat(text: String): String? }; class C : Unsaying(), I",
-        "SILK2198 2:59: 'C' does not implement 'I.Repeat(String): String?'")]
-    [InlineData("class C : Rejecting() { override func Repeat(text: String?): String = \"$text\" }",
-        "SILK2125 2:39: 'Repeat(String?)' overrides nothing; 'Rejecting' declares 'Repeat(String)'")]
+        "SILK2376 2:71: Parameter 'suffix' must accept null like that of 'HalfLabeling.Label'")]
     [InlineData("class C : Demanding.INullable { override func Quote(text: String): String = text }",
-        "SILK2125 2:47: 'Quote(String)' overrides nothing; 'INullable' declares 'Quote(String?)'")]
-    [InlineData("class C : Demanding.INullable { func Quote(text: String): String = text }",
-        "SILK2198 2:7: 'C' does not implement 'INullable.Quote(String?): String'")]
-    [InlineData("open class C : IGreeter { override let Target: String = \"\"; open func Quote(text: String): String = text }",
-        $"SILK2363 2:71: Function 'IGreeter.Quote' {OnlyInNull}")]
+        "SILK2376 2:59: Parameter 'text' must accept null like that of 'INullable.Quote'")]
     [InlineData("interface I { let Nick: String }; class C : Intricate(), I", "SILK2198 2:41: 'C' does not implement 'I.Nick: String'")]
-    [InlineData("interface I { func Quote(text: String): String }; class C : Intricate(), I",
-        "SILK2198 2:57: 'C' does not implement 'I.Quote(String): String'")]
     [InlineData("class C : Intricate() { override func Quote(text: String?): String? = text }",
         "SILK2126 2:61: 'Quote' returns 'String?', but 'Intricate.Quote' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
     public void MemberThatDiffersInWhatIsNullable_IsReported(string declaration, string expected)

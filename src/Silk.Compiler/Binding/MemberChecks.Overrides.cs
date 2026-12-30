@@ -151,20 +151,8 @@ internal sealed partial class MemberChecks
     {
         var overridden = inheritedMembers.InheritedMethodsOf(type, method.Name).FirstOrDefault(other => MemberSignatures.AreSame(other, method, LookupLevels.Of(type)));
 
-        // A .NET method can say something else about null than the one that it overrides. The closest one counts.
-        var inherited = inheritedMembers.FindInheritedInDotNet(method, type);
-        if (inherited is not null && MemberSignatures.DifferOnlyInNull(inherited, method, LookupLevels.Of(type)))
-            overridden = null;
-
         // One that inherits another visibility from its base class implements nothing.
         ImmutableArray<MemberSymbol> toImplement = overridden is null or { Visibility: Visibility.Public } ? FindMembersToImplement(method, type, overridden) : [];
-        // An 'Equals(Any)' is no implementation, because every class has an 'Equals(Any?)'.
-        if (overridden is null && method.IsMarkedOverride && core.HasSignatureOfAny(method))
-            toImplement = [];
-        // For another language, the inherited method implements the member of the interface, so the override is one of that.
-        if (overridden is null && inherited is not null && inherited.IsOfOtherLanguage && toImplement.All(static member => member.IsOfOtherLanguage))
-            toImplement = [];
-
         Implement(method, type, toImplement.Where(static other => other.DeclarationObstacle is null), overridden);
         var isValid = !ReportUndeclarableDefault(method, inheritedMembers.InterfaceMembersLike(method, type).Concat(toImplement), method.GetDeclaration().Name.Span, type)
             && CheckOverride(method, type, overridden);
@@ -215,13 +203,6 @@ internal sealed partial class MemberChecks
             if (core.HidesMethodOfAny(method))
             {
                 Diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, method.Name, "method", TypeSymbol.Any.Name);
-                return false;
-            }
-
-            if (overridden is null && core.HasSignatureOfAny(method))
-            {
-                // 'Equals(Any)', which .NET takes for 'Equals(Any?)', so it is no overload.
-                ReportOverrideOfNothing(method, span);
                 return false;
             }
 
@@ -322,12 +303,8 @@ internal sealed partial class MemberChecks
     }
 
     /// <summary>
-    /// Reports that <paramref name="method"/>, an <c>override</c> named at <paramref name="span"/>, overrides nothing,
-    /// because its type inherits no method with its name and parameters: only one with other parameters, only
-    /// another kind of member, only one that it cannot use, or nothing of the name at all. Of several with other parameters,
-    /// the error names the one that is most like the method: one that differs only in <c>?</c>, then one with as many
-    /// parameters, then any other. Among equals, one that can be overridden comes first, and then the closest base class
-    /// before the interfaces. A .NET one of which Silk cannot show the signature comes after those, and a static one last.
+    /// Reports that <paramref name="method"/>, an <c>override</c> named at <paramref name="span"/>, overrides nothing. The error
+    /// names the inherited method that is most like it.
     /// </summary>
     private void ReportOverrideOfNothing(MethodSymbol method, TextSpan span)
     {
@@ -343,16 +320,7 @@ internal sealed partial class MemberChecks
             return;
         }
 
-        // The one that differs only in null is meant, also if it cannot be overridden.
-        var meant = inheritedMembers.FindInheritedInDotNet(method, type);
-        if (meant is MetadataFunction && MemberSignatures.TakesMoreNulls(meant, method) && meant.ReasonNotToOverride is { } reason)
-        {
-            HeldErrorsOf(method).Report(
-                DiagnosticDescriptors.Binder.CannotOverride, span, NotesOnMemberLikeOfAny(method, meant, span), OwnerNameOf(meant, type), method.Name, reason);
-            return;
-        }
-
-        var closest = inherited.FirstOrDefault(other => other == meant || HasSameTypesButForNull(other))
+        var closest = inherited.FirstOrDefault(HasSameTypesButForNull)
             ?? inherited.MinBy(other => (
                 other.IsStatic ? 1 : 0,
                 HasSilkSignature(other) ? 0 : 1,
@@ -372,7 +340,7 @@ internal sealed partial class MemberChecks
             ReportNothingToOverride(method, type, span);
         }
 
-        // The '?' of a value type counts as well, though .NET can tell those methods apart.
+        // .NET can tell a value type with '?' from one without, but the author may have meant the other one.
         bool HasSameTypesButForNull(FunctionSymbol inherited)
             => !inherited.IsStatic && MemberSignatures.AreAlikeButForNull(inherited, method);
 
@@ -497,11 +465,8 @@ internal sealed partial class MemberChecks
             && (!_inferredImplementations.Contains(member) || FitsImplemented(member, type, diagnostics));
 
     /// <summary>
-    /// Checks that <paramref name="actual"/>, written in the declaration of <paramref name="member"/> or inferred
-    /// from its body or initializer, is that of <paramref name="overridden"/> or a reference type that is a subtype of it,
-    /// or reports to <paramref name="diagnostics"/> that it is not. Where a property has a setter, only the
-    /// same type fits. If the name <see cref="UnknownMembers.IsUnchecked"/>, nothing is reported, but the name fails all the same, so that the
-    /// uses of the member report nothing either.
+    /// Checks that <paramref name="member"/>, whose type is <paramref name="actual"/>, fits <paramref name="overridden"/> in what it
+    /// takes and returns. A name with an unfitting member fails, so that its uses report nothing.
     /// </summary>
     private bool CheckOverrideType(MemberSymbol member, TypeSymbol actual, MemberSymbol overridden, DiagnosticBag diagnostics)
     {
@@ -518,6 +483,18 @@ internal sealed partial class MemberChecks
             unknown.Add(type, member.SimpleName);
         if (isUnchecked)
             return false;
+
+        if (member is MethodSymbol method && MemberSignatures.FindParameterThatRefusesNull(method, (FunctionSymbol)overridden) is { } refusing)
+        {
+            diagnostics.Report(
+                DiagnosticDescriptors.Binder.OverrideParameterRefusesNull,
+                method.GetDeclaration().Parameters[refusing.Ordinal].Type.Span,
+                NotesAt(overridden, type),
+                refusing.Name,
+                OwnerNameOf(overridden, type),
+                overridden.Name);
+            return false;
+        }
 
         // The annotation helps only where it makes the value of the body or initializer fit. A body in braces needs one in any case.
         var withoutReturnType = member is FunctionSymbol { LacksReturnType: true } declared ? declared : null;
@@ -668,18 +645,10 @@ internal sealed partial class MemberChecks
     }
 
     /// <summary>
-    /// Reports that <paramref name="type"/> does not implement <paramref name="missing"/>, and if <paramref name="toList"/> is
-    /// not <see langword="null"/>, that <paramref name="implementing"/>, members of the type, would do so if it listed that
-    /// interface. That these override nothing is not reported apart then.
+    /// Reports that <paramref name="type"/> does not implement <paramref name="missing"/>. If <paramref name="toList"/> is
+    /// given, <paramref name="implementing"/>, members of the type, would do so if it listed that interface.
     /// </summary>
     private void ReportNotImplemented(DeclaredTypeSymbol type, MemberSymbol[] missing, string? toList, MemberSymbol[] implementing)
-        => ReportNotImplemented(type, missing, type.Declaration.Name.Span, notes: null, toList, implementing);
-
-    /// <summary>
-    /// Reports at <paramref name="reported"/> what the other overload does, with <paramref name="notes"/> if there are any, and otherwise
-    /// with those that say why null keeps an inherited member from implementing one of <paramref name="missing"/>.
-    /// </summary>
-    private void ReportNotImplemented(DeclaredTypeSymbol type, MemberSymbol[] missing, TextSpan reported, ImmutableArray<DiagnosticNote>? notes, string? toList, MemberSymbol[] implementing)
     {
         foreach (var member in missing)
             unknown.AddUndecided(type, member.Name);
@@ -696,30 +665,18 @@ internal sealed partial class MemberChecks
 
         Diagnostics.Report(
             DiagnosticDescriptors.Binder.MembersNotImplemented,
-            reported,
-            notes ?? [.. missing.Select(member => NoteOnNull(member) ?? (toList is null ? NoteOnUnlike(type, member) : null)).OfType<DiagnosticNote>()],
+            type.Declaration.Name.Span,
+            [.. missing.Select(member => NoteOnNull(member) ?? (toList is null ? NoteOnUnlike(type, member) : null)).OfType<DiagnosticNote>()],
             type.Name,
             Enumerate(missing.Select(member => $"{SignatureOf(member)}{(memberTypes.TypeOf(member) == TypeSymbol.Unit ? "" : $": {names.Of(memberTypes.TypeOf(member))}")}")),
             advice);
+        // That these override nothing is not reported apart.
         foreach (var member in implementing)
             _overridesOfNothing.Remove(member);
 
-        // A member of .NET would implement this one, but a member of Silk overrides one of the two.
+        // Says that the C# class implements the member with one that may be null.
         DiagnosticNote? NoteOnNull(MemberSymbol member)
         {
-            foreach (var slot in member.ContainingType is { IsInterface: true } ? MetadataMethod.SlotsOf(member) : [])
-            {
-                if ((type as ClassSymbol)?.DotNetBaseClass?.FindMatchFor(slot) is not { } match
-                    || inheritedMembers.FindRunningFor(type, match, slot) is var running && !MemberSignatures.RefusesNull(running, slot) && !MayReturnNullUnlike(running, slot)
-                    || AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(types, member, type)) is not { } advice)
-                {
-                    continue;
-                }
-
-                return new DiagnosticNote(running.DeclaredAt ?? type.Declaration.Name.Span, $"{DescribeUnlike(running, slot, new TypeNames([.. TypesIn(running), .. TypesIn(slot)]))}; {advice}");
-            }
-
-            // An explicit implementation of C#, or a member that another one hides.
             if (MetadataTypeSymbol.FindOutsideSilk(type) is { } dotNet
                 && MetadataMethod.SlotsOf(member).FirstOrDefault(slot => slot.IsNeverNull
                     && dotNet.Implements(slot)
@@ -785,7 +742,7 @@ internal sealed partial class MemberChecks
                 differences.Add($"takes {string.Join(" and ", taken)}");
         }
 
-        if (actual != memberTypes.TypeOf(missing) && comparison.MisfitsOf(found, missing) != Misfits.None)
+        if (actual != memberTypes.TypeOf(missing) && (comparison.MisfitsOf(found, missing) & ~Misfits.Parameter) != Misfits.None)
             differences.Add($"{(method is null ? "is of type" : "returns")} '{names.Of(actual)}'");
         return differences is [] ? null : new(span, $"'{names.Of(found.Owner)}.{found.Name}' {string.Join(" and ", differences)}");
 
@@ -818,11 +775,6 @@ internal sealed partial class MemberChecks
         if (IsGeneratedOperator(method) || replaced is not null and not MethodSymbol { IsOverride: true })
         {
             Diagnostics.Report(DiagnosticDescriptors.Binder.CommonMemberDeclared, span, SignatureInItsType(method));
-        }
-        else if (replaced is not null && !MemberSignatures.AreSame(replaced, method))
-        {
-            // 'Equals(Any)', which .NET takes for 'Equals(Any?)', so it is no overload.
-            ReportOverrideOfNothing(method, span);
         }
         else if (!method.IsMarkedOverride)
         {

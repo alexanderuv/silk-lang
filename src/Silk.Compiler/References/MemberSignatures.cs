@@ -41,22 +41,12 @@ internal static class MemberSignatures
     public static bool AreLike(MemberSymbol member, MemberSymbol other) => member.Name == other.Name && AreSameMember(member, other);
 
     /// <summary>
-    /// Gets whether a member looks like the other one of the same name, although it can be another one: they have the
-    /// <see cref="HaveSameParameters">same parameters</see> for .NET, which does not tell <c>ref</c> from <c>out</c>, and
-    /// <see cref="TakeSameNulls">take null for the same ones</see>.
+    /// Gets whether two members of the same name have the same parameters for .NET, which does not tell <c>ref</c> from
+    /// <c>out</c>. A generic method is like no other, because Silk cannot declare one that could take its place.
     /// </summary>
-    /// <remarks>A generic method is like no other, because Silk cannot declare one yet that could take its place.</remarks>
     /// <inheritdoc cref="AreSame" path="/param"/>
     public static bool AreSameButForReferenceKinds(FunctionSymbol first, FunctionSymbol second, LookupLevels? levels = null)
-        => first.Arity == 0 && HaveSameParameters(first, second, levels) && TakeSameNulls(first, second);
-
-    /// <summary>
-    /// Gets whether two members have the <see cref="HaveSameParameters">same parameters</see> for .NET, but do not
-    /// <see cref="TakeSameNulls">take null for the same ones</see>, so that only Silk could tell them apart.
-    /// </summary>
-    /// <inheritdoc cref="AreSame" path="/param"/>
-    public static bool DifferOnlyInNull(FunctionSymbol first, FunctionSymbol second, LookupLevels? levels = null)
-        => HaveSameParameters(first, second, levels) && !TakeSameNulls(first, second);
+        => first.Arity == 0 && HaveSameParameters(first, second, levels);
 
     /// <summary>
     /// Gets whether two members have the same parameters for .NET: as many, of the same types and as many type parameters. A
@@ -118,25 +108,6 @@ internal static class MemberSignatures
     public static bool HaveSameReferenceKinds(FunctionSymbol first, FunctionSymbol second)
         => first.Parameters.Zip(second.Parameters).All(static pair => pair.First.ReferenceKind == pair.Second.ReferenceKind);
 
-    /// <summary>
-    /// Gets whether each parameter of two members with as many takes null in both or in neither. Between two members of another
-    /// language that does not count.
-    /// </summary>
-    public static bool TakeSameNulls(FunctionSymbol first, FunctionSymbol second)
-        => first.IsOfOtherLanguage && second.IsOfOtherLanguage || !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first);
-
-    /// <summary>
-    /// Gets whether <paramref name="member"/> takes null for a parameter for which <paramref name="other"/>, one with as many, does not.
-    /// </summary>
-    public static bool TakesMoreNulls(FunctionSymbol member, FunctionSymbol other)
-        => member.Parameters.Zip(other.Parameters).Any(static pair => TakesMoreNulls(pair.First, pair.Second));
-
-    /// <summary>
-    /// Gets whether <paramref name="parameter"/> takes null and <paramref name="other"/> does not.
-    /// </summary>
-    public static bool TakesMoreNulls(ParameterSymbol parameter, ParameterSymbol other)
-        => parameter.Type is NullableTypeSymbol && other.Type is not NullableTypeSymbol;
-
     private static bool AreSameInDotNet(ParameterSymbol first, ParameterSymbol second)
         => first.TakesVariable == second.TakesVariable && first.IsIn == second.IsIn && AreSameInDotNet(TypeInDotNet(first), TypeInDotNet(second));
 
@@ -160,13 +131,19 @@ internal static class MemberSignatures
         => (first as MetadataFunction ?? second as MetadataFunction)?.DeclaringType.IdentityProvider;
 
     /// <summary>
-    /// Gets whether <paramref name="own"/> takes no null where <paramref name="implemented"/>, a method or accessor of an interface
-    /// with as many parameters, does.
+    /// Finds the first parameter of <paramref name="own"/> that takes no null where that of <paramref name="overridden"/> does. Between
+    /// two members of another language, that does not count.
     /// </summary>
-    public static bool RefusesNull(FunctionSymbol own, MetadataMethod implemented)
+    public static ParameterSymbol? FindParameterThatRefusesNull(FunctionSymbol own, FunctionSymbol overridden)
     {
         // No property of Silk can say that only its setter takes null, as [AllowNull] does.
-        var isSetter = implemented.IsSpecialName && implemented.Parameters.Count > 0;
-        return (!isSetter || implemented.Property is { Type: NullableTypeSymbol }) && TakesMoreNulls(implemented, own);
+        var isOnlyInSetter = overridden is MetadataMethod { IsSpecialName: true, Property.Type: not NullableTypeSymbol };
+        return isOnlyInSetter || own.IsOfOtherLanguage && overridden.IsOfOtherLanguage
+            ? null
+            : own.Parameters.Zip(overridden.Parameters).FirstOrDefault(static pair => RefusesNull(pair.First, pair.Second)).First;
     }
+
+    /// <summary>Gets whether <paramref name="own"/> takes no null and <paramref name="overridden"/> does.</summary>
+    public static bool RefusesNull(ParameterSymbol own, ParameterSymbol overridden)
+        => own.Type is not NullableTypeSymbol && overridden.Type is NullableTypeSymbol;
 }

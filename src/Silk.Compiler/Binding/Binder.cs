@@ -213,13 +213,14 @@ internal sealed partial class Binder : IMemberCheckContext
         _checks.InferMembersBesideExplicit();
         _checks.CheckInheritedDefaults();
         _checks.InferOverriddenTypes();
+        // A subclass is not reported again for what an override is reported for here.
+        foreach (var type in _types.InOrder.OfType<ClassSymbol>())
+            _checks.CheckOverridesOfOtherLanguage(type);
         foreach (var type in _types.InOrder.Where(static type => type is not InterfaceSymbol))
         {
             _checks.CheckMembersOfOtherKind(type);
             _checks.CheckDefaultsLikeLeftOut(type);
             _checks.CheckAbstractMembers(type);
-            _checks.CheckMethodsLikeDefaults(type);
-            _checks.CheckOverridesUnlikeInterfaces(type);
         }
 
         _finalClasses.Check(_checks.ClassesThatLeaveOutMembers);

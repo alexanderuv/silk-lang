@@ -87,7 +87,7 @@ public sealed class BinderStructInterfaceTests
     [InlineData("internal override func Equals(x: Int): Bool = true", "SILK2163 3:1: 'Equals' must be 'public' like 'I.Equals'\n1:20: 'I.Equals' is declared here")]
     [InlineData("override func Equals(x: Int = 1): Bool = true", "SILK2199 3:31: Parameter 'x' cannot have a default value in an override; the overridden member declares the defaults\n1:20: 'I.Equals' is declared here")]
     [InlineData("override func Equals(x: Any?): Bool = true\noverride func Equals(x: Int): Bool = true", "SILK2358 3:15: 'S' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
-    [InlineData("override func Equals(x: Any): Bool = true\noverride func Equals(x: Int): Bool = true", "SILK2125 3:15: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'")]
+    [InlineData("override func Equals(x: Any): Bool = true\noverride func Equals(x: Int): Bool = true", "SILK2376 3:25: Parameter 'x' must accept null like that of 'Any.Equals'")]
     public void OverloadOfEquals_IsCheckedLikeAnyMethod(string methods, params string[] errors)
         => AssertErrors(
             $"interface I {{ func Equals(x: Int): Bool }}\nstruct S(var N: Int) : I {{\n{methods} }}\nfunc Main() {{ var s = S(1)\nlet b: Bool = s.Equals(1) && s.Equals(s) && s == s }}",

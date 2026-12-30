@@ -12,14 +12,10 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The checks for members that .NET would take for the implementation of an interface member although they are none in Silk, or would not
-/// take although they are one: accessors and methods of the same name, members that a class leaves out, and members that say something
-/// else about null.
+/// take although they are one.
 /// </summary>
 internal sealed partial class MemberChecks
 {
-    // What 'CheckOverridesUnlikeInterfaces' reports at each class that it has looked at.
-    private readonly Dictionary<ClassSymbol, List<(MemberSymbol Member, TextSpan Reported, string Note)>> _overridesUnlikeInterfaces = [];
-
     /// <summary>
     /// Reports the interface members that <paramref name="type"/>, a class or struct, does not implement, but that .NET could
     /// match with a member of the other kind which the type declares or inherits. Those of its base class have
@@ -300,142 +296,54 @@ internal sealed partial class MemberChecks
     }
 
     /// <summary>
-    /// Gets whether <paramref name="own"/> may return null where <paramref name="implemented"/>, a method or accessor of an interface,
-    /// never does.
+    /// Checks that each member of <paramref name="type"/> that overrides one of another language agrees about null with the interface
+    /// members for which that one runs. In C#, a class that disagrees only gets a warning.
     /// </summary>
-    private bool MayReturnNullUnlike(FunctionSymbol own, MetadataMethod implemented)
-        => memberTypes.TypeOf(own).MayBeNullReference && implemented.IsNeverNull;
-
-    /// <summary>
-    /// Gets what a message says about <paramref name="own"/>, which says something else about null than <paramref name="implemented"/>.
-    /// </summary>
-    private static string DescribeUnlike(FunctionSymbol own, MetadataMethod implemented, TypeNames names)
+    public void CheckOverridesOfOtherLanguage(ClassSymbol type)
     {
-        var name = own.IsSpecialName ? $"{names.Of(own.ContainingType!)}.{own.Name[4..]}" : SignatureWithNames(own, names);
-        string[] refused = [.. own.Parameters.Zip(implemented.Parameters)
-            .Where(static pair => MemberSignatures.TakesMoreNulls(pair.Second, pair.First))
-            .Select(static pair => $"'{pair.First.Name}'")];
-        return refused is [] ? $"'{name}' may {(own.IsSpecialName ? "be" : "return")} null"
-            : $"'{name}' takes no null{(own.IsSpecialName ? "" : $" for {string.Join(" and ", refused)}")}";
-    }
+        if (type is not { DotNetBaseClass: { ClosestOutsideSilk: not null } dotNet })
+            return;
 
-    /// <summary>
-    /// Reports each member of <paramref name="type"/> that is the first of Silk to override one with which a class of another
-    /// language implements a member of its own interface, and that takes no null where that member does, or may return null where it
-    /// never does: null would come through the interface. An explicit implementation prevents that. So does an override
-    /// of the member in an interface of Silk that the type has, which is either its default or missing.
-    /// </summary>
-    public void CheckOverridesUnlikeInterfaces(DeclaredTypeSymbol type)
-    {
-        foreach (var (member, reported, note) in type is ClassSymbol @class ? OverridesUnlikeInterfacesOf(@class) : [])
-            ReportNotImplemented(type, [member], reported, [new DiagnosticNote(reported, note)], toList: null, implementing: []);
-    }
-
-    /// <summary>
-    /// Gets whether <see cref="CheckOverridesUnlikeInterfaces"/> reports <paramref name="member"/>, one of an interface, at a base class
-    /// of <paramref name="type"/>, so that the type is not reported for it again.
-    /// </summary>
-    private bool IsReportedForNullInBaseClass(DeclaredTypeSymbol type, MemberSymbol member)
-        => type.BaseClass is ClassSymbol baseClass
-            && (OverridesUnlikeInterfacesOf(baseClass).Exists(found => found.Member == member) || IsReportedForNullInBaseClass(baseClass, member));
-
-    private List<(MemberSymbol Member, TextSpan Reported, string Note)> OverridesUnlikeInterfacesOf(ClassSymbol type)
-    {
-        if (!_overridesUnlikeInterfaces.TryGetValue(type, out var found))
-            _overridesUnlikeInterfaces.Add(type, found = [.. FindOverridesUnlikeInterfaces(type)]);
-        return found;
-    }
-
-    private IEnumerable<(MemberSymbol Member, TextSpan Reported, string Note)> FindOverridesUnlikeInterfaces(ClassSymbol type)
-    {
-        if (type is not { DotNetBaseClass: { ClosestOutsideSilk: { } settling } baseClass })
-            yield break;
-
-        HashSet<MemberSymbol> reported = [];
-        foreach (var own in type.Methods.Concat<MemberSymbol>(type.Properties).Where(static own => own is MethodSymbol { IsVirtual: true } or PropertySymbol { Overridden: not null }).SelectMany(WithTypeInferred))
+        MemberSymbol[] slots =
+        [
+            .. ((type.BaseClass as ClassSymbol)?.AllInterfaces ?? []).Union(dotNet.Supertypes.Types.Where(supertype => supertype.IsInterface && type.CanUse(supertype)))
+                .SelectMany(static inherited => inherited.PublicMembers)
+                .Where(static slot => slot.DeclarationObstacle is null),
+        ];
+        foreach (var own in type.Methods.Concat<MemberSymbol>(type.Properties))
         {
-            // No program could override the method if it cannot name the interface, and the other language broke its own promise.
-            foreach (var slot in settling.Supertypes.Types.Where(supertype => supertype.IsInterface && type.CanUse(supertype)).SelectMany(static supertype => supertype.InterfaceSlots))
+            // The accessors have the type only once it is inferred.
+            var actual = memberTypes.TypeOf(own);
+            if (own.Overridden is { IsOfOtherLanguage: true } overridden
+                && slots.FirstOrDefault(slot => IsRunWithOtherNulls(own, overridden, slot)) is { } slot
+                && inheritedMembers.FindExplicitImplementation(type, slot) is not { ContainingType.IsInterface: false })
             {
-                var implements = own.Overridden is { } overridden && overridden.IsOfOtherLanguage && settling.Runs(overridden, slot);
-                if (slot.Parameters.Count == own.Parameters.Count
-                    && (MemberSignatures.RefusesNull(own, slot) || MayReturnNullUnlike(own, slot))
-                    && (implements || IsMatchedAgain(own, slot))
-                    // The default of an interface of Silk comes before a public method of the C# class, but not before an explicit one.
-                    && !IsReplacedInSilk(type, settling, slot)
-                    && slot.DeclaringType.FindNamedMember(slot) is { } member
-                    && !unknown.MayMeanFailed(type, member.Name)
-                    && !IsImplementedExplicitly(slot)
-                    && !IsReportedForNullInBaseClass(type, member)
-                    && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(types, member, type)) is { } advice
-                    && reported.Add(member))
-                {
-                    var names = new TypeNames([type, settling, slot.DeclaringType, .. TypesIn(own), .. TypesIn(slot)]);
-                    var implementing = implements ? $"'{names.Of(settling)}' implements '{names.Of(slot.DeclaringType)}' with '{member.Name}', but " : "";
-                    var span = own.AccessedMember.DeclaredAt!.Value;
-                    yield return (member, span, $"{implementing}{DescribeUnlike(own, slot, names)}; {advice}");
-                }
+                CheckOverrideType(own, actual, slot, Diagnostics);
             }
         }
 
-        // .NET takes the method of a class that lists the interface again, also if a base class implements the member explicitly.
-        bool IsMatchedAgain(FunctionSymbol own, MetadataMethod slot)
-            => settling.Implements(slot)
-                && type.ReimplementedInterfaces.Contains(slot.DeclaringType)
-                && MemberSignatures.HaveSameSlot(own, slot);
+        bool IsRunWithOtherNulls(MemberSymbol own, MemberSymbol overridden, MemberSymbol slot)
+            => MemberSignatures.AreSameMember(slot, own)
+                && MethodsToMatch(slot, own).Zip(MethodsToMatch(slot, overridden), static (pair, inherited) => (pair.Member, pair.Implementation, Inherited: inherited.Implementation))
+                    .Any(match => (MemberSignatures.FindParameterThatRefusesNull(match.Implementation, match.Member) is not null
+                            || memberTypes.TypeOf(match.Implementation).MayBeNullReference && match.Member.IsNeverNull)
+                        && IsRun(slot, overridden, match.Member, match.Inherited));
 
-        IEnumerable<FunctionSymbol> WithTypeInferred(MemberSymbol own)
-        {
-            _ = memberTypes.TypeOf(own);
-            return own.Methods;
-        }
-
-        bool IsImplementedExplicitly(MetadataMethod slot)
-        {
-            foreach (var current in type.ProgramClasses)
-            {
-                if (current.ExplicitMembers.SelectMany(static other => other.Methods).Any(own => own.ExplicitlyImplemented.Contains(slot)))
-                    return true;
-            }
-
-            return baseClass.LookupLevels.Types.SelectMany(static level => level).Any(declaring => declaring.Assembly.IsSilk && declaring.FindBodyOf(slot) is not null);
-        }
+        // For a class that lists the interface, .NET takes a public method before an explicit one of its base class.
+        bool IsRun(MemberSymbol slot, MemberSymbol overridden, FunctionSymbol called, FunctionSymbol inherited)
+            => dotNet.Runs(inherited, called)
+                || type.ReimplementedInterfaces.Contains(slot.ContainingType)
+                || type.BaseClass is ClassSymbol baseClass && baseClass.AllInterfaces.Contains(slot.ContainingType) && runningMembers.Find(baseClass, slot).Symbol == overridden;
     }
 
     /// <summary>
     /// Gets whether <paramref name="dotNet"/>, a class of another language that <paramref name="type"/> extends, implements
-    /// <paramref name="member"/>, one of its own interface, with one that may be null although <paramref name="member"/> never is, and an
-    /// interface of Silk overrides that, so that the type must implement it. A method that takes no null is left to the
-    /// default instead, and an override of Silk that may be null is reported itself.
+    /// <paramref name="member"/> with one that may be null, although an override of it in an interface of Silk never is.
     /// </summary>
     private bool MayBeNullBesideExplicitOverride(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, MemberSymbol member)
         => member.IsOfOtherLanguage
             && MetadataMethod.SlotsOf(member).Any(slot => dotNet.Implements(slot)
                 && FindOverridingInSilk(type, slot) is { } overriding
-                && inheritedMembers.DiffersInNull(type, slot, overriding, slot.IsNeverNull)
-                && !IsReplacedInSilk(type, dotNet, slot))
-            && inheritedMembers.MembersLike(type, member).FirstOrDefault()?.ContainingType != type
-            && !IsReportedForNullInBaseClass(type, member);
-
-    /// <summary>
-    /// Reports the defaults of <paramref name="type"/> that .NET would replace with a method of the class, if no bridge can call them.
-    /// </summary>
-    public void CheckMethodsLikeDefaults(DeclaredTypeSymbol type)
-    {
-        foreach (var (slot, method, body) in inheritedMembers.DefaultsLikeMethods(type))
-        {
-            if (body is not null)
-                continue;
-
-            var names = new TypeNames([type, slot.ContainingType!, method.ContainingType!]);
-            var name = $"{names.Of(slot.ContainingType!)}.{slot.Name}";
-            var advice = AdviceToImplementExplicitly(type, slot, "it") is { } way ? $"; {way}" : "";
-            ReportUndeclarableMember(
-                type,
-                slot.ContainingType!,
-                slot.Name,
-                $".NET would then run '{names.Of(method.ContainingType!)}.{method.Name}' for '{name}', which differs in what is nullable{advice}",
-                SpanOfListed(type, slot.ContainingType!));
-        }
-    }
+                && inheritedMembers.DiffersInNull(type, slot, overriding, slot.IsNeverNull))
+            && inheritedMembers.MembersLike(type, member).FirstOrDefault()?.ContainingType != type;
 }

@@ -21,12 +21,6 @@ public interface ILabeler
     string Label(string? text) => $"labeled {text ?? "null"}";
 }
 
-/// <summary>Gives it another body, which no program can call.</summary>
-public interface ILoudLabeler : ILabeler
-{
-    string ILabeler.Label(string? text) => $"LABELED {text ?? "null"}";
-}
-
 /// <summary>Has a method like the default, but says that it takes no null.</summary>
 public class LabelMaker
 {

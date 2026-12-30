@@ -647,7 +647,7 @@ public sealed class DotNetInterfaceTests
             func Main() { }
             """,
             "SILK2226 1:11: 'C' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet",
-            "SILK2125 2:56: 'Compare(Any, Any)' overrides nothing; 'IComparer' declares 'Compare(Any?, Any?)'",
+            "SILK2376 2:67: Parameter 'x' must accept null like that of 'IComparer.Compare'",
             "SILK2226 3:11: 'E' cannot implement 'Base.Changed' because Silk cannot declare events yet",
             "SILK2187 5:11: Cannot extend 'IHidden' because its abstract member 'Hide' is not accessible",
             "SILK2226 6:11: 'H' cannot implement 'IOrigin.Value' because its type and the type of 'INumberOrigin.Value' differ by boxing, which is not yet supported");

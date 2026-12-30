@@ -28,10 +28,9 @@ public sealed class MemberSignaturesTests
         Same = 1,
         SameButForReferenceKinds = 2,
         SameParameters = 4,
-        DifferOnlyInNull = 8,
-        SameSlot = 16,
-        AlikeButForNull = 32,
-        ToAllButDifference = Same | SameButForReferenceKinds | SameParameters | SameSlot | AlikeButForNull,
+        SameSlot = 8,
+        AlikeButForNull = 16,
+        ToAll = Same | SameButForReferenceKinds | SameParameters | SameSlot | AlikeButForNull,
     }
 
     /// <summary>
@@ -39,23 +38,24 @@ public sealed class MemberSignaturesTests
     /// </summary>
     public static TheoryData<string, Yes> Answers => new()
     {
-        { "Same", Yes.ToAllButDifference },
+        { "Same", Yes.ToAll },
         { "Count", Yes.ToNone },
         { "Type", Yes.ToNone },
         { "LastType", Yes.ToNone },
-        { "Null", Yes.SameParameters | Yes.DifferOnlyInNull | Yes.SameSlot | Yes.AlikeButForNull },
-        { "LastNull", Yes.SameParameters | Yes.DifferOnlyInNull | Yes.SameSlot | Yes.AlikeButForNull },
-        { "ElementNull", Yes.ToAllButDifference },
+        // For the runtime, the '?' of a reference type is no difference.
+        { "Null", Yes.ToAll },
+        { "LastNull", Yes.ToAll },
+        { "ElementNull", Yes.ToAll },
         { "ValueNull", Yes.AlikeButForNull },
         // The runtime does not tell the two apart.
         { "RefOrOut", Yes.SameButForReferenceKinds | Yes.SameParameters | Yes.SameSlot },
         { "LastKind", Yes.SameButForReferenceKinds | Yes.SameParameters | Yes.SameSlot },
         { "RefOrIn", Yes.ToNone },
         { "RefOrNot", Yes.ToNone },
-        { "In", Yes.ToAllButDifference },
+        { "In", Yes.ToAll },
         // For the runtime, both take an array.
-        { "Vararg", Yes.ToAllButDifference & ~Yes.AlikeButForNull },
-        { "Return", Yes.ToAllButDifference & ~Yes.SameSlot },
+        { "Vararg", Yes.ToAll & ~Yes.AlikeButForNull },
+        { "Return", Yes.ToAll & ~Yes.SameSlot },
     };
 
     [Theory]
@@ -67,19 +67,16 @@ public sealed class MemberSignaturesTests
         AssertAnswers(answers, OfDotNet(name, isOther: false), OfSilk(name, isOther: true));
     }
 
-    /// <summary>
-    /// The compiler of the other language only warns about null, so its members are the same without it.
-    /// </summary>
     [Theory]
     [MemberData(nameof(Answers))]
     // An 'init' setter and a 'ref readonly' return differ from others only in a modifier of the return type.
-    [InlineData("ReturnModifier", Yes.ToAllButDifference & ~Yes.SameSlot)]
-    [InlineData("Static", Yes.ToAllButDifference & ~Yes.SameSlot)]
+    [InlineData("ReturnModifier", Yes.ToAll & ~Yes.SameSlot)]
+    [InlineData("Static", Yes.ToAll & ~Yes.SameSlot)]
     [InlineData("Arity", Yes.ToNone)]
     // Silk cannot declare a generic method, and has no type for its parameter.
     [InlineData("Generic", Yes.SameParameters | Yes.SameSlot)]
     public void TwoMembersOfDotNet(string name, Yes answers)
-        => AssertAnswers(answers.HasFlag(Yes.DifferOnlyInNull) ? Yes.ToAllButDifference : answers, OfDotNet(name, isOther: false), OfDotNet(name, isOther: true));
+        => AssertAnswers(answers, OfDotNet(name, isOther: false), OfDotNet(name, isOther: true));
 
     /// <summary>
     /// The value that a setter takes is no parameter of the indexer.
@@ -140,13 +137,15 @@ public sealed class MemberSignaturesTests
     }
 
     [Fact]
-    public void TakesMoreNulls_HasADirection()
+    public void ParameterThatRefusesNull_IsFoundInOneDirection()
     {
         var (refuses, takes) = (OfSilk("Null", isOther: false), OfSilk("Null", isOther: true));
 
-        Assert.True(MemberSignatures.TakesMoreNulls(takes, refuses));
-        Assert.False(MemberSignatures.TakesMoreNulls(refuses, takes));
-        Assert.False(MemberSignatures.TakesMoreNulls(takes, takes));
+        Assert.Same(refuses.Parameters[0], MemberSignatures.FindParameterThatRefusesNull(refuses, takes));
+        Assert.Null(MemberSignatures.FindParameterThatRefusesNull(takes, refuses));
+        Assert.Null(MemberSignatures.FindParameterThatRefusesNull(takes, takes));
+        // Another language only warns about it.
+        Assert.Null(MemberSignatures.FindParameterThatRefusesNull(OfDotNet("Null", isOther: false), OfDotNet("Null", isOther: true)));
     }
 
     private static void AssertAnswers(Yes expected, FunctionSymbol first, FunctionSymbol second)
@@ -158,7 +157,6 @@ public sealed class MemberSignaturesTests
             => (MemberSignatures.AreSame(one, other) ? Yes.Same : 0)
                 | (MemberSignatures.AreSameButForReferenceKinds(one, other) ? Yes.SameButForReferenceKinds : 0)
                 | (MemberSignatures.HaveSameParameters(one, other) ? Yes.SameParameters : 0)
-                | (MemberSignatures.DifferOnlyInNull(one, other) ? Yes.DifferOnlyInNull : 0)
                 | (MemberSignatures.HaveSameSlot(one, other) ? Yes.SameSlot : 0)
                 | (MemberSignatures.AreAlikeButForNull(one, other) ? Yes.AlikeButForNull : 0);
     }

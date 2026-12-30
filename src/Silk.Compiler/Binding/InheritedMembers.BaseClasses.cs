@@ -86,18 +86,11 @@ internal sealed partial class InheritedMembers
         }
 
         List<MemberSymbol> ofInterfaces = [.. InheritedFromInterfaces(type, name).Where(inherited => !IsHiddenInDotNet(type, inherited))];
-        var ofInterface = ofInterfaces.Find(inherited => IsHiddenInInterface(inherited, member)) ?? WithoutOverridden(ofInterfaces).Find(IsLikeButForNull);
+        var ofInterface = ofInterfaces.Find(inherited => IsHiddenInInterface(inherited, member));
         return ofInterface is null ? null : (ofInterface.Owner, ofInterface, ofInterface is FunctionSymbol ? Method : "property");
 
         bool Hides(FunctionSymbol inherited)
             => member is not FunctionSymbol method || MemberSignatures.HaveSameParameters(inherited, method, LookupLevels.Of(type));
-
-        // A class or struct that lacks an implementation of an abstract one is reported for that.
-        bool IsLikeButForNull(MemberSymbol inherited)
-            => member is FunctionSymbol method
-                && inherited is FunctionSymbol other
-                && (type is InterfaceSymbol || !IsAbstractIn(type, other))
-                && MemberSignatures.DifferOnlyInNull(other, method, LookupLevels.Of(type));
     }
 
     /// <summary>
@@ -125,13 +118,6 @@ internal sealed partial class InheritedMembers
     /// <param name="property">The property.</param>
     /// <param name="type">The type that inherits it.</param>
     private bool IsInherited(PropertySymbol property, DeclaredTypeSymbol type) => IsInherited(property.Visibility, property.DeclaringType!, type);
-
-    /// <summary>
-    /// Finds the closest method that <paramref name="type"/> inherits from a base class and that .NET cannot tell from
-    /// <paramref name="method"/>, one of that type: their parameters differ at most in what may be null.
-    /// </summary>
-    public FunctionSymbol? FindInheritedInDotNet(MethodSymbol method, DeclaredTypeSymbol type)
-        => InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => MemberSignatures.HaveSameParameters(inherited, method, LookupLevels.Of(type)));
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out,

@@ -191,36 +191,16 @@ public sealed class EqualsOverrideTests
         """,
         "SILK2196 1:37: Cannot override 'Settled.Equals' because it is marked 'final'",
         "SILK2358 2:46: 'B' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes",
-        "SILK2125 3:46: 'Equals(Any)' overrides nothing; 'Weighed' declares 'Equals(Any?)'");
+        "SILK2376 3:60: Parameter 'other' must accept null like that of 'Weighed.Equals'");
 
     /// <summary>
-    /// .NET cannot tell methods apart that differ only in what may be null, so an override is compared with the closest one, and
-    /// implementing the interface again cannot hide that.
+    /// An override is compared with the closest method like it, and implementing the interface again cannot hide that.
     /// </summary>
     [Theory]
-    [InlineData("class B(n: Int) : Weighed(n), IComparable { override func CompareTo(other: Any): Int = 2 }", 1, 59, "Any", "Weighed", "Any?")]
-    [InlineData("open class A : IComparable { final override func CompareTo(other: Any?): Int = 1 }\nclass B : A(), IComparable { override func CompareTo(other: Any): Int = 2 }", 2, 44, "Any", "A", "Any?")]
-    [InlineData("open class A(n: Int) : Weighed(n) { final override func CompareTo(other: Any?): Int = 1 }\nclass B(n: Int) : A(n) { override func CompareTo(other: Any): Int = 2 }", 2, 40, "Any", "A", "Any?")]
-    [InlineData("class B : Ranking(), IComparable { override func CompareTo(other: Any?): Int = 2 }", 1, 50, "Any?", "Ranking", "Any")]
-    [InlineData("open class A { open func CompareTo(other: Any): Int = 1 }\nclass B : A() { override func CompareTo(other: Any?): Int = 2 }", 2, 31, "Any?", "A", "Any")]
-    public void CompareTo_ThatDiffersFromAnInheritedOneInNull_IsReported(
-        string classes, int line, int column, string parameter, string declaring, string declared)
-        => AssertDiagnostics(
-            WithLibrary,
-            $"{classes}\nfunc Main() {{ }}",
-            $"SILK2125 {line}:{column}: 'CompareTo({parameter})' overrides nothing; '{declaring}' declares 'CompareTo({declared})'");
-
-    /// <summary>
-    /// One that implements the interface does not override nothing, but for .NET it is the inherited one.
-    /// </summary>
-    [Fact]
-    public void CompareTo_BesideAnInheritedOneThatDiffersInNull_IsReported() => AssertDiagnostics(
-        """
-        open class A { func CompareTo(other: Any): Int = 1 }
-        class B : A(), IComparable { override func CompareTo(other: Any?): Int = 2 }
-        func Main() { }
-        """,
-        "SILK2363 2:44: Function 'A.CompareTo' is already declared; overloads cannot differ only in whether a reference type is nullable");
+    [InlineData("class B(n: Int) : Weighed(n), IComparable { override func CompareTo(other: Any): Int = 2 }", "SILK2376 1:76: Parameter 'other' must accept null like that of 'Weighed.CompareTo'")]
+    [InlineData("open class A : IComparable { final override func CompareTo(other: Any?): Int = 1 }\nclass B : A(), IComparable { override func CompareTo(other: Any): Int = 2 }", "SILK2196 2:44: Cannot override 'A.CompareTo' because it is marked 'final'")]
+    public void CompareTo_ThatDoesNotFitTheInheritedOne_IsReported(string classes, string expected)
+        => AssertDiagnostics(WithLibrary, $"{classes}\nfunc Main() {{ }}", expected);
 
     /// <summary>
     /// No type can have an <c>Equals(Any)</c> beside that of <c>Any</c>, also not for an interface that asks for another type.
@@ -232,7 +212,7 @@ public sealed class EqualsOverrideTests
         => AssertDiagnostics(
             WithLibrary,
             $"{kind} K : ICountsEqual {{\n    override func Equals(other: Any): Int = 1 }}\nfunc Main() {{ }}",
-            "SILK2125 2:19: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'");
+            "SILK2376 2:33: Parameter 'other' must accept null like that of 'Any.Equals'");
 
     /// <summary>
     /// Every <c>Equals</c> with one <c>Any</c> takes null. Where another overload of .NET may be meant, that has to wait for its annotations.
