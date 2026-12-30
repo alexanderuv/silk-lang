@@ -123,10 +123,8 @@ internal static class ProgramRunner
     public static (DiagnosticBag Diagnostics, SourceText Source) CompileWithErrors(string source, CompilationOptions? options = null)
     {
         var text = SourceText.From(source);
-        var output = new InMemoryAssemblyOutput();
-        var diagnostics = new Compilation(text, "program", options ?? CompilationOptions.Default).Compile(output);
+        var (diagnostics, _) = Compile(text, "program", options ?? CompilationOptions.Default);
         Assert.True(diagnostics.HasErrors, "Expected compilation to fail");
-        Assert.False(output.IsWritten, "No assembly should be emitted when there are errors");
         return (diagnostics, text);
     }
 
@@ -144,11 +142,34 @@ internal static class ProgramRunner
     public static void AssertDiagnostics(CompilationOptions options, string source, params string[] expected)
     {
         var (diagnostics, text) = CompileWithErrors(source, options);
-        Assert.Equal(expected, diagnostics.Select(diagnostic =>
-        {
-            var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
-            return string.Create(CultureInfo.InvariantCulture, $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}");
-        }));
+        Assert.Equal(expected, diagnostics.Select(diagnostic => Describe(diagnostic, text)));
+    }
+
+    /// <summary>
+    /// Compiles <paramref name="source"/> and runs it if it has no errors.
+    /// </summary>
+    /// <returns>
+    /// The errors, each on a line as in <see cref="AssertDiagnostics(string, string[])"/>, or what the program printed, with
+    /// the name of the exception after it if it threw one.
+    /// </returns>
+    public static async Task<string> FindOutcomeAsync(string source, CompilationOptions options)
+    {
+        var text = SourceText.From(source);
+        var (diagnostics, output) = Compile(text, "program", options);
+        if (diagnostics.HasErrors)
+            return string.Join('\n', diagnostics.Select(diagnostic => Describe(diagnostic, text)));
+
+        var result = await RunImageAsync(output.Image, options);
+        if (result.Exception is { } exception)
+            return result.Output + exception.GetType().Name;
+        Assert.Equal(0, result.ExitCode);
+        return result.Output;
+    }
+
+    private static string Describe(Diagnostic diagnostic, SourceText text)
+    {
+        var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
+        return string.Create(CultureInfo.InvariantCulture, $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}");
     }
 
     /// <summary>
@@ -176,9 +197,21 @@ internal static class ProgramRunner
     /// </summary>
     private static ImmutableArray<byte> CompileToImage(string source, string moduleName, CompilationOptions options)
     {
+        var (diagnostics, output) = Compile(SourceText.From(source), moduleName, options);
+        Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
+        Assert.True(output.IsWritten, "Compilation succeeded without writing an assembly");
+        return output.Image;
+    }
+
+    /// <summary>
+    /// Compiles <paramref name="source"/> as <see cref="Compilation"/> does, asserting that a program which reaches the emitter
+    /// holds only the lowered node set, and that no assembly is written if there are errors.
+    /// </summary>
+    private static (DiagnosticBag Diagnostics, InMemoryAssemblyOutput Output) Compile(SourceText source, string moduleName, CompilationOptions options)
+    {
         var output = new InMemoryAssemblyOutput();
         LoweredProgram? emitted = null;
-        var diagnostics = new Compilation(SourceText.From(source), options, (program, core) =>
+        var diagnostics = new Compilation(source, options, (program, core) =>
         {
             emitted = program;
             return new Emitter(program, moduleName, core).Emit();
@@ -188,9 +221,8 @@ internal static class ProgramRunner
         // an internal compiler error, which would hide the assertion's message.
         if (emitted is not null)
             LoweredTree.AssertLowered(emitted);
-        Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-        Assert.True(output.IsWritten, "Compilation succeeded without writing an assembly");
-        return output.Image;
+        Assert.False(diagnostics.HasErrors && output.IsWritten, "No assembly should be emitted when there are errors");
+        return (diagnostics, output);
     }
 
     /// <summary>
