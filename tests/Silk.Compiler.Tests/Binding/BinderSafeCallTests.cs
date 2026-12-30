@@ -55,22 +55,11 @@ public sealed class BinderSafeCallTests
     }
 
     [Theory]
-    [InlineData("let x = Math?.PI", 13, "Math", "type")]
-    [InlineData("let x = Math?.Max(1, 2)", 13, "Math", "type")]
-    [InlineData("let x = System.Math?.Max(1, 2)", 20, "System.Math", "type")]
-    [InlineData("let x = A?.Get(1)", 10, "A", "type")]
-    [InlineData("let x = System?.Math", 15, "System", "namespace")]
-    [InlineData("let x = System.Text?.Rune", 20, "System.Text", "namespace")]
-    [InlineData("A?.Text = \"a\"", 2, "A", "type")]
-    public void NameOfNoValue_CannotBeBeforeASafeCall(string statement, int column, string name, string kind)
-        => AssertErrorsIn(statement, $"SILK2357 4:{column}: '?.' needs a value on its left, but '{name}' is a {kind}");
-
-    [Theory]
-    [InlineData("let x = A?[0]", 10, "A", "type")]
-    [InlineData("let x = System.Text?[0]", 20, "System.Text", "namespace")]
-    [InlineData("String?[0] = 'a'", 7, "String", "type")]
-    public void NameOfNoValue_CannotBeBeforeASafeSubscript(string statement, int column, string name, string kind)
-        => AssertErrorsIn(statement, $"SILK2357 4:{column}: '?[' needs a value on its left, but '{name}' is a {kind}");
+    [InlineData("Math?.Max(1, 2)", "SILK2064 4:1: 'Math' is a type and cannot be used as a value")]
+    [InlineData("System.Text?.Rune", "SILK2074 4:1: 'System.Text' is a namespace and cannot be used as a value")]
+    [InlineData("A?.Text = \"a\"", "SILK2064 4:1: 'A' is a type and cannot be used as a value")]
+    [InlineData("let x = A?[0]", "SILK2064 4:9: 'A' is a type and cannot be used as a value")]
+    public void NameOfNoValue_CannotBeBeforeASafeCall(string statement, string expected) => AssertErrorsIn(statement, expected);
 
     // A name that is also that of a type means the value.
     [Fact]

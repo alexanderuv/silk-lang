@@ -24,11 +24,9 @@ internal sealed partial class Binder
     /// </returns>
     private ValueMeaning? ResolveSafeTarget(Expression target, Token @operator, BindingContext context, string? memberName = null, bool isCall = false)
     {
-        var count = _diagnostics.Count;
         var value = BindExpression(target, context);
         if (value.Type == TypeSymbol.Error)
         {
-            ReportNameBeforeSafeCall(target, @operator, count);
             RecordReceiver(target, PathEndKind.Unknown, context);
             return null;
         }
@@ -55,27 +53,6 @@ internal sealed partial class Binder
         if (target is null)
             BindArgumentsOfUnknown(count, syntax.Arguments, AfterReceiver(syntax, context));
         return target;
-    }
-
-    /// <summary>
-    /// Replaces the error, after the first <paramref name="count"/> diagnostics, that the name <paramref name="target"/>
-    /// before <paramref name="operator"/> is that of a type or namespace with one that says what the operator needs.
-    /// </summary>
-    private void ReportNameBeforeSafeCall(Expression target, Token @operator, int count)
-    {
-        var name = target is IdentifierExpression identifier ? identifier.Identifier.Span : target.Span;
-        if (_diagnostics.Skip(count).FirstOrDefault(diagnostic => diagnostic.Span == name) is not { Descriptor: var descriptor })
-            return;
-
-        var kind = descriptor == DiagnosticDescriptors.Binder.TypeUsedAsValue ? "type"
-            : descriptor == DiagnosticDescriptors.Binder.NamespaceUsedAsValue ? "namespace"
-            : null;
-        if (kind is null)
-            return;
-
-        _diagnostics.Truncate(count);
-        _diagnostics.Report(
-            DiagnosticDescriptors.Binder.SafeCallNeedsValue, @operator.Span, SafeOperatorText(@operator), WrittenName(target), kind);
     }
 
     private static string SafeOperatorText(Token @operator) => @operator.Kind == TokenKind.QuestionDot ? "?." : "?[";

@@ -182,7 +182,6 @@ public sealed class StaticCallTests
     [InlineData("Print(Lazy)", "SILK2064 2:7: 'Lazy' is a type and cannot be used as a value")]
     [InlineData("Math = 1", "SILK2064 2:1: 'Math' is a type and cannot be used as a value")]
     [InlineData("(Math).Max(1, 2)", "SILK2064 2:2: 'Math' is a type and cannot be used as a value")]
-    [InlineData("Math?.Max(1, 2)", "SILK2357 2:5: '?.' needs a value on its left, but 'Math' is a type")]
     public void TypeAsAValue_IsAnError(string statement, string expected) => AssertError(statement, expected);
 
     [Theory]
