@@ -254,8 +254,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public static bool Overrides(ClassSymbol type, FunctionSymbol own, FunctionSymbol other)
         => RunTheSame(type, own, other)
-            || own.OverriddenLeftOut is { } leftOut && Overrides(type, leftOut, other)
-            || own is { IsReachedByBridge: false, Overridden: { } overridden } && Overrides(type, overridden, other);
+            || own.Overridden is { } overridden && Overrides(type, overridden, other);
 
     public static bool RunTheSame(ClassSymbol type, FunctionSymbol? first, FunctionSymbol? second)
         => first == second || first is MetadataMethod one && second is MetadataMethod other

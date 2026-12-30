@@ -37,7 +37,7 @@ internal static class InheritanceAttributes
             return OfExplicit(method);
 
         var onlyImplements = method.Overridden is null && method.Implemented.Count > 0;
-        return Create(method, method.IsMarkedOverride && !onlyImplements && !method.IsReachedByBridge || method.OverriddenLeftOut is not null, method.IsAbstract, method.IsFinal || onlyImplements && !CanBeExtended(method.DeclaringType));
+        return Create(method, method.IsMarkedOverride && !onlyImplements, method.IsAbstract, method.IsFinal || onlyImplements && !CanBeExtended(method.DeclaringType));
     }
 
     /// <summary>Gets the attributes of an accessor. A setter that an override adds overrides nothing itself.</summary>
@@ -48,7 +48,7 @@ internal static class InheritanceAttributes
         if (!accessor.ExplicitlyImplemented.IsEmpty)
             return OfExplicit(accessor);
 
-        var isOverride = accessor.OverriddenInDotNet is not null;
+        var isOverride = accessor.Overridden is not null;
         return Create(
             accessor,
             isOverride,
@@ -67,7 +67,7 @@ internal static class InheritanceAttributes
     /// </summary>
     public static bool NeedsMethodImplementation(FunctionSymbol function)
     {
-        if (function.OverriddenInDotNet is not { } overridden)
+        if (function.Overridden is not { } overridden)
             return false;
         // Not every language names the accessors of a property like Silk and C# do.
         if (function.ReturnType.DotNetType != overridden.ReturnType.DotNetType || function.Name != overridden.Name)

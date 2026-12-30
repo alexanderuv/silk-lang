@@ -144,24 +144,6 @@ internal sealed class ClassSymbol(
     }
 
     /// <summary>
-    /// Gets the abstract members that the compiler adds so that subclasses in other assemblies can override the
-    /// interface members that the class leaves out. The binder sets them once the type of every member is known.
-    /// </summary>
-    public ImmutableArray<MemberSymbol> LeftOutMembers { get; set; } = [];
-
-    /// <summary>
-    /// Gets the members that .NET would match wrongly because of <see cref="LeftOutMembers"/>, here or in a base class,
-    /// each with what it runs. The class gets a generated method for each.
-    /// </summary>
-    public ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> LeftOutBridges { get; set; } = [];
-
-    /// <summary>
-    /// Gets the base class methods that a method with one of the <see cref="LeftOutBridges"/> overrides with a more
-    /// specific type, each with that method. .NET does not lead them to the bridge, so each gets a generated method.
-    /// </summary>
-    public ImmutableArray<(FunctionSymbol Overridden, FunctionSymbol Overriding)> SlotBridges { get; set; } = [];
-
-    /// <summary>
     /// Gets the interfaces of the .NET base class that this class implements members of but must not list again. .NET
     /// would take another method of it for a member that the base class implements.
     /// </summary>
@@ -195,12 +177,7 @@ internal sealed class ClassSymbol(
     /// of an accessor, such as <c>get_Name</c>.
     /// </summary>
     public bool DeclaresVirtualMethodLike(FunctionSymbol function)
-    {
-        var accessors = Properties.Concat(LeftOutMembers.OfType<PropertySymbol>())
-            .SelectMany(static property => new[] { property.Getter, property.Setter })
-            .OfType<AccessorSymbol>();
-        return Methods.Concat(LeftOutMembers.OfType<MethodSymbol>()).Concat<FunctionSymbol>(accessors).Any(other => other.IsVirtual && MemberSignatures.HaveSameSlot(other, function));
-    }
+        => Methods.Concat(Properties.SelectMany(static property => property.Methods)).Any(other => other.IsVirtual && MemberSignatures.HaveSameSlot(other, function));
 
     /// <summary>Gets the types that the body declares, in source order, also those whose name is taken.</summary>
     public IReadOnlyList<DeclaredTypeSymbol> NestedTypes => _nestedTypes;

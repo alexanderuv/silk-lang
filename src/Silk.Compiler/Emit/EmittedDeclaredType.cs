@@ -26,7 +26,7 @@ internal abstract class EmittedDeclaredType
     {
         _bound = type;
         _constructors = [.. type.Constructors.Select(constructor => DefineConstructor(constructor, type.Constructors))];
-        _properties = new EmittedProperties([.. type.Symbol.AllProperties, .. (type.Symbol as ClassSymbol)?.LeftOutMembers.OfType<PropertySymbol>() ?? []]);
+        _properties = new EmittedProperties([.. type.Symbol.AllProperties]);
     }
 
     public DeclaredTypeSymbol Symbol => _bound.Symbol;
