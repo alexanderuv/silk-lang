@@ -271,7 +271,7 @@ internal sealed partial class Binder
 
         var fits = FitsShared(inherited, method, type);
         return isOnlyInInterface
-            ? fits is null && _membersBesideExplicit.Exists(beside => beside.Member == inherited) && !IsMarkedOverride(inherited)
+            ? fits is null && inherited is FunctionSymbol own && !FindMembersToOverrideAgain(own).IsEmpty
             : fits is not false && IsPublicInstanceMember(inherited);
     }
 

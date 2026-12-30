@@ -293,6 +293,33 @@ public sealed class ExplicitImplementationTests
         """);
 
     /// <summary>
+    /// A constructor or a generated method can have the name, the parameters and the type of a member that is implemented explicitly, but is
+    /// not meant to implement it.
+    /// </summary>
+    [Fact]
+    public Task ConstructorOrGeneratedMethodLikeAnExplicitMember_IsCalled() => AssertRunsAsync(
+        """
+        interface A { func K(n: Int): K }
+        interface J : A { override func A.K(n: Int): K = K(n) }
+        open class K(n: Int) : J, A { let N = n }
+        class L : K(4)
+
+        interface B { func Equals(o: S): Bool }
+        interface H : B { override func B.Equals(o: S): Bool = false }
+        struct S(let X: Int) : H, B
+
+        func Main() {
+            Console.WriteLine("${K(3).N} ${L().N}")
+            Console.WriteLine(S(1).Equals(S(1)))
+        }
+        """,
+        """
+        3 4
+        True
+
+        """);
+
+    /// <summary>
     /// A class that lists the interface again cannot implement the member with an override whose type does not fit. The one of
     /// the base class still runs, also when the type is inferred but the overridden member shows that it cannot fit, or when
     /// only the setter is missing or is less visible, or when it fits only one of the members that share an implementation.

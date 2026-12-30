@@ -81,7 +81,7 @@ internal sealed partial class Binder
             return null;
 
         var scope = _types.MembersOf(type);
-        return _members.StaticValuesOf(type.AllInterfaces, member.Name, scope) is [var value, ..]
+        return MembersOfTypes.StaticValuesOf(type.AllInterfaces, member.Name, scope) is [var value, ..]
             ? value
             : MembersOfTypes.StaticMethodsOfInterfaces(extending, member.Name, scope)
                 .FirstOrDefault(hidden => hidden.Hiders.IsEmpty && (member is not FunctionSymbol method || MemberSignatures.AreSame(hidden, method, LookupLevels.Of(type))));

@@ -181,6 +181,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets the properties <paramref name="name"/> of the base classes of <paramref name="type"/> in the program that it can use, the closest
+    /// first.
+    /// </summary>
+    private IEnumerable<PropertySymbol> InheritedPropertiesOfProgram(DeclaredTypeSymbol type, string name)
+        => _types.HierarchyOf(NamedTypeOf(type)).Skip(1)
+            .Select(declaring => (declaring.Type as DeclaredTypeSymbol)?.FindProperty(name))
+            .OfType<PropertySymbol>()
+            .Where(property => IsInherited(property, type));
+
+    /// <summary>
     /// Gets the properties <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out:
     /// each a <see cref="PropertySymbol"/>, or a <see cref="MetadataProperty"/>, which is the last. Those that it cannot
     /// use (see <see cref="IsInherited(PropertySymbol, DeclaredTypeSymbol)"/>) are not among them, and neither are the
@@ -188,15 +198,14 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<ValueMemberSymbol> InheritedPropertiesOf(DeclaredTypeSymbol type, string name)
     {
-        foreach (var declaring in _types.HierarchyOf(NamedTypeOf(type)).Skip(1))
+        foreach (var property in InheritedPropertiesOfProgram(type, name))
+            yield return property;
+
+        // The base classes of .NET come after those of the program.
+        foreach (var declaring in _types.HierarchyOf(NamedTypeOf(type)).Where(static declaring => declaring.Type is not DeclaredTypeSymbol))
         {
-            if (declaring.Type is DeclaredTypeSymbol declared)
-            {
-                if (declared.FindProperty(name) is { } property && IsInherited(property, type))
-                    yield return property;
-            }
             // A use means the property of an interface or a base class instead, but the override is one of both.
-            else if (declaring.Definition?.LeftOutMembers.FirstOrDefault(member => member.Name == name && IsInheritedIfLeftOut(declaring, member)) is MetadataProperty leftOut)
+            if (declaring.Definition?.LeftOutMembers.FirstOrDefault(member => member.Name == name && IsInheritedIfLeftOut(declaring, member)) is MetadataProperty leftOut)
             {
                 yield return leftOut;
             }

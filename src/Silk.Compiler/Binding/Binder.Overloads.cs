@@ -70,7 +70,7 @@ internal sealed partial class Binder
         => function is not MetadataFunction
             && (function.HasFailedParameters
                 || _duplicates.Contains(function)
-                || _membersBesideExplicit.Exists(beside => beside.Member == function) && WillBeReportedWithoutOverride(function));
+                || WillBeReportedWithoutOverride(function));
 
     /// <summary>
     /// Finds the function declared beside <paramref name="function"/>, which is not declared yet, that

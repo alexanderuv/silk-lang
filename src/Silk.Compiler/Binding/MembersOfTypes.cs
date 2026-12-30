@@ -88,8 +88,8 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// Gets whether <paramref name="declaring"/>, which <paramref name="type"/> is or derives from, has a public method
     /// <paramref name="name"/> that <paramref name="type"/> does not only have through the interface.
     /// </summary>
-    public bool HasMethodInLibrary(MetadataTypeSymbol? type, MetadataTypeSymbol declaring, string name)
-        => declaring.Methods.Any(method => method.IsNamed(name) && !method.IsLeftOut && !(type is not null && inherited.IsReplaced(type, method)));
+    private bool HasMethodInLibrary(MetadataTypeSymbol? type, MetadataTypeSymbol declaring, string name)
+        => declaring.MethodsNamed(name).Any(method => !(type is not null && inherited.IsReplaced(type, method)));
 
     /// <summary>
     /// Gets the <c>protected</c> methods <paramref name="name"/> that <paramref name="declaring"/> itself declares and that
@@ -184,7 +184,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
 
             // They include those of `Any`.
             levels.AddRange(declaring
-                .FindMembers(owner => owner.Methods.Where(method => method.IsNamed(name) && !inherited.IsReplaced(declaring.Definition!, method) && !method.IsLeftOut).Concat(ProtectedMethodsOf(owner, name, site)))
+                .FindMembers(owner => owner.MethodsNamed(name).Where(method => !inherited.IsReplaced(declaring.Definition!, method)).Concat(ProtectedMethodsOf(owner, name, site)))
                 .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
             isDotNet = true;
@@ -252,7 +252,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// in <paramref name="scope"/> can use, without those that a member of an interface which extends theirs hides. Those that
     /// no program can use are there only if there is no other.
     /// </summary>
-    public List<MetadataValueMember> StaticValuesOf(IEnumerable<NamedTypeSymbol> interfaces, string name, Scope scope)
+    public static List<MetadataValueMember> StaticValuesOf(IEnumerable<NamedTypeSymbol> interfaces, string name, Scope scope)
     {
         List<MetadataValueMember> values =
         [
@@ -327,11 +327,18 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// <inheritdoc/>
     public bool DeclaresMember(NamedType type, string name, UseSite site)
         => type.Type is DeclaredTypeSymbol declared
-            ? unknown.HasFailed(declared, name)
-                || declared.FindProperty(name) is { } property && IsVisible(property.Visibility, declared, site)
-                || declared.FindMethods(name).Any(method => !declared.IsMethodOfAny(method) && IsVisible(method, site))
+            ? DeclaresOwnMember(declared, name, site, unknown)
                 || declared is not InterfaceSymbol && types.FindOwnNestedType(type, name, site.Scope) is not null
             : FindMember(type, name, site) is { IsUsable: true };
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> itself declares a property or method <paramref name="name"/> that the code at
+    /// <paramref name="site"/> can use, or may, because one of that name is among the <paramref name="unknown"/> ones.
+    /// </summary>
+    public static bool DeclaresOwnMember(DeclaredTypeSymbol type, string name, UseSite site, UnknownMembers unknown)
+        => unknown.HasFailed(type, name)
+            || type.FindProperty(name) is { } property && IsVisible(property.Visibility, type, site)
+            || type.FindMethods(name).Any(method => !type.IsMethodOfAny(method) && IsVisible(method, site));
 
     /// <summary>
     /// Gets whether the innermost member <paramref name="name"/> of <paramref name="owner"/>, a result of
