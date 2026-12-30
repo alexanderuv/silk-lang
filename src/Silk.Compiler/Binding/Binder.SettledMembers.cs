@@ -157,38 +157,4 @@ internal sealed partial class Binder
         _diagnostics.Add(OnlyInInterfacesError(found, type, MetadataIndexer.SilkName, isSuper: false, receiver, span, context));
         return true;
     }
-
-    /// <summary>
-    /// Reports <paramref name="member"/>, one of the class or struct <paramref name="type"/>, if it does not implement one of
-    /// <paramref name="again"/> (see <see cref="FindMembersToImplementAgain"/>), but the runtime would take a method or accessor
-    /// of it for one with a body from a .NET interface, which no bridge can call. That one has the same type, but also a setter,
-    /// or Silk cannot declare it. In an interface, the runtime takes nothing by its name.
-    /// </summary>
-    private void ReportTakenForSettled(ValueSymbol member, DeclaredTypeSymbol type, ImmutableArray<ImmutableArray<ValueSymbol>> again)
-    {
-        if (type is InterfaceSymbol || again.FirstOrDefault(shared => shared.Any(IsTaken)) is not { IsDefault: false } taken)
-            return;
-
-        var span = DeclaredAtOf(member)!.Value;
-        if (ReportUndeclarableDefault(member, taken, span, type))
-            return;
-
-        var other = taken.FirstOrDefault(hidden => !FitsAsDeclared(member, hidden)) ?? taken[0];
-        if (HasSetter(other))
-            ReportMissingSetter(member, other, type);
-        else
-            CheckOverrideType(member, TypeOf(member), other, _diagnostics);
-
-        // One that is not virtual is no match for the runtime. It is still reported beside a member that Silk cannot declare,
-        // because it looks like an implementation.
-        bool IsTaken(ValueSymbol hidden)
-            => FindSettlingInterface(type, hidden) is not null
-                && MethodsToMatch(hidden, member).Any(pair => MemberSignatures.HaveSameSlot(pair.Implementation, pair.Member)
-                    && (hidden.DeclarationObstacle is not null || pair.Implementation.IsVirtual && IsMatchedIn(hidden.ContainingType!)));
-
-        // The runtime keeps what it found in the base class, unless the class lists the interface or the base class is abstract.
-        bool IsMatchedIn(NamedTypeSymbol @interface)
-            => type.ReimplementedInterfaces.Any(listed => listed == @interface || listed.AllInterfaces.Contains(@interface))
-                || type is ClassSymbol { HasAbstractBaseClass: true };
-    }
 }

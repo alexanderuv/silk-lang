@@ -796,68 +796,6 @@ internal sealed partial class Binder
                 : null;
     }
 
-    private void ReportNotInInterface(TextSpan span, string part)
-        => _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceCannotHave, span, part);
-
-    /// <summary>
-    /// Adds <paramref name="method"/> to its interface, and reports what is wrong with it there. What it overrides is found
-    /// once every interface has its members (see <see cref="CheckInterfaceMembers"/>).
-    /// </summary>
-    private void BindInterfaceMethod(MethodSymbol method, FunctionDeclaration declaration, bool isNameFree)
-    {
-        var type = method.DeclaringType;
-        CheckPrivateMember(declaration.Modifiers, declaration.Body is not null, declaration.Name.Span);
-        if (_core.HasSignatureOfAny(method) || _core.HidesMethodOfAny(method))
-        {
-            // The methods of 'Any' are members of every value of the interface, so whether a call means this one is not known.
-            if (isNameFree)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, declaration.Name.Span, method.Name, "method", TypeSymbol.Any.Name);
-            return;
-        }
-
-        type.AddMethod(method, replaced: null);
-    }
-
-    /// <summary>
-    /// Checks the parts of <paramref name="property"/>, one of an interface that <paramref name="syntax"/> declares: it has
-    /// no initializer and no backing field, and a default one has a body for each of its accessors.
-    /// </summary>
-    /// <param name="syntax">The declaration.</param>
-    /// <param name="property">The property.</param>
-    /// <param name="fieldUse">Where an accessor uses <c>field</c>, or <see langword="null"/> if none does.</param>
-    private void CheckInterfaceProperty(PropertyDeclaration syntax, PropertySymbol property, TextSpan? fieldUse)
-    {
-        if (syntax.Initializer is { Span: var initializer })
-            ReportNotInInterface(initializer, "a property initializer");
-        if (fieldUse is { } span)
-            ReportNotInInterface(span, "a backing field");
-        else if (property is { HasCustomAccessor: true } && (property.Getter.IsGenerated || property.Setter is { IsGenerated: true }))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultPropertyWithoutBody, property.DeclaredAt, property.Name);
-        if (property.ExplicitName is null)
-        {
-            CheckPrivateMember(syntax.Modifiers, property.HasCustomAccessor || syntax.Initializer is not null, syntax.Name.Span);
-        }
-        else if (property is { HasCustomAccessor: false } && syntax is { Initializer: null, Type: not null })
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, property.DeclaredAt, property.Name);
-        }
-    }
-
-    /// <summary>
-    /// Reports a <c>private</c> member of an interface, named at <paramref name="span"/>, that has no body: no other type can
-    /// implement it. An <c>override</c> cannot be <c>private</c> anyway, which is reported once it is known
-    /// what it overrides.
-    /// </summary>
-    private void CheckPrivateMember(IReadOnlyList<Modifier> modifiers, bool hasBody, TextSpan span)
-    {
-        if (!hasBody
-            && modifiers.Any(static modifier => modifier.Kind == ModifierKind.Private)
-            && !modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override))
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.PrivateInterfaceMemberWithoutBody, span);
-        }
-    }
-
     /// <summary>
     /// Gets whether <paramref name="type"/> has the interfaces of both <paramref name="member"/> and <paramref name="other"/>
     /// from its .NET base class, which then has an implementation for one of them, or leaves both to one member.
