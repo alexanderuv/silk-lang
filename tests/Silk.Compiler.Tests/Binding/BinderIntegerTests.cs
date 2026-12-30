@@ -228,7 +228,7 @@ public sealed class BinderIntegerTests
             }
             """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 3, 5);
         Assert.Equal(
-            "Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; write 'b = (b + 1).ToUInt8()'",
+            "Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use '=' and convert the result explicitly",
             d.Message);
     }
 

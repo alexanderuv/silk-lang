@@ -136,7 +136,7 @@ public sealed class BinderNeverNullTests
         AssertReports("dog.Tile?.Side = 2", NotNeeded(9, "?.", "Tile"));
         AssertReports("if any is Tile { any?.Side = 3 }", NotNeeded(21, "?.", "Tile"), "SILK2087 4:23: Cannot change 'Side' because 'any' is a parameter; copy it into a 'var' first");
         AssertReports("tile?.Grow()", NotNeeded(5, "?.", "Tile"), "SILK2105 4:7: Cannot call 'mutating' method 'Tile.Grow' because 'tile' is a parameter; copy it into a 'var' first");
-        AssertReports("var t = tile; t?.Side++", NotNeeded(16, "?.", "Tile"), "SILK2359 4:22: '++' cannot be applied to a safe call; write 't?.Side += 1'");
+        AssertReports("var t = tile; t?.Side++", NotNeeded(16, "?.", "Tile"), "SILK2359 4:22: '++' cannot be applied to a safe call; use '+= 1'");
     }
 
     /// <summary>

@@ -68,7 +68,7 @@ public sealed class BinderSafeAssignmentTests
     [InlineData("a?.Count = n", "SILK2009 10:12: Cannot convert type 'Int?' to 'Int'\n10:12: 'Int?' may be null; use '??', '!!' or check for null first")]
     [InlineData("a?.Count = null", "SILK2353 10:12: 'null' cannot be converted to 'Int'; only a nullable type can hold it")]
     [InlineData("a?.Small = 300", "SILK2012 10:12: Integer literal '300' is out of range for type 'UInt8'")]
-    [InlineData("a?.Count += 1.5", "SILK2026 10:1: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; convert the result explicitly")]
+    [InlineData("a?.Count += 1.5", "SILK2026 10:1: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; use '=' and convert the result explicitly")]
     [InlineData("a?.Fixed = 1", "SILK2022 10:4: Cannot assign to 'Fixed' because it is declared with 'let'; declare it with 'var' to allow changes")]
     [InlineData("a?.Closed = 1", "SILK2085 10:4: Cannot assign to 'A.Closed' because its setter is private")]
     [InlineData("a?.Computed = 1", "SILK2085 10:4: Cannot assign to 'A.Computed' because it has no setter")]
@@ -95,14 +95,10 @@ public sealed class BinderSafeAssignmentTests
             "SILK2351 5:3: Cannot use 'At' on a value of type 'C?' because it may be null; use '?.', '!!' or check for null first");
 
     [Theory]
-    [InlineData("a?.Count++", 9, "++", "a?.Count += 1")]
-    [InlineData("--a?.Count", 1, "--", "a?.Count -= 1")]
-    [InlineData("a?.Next?.Wide--", 14, "--", "a?.Next?.Wide -= 1")]
-    [InlineData("a /* why */ ?. Count++", 21, "++", "a?.Count += 1")]
-    [InlineData("++a?.Next // why\n ?.Count", 1, "++", "a?.Next?.Count += 1")]
-    [InlineData("(a // why\n ?? a)?.Count++", 14, "++", "(a ?? a)?.Count += 1", 11)]
-    public void IncrementOfASafeCall_NamesTheAssignment(string statement, int column, string @operator, string replacement, int line = 10)
-        => AssertErrorsIn(statement, $"SILK2359 {line}:{column}: '{@operator}' cannot be applied to a safe call; write '{replacement}'");
+    [InlineData("--a?.Count", 1, "--", "-=")]
+    [InlineData("a?.Next?.Wide++", 14, "++", "+=")]
+    public void IncrementOfASafeCall_NamesTheAssignment(string statement, int column, string @operator, string assignment)
+        => AssertErrorsIn(statement, $"SILK2359 10:{column}: '{@operator}' cannot be applied to a safe call; use '{assignment} 1'");
 
     // The assignment would be the same error.
     [Theory]

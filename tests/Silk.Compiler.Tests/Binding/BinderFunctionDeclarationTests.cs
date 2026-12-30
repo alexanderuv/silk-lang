@@ -608,22 +608,24 @@ public sealed class BinderFunctionDeclarationTests
         => AssertErrors(declarations, "SILK2004 1:1: Program does not contain a 'Main' function suitable for an entry point");
 
     /// <summary>
-    /// No type fits every <c>return</c>, the type cannot be written, or the function that is called from outside cannot have it.
+    /// The type is that of the <c>return</c> with the error, whatever the others return.
+    /// </summary>
+    [Fact]
+    public void ReturnOfAValueWithoutAReturnType_NamesTheTypeToAdd()
+        => AssertErrors(
+            "func F(b: Bool) { if b { return null }; return 1 }\nfunc Main() { }",
+            "SILK2353 1:33: 'null' cannot be converted to 'Unit'",
+            $"{Error(48, "Int")}\n1:6: 'F' has no return type; add ': Int'");
+
+    /// <summary>
+    /// The type cannot be written, or the function that is called from outside cannot have it.
     /// </summary>
     [Theory]
-    [InlineData("func F(b: Bool) { if b { return }; return 1 }", 43, "Int")]
-    [InlineData("func F(b: Bool) { if b { return 1 }; return \"\" }", 33, "Int", 45, "String")]
     [InlineData("func F() { return \"a,b\".Split(',') }", 19, "Array<String>")]
     [InlineData("interface I { func F() }; class C : I { override func F() { return 1 } }", 68, "Int")]
     [InlineData("func Main() { return \"\" }", 22, "String")]
-    public void ReturnOfAValueWithoutAReturnType_HasNoNoteIfNoneCanBeAdded(string declaration, int column, string type, int other = 0, string otherType = "")
-        => AssertErrors(
-            declaration.Contains("Main", StringComparison.Ordinal) ? declaration : $"{declaration}\nfunc Main() {{ }}",
-            [Error(column, type), .. other > 0 ? [Error(other, otherType)] : Array.Empty<string>()]);
-
-    [Fact]
-    public void MainThatAlsoReturnsNull_HasNoNote()
-        => AssertErrors("func Main() { if 1 > 2 { return null }; return 4 }", "SILK2353 1:33: 'null' cannot be converted to 'Unit'", Error(48, "Int"));
+    public void ReturnOfAValueWithoutAReturnType_HasNoNoteIfNoneCanBeAdded(string declaration, int column, string type)
+        => AssertErrors(declaration.Contains("Main", StringComparison.Ordinal) ? declaration : $"{declaration}\nfunc Main() {{ }}", Error(column, type));
 
     private static string Error(int column, string type) => $"SILK2009 1:{column}: Cannot convert type '{type}' to 'Unit'";
 

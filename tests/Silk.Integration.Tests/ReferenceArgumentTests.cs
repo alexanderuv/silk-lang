@@ -330,16 +330,16 @@ public sealed class ReferenceArgumentTests
     [Fact]
     public void ElementWithAnErrorInItsIndex_NeedsAnAmpersand() => AssertErrors(
         "let a = Decimal.GetBits(Decimal(1)); Int.TryParse(\"5\", a[1 ? 0 : 1])",
-        "SILK2091 2:56: Parameter 'result' of 'Int.TryParse' is passed by reference; write '&' before the argument",
+        "SILK2091 2:56: Parameter 'result' of 'Int.TryParse' is passed by reference; pass a variable with '&'",
         "SILK2029 2:58: A condition must be of type 'Bool', not 'Int'");
 
     [Theory]
     // A missing '&', and one that does not belong.
-    [InlineData("var n = 1; Int.TryParse(\"5\", n)", "SILK2091 2:30: Parameter 'result' of 'Int.TryParse' is passed by reference; write '&' before the argument")]
+    [InlineData("var n = 1; Int.TryParse(\"5\", n)", "SILK2091 2:30: Parameter 'result' of 'Int.TryParse' is passed by reference; pass a variable with '&'")]
     [InlineData("Int.TryParse(\"5\", result: 1)", "SILK2091 2:27: Parameter 'result' of 'Int.TryParse' is passed by reference; pass a variable with '&'")]
     [InlineData("let n = 1; Int.TryParse(\"5\", n)", "SILK2091 2:30: Parameter 'result' of 'Int.TryParse' is passed by reference; pass a variable with '&'")]
     [InlineData("var n = 1; Double.TryParse(\"5\", n)", "SILK2091 2:33: Parameter 'result' of 'Double.TryParse' is passed by reference; pass a variable with '&'")]
-    [InlineData("var n: Int; Int.TryParse(\"5\", n); Print(n)", "SILK2091 2:31: Parameter 'result' of 'Int.TryParse' is passed by reference; write '&' before the argument")]
+    [InlineData("var n: Int; Int.TryParse(\"5\", n); Print(n)", "SILK2091 2:31: Parameter 'result' of 'Int.TryParse' is passed by reference; pass a variable with '&'")]
     [InlineData("var n = 1; Print(&n)", "SILK2092 2:18: Parameter 'value' of 'Print' is not passed by reference; remove '&'")]
     [InlineData("Print(&1)", "SILK2092 2:7: Parameter 'value' of 'Print' is not passed by reference; remove '&'")]
     [InlineData("var n = 1; Math.Sqrt(d: &n)", "SILK2092 2:25: Parameter 'd' of 'Math.Sqrt' is not passed by reference; remove '&'")]
@@ -393,15 +393,11 @@ public sealed class ReferenceArgumentTests
         $"SILK2023 2:{call.IndexOf('n', call.IndexOf('&')) + 1}: Cannot assign to 'n' because it is a parameter; copy it into a 'var' first");
 
     /// <summary>
-    /// In an initializer there is no place for a variable, so there is no advice to use one.
+    /// In an initializer there is no place for a copy of the parameter, so there is no advice to make one.
     /// </summary>
     [Fact]
     public void ErrorWhereThereCanBeNoLocal_HasNoAdvice()
-        => AssertDiagnostics(
-            WithLibrary,
-            "let P = Int.TryParse(\"5\", result: 0)\nclass C(n: Int) { let M: Int = n++ }\nfunc Main() { }",
-            "SILK2091 1:35: Parameter 'result' of 'Int.TryParse' is passed by reference",
-            "SILK2023 2:32: Cannot assign to 'n' because it is a parameter");
+        => AssertDiagnostics("class C(n: Int) { let M: Int = n++ }\nfunc Main() { }", "SILK2023 1:32: Cannot assign to 'n' because it is a parameter");
 
     // ---- Which locals are assigned ----
 

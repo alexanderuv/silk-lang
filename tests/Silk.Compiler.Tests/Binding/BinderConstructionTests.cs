@@ -318,7 +318,7 @@ public sealed class BinderConstructionTests
     public void InitWithoutAType_OutsideAConstructor_IsAMemberOfNoKnownType(string member, int column)
         => AssertErrors(
             $"class C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}",
-            $"SILK2183 2:{column}: Nothing here says which type '.init' is a member of; write the type instead, as in 'C(1)'");
+            $"SILK2183 2:{column}: Nothing here says which type '.init' is a member of; write the type instead");
 
     [Fact]
     public void InitWithoutATypeOrACall_HasNoAdvice()

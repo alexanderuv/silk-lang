@@ -519,7 +519,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor DuplicateOverload = new(
             id: "SILK2054",
             title: "Duplicate overload",
-            messageFormat: "Function '{0}' is already declared; overloads must differ in parameter types{1}",
+            messageFormat: "Function '{0}' is already declared; overloads must differ in parameter types",
             severity: DiagnosticSeverity.Error);
 
         public static readonly DiagnosticDescriptor NoMatchingOverload = new(
@@ -743,7 +743,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor ArgumentNeedsReference = new(
             id: "SILK2091",
             title: "Argument needs '&'",
-            messageFormat: "Parameter '{0}' of '{1}' is passed by reference{2}",
+            messageFormat: "Parameter '{0}' of '{1}' is passed by reference; pass a variable with '&'",
             severity: DiagnosticSeverity.Error);
 
         public static readonly DiagnosticDescriptor ArgumentIsNotAReference = new(
@@ -1679,13 +1679,13 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor CoalescingAfterRange = new(
             id: "SILK2365",
             title: "'??' applies to a whole range",
-            messageFormat: "'??' applies to the whole range '{0}'; write '{1}'",
+            messageFormat: "'??' applies to the whole range; put '??' and its operands in parentheses",
             severity: DiagnosticSeverity.Error);
 
         public static readonly DiagnosticDescriptor CoalescingBeforeRange = new(
             id: "SILK2366",
             title: "'??' takes a whole range as its right side",
-            messageFormat: "'??' takes the whole range '{0}' as its right side; write '{1}'",
+            messageFormat: "'??' takes the whole range as its right side; put '??' and its operands in parentheses",
             severity: DiagnosticSeverity.Error);
 
         public static readonly DiagnosticDescriptor OnlyExceptionsCanBeThrown = new(

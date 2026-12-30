@@ -273,7 +273,7 @@ public sealed class BinderClassTests
     public void CallThatDoesNotFit_InAClassWithoutBaseTypes_IsReported()
         => AssertErrors(
             "class C { func Own(n: Int) { Help(1); Own(\"\") } }\nfunc Help(s: String) { }\nfunc Main() { C() === \"\" }",
-            "SILK2007 1:35: Argument for parameter 's' of 'Help': cannot convert type 'Int' to 'String'\n1:35: use a template to convert it, as in '\"${1}\"'",
+            "SILK2007 1:35: Argument for parameter 's' of 'Help': cannot convert type 'Int' to 'String'\n1:35: use a template to convert it",
             "SILK2007 1:43: Argument for parameter 'n' of 'C.Own': cannot convert type 'String' to 'Int'",
             "SILK2020 3:19: Operator '===' cannot be applied to operands of type 'C' and 'String'");
 

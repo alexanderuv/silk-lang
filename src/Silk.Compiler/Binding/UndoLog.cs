@@ -68,27 +68,6 @@ internal sealed class UndoLog
     }
 
     /// <summary>
-    /// Values in the order in which they were added.
-    /// </summary>
-    public sealed class Sequence<T>(UndoLog log)
-    {
-        private readonly List<T> _values = [];
-
-        /// <summary>Gets the values.</summary>
-        public IReadOnlyList<T> Values => _values;
-
-        /// <summary>Adds <paramref name="value"/>.</summary>
-        public void Add(T value)
-        {
-            _values.Add(value);
-            if (log._openRuns > 0)
-                log._changes.Push(TakeOutLast);
-        }
-
-        private void TakeOutLast() => _values.RemoveAt(_values.Count - 1);
-    }
-
-    /// <summary>
     /// Values of which each is there once.
     /// </summary>
     public sealed class Set<T>(UndoLog log)

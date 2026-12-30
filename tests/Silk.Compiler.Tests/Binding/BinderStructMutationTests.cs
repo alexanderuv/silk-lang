@@ -94,15 +94,16 @@ public sealed class BinderStructMutationTests
     public void ChangeOfAStructInAVarProperty_IsAllowed(string statement) => AssertNoErrors(statement);
 
     [Theory]
-    [InlineData("Byte", "1", "Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; write 'x = (x + 1).ToUInt8()'")]
-    [InlineData("Int", "1L", "Cannot implicitly convert type 'Long' to 'Int' because the conversion could lose data; write 'x = (x + 1L).ToInt()'")]
+    [InlineData("Byte", "1", "Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use '=' and convert the result explicitly")]
+    [InlineData("Int", "1L", "Cannot implicitly convert type 'Long' to 'Int' because the conversion could lose data; use '=' and convert the result explicitly")]
+    [InlineData("Float", "1L", "Operator '+=' cannot be applied to operands of type 'Float' and 'Long' because neither converts to the other without losing data; use '=' and convert one operand explicitly")]
     [InlineData("Int", "true", "Operator '+=' cannot be applied to operands of type 'Int' and 'Bool'")]
     public void CompoundAssignment_FollowsTheTypeRulesOfLocals(string type, string value, string message)
     {
         foreach (var target in (string[])["x", "v.X"])
         {
             var (_, diagnostics, _) = Analyze($"struct S(var X: {type})\nfunc F(s: S) {{ var v = s; var x = s.X; {target} += {value} }}\nfunc Main() {{ }}");
-            Assert.Equal(message.Replace("x", target, StringComparison.Ordinal), Assert.Single(diagnostics).Message);
+            Assert.Equal(message, Assert.Single(diagnostics).Message);
         }
     }
 

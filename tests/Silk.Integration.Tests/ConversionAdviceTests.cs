@@ -30,9 +30,6 @@ public sealed class ConversionAdviceTests
     [InlineData("Print(c + f)")]
     [InlineData("var x = c; x += 1")]
     [InlineData("n is String")]
-    [InlineData("var x = 5L; Int.TryParse(\"12\", &x)")]
-    [InlineData("var x: Double = 5; Int.TryParse(\"12\", &x)")]
-    [InlineData("var x = 5; Long.TryParse(\"12\", &x)")]
     [InlineData("var x = ni; x += u")]
     public void OtherMismatch_HasNoNote(string statement)
         => Assert.Empty(Assert.Single(CompileWithErrors(InTest(statement)).Diagnostics).Notes);

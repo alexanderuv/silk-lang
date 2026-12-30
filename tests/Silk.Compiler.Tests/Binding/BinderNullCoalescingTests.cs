@@ -113,13 +113,13 @@ public sealed class BinderNullCoalescingTests
     [InlineData("let x = c ? 5 : (s ?? n)", "SILK2034 12:11: The branches of '? :' have incompatible types 'Int' and 'String?'")]
     [InlineData("let x = c ? (any ?? \"x\") : 5", "SILK2034 12:11: The branches of '? :' have incompatible types 'String' and 'Int'")]
     [InlineData("let x = n ?? true", "SILK2034 12:11: The branches of '??' have incompatible types 'Int' and 'Bool'")]
-    [InlineData("let x: String = n ?? 5", "SILK2009 12:17: Cannot convert type 'Int?' to 'String?'", "SILK2009 12:22: Cannot convert type 'Int' to 'String'\n12:22: use a template to convert it, as in '\"${5}\"'")]
-    [InlineData("let x: String = n ?? l ?? 5", "SILK2009 12:17: Cannot convert type 'Int?' to 'String?'", "SILK2009 12:22: Cannot convert type 'Long?' to 'String?'", "SILK2009 12:27: Cannot convert type 'Int' to 'String'\n12:27: use a template to convert it, as in '\"${5}\"'")]
-    [InlineData("let x: String = n ?? (c ? 1 : \"x\")", "SILK2009 12:27: Cannot convert type 'Int' to 'String'\n12:27: use a template to convert it, as in '\"${1}\"'")]
-    [InlineData("let x: String = n ?? when { c -> 1; else -> \"x\" }", "SILK2009 12:34: Cannot convert type 'Int' to 'String'\n12:34: use a template to convert it, as in '\"${1}\"'")]
-    [InlineData("let x: String = n ?? l ?? (c ? 1 : \"x\")", "SILK2009 12:32: Cannot convert type 'Int' to 'String'\n12:32: use a template to convert it, as in '\"${1}\"'")]
+    [InlineData("let x: String = n ?? 5", "SILK2009 12:17: Cannot convert type 'Int?' to 'String?'", "SILK2009 12:22: Cannot convert type 'Int' to 'String'\n12:22: use a template to convert it")]
+    [InlineData("let x: String = n ?? l ?? 5", "SILK2009 12:17: Cannot convert type 'Int?' to 'String?'", "SILK2009 12:22: Cannot convert type 'Long?' to 'String?'", "SILK2009 12:27: Cannot convert type 'Int' to 'String'\n12:27: use a template to convert it")]
+    [InlineData("let x: String = n ?? (c ? 1 : \"x\")", "SILK2009 12:27: Cannot convert type 'Int' to 'String'\n12:27: use a template to convert it")]
+    [InlineData("let x: String = n ?? when { c -> 1; else -> \"x\" }", "SILK2009 12:34: Cannot convert type 'Int' to 'String'\n12:34: use a template to convert it")]
+    [InlineData("let x: String = n ?? l ?? (c ? 1 : \"x\")", "SILK2009 12:32: Cannot convert type 'Int' to 'String'\n12:32: use a template to convert it")]
     [InlineData("let x: String = (c ? n : \"x\") ?? 5", "SILK2009 12:22: Cannot convert type 'Int?' to 'String?'")]
-    [InlineData("TakesText(n ?? (c ? 1 : \"x\"))", "SILK2009 12:21: Cannot convert type 'Int' to 'String'\n12:21: use a template to convert it, as in '\"${1}\"'")]
+    [InlineData("TakesText(n ?? (c ? 1 : \"x\"))", "SILK2009 12:21: Cannot convert type 'Int' to 'String'\n12:21: use a template to convert it")]
     [InlineData("let x: String = n ?? return", "SILK2009 12:17: Cannot convert type 'Int?' to 'String?'")]
     [InlineData("let x: String = n ?? s", "SILK2009 12:22: Cannot convert type 'String?' to 'String'\n12:22: 'String?' may be null; use '??', '!!' or check for null first")]
     [InlineData("let x: String = s ?? n", "SILK2009 12:22: Cannot convert type 'Int?' to 'String'\n12:22: 'Int?' may be null; use '??', '!!' or check for null first")]
@@ -141,18 +141,15 @@ public sealed class BinderNullCoalescingTests
     public void OperandsThatDoNotFit_AreReported(string statement, params string[] errors) => AssertErrorsIn(statement, errors);
 
     /// <summary>
-    /// A <c>??</c> beside a bound applies to the whole range, so the error shows where the parentheses go. A range in
+    /// A <c>??</c> beside a bound applies to the whole range, so the error asks for parentheses. A range in
     /// parentheses is meant as it is written, and so are two ranges.
     /// </summary>
     [Theory]
-    [InlineData("for i in 0...n ?? 0 { }", "SILK2365 12:16: '??' applies to the whole range '0...n'; write '0...(n ?? 0)'")]
-    [InlineData("for i: Int in (0..<n ?? n ?? 5) { missing }", "SILK2365 12:22: '??' applies to the whole range '0..<n'; write '0..<(n ?? n ?? 5)'")]
-    [InlineData("for i in 0...\n n // a bound\n ?? 0 { }", "SILK2365 14:2: '??' applies to the whole range '0...n'; write '0...(n ?? 0)'")]
-    [InlineData("for i in n ?? 0...5 { }", "SILK2366 12:12: '??' takes the whole range '0...5' as its right side; write '(n ?? 0)...5'")]
-    [InlineData("for i in n ?? n ?? 1..<5 { }", "SILK2366 12:17: '??' takes the whole range '1..<5' as its right side; write '(n ?? n ?? 1)..<5'")]
-    [InlineData("for i in n ?? 0...n ?? 5 { }", "SILK2365 12:21: '??' applies to the whole range '0...n'; write '(n ?? 0)...(n ?? 5)'")]
-    [InlineData("when 1 { in 0...n ?? 9 -> { }; else -> { } }", "SILK2365 12:19: '??' applies to the whole range '0...n'; write '0...(n ?? 9)'")]
-    [InlineData("when 1 { !in n ?? 0...9 -> { }; else -> { } }", "SILK2366 12:16: '??' takes the whole range '0...9' as its right side; write '(n ?? 0)...9'")]
+    [InlineData("for i: Int in (0..<n ?? n ?? 5) { missing }", "SILK2365 12:22: '??' applies to the whole range; put '??' and its operands in parentheses")]
+    [InlineData("for i in n ?? n ?? 1..<5 { }", "SILK2366 12:17: '??' takes the whole range as its right side; put '??' and its operands in parentheses")]
+    [InlineData("for i in n ?? 0...n ?? 5 { }", "SILK2365 12:21: '??' applies to the whole range; put '??' and its operands in parentheses")]
+    [InlineData("when 1 { in 0...n ?? 9 -> { }; else -> { } }", "SILK2365 12:19: '??' applies to the whole range; put '??' and its operands in parentheses")]
+    [InlineData("when 1 { !in n ?? 0...9 -> { }; else -> { } }", "SILK2366 12:16: '??' takes the whole range as its right side; put '??' and its operands in parentheses")]
     [InlineData("for i in (0...n) ?? 0 { }", "SILK2015 12:10: A 'for' loop over anything but a range is not yet supported by the compiler")]
     [InlineData("for i in n ?? (0...5) { }", "SILK2015 12:10: A 'for' loop over anything but a range is not yet supported by the compiler")]
     [InlineData("for i in 0...n ?? 0...5 { }", "SILK2015 12:10: A 'for' loop over anything but a range is not yet supported by the compiler")]

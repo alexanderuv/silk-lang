@@ -53,17 +53,14 @@ internal sealed partial class Binder
         // The jumps in the 'try' and 'catch' blocks of each 'try' with a 'finally', without those in another one inside it that is not bound yet.
         private readonly UndoLog.Map<TryExpression, UndoLog.Set<Jump>> _jumpsInTry = new(facts);
 
-        private readonly UndoLog.Sequence<(BoundExpression? Value, Diagnostic? Error)> _returnsWithoutType = new(facts);
         private readonly UndoLog.Set<IdentifierExpression> _ordinaryNames = new(facts);
 
         // What is recorded about a variable stays after a trial, because only the binding that declares the variable uses it, and the value of
-        // the trial may contain it. First, what locals stand for that the program does not write: the subject of a 'when', and the receiver of a
+        // the trial may contain it. It is what locals stand for that the program does not write: the subject of a 'when', and the receiver of a
         // safe call where it is not null.
         private readonly Dictionary<VariableSymbol, StableValue> _stableSubjects = [];
         private readonly Dictionary<VariableSymbol, BoundExpression> _subjects = [];
         private readonly Dictionary<VariableSymbol, BoundExpression> _nullableReceivers = [];
-
-        private readonly Dictionary<VariableSymbol, BoundExpression> _initialNumbers = [];
 
         private int _provedTypes = ProvedType.TestedOnOnePath;
 
@@ -86,11 +83,6 @@ internal sealed partial class Binder
         /// Gets whether the body is that of a setter that changes its struct and is not <c>mutating</c>.
         /// </summary>
         public bool LacksMutating { get; private set; }
-
-        /// <summary>
-        /// Gets what a function without a return type returns, with the error of a value, or <see langword="null"/> for a <c>return</c> alone.
-        /// </summary>
-        public IReadOnlyList<(BoundExpression? Value, Diagnostic? Error)> ReturnsWithoutType => _returnsWithoutType.Values;
 
         /// <summary>
         /// Runs <paramref name="bind"/> to see what it finds. Nothing is reported, and what it records about code in this state is taken back.
@@ -281,22 +273,6 @@ internal sealed partial class Binder
         /// it is no such local.
         /// </summary>
         public BoundExpression? FindNullableReceiver(VariableSymbol present) => _nullableReceivers.GetValueOrDefault(present);
-
-        /// <summary>
-        /// Records that <paramref name="variable"/>, a <c>var</c> of a numeric type, is initialized with <paramref name="number"/>, before that
-        /// is converted.
-        /// </summary>
-        public void RecordInitialNumber(VariableSymbol variable, BoundExpression number) => _initialNumbers.Add(variable, number);
-
-        /// <summary>
-        /// Gets the number of <see cref="RecordInitialNumber"/> for <paramref name="variable"/>, or <see langword="null"/> if there is none.
-        /// </summary>
-        public BoundExpression? FindInitialNumber(VariableSymbol variable) => _initialNumbers.GetValueOrDefault(variable);
-
-        /// <summary>
-        /// Records that the function, which has no return type, returns <paramref name="value"/>, and the <paramref name="error"/> of that.
-        /// </summary>
-        public void RecordReturnWithoutType(BoundExpression? value, Diagnostic? error) => _returnsWithoutType.Add((value, error));
 
         /// <summary>
         /// Records that the setter whose body this is changes its struct and is not <c>mutating</c>. A trial that finds it is enough.

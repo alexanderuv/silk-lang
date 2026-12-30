@@ -268,7 +268,7 @@ public sealed class BinderVisibilityTests
 
     [Theory]
     // The error is about the ones that are visible.
-    [InlineData("func F(x: String) { }\nprivate func F(x: Int) { }", "C().F(1)", "SILK2007 5:21: Argument for parameter 'x' of 'C.F': cannot convert type 'Int' to 'String'\n5:21: use a template to convert it, as in '\"${1}\"'")]
+    [InlineData("func F(x: String) { }\nprivate func F(x: Int) { }", "C().F(1)", "SILK2007 5:21: Argument for parameter 'x' of 'C.F': cannot convert type 'Int' to 'String'\n5:21: use a template to convert it")]
     [InlineData("func F(x: String) { }\nfunc F(x: Bool) { }\nprivate func F(x: Int) { }", "C().F(1)",
         "SILK2055 6:19: No overload of 'C.F' accepts these arguments\n2:6: Candidate: C.F(x: String)\n3:6: Candidate: C.F(x: Bool)")]
     [InlineData("private func F(x: Bool) { }\nprotected func F(x: Int) { }", "C().F(1)", "SILK2066 5:19: 'F' is private and cannot be used here")]
@@ -285,7 +285,7 @@ public sealed class BinderVisibilityTests
     public void HiddenConstructor_LeavesTheFunctionOfTheName()
         => AssertErrors(
             "class C { private init(n: Int) { } }\nfunc C(s: String): Int = 1\nfunc Main() { C(\"\") + 1; C(1) }",
-            "SILK2007 3:28: Argument for parameter 's' of 'C': cannot convert type 'Int' to 'String'\n3:28: use a template to convert it, as in '\"${1}\"'");
+            "SILK2007 3:28: Argument for parameter 's' of 'C': cannot convert type 'Int' to 'String'\n3:28: use a template to convert it");
 
     [Fact]
     public void SelfInit_SeesThePrivateConstructors()

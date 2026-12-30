@@ -97,7 +97,7 @@ internal sealed partial class Binder
             var @operator = OperatorOfIncrement(syntax);
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.IncrementOfSafeCall, SpanOf(syntax.OperatorTokens), $"{@operator}{@operator}",
-                use.IsValueUsed || target.ReadType.IsNarrowInteger ? "check for null first" : $"write '{TextOf(syntax.Operand)} {@operator}= 1'");
+                use.IsValueUsed || target.ReadType.IsNarrowInteger ? "check for null first" : $"use '{@operator}= 1'");
             return new BoundErrorExpression(syntax);
         }
 
