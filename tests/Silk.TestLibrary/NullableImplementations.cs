@@ -117,6 +117,46 @@ public class RelayedPart : RelayedSound
     protected override string PlayPart() => "RelayedPart.PlayPart";
 }
 
+/// <summary>Declares a method that never returns null, and one of any type.</summary>
+public interface ISong
+{
+    /// <summary>Sings.</summary>
+    string Sing();
+
+    /// <summary>Reads the score.</summary>
+    object Read();
+}
+
+/// <summary>Implements the methods with protected ones, which call public ones.</summary>
+public class ChoirSong : ISong
+{
+    string ISong.Sing() => SingPart()!;
+
+    object ISong.Read() => ReadPart();
+
+    /// <inheritdoc cref="ISong.Sing"/>
+    public virtual string? Sing() => "ChoirSong.Sing";
+
+    /// <inheritdoc/>
+    public virtual object Read() => "ChoirSong.Read";
+
+    /// <summary>Sings a part.</summary>
+    protected virtual string? SingPart() => Sing();
+
+    /// <summary>Reads a part.</summary>
+    protected virtual object ReadPart() => Read();
+}
+
+/// <summary>Calls the public methods no more.</summary>
+public class SoloSong : ChoirSong
+{
+    /// <inheritdoc/>
+    protected override string? SingPart() => "SoloSong.SingPart";
+
+    /// <inheritdoc/>
+    protected override object ReadPart() => "SoloSong.ReadPart";
+}
+
 /// <summary>Never returns null from the property that the added method of <see cref="Failure"/> would call, and says so.</summary>
 public class ExplainedFailure : Exception, IUnmarkedFailure
 {

@@ -647,25 +647,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </summary>
     public bool Runs(FunctionSymbol implementation, FunctionSymbol slot)
     {
-        if ((implementation, slot) is not (MetadataMethod own, MetadataMethod method))
-            return false;
+        return (implementation, slot) is (MetadataMethod own, MetadataMethod method)
+            && FindPublicRunFor(method) is { } run
+            && (IsRun(own) || IsRun(FindClosest(own)));
 
-        var isListed = false;
-        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
-        {
-            isListed |= declaring.HasInterfaceOf(method);
-            if (declaring.FindBodyOf(method) is { } body)
-            {
-                return RunTheSame(body, own)
-                    || FindOnlyCalled(body) is var (called, isVirtual)
-                        && (isVirtual ? RunTheSame(called, own) : called.DeclaringType == own.DeclaringType && called.Handle == own.Handle);
-            }
-
-            if (isListed && declaring.Methods.FirstOrDefault(other => other.IsVirtual && MemberSignatures.HaveSameSlot(other, method, LookupLevels)) is { } match)
-                return RunTheSame(match, own);
-        }
-
-        return false;
+        bool IsRun(MetadataMethod other) => other.DeclaringType == run.DeclaringType && other.Handle == run.Handle;
     }
 
     /// <summary>
@@ -688,7 +674,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 run.Clear();
                 Add(body);
             }
-            else if ((declaring.HasInterfaceOf(method) ? classes.Skip(i).TakeWhile(type => type.FindBodyOf(method) is null) : run.Count == 0 && IsBelowAbstract(i) ? [declaring] : [])
+            else if ((declaring.HasInterfaceOf(method) ? classes.Skip(i).TakeWhile(type => type.FindBodyOf(method) is null) : run.Count == 0 && declaring.IsBelowAbstractWith(method.DeclaringType) ? [declaring] : [])
                     .SelectMany(static type => type.Methods)
                     .FirstOrDefault(own => own.IsVirtual && MemberSignatures.HaveSameSlot(own, method, LookupLevels)) is { } match)
             {
@@ -702,9 +688,6 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         }
 
         return [.. run];
-
-        bool IsBelowAbstract(int index)
-            => index + 1 < classes.Length && classes[index + 1] is { Kind: MetadataTypeKind.AbstractClass } baseClass && baseClass.Supertypes.Types.Contains(method.DeclaringType);
 
         MetadataMethod? FindBodyLike(MetadataTypeSymbol declaring, MetadataMethod called)
             => declaring.ExplicitImplementations.Select(static own => own.Overridden)
@@ -726,9 +709,27 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </summary>
     /// <returns>The closest override of it, or <see langword="null"/> if an explicit implementation does not only call one.</returns>
     public MetadataMethod? FindPublicRunFor(MetadataMethod method)
-        => FindRunFor(method) is not [.., var run] ? null
-            : LookupLevels.Types.SelectMany(static level => level).SelectMany(static type => type.Methods).FirstOrDefault(own => RunTheSame(own, run))
-                ?? (FindOnlyCalled(run) is ({ Visibility: Visibility.Public, IsStatic: false, DeclaringType.IsInterface: false } called, _) ? called : null);
+    {
+        if (FindRunFor(method) is not [.., var last])
+            return null;
+
+        var run = FindClosest(last);
+        if (run.Visibility == Visibility.Public)
+            return run;
+
+        return FindOnlyCalled(run) is ({ Visibility: Visibility.Public, IsStatic: false, DeclaringType.IsInterface: false } called, var isVirtual)
+            ? isVirtual ? FindClosest(called) : called
+            : null;
+    }
+
+    /// <summary>
+    /// Finds the closest override of <paramref name="method"/>, which the runtime runs for it on an object of this class. Without
+    /// one, it is the method itself.
+    /// </summary>
+    private MetadataMethod FindClosest(MetadataMethod method)
+        => LookupLevels.Types.SelectMany(static level => level)
+            .SelectMany(static type => type.Methods.Concat(type.ProtectedMethods).Concat(type.InaccessibleMethods))
+            .FirstOrDefault(own => own.Name == method.Name && RunTheSame(own, method)) ?? method;
 
     /// <summary>
     /// Finds the method that <paramref name="body"/>, a method of this class or of one that it extends, only calls with its own
@@ -914,11 +915,6 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                     && !body.IsSpecialName
                     && body.ReturnNullability == method.ReturnNullability
                     && called.Name == body.Name[(body.Name.LastIndexOf('.') + 1)..];
-
-        // The runtime runs the closest override of a method.
-        MetadataMethod FindClosest(MetadataMethod match)
-            => classes.SelectMany(static type => type.Methods.Concat(type.ProtectedMethods).Concat(type.InaccessibleMethods))
-                .FirstOrDefault(own => own == match || Overrides(own, match)) ?? match;
 
         bool Overrides(MetadataMethod own, MetadataMethod match) => own.IsOverride && HaveSameParameters(own, match) && RunTheSame(own, match);
 
@@ -1396,16 +1392,19 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         // The runtime does not tell 'ref' from 'out', but it takes a virtual method only for an interface that this class lacks,
         // or if the class that declares the method is below an abstract one that has the interface.
-        ImmutableArray<MetadataTypeSymbol> classes = [.. LookupLevels.Types.SelectMany(static level => level)];
-        return classes.Index().Any(level
-            => level.Item.Methods.Any(own => !own.IsLeftOut && MemberSignatures.HaveSameSlot(own, method, LookupLevels)
-                && (own.IsVirtual && (!hasInterface || IsBelowAbstract(level.Index)) || own.IsSpecialName == method.IsSpecialName && MemberSignatures.HaveSameReferenceKinds(own, method))));
-
-        bool IsBelowAbstract(int index)
-            => index + 1 < classes.Length
-                && classes[index + 1] is { Kind: MetadataTypeKind.AbstractClass } baseClass
-                && baseClass.Supertypes.Types.Contains(method.DeclaringType);
+        return LookupLevels.Types.SelectMany(static level => level).Any(declaring
+            => declaring.Methods.Any(own => !own.IsLeftOut && MemberSignatures.HaveSameSlot(own, method, LookupLevels)
+                && (own.IsVirtual && (!hasInterface || declaring.IsBelowAbstractWith(method.DeclaringType))
+                    || own.IsSpecialName == method.IsSpecialName && MemberSignatures.HaveSameReferenceKinds(own, method))));
     }
+
+    /// <summary>
+    /// Gets whether the base class is abstract and has <paramref name="interface"/>. The runtime then looks in this class for the
+    /// members that the base class leaves out, although this class doesn't list the interface.
+    /// </summary>
+    private bool IsBelowAbstractWith(MetadataTypeSymbol @interface)
+        => LookupLevels.Types.SelectMany(static level => level).Skip(1).FirstOrDefault() is { Kind: MetadataTypeKind.AbstractClass } baseClass
+            && baseClass.Supertypes.Types.Contains(@interface);
 
     /// <summary>
     /// Gets whether calls of <paramref name="first"/> and <paramref name="second"/>, methods or accessors of this class or of
