@@ -49,9 +49,9 @@ internal sealed partial class Binder
                 return;
         }
 
-        var modifiers = CheckModifiers(syntax.Modifiers, DeclarationKind.Property, type, syntax.Name, explicitTarget?.Name);
-        CheckModifiers(getter?.Modifiers ?? [], DeclarationKind.Getter, type, explicitName: explicitTarget?.Name);
-        CheckModifiers(setter?.Modifiers ?? [], DeclarationKind.Setter, type, explicitName: explicitTarget?.Name);
+        var modifiers = _modifiers.Check(_diagnostics, syntax.Modifiers, DeclarationKind.Property, type, syntax.Name, explicitTarget?.Name);
+        _modifiers.Check(_diagnostics, getter?.Modifiers ?? [], DeclarationKind.Getter, type, explicitName: explicitTarget?.Name);
+        _modifiers.Check(_diagnostics, setter?.Modifiers ?? [], DeclarationKind.Setter, type, explicitName: explicitTarget?.Name);
         if (syntax.ByKeyword is { } by)
             ReportUnsupported(by.Span, "A delegated property ('by')");
 
