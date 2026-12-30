@@ -41,7 +41,7 @@ internal sealed partial class Binder
         foreach (var type in _types.InOrder)
             CheckSupertypesAreVisible(type);
         foreach (var type in _types.InOrder)
-            CheckRequiredDotNetMembers(type);
+            _checks.CheckRequiredDotNetMembers(type);
     }
 
     private void ReportFinalClassExtended(ClassSymbol type, ClassSymbol listed)
@@ -62,7 +62,7 @@ internal sealed partial class Binder
     /// </summary>
     private void ForgetErrorsOfClassesMeantToBeAbstract()
     {
-        HashSet<ClassSymbol> found = [.. _classesThatLeaveOutMembers];
+        HashSet<ClassSymbol> found = [.. _checks.ClassesThatLeaveOutMembers];
         Queue<ClassSymbol> pending = new(found);
         HashSet<Diagnostic> forgotten = [];
         while (pending.TryDequeue(out var type))

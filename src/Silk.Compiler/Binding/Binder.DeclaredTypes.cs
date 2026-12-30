@@ -297,9 +297,7 @@ internal sealed partial class Binder
         }
 
         // What it overrides is known only once the base classes and interfaces have their methods (see BindOverrides).
-        if (!_methodsToAdd.TryGetValue(type, out var methods))
-            _methodsToAdd.Add(type, methods = []);
-        methods.Add(method);
+        _checks.AddMethod(method);
     }
 
     /// <summary>

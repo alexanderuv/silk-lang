@@ -572,7 +572,7 @@ internal sealed partial class InheritedMembers
     /// <paramref name="member"/>, one of an interface, and those that .NET cannot implement apart from it, as far as the base
     /// classes have their interfaces. The type keeps them unless it implements the members again, also where another member
     /// fits an interface that only the type has better. Explicit implementations are not among them, and neither
-    /// is what a class that is not from Silk has for its own interfaces (see <see cref="Binder.KeepsWrongImplementationOfDotNet"/>).
+    /// is what a class that is not from Silk has for its own interfaces (see <see cref="MemberChecks.KeepsWrongImplementationOfDotNet"/>).
     /// </summary>
     public ImmutableArray<ValueSymbol> FindKeptImplementations(NamedTypeSymbol type, ValueSymbol member)
     {
@@ -798,7 +798,7 @@ internal sealed partial class InheritedMembers
 
     /// <summary>
     /// Gets whether <paramref name="own"/>, a member of a class or struct, would implement <paramref name="member"/>, one of an
-    /// interface that is implemented explicitly, if it were marked <c>override</c>. <see cref="Binder.CheckMembersBesideExplicit"/>
+    /// interface that is implemented explicitly, if it were marked <c>override</c>. <see cref="MemberChecks.CheckMembersBesideExplicit"/>
     /// reports that.
     /// </summary>
     public bool LacksOverride(ValueSymbol own, ValueSymbol member)

@@ -8,6 +8,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.MemberChecks;
 using static Silk.Compiler.Binding.VisibilityChecks;
 using static Silk.Compiler.Binding.WrittenNames;
 using static Silk.Compiler.Symbols.MemberQuestions;
@@ -79,12 +80,12 @@ internal sealed partial class Binder
         // In a struct or at the top level, the modifiers have been reported.
         var overridable = type is ClassSymbol ? modifiers.Find(static modifier => modifier.Kind is ModifierKind.Open or ModifierKind.Abstract) : null;
         if (overridable is { Kind: ModifierKind.Abstract })
-            CheckAbstractProperty(syntax, overridable);
+            _checks.CheckAbstractProperty(syntax, overridable);
         if (isInInterface)
             CheckInterfaceProperty(syntax, property, fieldInGetter.UsedAt ?? fieldInSetter.UsedAt);
         // What the setter of an override overrides is not known yet (see BindPropertyOverride).
         else if (explicitTarget is null && !property.IsOverride && CheckSetterVisibility(_diagnostics, property) && overridable is not null)
-            CheckSetterIsNotPrivate(property, overridable);
+            _checks.CheckSetterIsNotPrivate(property, overridable);
 
         // What a declared 'field' would have been meant for is not known, nor is whether a property that only
         // such code or an accessor with a syntax error may store needs a value.
@@ -94,7 +95,7 @@ internal sealed partial class Binder
         BodyPropertiesOf(type).Add(property);
         if (explicitTarget is { } target)
         {
-            AddExplicitMember(type!, property, target);
+            _checks.AddExplicitMember(type!, property, target);
             return;
         }
 
@@ -446,7 +447,7 @@ internal sealed partial class Binder
             }
 
             CheckShownType(diagnostics, property.Name, KnownVisibilityOf(_unknownMembers, property), property.DeclaringType, value.Type, property.DeclaredAt);
-            return FitsOverridden(property, value.Type, diagnostics) ? value.Type : TypeSymbol.Error;
+            return _checks.FitsOverridden(property, value.Type, diagnostics) ? value.Type : TypeSymbol.Error;
         }
     }
 

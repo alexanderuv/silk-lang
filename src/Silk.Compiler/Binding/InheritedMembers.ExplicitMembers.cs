@@ -33,7 +33,7 @@ internal sealed partial class InheritedMembers
     /// declares, or the one of the closest base class, unless a member of a class in between implements it again, and
     /// otherwise the most specific one of an interface, unless the type has a member of its own that comes before every
     /// default. Where the base classes implement members apart that the type has together, it is one of theirs,
-    /// although the type must implement them again (see <see cref="Binder.InheritsWrongImplementation"/>).
+    /// although the type must implement them again (see <see cref="MemberChecks.InheritsWrongImplementation"/>).
     /// </summary>
     /// <param name="type">The type, which has the interface.</param>
     /// <param name="member">The method or property.</param>
@@ -456,7 +456,7 @@ internal sealed partial class InheritedMembers
         => method is MethodSymbol { IsGenerated: false, IsOverride: false, DeclaringType: var type } ? FindMembersToImplementAgain(method, type) : [];
 
     /// <summary>
-    /// Gets whether <see cref="Binder.CheckMembersBesideExplicit"/> reports that <paramref name="method"/> is not marked
+    /// Gets whether <see cref="MemberChecks.CheckMembersBesideExplicit"/> reports that <paramref name="method"/> is not marked
     /// <c>override</c>. That is not known while the types cannot be compared.
     /// </summary>
     public bool WillBeReportedWithoutOverride(FunctionSymbol method)

@@ -232,7 +232,7 @@ internal sealed partial class InheritedMembers
     /// <paramref name="member"/>, an abstract one of its .NET base class. That is so for every member that a Silk compiler did not
     /// add for one of an interface. For the others it depends on whether the type has the interfaces:
     /// <list type="bullet">
-    /// <item>If it does, it is reported for the members of these instead (see also <see cref="Binder.FindMissingLikeLeftOut"/>).</item>
+    /// <item>If it does, it is reported for the members of these instead (see also <see cref="MemberChecks.FindMissingLikeLeftOut"/>).</item>
     /// <item>If it does not, it is, unless it has been for a member of the other kind that .NET would match.</item>
     /// </list>
     /// </summary>

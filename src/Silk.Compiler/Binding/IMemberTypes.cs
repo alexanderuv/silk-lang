@@ -3,7 +3,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The types of methods and properties for <see cref="InheritedMembers"/>. Where the type is not written, asking for it can infer it, which
+/// The types of methods and properties for <see cref="InheritedMembers"/> and <see cref="MemberChecks"/>. Where the type is not written, asking for it can infer it, which
 /// binds a body.
 /// </summary>
 internal interface IMemberTypes
