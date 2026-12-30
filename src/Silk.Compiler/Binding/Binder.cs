@@ -101,8 +101,8 @@ internal sealed partial class Binder : IMemberCheckContext
         set;
     }
 
-    // Reports the uses of classes that cannot be extended, set with the types.
-    private FinalClasses _finalClasses
+    // The checks of modifiers, set with the types.
+    private ModifierChecks _modifiers
     {
         get => field ?? throw new UnreachableException("Nothing is checked before the types are declared.");
         set;
@@ -168,7 +168,8 @@ internal sealed partial class Binder : IMemberCheckContext
         _writtenTypes = new WrittenTypes(_types, _members, _unknownUses, _core);
         _running = new RunningMembers(_unknownMembers, _inherited, _inference);
         _checks = new MemberChecks(this, _programDiagnostics, _source, _types, _unknownMembers, _inherited, _running, _members, _inference, _comparison, _core);
-        _finalClasses = new FinalClasses(_programDiagnostics, _types, _core);
+        var finalClasses = new FinalClasses(_programDiagnostics, _types, _core);
+        _modifiers = new ModifierChecks(_source, _unknownMembers, finalClasses);
         var headers = new HeaderChecks(_programDiagnostics, _types, _writtenTypes, _core);
         headers.CheckTypeNames();
         DeclareMembersNamedLikeTypes();
@@ -223,7 +224,7 @@ internal sealed partial class Binder : IMemberCheckContext
             _checks.CheckAbstractMembers(type);
         }
 
-        _finalClasses.Check(_checks.ClassesThatLeaveOutMembers);
+        finalClasses.Check(_checks.ClassesThatLeaveOutMembers);
         ForgetErrorsOfUndecidedMembers();
         _checks.InferOverridesOfWritten();
 
@@ -283,26 +284,6 @@ internal sealed partial class Binder : IMemberCheckContext
         _topLevelScope.AddFailedFunction(name);
         if (_types.LookUpType(name, _topLevelScope) is null)
             _topLevelScope.TryDeclareValue(VariableSymbol.OfFailedDeclaration(name));
-    }
-
-    /// <summary>
-    /// Gets <paramref name="modifiers"/>, those of one declaration, without the repeated ones and
-    /// without a second visibility, which it reports.
-    /// </summary>
-    private List<Modifier> BindModifiers(IEnumerable<Modifier> modifiers)
-    {
-        List<Modifier> distinct = [];
-        foreach (var modifier in modifiers)
-        {
-            if (distinct.Exists(earlier => earlier.Kind == modifier.Kind))
-                _diagnostics.Report(DiagnosticDescriptors.Binder.RepeatedModifier, modifier.Span, _source.GetText(modifier.Span));
-            else if (modifier.Kind.Visibility is not null && distinct.Find(static earlier => earlier.Kind.Visibility is not null) is { } first)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.ModifiersCannotBeCombined, modifier.Span, _source.GetText(first.Span), _source.GetText(modifier.Span));
-            else
-                distinct.Add(modifier);
-        }
-
-        return distinct;
     }
 
     /// <summary>
@@ -810,7 +791,7 @@ internal sealed partial class Binder : IMemberCheckContext
     {
         var name = syntax.Name.Value as string ?? "";
         var isMutable = syntax.IsVar;
-        CheckModifiers(syntax.Modifiers, DeclarationKind.LocalVariable, container: null);
+        _modifiers.Check(_diagnostics, syntax.Modifiers, DeclarationKind.LocalVariable, container: null);
         if (syntax.Accessors is { } accessors)
             ReportUnsupported(accessors.Span, "A local variable with accessors");
 

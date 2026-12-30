@@ -50,7 +50,7 @@ internal sealed partial class Binder
     private void BindTypeMembers(DeclaredTypeSymbol type)
     {
         var declaration = type.Declaration;
-        CheckModifiers(declaration.Modifiers, KindOf(type), type.DeclaringType);
+        _modifiers.Check(_diagnostics, declaration.Modifiers, ModifierRules.KindOf(type), type.DeclaringType);
 
         List<ParameterSymbol> parameters = [];
         var properties = ImmutableArray.CreateBuilder<PropertySymbol?>();
@@ -67,7 +67,7 @@ internal sealed partial class Binder
         {
             var reported = _diagnostics.Count;
             if (syntax.ExplicitInterface is null)
-                CheckModifiers(syntax.Modifiers, syntax.IsProperty ? DeclarationKind.PropertyParameter : DeclarationKind.PlainParameter, type, syntax.Name);
+                _modifiers.Check(_diagnostics, syntax.Modifiers, syntax.IsProperty ? DeclarationKind.PropertyParameter : DeclarationKind.PlainParameter, type, syntax.Name);
             else
                 ReportExplicitPropertyInConstructor(syntax, syntax.ExplicitInterface, type);
             var parameter = BindParameter(syntax.Name, syntax.Type, syntax.VarargModifier, refModifier: null, syntax.DefaultValue is not null, parameters.Count, seen, scope);
@@ -118,13 +118,13 @@ internal sealed partial class Binder
                 else if (nested is { } nestedName)
                     _diagnostics.Report(DiagnosticDescriptors.Binder.TypeInStruct, nestedName.Span, nestedName.Value as string ?? "");
 
-                BindModifiers(member.Children.OfType<Modifier>());
+                _modifiers.CheckWithoutRules(_diagnostics, member.Children.OfType<Modifier>());
                 continue;
             }
 
             if (DescribeUnsupportedMember(member, type) is var (kind, span, description))
             {
-                CheckModifiers(member.Children.OfType<Modifier>(), kind, type, (member as FunctionDeclaration)?.Name);
+                _modifiers.Check(_diagnostics, member.Children.OfType<Modifier>(), kind, type, (member as FunctionDeclaration)?.Name);
                 ReportUnsupported(span, description);
             }
 
@@ -158,7 +158,7 @@ internal sealed partial class Binder
             if (type is InterfaceSymbol)
                 ReportNotInInterface(block.InitKeyword.Span, "an 'init' block");
             else
-                CheckModifiers(block.Modifiers, DeclarationKind.InitializerBlock, type);
+                _modifiers.Check(_diagnostics, block.Modifiers, DeclarationKind.InitializerBlock, type);
         }
 
         // Those of a class or struct come after its own, which it does not have yet (see BindOverrides).
@@ -184,7 +184,7 @@ internal sealed partial class Binder
                 return;
         }
 
-        var modifiers = CheckModifiers(declaration.Modifiers, DeclarationKind.Method, type, declaration.Name, explicitTarget?.Name);
+        var modifiers = _modifiers.Check(_diagnostics, declaration.Modifiers, DeclarationKind.Method, type, declaration.Name, explicitTarget?.Name);
         // A generic method has been reported with the members that are not supported.
         if (declaration.TypeParameters is { } typeParameters)
         {
@@ -540,14 +540,6 @@ internal sealed partial class Binder
         _ => throw new UnreachableException($"The body of a {type.KindName} has no {member.Description}."),
     };
 
-    private static DeclarationKind KindOf(DeclaredTypeSymbol type) => type switch
-    {
-        ClassSymbol => DeclarationKind.Class,
-        StructSymbol => DeclarationKind.Struct,
-        InterfaceSymbol => DeclarationKind.Interface,
-        _ => throw new UnreachableException($"There are no rules for the modifiers of a {type.KindName}."),
-    };
-
     private static string DescribeKind(DeclaredTypeSymbol type) => type is InterfaceSymbol ? "an interface" : $"a {type.KindName}";
 
     /// <summary>
@@ -561,90 +553,4 @@ internal sealed partial class Binder
         ExtensionDeclaration => "A nested extension block",
         _ => throw new UnreachableException($"The body of a class has no {declaration.Description}."),
     };
-
-    /// <summary>Checks the modifiers of a declaration in <paramref name="container"/>, or at the top level.</summary>
-    /// <returns>The modifiers without those that are repeated, or do not fit each other or the class.</returns>
-    private List<Modifier> CheckModifiers(
-        IEnumerable<Modifier> modifiers, DeclarationKind declaration, DeclaredTypeSymbol? container, Token? member = null, ExplicitName? explicitName = null)
-    {
-        if (explicitName is not null)
-        {
-            var aboutUse = modifiers.ToLookup(static modifier => modifier.Kind.Visibility is not null || modifier.Kind is ModifierKind.Open or ModifierKind.Final or ModifierKind.Abstract);
-            foreach (var modifier in aboutUse[true])
-            {
-                _diagnostics.Report(
-                    DiagnosticDescriptors.Binder.ModifierOfExplicitMember, modifier.Span, explicitName.Name, _source.GetText(modifier.Span), explicitName.Interface);
-            }
-
-            modifiers = aboutUse[false];
-        }
-
-        var distinct = BindModifiers(modifiers);
-        if (declaration == DeclarationKind.Class || container is ClassSymbol && DeclarationKind.Inheritable.HasFlag(declaration))
-            distinct = CheckInheritanceModifiers(distinct, declaration, container as ClassSymbol, member?.Value as string);
-
-        var around = container is null ? DeclarationKind.Program : KindOf(container);
-        foreach (var modifier in distinct)
-        {
-            var text = _source.GetText(modifier.Span);
-            if (ModifierRules.Find(modifier.Kind, declaration, around) is { } rule)
-            {
-                if (rule.Unsupported is { } describe)
-                    ReportUnsupported(modifier.Span, describe(text));
-            }
-            else if (modifier.Kind == ModifierKind.Protected && declaration != DeclarationKind.LocalVariable && !ModifierRules.AppliesIn(modifier.Kind, around))
-            {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedOutsideClass, modifier.Span);
-            }
-            else if (modifier.Kind == ModifierKind.Mutating && !ModifierRules.AppliesIn(modifier.Kind, around))
-            {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
-            }
-            else
-            {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.ModifierDoesNotApply, modifier.Span, text, ModifierRules.Describe(modifier.Kind, declaration, around));
-            }
-        }
-
-        return distinct;
-    }
-
-    /// <summary>Checks that the modifiers of a class, or of a member of one, can be combined and fit the class.</summary>
-    /// <param name="type">The class around the declaration, or <see langword="null"/> at the top level.</param>
-    /// <returns>The modifiers that are still certain.</returns>
-    private List<Modifier> CheckInheritanceModifiers(List<Modifier> modifiers, DeclarationKind declaration, ClassSymbol? type, string? member)
-    {
-        List<Modifier> valid = [];
-        foreach (var (i, modifier) in modifiers.Index())
-        {
-            if (modifiers.Take(i).FirstOrDefault(earlier => ModifierAdvice.ExcludeEachOther(earlier.Kind, modifier.Kind, declaration == DeclarationKind.Class)) is { } first)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.ModifiersCannotBeCombined, modifier.Span, _source.GetText(first.Span), _source.GetText(modifier.Span));
-            else
-                valid.Add(modifier);
-        }
-
-        // Which one of several the program means is not known, so nothing more is reported about them.
-        if (valid.Count < modifiers.Count)
-            return valid.FindAll(static modifier => modifier.Kind is not (ModifierKind.Open or ModifierKind.Final or ModifierKind.Abstract or ModifierKind.Override));
-        if (type is null || member is null)
-            return valid;
-
-        if (valid.Find(static modifier => modifier.Kind == ModifierKind.Open) is { } open && !type.MayBeExtended)
-        {
-            _finalClasses.AddOpenMember(type, member, open.Span);
-            _unknownMembers.Add(type, member);
-            valid.Remove(open);
-        }
-
-        // A property of the primary constructor is never 'abstract', whatever the class is.
-        if (declaration != DeclarationKind.PropertyParameter && valid.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is { } @abstract
-            && !type.IsAbstract)
-        {
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.AbstractMemberOfConcreteClass, @abstract.Span, member, type.Name, ModifierAdvice.InsteadOnClass(type, ModifierKind.Abstract));
-            valid.Remove(@abstract);
-        }
-
-        return valid;
-    }
 }

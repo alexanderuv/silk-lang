@@ -46,7 +46,7 @@ internal sealed partial class Binder
         {
             if (named != TypeSymbol.Error)
                 ReportUnsupported(TextSpan.FromBounds(span.Start, name.Span.End), extension);
-            BindModifiers(modifiers);
+            _modifiers.CheckWithoutRules(_diagnostics, modifiers);
             return null;
         }
 
@@ -74,7 +74,7 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportExplicitPropertyInConstructor(PrimaryConstructorParameter parameter, ExplicitInterface explicitInterface, DeclaredTypeSymbol type)
     {
-        BindModifiers(parameter.Modifiers);
+        _modifiers.CheckWithoutRules(_diagnostics, parameter.Modifiers);
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.ExplicitPropertyInConstructor, parameter.Name.Span, $"{WrittenName(explicitInterface.Type)}.{parameter.Name.Value}", type.Name);
     }

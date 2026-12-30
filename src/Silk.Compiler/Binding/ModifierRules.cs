@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
+using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Other;
 
 namespace Silk.Compiler.Binding;
@@ -61,6 +63,14 @@ internal static class ModifierRules
         new([ModifierKind.Operator, ModifierKind.Infix], DeclarationKind.Method, DeclarationKind.Type, static text => $"An '{text}' method"),
         new([ModifierKind.Operator, ModifierKind.Infix], DeclarationKind.Method, DeclarationKind.Program, static text => $"An '{text}' function"),
     ];
+
+    public static DeclarationKind KindOf(DeclaredTypeSymbol type) => type switch
+    {
+        ClassSymbol => DeclarationKind.Class,
+        StructSymbol => DeclarationKind.Struct,
+        InterfaceSymbol => DeclarationKind.Interface,
+        _ => throw new UnreachableException($"There are no rules for the modifiers of a {type.KindName}."),
+    };
 
     /// <summary>Finds the rule that lets <paramref name="modifier"/> be written on one of <paramref name="declarations"/>.</summary>
     public static ModifierRule? Find(ModifierKind modifier, DeclarationKind declarations, DeclarationKind container)
