@@ -40,44 +40,35 @@ internal static class VisibilityChecks
         => CheckShownTypes(diagnostics, unknown, function, declaration.Modifiers, declaration.Parameters.Select(static parameter => parameter.Type), declaration.ReturnType);
 
     /// <summary>
-    /// Gets the visibility of <paramref name="function"/>, or <see langword="null"/> if <paramref name="modifiers"/>, its
-    /// own, are errors that hide which one was meant, or if it has that of a member which is
-    /// not known.
+    /// Checks that <paramref name="member"/> is not more visible than <paramref name="type"/>, its own, or reports that at
+    /// <paramref name="span"/>.
     /// </summary>
-    public static Visibility? KnownVisibilityOf(UnknownMembers unknown, FunctionSymbol function, IReadOnlyList<Modifier> modifiers)
-        => Visibility.IsUnknown(modifiers, function.EnclosingType)
-            || function.IsMarkedOverride && IsUncheckedOverride(unknown, function)
-                ? null
-                : function.Visibility;
+    public static void CheckShownType(DiagnosticBag diagnostics, UnknownMembers unknown, MemberSymbol member, TypeSymbol type, TextSpan span)
+        => CheckShownType(diagnostics, member.Name, KnownVisibilityOf(unknown, member, member.Modifiers), member.ContainingType as DeclaredTypeSymbol, type, span);
 
     /// <summary>
-    /// Gets the visibility of <paramref name="property"/>, or <see langword="null"/> if its modifiers are errors that hide
-    /// which one was meant, or if it has that of a member which is not known.
+    /// Gets the visibility of <paramref name="member"/>, or <see langword="null"/> if an error in its <paramref name="modifiers"/> or in
+    /// what it overrides hides which one was meant.
     /// </summary>
-    public static Visibility? KnownVisibilityOf(UnknownMembers unknown, PropertySymbol property)
-        => HasUnknownVisibility(property) || property.IsMarkedOverride && IsUncheckedOverride(unknown, property) ? null : property.Visibility;
-
-    /// <summary>
-    /// Gets whether the modifiers of <paramref name="property"/> do not tell which visibility it was meant to have, because
-    /// they have been reported.
-    /// </summary>
-    private static bool HasUnknownVisibility(PropertySymbol property)
-        => Visibility.IsUnknown(property.Modifiers, property.DeclaringType);
-
-    private static bool IsUncheckedOverride(UnknownMembers unknown, MemberSymbol member) => member.ContainingType is DeclaredTypeSymbol type && unknown.IsUnchecked(type, member.SimpleName);
+    private static Visibility? KnownVisibilityOf(UnknownMembers unknown, MemberSymbol member, IReadOnlyList<Modifier> modifiers)
+    {
+        var type = member.ContainingType as DeclaredTypeSymbol;
+        return Visibility.IsUnknown(modifiers, type) || type is not null && member.IsMarkedOverride && unknown.IsUnchecked(type, member.SimpleName)
+            ? null
+            : member.Visibility;
+    }
 
     /// <summary>
     /// Checks that <paramref name="shown"/>, a type that a declaration shows, is visible everywhere the
     /// declaration can be used, or reports to <paramref name="diagnostics"/> that it is not.
-    /// Nothing is reported for a visibility that is not known, because its modifiers are errors.
     /// </summary>
     /// <param name="diagnostics">Where the error is reported.</param>
     /// <param name="name">The name of the declaration.</param>
-    /// <param name="visibility">Its visibility, or <see langword="null"/> if that is not known.</param>
+    /// <param name="visibility">Its visibility, or <see langword="null"/> if an error hides it, and then nothing is reported.</param>
     /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
     /// <param name="shown">The type.</param>
     /// <param name="span">Where the type is written, or the name of the declaration if the type is inferred.</param>
-    public static void CheckShownType(
+    private static void CheckShownType(
         DiagnosticBag diagnostics, string name, Visibility? visibility, DeclaredTypeSymbol? declaringType, TypeSymbol shown, TextSpan span)
     {
         if (shown.WithoutArrays is not NamedTypeSymbol type
@@ -98,7 +89,7 @@ internal static class VisibilityChecks
     /// </summary>
     public static bool CheckSetterVisibility(DiagnosticBag diagnostics, PropertySymbol property)
     {
-        if (HasUnknownVisibility(property)
+        if (Visibility.IsUnknown(property.Modifiers, property.DeclaringType)
             || FindSetterVisibility(property) is not { Kind.Visibility: { } visibility } modifier
             || visibility.IsLessThan(property.Visibility))
         {
@@ -131,6 +122,6 @@ internal static class VisibilityChecks
     public static void CheckWrittenType(DiagnosticBag diagnostics, UnknownMembers unknown, PropertySymbol property)
     {
         if (property.Declaration is { Type.Span: var span })
-            CheckShownType(diagnostics, property.Name, KnownVisibilityOf(unknown, property), property.DeclaringType, property.Type, span);
+            CheckShownType(diagnostics, unknown, property, property.Type, span);
     }
 }

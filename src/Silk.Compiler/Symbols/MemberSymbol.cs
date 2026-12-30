@@ -24,6 +24,9 @@ internal abstract class MemberSymbol : ValueSymbol
     /// <summary>Gets the name in Silk, which for a constructor or an indexer is the keyword that declares one.</summary>
     public virtual string MemberName => Name;
 
+    /// <summary>Gets the name in diagnostics, which for a method has that of its type before it.</summary>
+    public virtual string DisplayName => Name;
+
     /// <summary>
     /// Gets the name of a member that implements one of an interface explicitly, or <see langword="null"/> for any other.
     /// </summary>

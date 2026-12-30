@@ -38,6 +38,7 @@ internal sealed partial class Binder
     private void ForgetErrorsOfUndecidedMembers()
     {
         DiagnosticBag[] reported = [_programDiagnostics, .. _bodies.Select(static body => body.Diagnostics)];
+        // The uses can't wait until every type is checked, because types are inferred from them.
         foreach (var span in _unknownMembers.DecideUsesOnSuper())
         {
             foreach (var diagnostics in reported)
