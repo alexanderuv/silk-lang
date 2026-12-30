@@ -52,7 +52,7 @@ internal sealed partial class InheritedMembers
 
             foreach (var owner in declaring.Levels.SelectMany(static level => level))
             {
-                if (owner.Methods.Concat(owner.ProtectedMethods).FirstOrDefault(method => method.IsNamed(name) && Hides(method) && IsInheritedIfLeftOut(declaring, method)) is { } hiddenInDotNet)
+                if (owner.Methods.Concat(owner.ProtectedMethods).FirstOrDefault(method => method.IsNamed(name) && Hides(method)) is { } hiddenInDotNet)
                     return (owner.SilkType, hiddenInDotNet, Method);
                 foreach (var other in owner.OwnMembersNamed(name).Where(static other => other.Visibility is not null))
                 {
@@ -60,7 +60,7 @@ internal sealed partial class InheritedMembers
                     {
                         case { Kind: OwnMemberKind.Event }:
                             return (owner.SilkType, null, EventKindName);
-                        case { Symbol: ValueMemberSymbol value } when IsInheritedIfLeftOut(declaring, value):
+                        case { Symbol: ValueMemberSymbol value }:
                             return member is PropertySymbol && value.ReasonNotToOverride is null ? null : (owner.SilkType, value, value.KindName);
                         case { IsNestedType: true } when member is not TypeSymbol:
                             return (owner.SilkType, null, Type);
@@ -136,7 +136,7 @@ internal sealed partial class InheritedMembers
             : declaring.Levels
                 .SelectMany(static level => level)
                 .SelectMany(static owner => owner.Methods.Concat(owner.ProtectedMethods))
-                .Where(method => method.IsNamed(name) && IsInheritedIfLeftOut(declaring, method))
+                .Where(method => method.IsNamed(name))
                 .AsEnumerable<FunctionSymbol>());
     }
 

@@ -154,8 +154,6 @@ internal sealed class MetadataMethod : MetadataFunction
 
     public override bool IsAbstract { get; }
 
-    public override bool IsLeftOut => IsAbstract && DeclaringType is { Kind: MetadataTypeKind.AbstractClass } && IsGeneratedBySilk;
-
     /// <summary>Gets whether the Silk compiler added the method and the source does not declare it.</summary>
     public bool IsGeneratedBySilk => _isGeneratedBySilk ??= DeclaringType.Assembly.IsSilk
         && DeclaringType.Assembly.Read(reader => MetadataAttributes.HasCompilerGenerated(reader, reader.GetMethodDefinition(Handle).GetCustomAttributes()));

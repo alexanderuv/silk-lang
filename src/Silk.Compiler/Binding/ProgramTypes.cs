@@ -1046,7 +1046,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
         var current = type.Type as ClassSymbol;
         while (current is not null && BaseTypeOf(current) is NamedTypeSymbol baseType)
         {
-            yield return NamedTypeOf(baseType) with { InheritedBy = (ClassSymbol)type.Type };
+            yield return NamedTypeOf(baseType);
             current = baseType as ClassSymbol;
         }
 

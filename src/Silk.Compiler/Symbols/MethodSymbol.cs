@@ -37,15 +37,10 @@ internal sealed class MethodSymbol(
     public const string BridgeSuffix = "$bridge";
 
     /// <summary>
-    /// The suffix of a bridge for an interface member that its class leaves to its subclasses, or to a default or
-    /// explicit implementation that it inherits. Another assembly reads from it that the class has no implementation.
+    /// The suffix of a bridge for an interface member that its class leaves to a default or an explicit implementation that it
+    /// inherits. Another assembly reads from it that the class has no implementation.
     /// </summary>
     public const string LeavingSuffix = "$left";
-
-    /// <summary>
-    /// The suffix that an older compiler gave a bridge to an inherited implementation of an interface that the class lists itself.
-    /// </summary>
-    public const string ListedSuffix = "$listed";
 
     public DeclaredTypeSymbol DeclaringType { get; } = declaringType;
 

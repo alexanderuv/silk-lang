@@ -166,7 +166,6 @@ Another Silk assembly has to find out from the methods what the source said. So 
 | `F$super` | the body of an override in an interface, or of an explicit implementation, for code in other types to call |
 | `I.F$bridge` | the type implements `F` of `I`, with the member that this calls |
 | `I.F$left` | the type doesn't implement `F` itself, and this leads to what runs instead |
-| `I.F$listed` | the same, in a class that lists `I` itself |
 | `F$default` | the default values of `F` |
 | `init$default` | the default values of a constructor |
 

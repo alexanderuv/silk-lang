@@ -106,12 +106,6 @@ internal sealed record NamedType(TypeSymbol Type, MetadataTypeSymbol? Definition
     public DeclaredTypeSymbol? PlainSuperOf { get; init; }
 
     /// <summary>
-    /// Gets the class of the program whose members are used, if the type is one that it extends, and
-    /// otherwise <see langword="null"/>.
-    /// </summary>
-    public ClassSymbol? InheritedBy { get; init; }
-
-    /// <summary>
     /// Gets what the value whose members are used hides (see <see cref="ValueMeaning.Hidden"/>), or
     /// <see langword="null"/> if it hides nothing with the member.
     /// </summary>

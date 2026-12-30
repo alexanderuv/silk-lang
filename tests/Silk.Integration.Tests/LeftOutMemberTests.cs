@@ -934,6 +934,17 @@ public sealed class LeftOutMemberTests
             "SILK2198 1:7: 'C' does not implement 'Hidden.F(): Secret'");
     }
 
+    /// <summary>That is the same for a member that the class of the library can't declare.</summary>
+    [Fact]
+    public void ClassBelowAnotherLanguage_ListsTheInterfaceForAMemberThatNoClassDeclares()
+    {
+        using var first = new SilkLibrary(
+            "First", "public interface I { func F(): Any; func H(): Any = 1 }; public open class X { protected open func F(): Any = 1 }; public abstract class A : X(), I; func Main() { }");
+        using var second = SilkLibrary.OfAnotherLanguage("Second", "public abstract class N : A(); func Main() { }", first.Options);
+        AssertDiagnostics(second.Options, "class C : N() { override func I.F(): Any = 1 }; func Main() { }", "SILK2311 1:31: 'C' does not list 'I', so it cannot implement 'I.F'");
+        AssertDiagnostics(second.Options, "abstract class B : N() { func T() = H() }; class D : B(), I { override func I.F(): Any = 1 }; func Main() { }", "SILK2002 1:37: The function 'H' does not exist");
+    }
+
     /// <summary>As in C#, a class below one of another language has the defaults of an interface only if it lists that itself.</summary>
     [Fact]
     public async Task ClassBelowAnotherLanguage_ListsTheInterfaceForItsDefaults()
@@ -950,6 +961,24 @@ public sealed class LeftOutMemberTests
             """,
             "own h c h\n",
             second.Options);
+    }
+
+    /// <summary>
+    /// A class in another language that overrides the members with ones that can return null implements no interface that rules it out.
+    /// </summary>
+    [Fact]
+    public void OverrideInAnotherLanguageThatMayReturnNull_DoesNotFitAStricterInterface()
+    {
+        const string Interface = "public interface I { func F(): String?; let P: String? }\nfunc Main() { }\n";
+        using var first = new SilkLibrary("First", $"{Interface}public abstract class A : I");
+        // Like C#, the compiler overrides nothing else here than the members of the class.
+        using var withoutInterface = new SilkLibrary("First", $$"""{{Interface}}public abstract class A { abstract func F(): String?; abstract let P: String? }""");
+        using var second = SilkLibrary.OfAnotherLanguage(
+            "Second", "public open class N : A() { override func F(): String? = null; override let P: String? = null }; func Main() { }", withoutInterface.Options);
+        AssertDiagnostics(
+            first.Options with { ReferencePaths = [.. first.Options.ReferencePaths, second.Options.ReferencePaths[^1]] },
+            "class C : N(), M; interface M : I { override func F(): String; override let P: String }; func Main() { }",
+            "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.P: String'");
     }
 
     /// <summary>

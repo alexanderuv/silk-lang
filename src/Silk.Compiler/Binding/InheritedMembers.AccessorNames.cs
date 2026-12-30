@@ -59,7 +59,7 @@ internal sealed partial class InheritedMembers
         foreach (var slot in member.Methods.Where(static slot => slot.CalledThrough.IsEmpty))
         {
             if (FindClosestOfOtherKind(type, slot) is { } found)
-                return IsKeptFromLibrary(type, member) || IsImplementedByItsKind(type, member) || IsReported() ? null : (slot, found);
+                return IsImplementedByItsKind(type, member) || IsReported() ? null : (slot, found);
         }
 
         return null;
@@ -143,7 +143,7 @@ internal sealed partial class InheritedMembers
 
         foreach (var own in dotNet.LookupLevels.Types.SelectMany(static level => level).SelectMany(static declaring => declaring.Methods))
         {
-            if (own is { IsStatic: false, IsLeftOut: false } && MemberSignatures.HaveSameSlot(own, slot, dotNet.LookupLevels))
+            if (!own.IsStatic && MemberSignatures.HaveSameSlot(own, slot, dotNet.LookupLevels))
                 yield return own;
         }
     }

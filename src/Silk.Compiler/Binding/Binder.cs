@@ -206,7 +206,6 @@ internal sealed partial class Binder : IMemberCheckContext
         foreach (var type in _types.InOrder.Where(static type => type is not InterfaceSymbol))
         {
             _checks.CheckMembersOfOtherKind(type);
-            _checks.CheckDefaultsLikeLeftOut(type);
             _checks.CheckAbstractMembers(type);
         }
 
