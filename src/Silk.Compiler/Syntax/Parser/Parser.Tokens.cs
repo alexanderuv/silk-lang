@@ -20,12 +20,7 @@ internal sealed partial class Parser
 
     private bool IsAttachedToPrevious(int offset = 0) => _tokens.IsAttachedToPrevious(offset);
 
-    /// <summary>
-    /// True if the current token acts as a soft statement terminator: it begins a
-    /// new line and the surrounding expression context does not suppress the rule
-    /// (e.g. inside <c>(</c> or <c>[</c> so multi-line argument lists / array
-    /// literals work).
-    /// </summary>
+    /// <summary>Whether a newline ends the expression before the current token.</summary>
     private bool CurrentIsSoftTerminator(in ExpressionContext ctx) =>
         !ctx.IsSoftTerminatorSuppressed && IsAtStartOfLine();
 
@@ -37,10 +32,6 @@ internal sealed partial class Parser
         throw Expected(DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(kind));
     }
 
-    /// <summary>
-    /// Expects <paramref name="kind"/> to follow <paramref name="construct"/>, reporting
-    /// <see cref="DiagnosticDescriptors.Parser.ExpectedTokenAfter"/> with the token's spelling otherwise.
-    /// </summary>
     private Token ExpectAfter(TokenKind kind, string construct)
     {
         if (Check(kind))
@@ -50,38 +41,27 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the body a <c>{</c> opened ends at the current token: at a <c>}</c>, at the
-    /// end of the interpolation the body is in, or at the end of the file.
+    /// Whether the body ends here: at a <c>}</c>, at the end of the interpolation it is in, or at the end of the file.
     /// </summary>
     private bool IsAtBodyEnd => IsBodyEnd(Current.Kind);
 
     private static bool IsBodyEnd(TokenKind kind) => kind is TokenKind.CloseBrace or TokenKind.InterpolationEnd or TokenKind.EndOfFile;
 
     /// <summary>
-    /// Expects the <c>}</c> that closes a body, which is reported as missing after <paramref name="construct"/> when that is given.
+    /// Expects the <c>}</c> of a body. Without one, the error names <paramref name="construct"/>, if it is given.
     /// </summary>
     private Token ExpectCloseBrace(string? construct = null)
         => construct is null ? Expect(TokenKind.CloseBrace) : ExpectAfter(TokenKind.CloseBrace, construct);
 
-    /// <summary>
-    /// Describes the current token for a diagnostic, as
-    /// <see cref="TokenSpelling.Of(Token, Text.SourceText)"/> spells a found token.
-    /// </summary>
     private string DescribeCurrent() => TokenSpelling.Of(Current, _source);
 
-    /// <summary>
-    /// Whether a token can be an <c>IDENTIFIER</c> of the grammar: a name, in backticks or
-    /// not, or a soft keyword, which is an ordinary name outside its own context.
-    /// </summary>
+    /// <summary>Whether a token can be a name. A soft keyword is one outside its own context.</summary>
     internal static bool IsIdentifier(TokenKind kind) =>
         kind == TokenKind.Identifier || Keywords.IsSoft(kind);
 
     /// <summary>
-    /// Whether the token <paramref name="offset"/> places after the current one is an identifier. An <c>infix</c> or <c>extension</c> that
-    /// starts a declaration is none, even where a name is due: after an incomplete line,
-    /// such as <c>import System.</c>, the declaration on the next one stays whole. A base type
-    /// or a property's type named <c>extension</c> may start a line, with the <c>by</c> of its
-    /// delegation after it.
+    /// Whether the token is a name. An <c>infix</c> or <c>extension</c> that starts a declaration is none, so that
+    /// after an unfinished <c>import System.</c> the declaration on the next line stays whole.
     /// </summary>
     private bool IsAtIdentifier(int offset = 0) => Peek(offset).Kind switch
     {
@@ -90,9 +70,6 @@ internal sealed partial class Parser
         var kind => IsIdentifier(kind),
     };
 
-    /// <summary>
-    /// Expects an identifier (see <see cref="IsAtIdentifier"/>).
-    /// </summary>
     private Token ExpectIdentifier(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
         if (IsAtIdentifier())
@@ -102,9 +79,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Expects a member name after <c>.</c> or <c>?.</c>: an identifier, or any keyword on the line of the
-    /// operator. A keyword on a later line starts something else, which the unfinished line leaves
-    /// whole.
+    /// Expects a name after a <c>.</c>, which may be a keyword on the same line. One on a later line starts something
+    /// else.
     /// </summary>
     private Token ExpectMemberName(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {

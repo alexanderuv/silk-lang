@@ -13,10 +13,8 @@ namespace Silk.Compiler.Syntax;
 internal sealed partial class Parser
 {
     /// <summary>
-    /// Parses the namespace directive, the imports and the top-level declarations. A misplaced
-    /// directive is reported and kept with the others, so that the names it makes available
-    /// cause no further errors. A directive that fails is an error node with the declarations,
-    /// and so are a second namespace directive and a run of tokens that starts nothing.
+    /// Parses the whole file. A misplaced directive is reported but kept, so that the names it makes available cause no
+    /// further errors.
     /// </summary>
     private CompilationUnit ParseCompilationUnit()
     {
@@ -80,8 +78,7 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Reports what follows a directive on its line without a <c>;</c>. A directive or a
-    /// declaration is left to be parsed, and anything else is skipped as an error node.
+    /// Reports what follows a directive on its line without a <c>;</c>, and skips it unless it starts a declaration.
     /// </summary>
     private void ParseAfterDirective(ImmutableArray<SyntaxNode>.Builder declarations)
     {
@@ -92,10 +89,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Takes the <c>;</c> that ends <paramref name="node"/>, a declaration or member that was just parsed. Without
-    /// one, another declaration on its line is reported and left to be parsed. Nothing is reported
-    /// after a broken declaration, because the separator may be part of what is broken, or before one that the
-    /// body of <paramref name="owner"/> cannot have, because that is an error of its own.
+    /// Takes the <c>;</c> after a declaration or member, or reports that another one follows on the line. After a
+    /// broken one, the separator may be part of what is broken, so nothing is reported.
     /// </summary>
     private void EndDeclaration(ImmutableArray<Token>.Builder semicolons, SyntaxNode node, RecoveryScope scope, TokenKind? owner = null)
     {
@@ -106,15 +101,14 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether <paramref name="kind"/> is a keyword that a declaration in <paramref name="scope"/> starts with. For
-    /// a member, <paramref name="owner"/> is the keyword of the type whose body it is in.
+    /// Whether a declaration can start with this keyword here. <paramref name="owner"/> is the keyword of the type
+    /// around a member.
     /// </summary>
     private static bool IsKeywordIn(RecoveryScope scope, TokenKind kind, TokenKind? owner)
         => scope == RecoveryScope.TypeMember ? Keywords.StartsMember(kind) && CanBeIn(owner, kind) : Keywords.StartsDeclaration(kind);
 
     /// <summary>
-    /// Whether the body of <paramref name="owner"/> can have a member that starts with <paramref name="kind"/>, if any body can:
-    /// only a class or object can have an extension block, and an interface or extension block cannot have an <c>object</c>.
+    /// Whether the body of <paramref name="owner"/> can have a member that starts with <paramref name="kind"/>.
     /// </summary>
     private static bool CanBeIn(TokenKind? owner, TokenKind kind) => kind switch
     {
@@ -125,22 +119,19 @@ internal sealed partial class Parser
 
     private NamespaceDirective ParseNamespaceDirective()
     {
-        var namespaceKeyword = Advance(); // namespace
+        var namespaceKeyword = Advance();
         var name = ParseQualifiedName();
         return new NamespaceDirective(namespaceKeyword, name);
     }
 
-    /// <summary>
-    /// Parses: "import" qualifiedName [ "as" IDENTIFIER ], with the <c>as</c> on the line the name ends on.
-    /// </summary>
     private ImportDirective ParseImportDirective()
     {
-        var importKeyword = Advance(); // import
+        var importKeyword = Advance();
         var name = ParseQualifiedName();
         if (!Check(TokenKind.AsKeyword) || IsAtStartOfLine())
             return new ImportDirective(importKeyword, name, null, null);
 
-        var asKeyword = Advance(); // as
+        var asKeyword = Advance();
         var alias = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "alias");
         return new ImportDirective(importKeyword, name, asKeyword, alias);
     }
@@ -154,16 +145,13 @@ internal sealed partial class Parser
 
         while (Check(TokenKind.Dot))
         {
-            separators.Add(Advance()); // .
+            separators.Add(Advance());
             parts.Add(ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot));
         }
 
         return new QualifiedName(parts.ToImmutable(), separators.ToImmutable());
     }
 
-    /// <summary>
-    /// Parses a declaration at a modifier or a declaration keyword.
-    /// </summary>
     private SyntaxNode ParseDeclaration()
     {
         var modifiers = ParseModifiers();
@@ -183,8 +171,7 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the modifiers at the current token. Those of a parameter end before a
-    /// modifier with a <c>:</c> after it, which is the parameter's name.
+    /// Parses the modifiers here. For a parameter, one with a <c>:</c> after it is the name and no modifier.
     /// </summary>
     private ImmutableArray<Modifier> ParseModifiers(bool ofParameter = false)
     {
@@ -232,24 +219,22 @@ internal sealed partial class Parser
         _ => null
     };
 
-    /// <param name="modifiers">The modifiers before the <c>func</c>.</param>
-    /// <param name="isMember">Whether it is in the body of a type, so that an interface can stand before its name.</param>
+    /// <param name="isMember">
+    /// Whether it is in the body of a type, so that an interface can stand before its name.
+    /// </param>
     private FunctionDeclaration ParseFunctionDeclaration(ImmutableArray<Modifier> modifiers, bool isMember = false)
     {
         var outer = EnterNested("function");
-        var funcKeyword = Advance(); // func
+        var funcKeyword = Advance();
         var explicitInterface = isMember ? ParseExplicitInterface() : null;
         var name = ExpectNameAfter(explicitInterface, "function");
 
-        // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
 
-        // Parameters
         var openParen = Expect(TokenKind.OpenParen);
         var parameters = ParseParameterList();
         var closeParen = Expect(TokenKind.CloseParen);
 
-        // Return type
         Token? colon = null;
         TypeSyntax? returnType = null;
         if (Check(TokenKind.Colon))
@@ -258,10 +243,8 @@ internal sealed partial class Parser
             returnType = ParseFullTypeSyntax();
         }
 
-        // Type constraints
         var constraints = ParseTypeConstraints();
 
-        // Body
         FunctionBody? body = null;
         if (Check(TokenKind.OpenBrace))
         {
@@ -292,10 +275,7 @@ internal sealed partial class Parser
         };
     }
 
-    /// <summary>
-    /// Parses the interface and the dot before the name of a member, or returns <see langword="null"/> if
-    /// there is none: { IDENTIFIER [ typeArguments ] "." }.
-    /// </summary>
+    /// <summary>Parses the interface and the dot before the name of a member, if there are any.</summary>
     private ExplicitInterface? ParseExplicitInterface()
     {
         if (!IsAtInterfaceName())
@@ -316,9 +296,7 @@ internal sealed partial class Parser
         return new ExplicitInterface(type, dot);
     }
 
-    /// <summary>
-    /// Whether the current token is a name with a <c>.</c> after it, or after its type arguments.
-    /// </summary>
+    /// <summary>Whether a <c>.</c> follows the name here, or its type arguments.</summary>
     private bool IsAtInterfaceName()
     {
         if (!IsAtIdentifier())
@@ -331,9 +309,6 @@ internal sealed partial class Parser
     private SimpleTypeSyntax ParseInterfaceName()
         => new(Advance(), Check(TokenKind.LessThan) ? ParseTypeArgumentList() : null);
 
-    /// <summary>
-    /// Takes the name of a member after <paramref name="explicitInterface"/>, or reports that there is none.
-    /// </summary>
     private Token ExpectNameAfter(ExplicitInterface? explicitInterface, string kind)
         => explicitInterface is null
             ? ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, kind)
@@ -341,7 +316,7 @@ internal sealed partial class Parser
 
     private TypeParameterList ParseTypeParameterList()
     {
-        var lessThan = Advance(); // <
+        var lessThan = Advance();
         var parameters = ParseSeparatedList(
             ParseTypeParameter,
             TokenKind.Comma,
@@ -373,9 +348,6 @@ internal sealed partial class Parser
         return ParseSeparatedList(ParseParameter, TokenKind.Comma);
     }
 
-    /// <summary>
-    /// Parses: [ "vararg" ] name ":" [ "ref" ] type [ "=" expression ]
-    /// </summary>
     private Parameter ParseParameter()
     {
         var varargModifier = ParseVarargModifier();
@@ -388,7 +360,6 @@ internal sealed partial class Parser
 
         var type = ParseParameterType();
 
-        // Default value
         Token? equalsToken = null;
         Expression? defaultValue = null;
         if (Check(TokenKind.Equals))
@@ -404,8 +375,7 @@ internal sealed partial class Parser
         => IsAtVarargModifier() ? new Modifier(Advance(), ModifierKind.Vararg) : null;
 
     /// <summary>
-    /// Whether the current token, where a parameter's name or its <c>vararg</c> is due, is
-    /// the modifier. A <c>vararg</c> with the parameter's <c>:</c> after it is the name.
+    /// Whether the <c>vararg</c> here is a modifier. With a <c>:</c> after it, it is the name of the parameter.
     /// </summary>
     private bool IsAtVarargModifier() => Check(TokenKind.VarargKeyword) && Peek(1).Kind != TokenKind.Colon;
 
@@ -415,8 +385,8 @@ internal sealed partial class Parser
             : ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "parameter");
 
     /// <summary>
-    /// Parses a parameter's type. A <c>vararg</c> with a type after it is a modifier in the
-    /// wrong place, as in <c>a: vararg Int</c>, and not the name of the type.
+    /// Parses the type of a parameter. In <c>a: vararg Int</c>, the <c>vararg</c> is a misplaced modifier and not a
+    /// type.
     /// </summary>
     private TypeSyntax ParseParameterType()
         => Check(TokenKind.VarargKeyword)
@@ -436,32 +406,23 @@ internal sealed partial class Parser
         return clauses.ToImmutable();
     }
 
-    /// <summary>
-    /// Parses: "where" typeConstraint { "," typeConstraint }
-    /// </summary>
     private TypeConstraintClause ParseTypeConstraintClause()
     {
-        var whereKeyword = Advance(); // where
+        var whereKeyword = Advance();
 
         var constraints = ParseSeparatedList(
             ParseTypeConstraint,
             TokenKind.Comma,
-            // Stop at: where (next clause), { (body), = (expression body), or end
             TokenKind.WhereKeyword, TokenKind.OpenBrace, TokenKind.Equals, TokenKind.EndOfFile);
 
         return new TypeConstraintClause(whereKeyword, constraints);
     }
 
-    /// <summary>
-    /// Parses: IDENTIFIER ":" typeBound
-    /// where typeBound = type { "&amp;" type } | "class" | "struct"
-    /// </summary>
     private TypeConstraint ParseTypeConstraint()
     {
         var typeParameter = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "type parameter");
         var colon = ExpectAfter(TokenKind.Colon, "type parameter");
 
-        // Check for class/struct constraints
         if (Check(TokenKind.ClassKeyword))
         {
             var classKeyword = Advance();
@@ -474,7 +435,6 @@ internal sealed partial class Parser
             return new TypeConstraint(typeParameter, colon, [], [], null, structKeyword);
         }
 
-        // Parse type bounds: type { "&" type }
         var typeBounds = ImmutableArray.CreateBuilder<TypeSyntax>();
         var ampersands = ImmutableArray.CreateBuilder<Token>();
 
@@ -482,7 +442,7 @@ internal sealed partial class Parser
 
         while (Check(TokenKind.Ampersand))
         {
-            ampersands.Add(Advance()); // &
+            ampersands.Add(Advance());
             typeBounds.Add(ParseFullTypeSyntax());
         }
 
@@ -493,7 +453,7 @@ internal sealed partial class Parser
 
     private ExpressionFunctionBody ParseExpressionFunctionBody()
     {
-        var equalsToken = Advance(); // =
+        var equalsToken = Advance();
         var expression = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         return new ExpressionFunctionBody(equalsToken, expression);
     }

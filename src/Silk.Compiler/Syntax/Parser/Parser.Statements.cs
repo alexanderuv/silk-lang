@@ -11,9 +11,6 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
-    /// <summary>
-    /// Parses a block.
-    /// </summary>
     private Block ParseBlock()
     {
         var openBrace = Expect(TokenKind.OpenBrace);
@@ -23,9 +20,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the statements after a <c>{</c>, up to its end (<see cref="IsAtBodyEnd"/>),
-    /// which is left unconsumed, with the <c>;</c> written after them. A statement ends at an explicit <c>;</c>, at a newline
-    /// before the next token, or at the end of the block. What follows it on its line without a <c>;</c> is skipped as an error.
+    /// Parses statements up to the end of the body, which is left unconsumed. What follows a statement on its line
+    /// without a <c>;</c> is skipped as an error.
     /// </summary>
     private (ImmutableArray<Statement> Statements, ImmutableArray<Token> Semicolons) ParseStatementList()
     {
@@ -47,10 +43,6 @@ internal sealed partial class Parser
         return (statements.ToImmutable(), semicolons.ToImmutable());
     }
 
-    /// <summary>
-    /// Parses a statement: a declaration, a loop (labeled or not), an assignment or an
-    /// expression. Loops and assignments are statements only, never expressions.
-    /// </summary>
     private Statement ParseStatement()
     {
         var outer = EnterNested("statement");
@@ -67,12 +59,11 @@ internal sealed partial class Parser
         if (Keywords.StartsLoop(Current.Kind))
             return ParseLoopStatement(null, null);
 
-        // A label names the loop after it; a label with no loop is reported by
-        // expression parsing, which abandons the statement.
+        // A label with no loop is reported where an expression is parsed.
         if (IsAtLabel() && Keywords.StartsLoop(Peek(2).Kind))
         {
-            var label = Advance(); // identifier
-            var atToken = Advance(); // @
+            var label = Advance();
+            var atToken = Advance();
             return ParseLoopStatement(label, atToken);
         }
 
@@ -82,10 +73,6 @@ internal sealed partial class Parser
             : new ExpressionStatement(expr, null);
     }
 
-    /// <summary>
-    /// Parses a declaration in a block: a <c>let</c> or <c>var</c> is a local, anything
-    /// else (a function or a type) is kept as the declaration it is.
-    /// </summary>
     private Statement ParseDeclarationStatement() => ParseDeclaration() switch
     {
         PropertyDeclaration local => new LocalDeclarationStatement(local.Modifiers, local.Keyword, local.Name,
@@ -99,15 +86,13 @@ internal sealed partial class Parser
     {
         var tokens = AdvanceTokens(assignment.TokenSequence.Length);
 
-        // Assignments are not expressions, so the value cannot be another assignment.
         var value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         return new AssignmentStatement(target, tokens, assignment.Kind, value);
     }
 
     /// <summary>
-    /// Whether the current token starts a declaration where a statement can also start: a
-    /// declaration keyword, after any modifiers. <c>infix</c> and <c>extension</c> are names
-    /// there unless a declaration follows them.
+    /// Whether a declaration starts here and not a statement. <c>infix</c> and <c>extension</c> are names unless a
+    /// declaration follows them.
     /// </summary>
     private bool IsAtDeclarationStart() => Current.Kind switch
     {
@@ -117,26 +102,23 @@ internal sealed partial class Parser
     };
 
     /// <summary>
-    /// Whether the current token starts a declaration or directive at the top level. No statement can start
-    /// there, so an <c>infix</c> or <c>extension</c> that starts a line is no name.
+    /// Whether a declaration or directive starts here. No statement can, so an <c>infix</c> or <c>extension</c> at the
+    /// start of a line is no name.
     /// </summary>
     private bool IsAtTopLevelStart()
         => Current.Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword
             || IsAtDeclarationStart() || (IsAtStartOfLine() && Keywords.StartsDeclaration(PeekPastModifiers()));
 
     /// <summary>
-    /// Whether the <c>infix</c> <paramref name="offset"/> places after the current token has a declaration after it on its
-    /// line, so that it is a modifier, though one that applies only to a <c>func</c>.
+    /// Whether the <c>infix</c> is a modifier, because a declaration follows it on its line. Only a <c>func</c> can
+    /// have it.
     /// </summary>
     private bool IsAtInfixOnDeclarationLine(int offset = 0)
         => Keywords.StartsDeclaration(PeekPastModifiers(offset)) && !IsAtStartOfLine(offset + 1);
 
     /// <summary>
-    /// The offset of the type that the <c>extension</c> at <paramref name="offset"/> extends: a name after it on
-    /// its line, or after its type parameters. It is <see langword="null"/> when there is no
-    /// such name, and <c>extension</c> is then a name itself. This reads <c>extension And b</c> as a declaration
-    /// and not as a call of an infix function <c>And</c>. Without the name,
-    /// <c>extension&lt;Int&gt;(2)</c> is a call and <c>extension &lt; a</c> a comparison.
+    /// Finds the offset of the type that an <c>extension</c> extends, or <see langword="null"/> if the word is a name.
+    /// So <c>extension And b</c> is a declaration, but <c>extension&lt;Int&gt;(2)</c> is a call.
     /// </summary>
     private int? ExtendedTypeOffset(int offset = 0)
     {
@@ -151,10 +133,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// The offset of the token after the type parameters whose <c>&lt;</c> is at
-    /// <paramref name="offset"/>, or <see langword="null"/> when none are there. A name and
-    /// then <c>&gt;</c>, <c>,</c> or <c>:</c> tell them from the operand of a comparison. The
-    /// <c>&gt;</c> of a function type's <c>-&gt;</c> closes nothing.
+    /// Finds the offset after the type parameters that start at <paramref name="offset"/>, or <see langword="null"/> if
+    /// it is a comparison. The <c>&gt;</c> of an arrow closes nothing.
     /// </summary>
     private int? PeekPastTypeParameters(int offset)
     {
@@ -175,19 +155,10 @@ internal sealed partial class Parser
         return null;
     }
 
-    /// <summary>
-    /// Whether the current token starts a type member: a member keyword, after any modifiers.
-    /// </summary>
     private bool IsAtMemberStart() => Keywords.StartsMember(PeekPastModifiers());
 
-    /// <summary>
-    /// The kind of the first token from the one at <paramref name="offset"/> that is not a modifier.
-    /// </summary>
     private TokenKind PeekPastModifiers(int offset = 0) => Peek(OffsetPastModifiers(offset)).Kind;
 
-    /// <summary>
-    /// The offset of the first token from the one at <paramref name="offset"/> that is not a modifier.
-    /// </summary>
     private int OffsetPastModifiers(int offset = 0)
     {
         while (IsModifier(Peek(offset).Kind))
@@ -195,14 +166,9 @@ internal sealed partial class Parser
         return offset;
     }
 
-    /// <summary>
-    /// Whether the current token starts a label: a name followed by <c>@</c>.
-    /// </summary>
+    /// <summary>Whether a label is here: a name and a <c>@</c>.</summary>
     private bool IsAtLabel() => IsIdentifier(Current.Kind) && Peek(1).Kind == TokenKind.At;
 
-    /// <summary>
-    /// Parses the loop at the current loop keyword, under <paramref name="label"/> if it has one.
-    /// </summary>
     private Statement ParseLoopStatement(Token? label, Token? atToken) => Current.Kind switch
     {
         TokenKind.ForKeyword => ParseForStatement(label, atToken),
@@ -213,9 +179,8 @@ internal sealed partial class Parser
 
     private ForStatement ParseForStatement(Token? label, Token? atToken)
     {
-        var forKeyword = Advance(); // for
+        var forKeyword = Advance();
 
-        // for (a, b) in ...
         if (Check(TokenKind.OpenParen))
         {
             var pattern = ParseDestructuringPattern();
@@ -225,7 +190,7 @@ internal sealed partial class Parser
                 null, null, patternIn, patternIterable, patternBody);
         }
 
-        // for name [: Type] in ... (a `let` or `var` is kept for the binder to reject)
+        // A 'let' or 'var' is an error, which the binder reports.
         Token? bindingKeyword = Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword ? Advance() : null;
         var variableName = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "variable");
 
@@ -246,7 +211,7 @@ internal sealed partial class Parser
 
     private DestructuringPattern ParseDestructuringPattern()
     {
-        var openParen = Advance(); // (
+        var openParen = Advance();
         var names = ImmutableArray.CreateBuilder<Token>();
         var commas = ImmutableArray.CreateBuilder<Token>();
         names.Add(ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "variable"));
@@ -262,7 +227,7 @@ internal sealed partial class Parser
 
     private WhileStatement ParseWhileStatement(Token? label, Token? atToken)
     {
-        var whileKeyword = Advance(); // while
+        var whileKeyword = Advance();
         var (condition, body) = ParseConditionAndBody();
 
         return new WhileStatement(label, atToken, whileKeyword, condition, body);
@@ -270,7 +235,7 @@ internal sealed partial class Parser
 
     private DoWhileStatement ParseDoWhileStatement(Token? label, Token? atToken)
     {
-        var doKeyword = Advance(); // do
+        var doKeyword = Advance();
         var body = ParseBlock();
         var whileKeyword = ExpectAfter(TokenKind.WhileKeyword, "'do' block");
         var condition = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);

@@ -4,9 +4,8 @@ using Silk.Compiler.Lexer;
 namespace Silk.Compiler.Syntax;
 
 /// <summary>
-/// Which brackets, braces, strings and interpolations of a file close which. Braces, strings and interpolations hold their
-/// parentheses and brackets: one that is not closed in them stays open, and none closes one outside. A closer also ends
-/// the unclosed openers inside its own pair, and one without an opener closes nothing.
+/// Which brackets, braces, strings and interpolations of a file close which. A parenthesis or square bracket never
+/// pairs with one outside the braces, string or interpolation it is in.
 /// </summary>
 internal sealed class BracketPairs
 {
@@ -65,24 +64,14 @@ internal sealed class BracketPairs
         HasUnmatchedBrace |= holders.GetValueOrDefault(TokenKind.CloseBrace) > 0;
     }
 
-    /// <summary>
-    /// Gets whether a <c>{</c> is not closed, or a <c>}</c> closes nothing.
-    /// </summary>
     public bool HasUnmatchedBrace { get; }
 
-    /// <summary>
-    /// Gets the number of openers before the token at <paramref name="position"/> that are open there.
-    /// </summary>
+    /// <summary>Gets how many openers are open before the token at <paramref name="position"/>.</summary>
     public int DepthAt(int position) => _depths[position];
 
-    /// <summary>
-    /// Gets the position after the token at <paramref name="position"/>, or after its closer if it is an opener that is closed.
-    /// </summary>
+    /// <summary>Gets the position after the token, or after its closer if it is an opener that is closed.</summary>
     public int After(int position) => (_closers[position] ?? position) + 1;
 
-    /// <summary>
-    /// Gets the token that closes <paramref name="kind"/>, or <see langword="null"/> if it is no opener.
-    /// </summary>
     private static TokenKind? CloserOf(TokenKind kind) => kind switch
     {
         TokenKind.OpenParen => TokenKind.CloseParen,
@@ -93,16 +82,11 @@ internal sealed class BracketPairs
         _ => null,
     };
 
-    /// <summary>
-    /// Gets whether <paramref name="kind"/> closes an opener.
-    /// </summary>
     public static bool IsCloser(TokenKind kind) => kind is TokenKind.CloseParen or TokenKind.CloseBracket || IsHolderEnd(kind);
 
     private static bool IsHolderEnd(TokenKind kind) => kind is TokenKind.CloseBrace or TokenKind.StringEnd or TokenKind.InterpolationEnd;
 
-    /// <summary>
-    /// The number of parentheses and square brackets open in the innermost holder.
-    /// </summary>
+    /// <summary>The parentheses and square brackets open in the innermost braces, string or interpolation.</summary>
     private readonly record struct OpenBrackets(int Parentheses, int Squares);
 
     private readonly record struct Opener(int Position, TokenKind Closer, OpenBrackets Around);

@@ -9,30 +9,23 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax;
 
 /// <summary>
-/// Error recovery. An error anywhere in a statement, a member or a declaration abandons the innermost one of them (<see cref="Error"/>),
-/// which becomes an error node. Parsing goes on where the next one can start
-/// (<see cref="SkipToRecoveryPoint"/>). What the abandoned text was meant to be is never worked out. Where the braces of the file do not match
-/// up, the first error is the only one, and the whole file is one error node (<see cref="IsStructureUnknown"/>).
+/// Error recovery. An error abandons the innermost statement, member or declaration around it, which becomes an error
+/// node, and parsing goes on where the next one can start.
 /// </summary>
 internal sealed partial class Parser
 {
-    /// <summary>
-    /// What the parser recovers at, which decides where the next one can start.
-    /// </summary>
     private enum RecoveryScope
     {
-        /// <summary>A statement in a block.</summary>
         Statement,
 
-        /// <summary>A member in the body of a type.</summary>
         TypeMember,
 
-        /// <summary>A declaration, namespace directive or import.</summary>
         TopLevel,
     }
 
     /// <summary>
-    /// Abandons the construct being parsed. What catches it reports <paramref name="error"/>, because only that knows where the construct starts.
+    /// Abandons the construct being parsed. What catches it reports the error, because only that knows where the
+    /// construct starts.
     /// </summary>
     private class AbandonedSyntaxException(Diagnostic error) : Exception(error.Message)
     {
@@ -40,38 +33,30 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// The start of the last error of the parser, so that a construct that is abandoned where one in it already failed, such as each body that
-    /// the end of the file leaves open, reports nothing more there.
+    /// Where the last error was. Constructs around it that fail at the same place, as at the end of the file, report
+    /// nothing more.
     /// </summary>
     private int _lastErrorStart = -1;
 
-    /// <summary>
-    /// Where the lexer found an error, in source order.
-    /// </summary>
     private readonly ImmutableArray<int> _lexerErrorStarts;
 
     /// <summary>
-    /// Whether the file has an error and its braces do not match up. What the code after the error belongs to is not known then.
+    /// Whether there is an error and the braces of the file don't match up. It is not known then what the code after it
+    /// belongs to.
     /// </summary>
     private bool IsStructureUnknown => _diagnostics.HasErrors && _tokens.HasUnmatchedBrace;
 
-    /// <summary>
-    /// Returns the exception that abandons the statement or declaration around the current token, with <paramref name="descriptor"/> as its
-    /// error. Call sites throw it.
-    /// </summary>
+    /// <summary>Creates the exception that abandons the current construct. Call sites throw it.</summary>
     private AbandonedSyntaxException Error(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
         => new(new Diagnostic(descriptor, Current.Span, [], args));
 
     /// <summary>
-    /// Returns the exception that abandons the statement or declaration around the current token, because something else is due there.
-    /// <paramref name="descriptor"/> takes what was found as its last argument, after <paramref name="args"/>.
+    /// Creates the exception for something else that is due here. The last argument of the message is what was found.
     /// </summary>
     private AbandonedSyntaxException Expected(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
         => Error(descriptor, [.. args, DescribeCurrent()]);
 
-    /// <summary>
-    /// Reports an error at <paramref name="span"/>, which is all of the text that is broken, and returns its formatted message.
-    /// </summary>
+    /// <summary>Reports an error and returns its message.</summary>
     private string Report(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
     {
         var error = new Diagnostic(descriptor, span, [], args);
@@ -80,9 +65,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Reports <paramref name="error"/>, which abandons the construct that starts at <paramref name="start"/>, unless it may follow from
-    /// another one: from one at the same place, from one of the lexer in the construct or before it on its line, or from any if the
-    /// structure of the file is unknown.
+    /// Reports an error that abandons the construct at <paramref name="start"/>, unless it may only follow from another
+    /// one.
     /// </summary>
     private void Report(Diagnostic error, int start)
     {
@@ -100,9 +84,6 @@ internal sealed partial class Parser
         return index >= 0 || ~index < _lexerErrorStarts.Length && _lexerErrorStarts[~index] <= end;
     }
 
-    /// <summary>
-    /// Parses a statement, or abandons it on its first error.
-    /// </summary>
     private Statement ParseStatementOrRecover()
     {
         var (start, nesting) = (_tokens.Position, _nesting);
@@ -119,9 +100,7 @@ internal sealed partial class Parser
         }
     }
 
-    /// <summary>
-    /// Reports what follows a statement on its line without a <c>;</c>, and skips it.
-    /// </summary>
+    /// <summary>Reports what follows a statement on its line without a <c>;</c>, and skips it.</summary>
     private ExpressionStatement SkipRestOfLine()
     {
         var (start, found) = (_tokens.Position, DescribeCurrent());
@@ -132,9 +111,6 @@ internal sealed partial class Parser
     private ExpressionStatement AbandonedStatement(int start, string message)
         => new(new ErrorExpression(_tokens.SpanFrom(start), message, _tokens.TokensFrom(start)), null);
 
-    /// <summary>
-    /// Parses a declaration or type member with <paramref name="parse"/>, or abandons it on its first error.
-    /// </summary>
     private SyntaxNode ParseDeclarationOrRecover(Func<SyntaxNode> parse, RecoveryScope scope)
     {
         var (start, nesting) = (_tokens.Position, _nesting);
@@ -152,14 +128,14 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether <paramref name="error"/> abandons the whole declaration at the top level: nothing in it can be placed if the structure of the
-    /// file is unknown, and after code that nests too deeply, each line that follows would nest too deeply as well.
+    /// Whether the error abandons all of a top-level declaration. After code that nests too deeply, each line that
+    /// follows would nest too deeply as well.
     /// </summary>
     private bool AbandonsWholeDeclaration(AbandonedSyntaxException error) => _tokens.HasUnmatchedBrace || error is NestingTooDeepException;
 
     /// <summary>
-    /// Skips a run of tokens that starts no declaration or member, as one error node with
-    /// one diagnostic over the run, which takes its first token as the last argument, after <paramref name="args"/>.
+    /// Skips tokens that start no declaration or member, with one error for all. The last argument of the message is
+    /// the first token.
     /// </summary>
     private ErrorNode SkipRun(RecoveryScope scope, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
@@ -168,9 +144,6 @@ internal sealed partial class Parser
         return ErrorNodeFrom(start, Report(descriptor, _tokens.SpanFrom(start), [.. args, found]));
     }
 
-    /// <summary>
-    /// The error node for the whole file, whose end is the current token.
-    /// </summary>
     private ErrorNode WholeFile()
     {
         var error = _diagnostics.First(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
@@ -180,9 +153,8 @@ internal sealed partial class Parser
     private ErrorNode ErrorNodeFrom(int start, string message) => new(_tokens.SpanFrom(start), message, _tokens.TokensFrom(start));
 
     /// <summary>
-    /// Skips from the current token, where the construct that starts at token <paramref name="start"/> was abandoned, to the next one
-    /// where another can start (<see cref="IsAtRecoveryPoint(RecoveryScope)"/>), outside any brackets that the construct opens and that are closed.
-    /// At least one token is skipped if the construct has none yet.
+    /// Goes to where another construct can start after the one at <paramref name="start"/> was abandoned. At least one
+    /// token is skipped, and brackets that are closed are skipped whole.
     /// </summary>
     private void SkipToRecoveryPoint(int start, RecoveryScope scope)
     {
@@ -193,8 +165,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether an abandoned construct in <paramref name="scope"/> ends before the current token: at the end of the body around it, or
-    /// where the next line, or the text after a <c>;</c>, can start another. No <c>}</c> ends the top level.
+    /// Whether an abandoned construct ends before the current token: at the end of the body around it, or where another
+    /// can start.
     /// </summary>
     private bool IsAtRecoveryPoint(RecoveryScope scope) => scope switch
     {
@@ -206,8 +178,8 @@ internal sealed partial class Parser
     private bool IsAfterSeparator() => IsAtStartOfLine() || Peek(-1).Kind == TokenKind.Semicolon;
 
     /// <summary>
-    /// Whether the current token can start a statement, and does not continue the one on the line before it. A <c>{</c> continues it: it
-    /// opens the body, and a lambda that is not called would do nothing.
+    /// Whether a statement can start here. A <c>{</c> starts none, because it more likely opens a body: a lambda that
+    /// is not called would do nothing.
     /// </summary>
     private bool CanStartStatement() => !IsAtLineContinuation() && !Check(TokenKind.OpenBrace) && (CanStartExpression() || IsAtDeclarationStart());
 }
