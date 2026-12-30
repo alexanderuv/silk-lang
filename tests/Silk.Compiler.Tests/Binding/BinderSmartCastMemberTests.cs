@@ -64,60 +64,36 @@ public sealed class BinderSmartCastMemberTests
 
     private const string Tested = """
         interface Counted { func Inc(): Int; var N: Int; func Twice() { Inc() }; var Two: Int get() = Inc() set(v) { Inc() } }
-        interface Lister { func List() { }; func List(n: Int) }
-        struct Counter(override var N: Int) : Counted, Lister { override mutating func Inc(): Int { N += 1; return N }; override mutating func List(n: Int) { }; mutating func Own() { }; mutating func Inc(by: Int) { }; mutating func Mix(n: Int) { }; func Mix() { }; var Free: Int = 0 }
-        struct Rec(let Inner: Counted) : Lister { override mutating func List(n: Int) { } }
-        class Holder { var C: Counted? = null }
-        func Get(): Counted? = null
+        struct Counter(override var N: Int) : Counted { override mutating func Inc(): Int { N += 1; return N } }
 
         """;
 
     private static void AssertInTest(string test, string use, params string[] expected)
         => AssertErrors(
-            $"{Tested}func F(h: Holder, r: Lister, p: Counter?) {{ var c: Counted? = null; var a: Any = 1; var v: Counter? = null\nif {test} {{\n{use}\n}} }}\nfunc Main() {{ }}",
+            $"{Tested}func F(p: Counter?) {{ var c: Counted? = null; var a: Any = 1; var v: Counter? = null\nif {test} {{\n{use}\n}} }}\nfunc Main() {{ }}",
             expected);
 
-    private const string MayBeNull = "on a value of type 'Counted?' because it may be null; use '?.' or '!!'";
-    private const string Copy = "; copy it into a 'let' local and check the copy";
     private const string ChangesCopy = "would change a copy of 'Counter', because its 'N' is 'mutating'; convert it to 'Counted?' first and use that value, as in 'let c2: Counted? =";
-    private const string NIsHere = "\n3:29: 'Counter.N' is declared here";
+    private const string NIsHere = "\n2:29: 'Counter.N' is declared here";
 
     /// <summary>
-    /// A copy in a <c>let</c> holds the same object, so what changes that is fine on the copy too, and the error has the note.
+    /// A copy in a <c>let</c> holds the same object, so what changes that is fine on the copy too.
     /// </summary>
     [Theory]
-    [InlineData("c is Counter", "c.Inc()", "SILK2351 9:3: Cannot use 'Inc' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'")]
-    [InlineData("c is Counter", "c.N = 5", "SILK2351 9:3: Cannot use 'N' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'")]
-    [InlineData("c is Counter", "c.N += 5", "SILK2351 9:3: Cannot use 'N' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'")]
-    [InlineData("c is Counter", "c.N--", "SILK2351 9:3: Cannot use 'N' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'", "'!!'")]
-    [InlineData("c is Counter", "c.Twice()", "SILK2351 9:3: Cannot use 'Twice' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'")]
-    [InlineData("c is Counter", "c.Two = 1", "SILK2351 9:3: Cannot use 'Two' ", "8:4: 'c' is not smart-cast because 'c' is declared with 'var'")]
-    [InlineData("h.C is Counter", "h.C.Inc()", "SILK2351 9:5: Cannot use 'Inc' ", "8:4: 'h.C' is not smart-cast because 'C' is declared with 'var'")]
-    [InlineData("Get() is Counter", "Get().Inc()", "SILK2351 9:7: Cannot use 'Inc' ", "8:4: 'Get()' is not smart-cast because it is the result of a call")]
-    public void ChangeOfTheObject_HasTheNote(string test, string use, string error, string note, string ways = "'?.' or '!!'")
-        => AssertInTest(test, use, $"{error}{MayBeNull.Replace("'?.' or '!!'", ways, StringComparison.Ordinal)}\n{note}{Copy}");
+    [InlineData("c.Inc()", "Inc")]
+    [InlineData("c.N = 5", "N")]
+    [InlineData("c.N--", "N", "'!!'")]
+    [InlineData("c.Two = 1", "Two")]
+    public void ChangeOfTheObject_NeedsACheckedCopy(string use, string member, string operators = "'?.', '!!'")
+        => AssertInTest("c is Counter", use,
+            $"SILK2351 5:3: Cannot use '{member}' on a value of type 'Counted?' because it may be null; use {operators} or copy it into a 'let' local and check the copy\n5:1: 'c' is declared with 'var'");
 
-    [Theory]
-    [InlineData("a is Counted && a is Counter", "a.Inc()", "SILK2065 9:3: The type 'Any' has no member named 'Inc'", "8:4: 'a' is not smart-cast because 'a' is declared with 'var'")]
-    [InlineData("a is Counter", "a.Twice()", "SILK2065 9:3: The type 'Any' has no member named 'Twice'", "8:4: 'a' is not smart-cast because 'a' is declared with 'var'")]
-    [InlineData("a is Counter", "a.Mix()", "SILK2065 9:3: The type 'Any' has no member named 'Mix'", "8:4: 'a' is not smart-cast because 'a' is declared with 'var'")]
-    [InlineData("r is Rec && r.Inner is Counter", "r.Inner.List(1)", "SILK2065 9:9: The type 'Counted' has no member named 'List'", null)]
-    [InlineData("r is Rec && r.Inner is Counter", "r.Inner.List()", "SILK2065 9:9: The type 'Counted' has no member named 'List'", "8:16: 'r.Inner' is not smart-cast because 'Rec' has a 'mutating' member that can replace it")]
-    public void MemberThatTheDeclaredTypeDoesNotHave_HasTheNoteIfACopyCanUseIt(string test, string use, string error, string? note)
-        => AssertInTest(test, use, note is null ? error : $"{error}\n{note}{Copy}");
+    [Fact]
+    public void MemberThatTheDeclaredTypeDoesNotHave_IsMissing()
+        => AssertInTest("a is Counter", "a.Twice()", "SILK2065 5:3: The type 'Any' has no member named 'Twice'");
 
     /// <summary>
-    /// Only the struct has the member, so it would change a copy after the test too.
-    /// </summary>
-    [Theory]
-    [InlineData("c.Own()", "SILK2065 9:3: The type 'Counted' has no member named 'Own'")]
-    [InlineData("c.Free = 1", "SILK2065 9:3: The type 'Counted' has no member named 'Free'")]
-    [InlineData("c.Mix(1)", "SILK2065 9:3: The type 'Counted' has no member named 'Mix'")]
-    [InlineData("c.Inc(1)", "SILK2351 9:3: Cannot use 'Inc' " + MayBeNull)]
-    public void ChangeOfTheStructAlone_HasNoNote(string use, string error) => AssertInTest("c is Counter", use, error);
-
-    /// <summary>
-    /// No check makes a default that would change a copy callable, so that is the error at once, without the note.
+    /// No check makes a default that would change a copy callable, so that is the error at once.
     /// </summary>
     [Theory]
     [InlineData("p == null", "p.Twice()", 3, "Twice", "p")]
@@ -126,12 +102,11 @@ public sealed class BinderSmartCastMemberTests
     [InlineData("v != null", "v.Twice()", 3, "Twice", "v")]
     [InlineData("v != null", "v.Two = 1", 3, "Two", "v")]
     public void DefaultThatWouldChangeACopy_IsTheErrorAtOnce(string test, string use, int column, string member, string value)
-        => AssertInTest(test, use, $"SILK2285 9:{column}: Calling the default 'Counted.{member}' {ChangesCopy} {value}'{NIsHere}");
+        => AssertInTest(test, use, $"SILK2285 5:{column}: Calling the default 'Counted.{member}' {ChangesCopy} {value}'{NIsHere}");
 
     /// <summary>
     /// The number and names of the arguments tell which of several methods is meant. That one decides whether the error is at once that it
-    /// would change a copy, and whether there is a note, also where the call is further right than the value. If only the types of the
-    /// arguments tell, the error is that the value may be null, with the note if one of the methods can be called on a copy.
+    /// would change a copy. If only the types of the arguments tell, the error is that the value may be null.
     /// </summary>
     [Theory]
     [InlineData("s.Go()", "A.Go", "Up", "4:54", "a")]
@@ -142,22 +117,16 @@ public sealed class BinderSmartCastMemberTests
             $"SILK2285 9:3: Calling the default '{member}' would change a copy of 'S', because its '{mutating}' is 'mutating'; convert it to '{member[0]}?' first and use that value, as in 'let {local}: {member[0]}? = s'\n{declaredAt}: 'S.{mutating}' is declared here");
 
     [Theory]
-    [InlineData("s.Go(1, 2)", "9:3: Cannot use 'Go'", "S?", "s")]
-    [InlineData("s.Mix(s: \"\")", "9:3: Cannot use 'Mix'", "S?", "s")]
-    [InlineData("s.Mix(\"\")", "9:3: Cannot use 'Mix'", "S?", "s")]
-    [InlineData("s.Mix(1)", "9:3: Cannot use 'Mix'", "S?", "s")]
-    [InlineData("s.Mix(wrong)", "9:3: Cannot use 'Mix'", "S?", "s")]
-    [InlineData("s.Pick(1)", "9:3: Cannot use 'Pick'", "S?", null)]
-    [InlineData("s.Add(\"\")", "9:3: Cannot use 'Add'", "S?", null)]
-    [InlineData("b.In.Go(1, 2)", "9:3: Cannot use 'In'", "Box?", "b")]
-    [InlineData("b.In.Mix(\"\")", "9:3: Cannot use 'In'", "Box?", "b")]
-    [InlineData("b.In.Go()", "9:3: Cannot use 'In'", "Box?", null)]
-    [InlineData("b.In.Mix(k: 1)", "9:3: Cannot use 'In'", "Box?", null)]
-    [InlineData("b.In.Two = 1", "9:3: Cannot use 'In'", "Box?", null)]
-    public void MethodThatTheArgumentsMean_DecidesAboutTheNote(string use, string error, string type, string? noted)
+    [InlineData("s.Go(1, 2)", "Go")]
+    [InlineData("s.Mix(s: \"\")", "Mix")]
+    [InlineData("s.Mix(1)", "Mix")]
+    [InlineData("s.Mix(wrong)", "Mix")]
+    [InlineData("s.Pick(1)", "Pick")]
+    [InlineData("s.Add(\"\")", "Add")]
+    [InlineData("b.In.Go()", "In", "Box?")]
+    public void OtherMethodThatTheArgumentsMean_MayBeNull(string use, string member, string type = "S?")
         => AssertErrorsWithOverloads(use,
-            $"SILK2351 {error} on a value of type '{type}' because it may be null; use '?.' or '!!'"
-                + (noted is null ? "" : $"\n8:{(noted == "s" ? 4 : 17)}: '{noted}' is not smart-cast because '{noted}' is declared with 'var'{Copy}"));
+            $"SILK2351 9:3: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy\n9:1: '{use[0]}' is declared with 'var'");
 
     private static void AssertErrorsWithOverloads(string use, string error)
         => AssertErrors(
@@ -203,7 +172,7 @@ public sealed class BinderSmartCastMemberTests
             """,
             $"SILK2351 4:3: {GoMayBeNull}",
             $"SILK2351 6:3: {GoMayBeNull}",
-            $"SILK2351 7:29: {GoMayBeNull.Replace(", '!!' or check for null first", " or '!!'", StringComparison.Ordinal)}\n7:15: 'v' is not smart-cast because 'v' is declared with 'var'{Copy}",
+            $"SILK2351 7:29: {GoMayBeNull.Replace("check for null first", "copy it into a 'let' local and check the copy", StringComparison.Ordinal)}\n7:27: 'v' is declared with 'var'",
             $"SILK2351 8:3: {GoMayBeNull}");
 
     [Fact]

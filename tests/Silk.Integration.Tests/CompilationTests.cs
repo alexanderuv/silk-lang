@@ -3464,8 +3464,8 @@ public sealed class CompilationTests
         {
             "errors/smart-casts.silk",
             [
-                $"{Binder.MemberOfNullable.Id} 11:28: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 18:42: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
+                $"{Binder.MemberOfNullable.Id} 11:28: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 18:42: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
                 $"{Binder.MemberOfNullable.Id} 19:43: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 20:43: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 21:51: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
@@ -3526,7 +3526,7 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 22:50: Cannot use 'ToString' on a value of type 'Any?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 23:41: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 24:55: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
-                $"{Binder.MemberOfNullable.Id} 26:60: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
+                $"{Binder.MemberOfNullable.Id} 26:60: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
             ]
         },
         {
@@ -3632,7 +3632,7 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 10:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 12:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 14:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
-                $"{Binder.MemberOfNullable.Id} 20:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
+                $"{Binder.MemberOfNullable.Id} 20:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
                 $"{Binder.UndefinedFunction.Id} 25:26: The function 'Missing' does not exist",
             ]
         },
@@ -3644,7 +3644,7 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 34:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 47:15: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MissingReturnValue.Id} 51:6: Function 'Search' must return a value of type 'Int'",
-                $"{Binder.MemberOfNullable.Id} 73:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
+                $"{Binder.MemberOfNullable.Id} 73:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
                 $"{Binder.MemberOfNullable.Id} 78:17: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
                 $"{Binder.UnreachableCode.Id} 84:5: Unreachable code",
             ]
@@ -3658,26 +3658,26 @@ public sealed class CompilationTests
                 $"{Binder.MemberOfNullable.Id} 14:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 16:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.UnknownMember.Id} 22:7: The type 'Any' has no member named 'Bark'",
-                $"{Binder.MemberOfNullable.Id} 28:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
+                $"{Binder.MemberOfNullable.Id} 28:20: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
             ]
         },
         {
             "errors/smart-casts-properties.silk",
             [
-                $"{Binder.MemberOfNullable.Id} 5:46: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 9:57: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 16:48: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 17:50: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 18:50: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 19:58: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 20:48: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 21:38: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 23:52: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 25:58: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 34:70: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 38:60: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 39:41: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
-                $"{Binder.MemberOfNullable.Id} 40:74: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'",
+                $"{Binder.MemberOfNullable.Id} 5:46: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 9:57: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 16:48: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 17:50: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 18:50: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 19:58: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 20:48: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 21:38: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 23:52: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 25:58: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 34:70: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 38:60: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 39:41: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
+                $"{Binder.MemberOfNullable.Id} 40:74: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy",
             ]
         },
         {

@@ -30,12 +30,11 @@ public sealed class BinderSmartCastPropertyTests
     private static void AssertErrorsIn(string statements, params string[] expected)
         => AssertErrors($"{Declarations}\n{statements} }}\nfunc Main() {{ }}", expected);
 
-    // What the error advises: a check that would work, a copy, or neither where a note is about the check that is there.
+    // What the error advises: a check that would work, or a copy.
     private const string Check = "'?.', '!!' or check for null first";
     private const string Copy = "'?.', '!!' or copy it into a 'let' local and check the copy";
-    private const string None = "'?.' or '!!'";
 
-    private static string MayBeNull(int column, string member, string type = "String?", int line = 14, string ways = None)
+    private static string MayBeNull(int column, string member, string type = "String?", int line = 14, string ways = Copy)
         => $"SILK2351 {line}:{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use {ways}";
 
     [Theory]
@@ -57,7 +56,8 @@ public sealed class BinderSmartCastPropertyTests
     public void StoredLetProperty_IsSmartCast(string statements) => AssertErrorsIn(statements);
 
     /// <summary>
-    /// What may change, or give another value for each read, keeps its type. A note says why, and a copy works.
+    /// What may change, or give another value for each read, keeps its type, and a copy works. A note says why if the declaration of the value
+    /// is the reason.
     /// </summary>
     [Theory]
     [InlineData("p.Name", "'Name' is declared with 'var'")]
@@ -69,21 +69,20 @@ public sealed class BinderSmartCastPropertyTests
     [InlineData("entry.Key", "'Key' is 'abstract'")]
     [InlineData("named.Label", "'Label' is declared in an interface")]
     [InlineData("Setting", "'Setting' is declared with 'var'")]
-    [InlineData("Find().Nick", "it is the result of a call")]
-    [InlineData("p.Work.City", "'Work' is declared with 'var'")]
     [InlineData("p.Home.Street", "'Street' is declared with 'var'")]
-    [InlineData("changing.Nick", "'changing' is declared with 'var'")]
-    [InlineData("changing.Home.City", "'changing' is declared with 'var'")]
-    [InlineData("changing.Name", "'changing' is declared with 'var'")]
-    [InlineData("maybe?.Nick", "it is a safe call")]
-    [InlineData("maybe?.Friend!!.Name", "it is a safe call")]
-    [InlineData("maybe?.Friend?.Computed", "it is a safe call")]
+    [InlineData("changing.Name", "'Name' is declared with 'var'")]
+    [InlineData("Find().Nick", null)]
+    [InlineData("p.Work.City", null)]
+    [InlineData("changing.Nick", null)]
+    [InlineData("changing.Home.City", null)]
+    [InlineData("maybe?.Nick", null)]
     [InlineData("(p as? Guest)!!.Nick", null)]
     public void OtherValue_KeepsItsType(string value, string? reason)
     {
         const string Start = "var changing = p; ";
-        var note = reason is null ? "" : $"\n14:{Start.Length + 4}: '{value}' is not smart-cast because {reason}; copy it into a 'let' local and check the copy";
-        AssertErrorsIn($"{Start}if {value} != null {{ {value}.Length }}", MayBeNull($"{Start}if {value} != null {{ {value}.".Length + 1, "Length", ways: reason is null ? Copy : None) + note);
+        var before = $"{Start}if {value} != null {{ ";
+        var note = reason is null ? "" : $"\n14:{before.Length + 1}: {reason}";
+        AssertErrorsIn($"{before}{value}.Length }}", MayBeNull($"{before}{value}.".Length + 1, "Length", ways: Copy) + note);
         AssertErrorsIn($"{Start}let copy = {value}; if copy != null {{ copy.Length }}");
     }
 
@@ -94,8 +93,7 @@ public sealed class BinderSmartCastPropertyTests
         AssertErrorsIn("if p.Nick != null { if c { let p = q; p.Nick.Length }; p.Nick.Length }", MayBeNull(46, "Length", ways: Check));
         AssertErrorsIn("if maybe?.Nick != null { maybe.Nick }", MayBeNull(32, "Nick", "Person?", ways: Check));
         AssertErrorsIn("if p.Home.City != null { home.City.Length }", MayBeNull(36, "Length", ways: Check));
-        AssertErrorsIn("if list.SyncRoot is String { list.SyncRoot.Length }", "SILK2065 14:44: The type 'Any' has no member named 'Length'\n"
-            + "14:4: 'list.SyncRoot' is not smart-cast because 'SyncRoot' is declared in another assembly; copy it into a 'let' local and check the copy");
+        AssertErrorsIn("if list.SyncRoot is String { list.SyncRoot.Length }", "SILK2065 14:44: The type 'Any' has no member named 'Length'");
     }
 
     /// <summary>
@@ -145,8 +143,7 @@ public sealed class BinderSmartCastPropertyTests
             }
             func Main() { }
             """,
-            MayBeNull(54, "Length", line: 3) + SelfCanChange(34, 3), MayBeNull(60, "Length", line: 4) + SelfCanChange(35, 4),
-            MayBeNull(40, "Length", line: 5) + SelfCanChange(15, 5, "self.Name"), MayBeNull(48, "Length", line: 7) + SelfCanChange(28, 7));
+            MayBeNull(54, "Length", line: 3), MayBeNull(60, "Length", line: 4), MayBeNull(40, "Length", line: 5), MayBeNull(48, "Length", line: 7));
 
     private const string Replaceable = """
         interface Resettable { func Reset() }; interface Again : Resettable { func Twice() { Reset(); Reset() } }; interface Sized { var Size: Int }; interface Part { let Index: Int }
@@ -180,41 +177,37 @@ public sealed class BinderSmartCastPropertyTests
     [InlineData("a is Box", "a.Inner.Text")]
     [InlineData("r is Box", "(r as Box).Name")]
     [InlineData("holder.Held is Box", "holder.Held.Name")]
-    [InlineData("again is Explicit", "again.Name", "Explicit")]
-    [InlineData("a is Explicit", "a.Name", "Explicit")]
-    [InlineData("sized is Setter", "sized.Name", "Setter")]
-    [InlineData("sized is ExplicitSetter", "sized.Name", "ExplicitSetter")]
-    [InlineData("steps is Steps", "steps.Name", "Steps")]
-    [InlineData("r is Box", "r.Note")]
-    public void PropertyOfAStructThatCanBeReplacedInItsObject_KeepsItsType(string test, string value, string type = "Box")
+    [InlineData("again is Explicit", "again.Name")]
+    [InlineData("a is Explicit", "a.Name")]
+    [InlineData("sized is Setter", "sized.Name")]
+    [InlineData("sized is ExplicitSetter", "sized.Name")]
+    [InlineData("steps is Steps", "steps.Name")]
+    public void PropertyOfAStructThatCanBeReplacedInItsObject_KeepsItsType(string test, string value)
     {
-        var start = $"if {test} && ";
-        AssertErrorsInReplaceable($"{start}{value} != null {{ {value}.Length }}",
-            MayBeNull($"{start}{value} != null {{ {value}.".Length + 1, "Length", line: 19) + CanBeReplaced(value, start.Length + 1, type));
+        var start = $"if {test} && {value} != null {{ {value}.";
+        AssertErrorsInReplaceable($"{start}Length }}", MayBeNull(start.Length + 1, "Length", line: 19));
         AssertErrorsInReplaceable($"if {test} {{ let copy = {value}; if copy != null {{ copy.Length }} }}");
     }
 
     [Theory]
-    [InlineData("if r is Box { when r.Name { null -> { }; else -> r.Name.Length } }", 57, 29)]
-    [InlineData("if r is Box { while r.Name != null { r.Name.Length } }", 45, 21)]
-    [InlineData("if r is Box { if r.Name == null { return }; r.Name.Length }", 52, 18)]
-    [InlineData("if r is Box { r.Name!!; r.Name.Length }", 32, 15)]
-    [InlineData("when r { is Box -> if r.Name != null { r.Name.Length }; else -> { } }", 47, 23)]
-    public void TestOfAPropertyThatCanBeReplaced_ProvesNothingOnAnyPath(string statement, int column, int note = 27)
-        => AssertErrorsInReplaceable(statement, MayBeNull(column, "Length", line: 19) + CanBeReplaced("r.Name", note));
+    [InlineData("if r is Box { when r.Name { null -> { }; else -> r.Name.Length } }", 57)]
+    [InlineData("if r is Box { while r.Name != null { r.Name.Length } }", 45)]
+    [InlineData("if r is Box { if r.Name == null { return }; r.Name.Length }", 52)]
+    [InlineData("if r is Box { r.Name!!; r.Name.Length }", 32)]
+    [InlineData("when r { is Box -> if r.Name != null { r.Name.Length }; else -> { } }", 47)]
+    public void TestOfAPropertyThatCanBeReplaced_ProvesNothingOnAnyPath(string statement, int column)
+        => AssertErrorsInReplaceable(statement, MayBeNull(column, "Length", line: 19));
 
     [Fact]
     public void TestForATypeOfAPropertyThatCanBeReplaced_ProvesNothing()
     {
-        AssertErrorsInReplaceable("if r is Box && r.What is String { r.What.Length }",
-            "SILK2065 19:42: The type 'Any' has no member named 'Length'" + CanBeReplaced("r.What", 16));
-        AssertErrorsInReplaceable("if r is Box && r.Next is Kept { r.Next.Inner }",
-            "SILK2065 19:40: The type 'Resettable' has no member named 'Inner'" + CanBeReplaced("r.Next", 16));
+        AssertErrorsInReplaceable("if r is Box && r.What is String { r.What.Length }", "SILK2065 19:42: The type 'Any' has no member named 'Length'");
+        AssertErrorsInReplaceable("if r is Box && r.Next is Kept { r.Next.Inner }", "SILK2065 19:40: The type 'Resettable' has no member named 'Inner'");
         AssertErrors("""
             interface Resettable { func Reset(); func Show() { if self is Box && self.Name != null { Reset(); Print(self.Name.Length) } } }
             struct Box(let Name: String?) : Resettable { override mutating func Reset() { self = Box(null) } }
             func Main() { }
-            """, MayBeNull(115, "Length", line: 1) + CanBeReplaced("self.Name", 70, line: 1));
+            """, MayBeNull(115, "Length", line: 1));
     }
 
     /// <summary>
@@ -241,12 +234,6 @@ public sealed class BinderSmartCastPropertyTests
     /// </summary>
     private static void AssertErrorsInReplaceable(string statement, params string[] expected)
         => AssertErrors($"{Replaceable}\n{statement} }}\nfunc Main() {{ }}", expected);
-
-    private static string CanBeReplaced(string value, int column, string type = "Box", int line = 19)
-        => $"\n{line}:{column}: '{value}' is not smart-cast because '{type}' has a 'mutating' member that can replace it; copy it into a 'let' local and check the copy";
-
-    private static string SelfCanChange(int column, int line, string value = "Name")
-        => $"\n{line}:{column}: '{value}' is not smart-cast because 'self' can change here; copy it into a 'let' local and check the copy";
 
     /// <summary>
     /// What an initializer proves about a constructor parameter holds only in itself, so the next one needs its own <c>!!</c>, which

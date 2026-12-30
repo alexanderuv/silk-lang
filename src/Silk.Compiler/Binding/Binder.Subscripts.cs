@@ -70,11 +70,9 @@ internal sealed partial class Binder
         if (receiver.Type is not NullableTypeSymbol)
             return ResolveSubscriptOf(receiver, syntax, context);
 
-        count = _diagnostics.Count;
         if (!ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CheckCanIndex(present, syntax, context)))
-            _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, NotesOnUnannotated(receiver), receiver.Type.Name, WaysToUse(receiver, "?[", syntax, context));
+            _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, NotesOnDeclaration(receiver), receiver.Type.Name, WaysToUse(receiver, "?[", syntax, context));
 
-        NoteUnusedTestOfIndexed(count, receiver, syntax, context);
         return null;
     }
 
@@ -92,34 +90,10 @@ internal sealed partial class Binder
     {
         // Without an indexer to choose, the arguments are not bound.
         if (!HasIndexer(present, context.Scope))
-            _ = ResolveSubscriptOfCore(present, syntax, context);
+            _ = ResolveSubscriptOf(present, syntax, context);
         // That an indexer is no variable is reported only once the parameter is known.
         else if (UseOf(syntax, context) is not UseKind.Reference and var use)
             _ = HasIndexer(present, syntax, use, context);
-    }
-
-    /// <summary>
-    /// Finds what the arguments of <paramref name="syntax"/> refer to in <paramref name="receiver"/>, whose type is not
-    /// nullable, as <see cref="ResolveSubscript"/> does.
-    /// </summary>
-    private AssignmentTarget? ResolveSubscriptOf(BoundExpression receiver, IndexExpression syntax, BindingContext context)
-    {
-        var count = _diagnostics.Count;
-        var target = ResolveSubscriptOfCore(receiver, syntax, context);
-        if (target is null)
-            NoteUnusedTestOfIndexed(count, receiver, syntax, context);
-        return target;
-    }
-
-    /// <summary>
-    /// Adds the note of <see cref="NoteUnusedTest"/> to an error about <paramref name="syntax"/>, a subscript of <paramref name="receiver"/>,
-    /// if a test would have given that a type with an indexer that can be used as <paramref name="syntax"/> is. Whether the arguments fit is
-    /// another question.
-    /// </summary>
-    private void NoteUnusedTestOfIndexed(int count, BoundExpression receiver, IndexExpression syntax, BindingContext context)
-    {
-        var use = UseOf(syntax, context);
-        NoteUnusedTest(count, receiver, value => HasIndexer(CopyOf(value, syntax.Target), syntax, use, context));
     }
 
     /// <summary>
@@ -175,7 +149,11 @@ internal sealed partial class Binder
         => value.Type is NullableTypeSymbol || value.Type == TypeSymbol.Error ? []
             : AsEachType(value).SelectMany(typed => IndexersOf(typed, scope).Candidates.Levels.SelectMany(static level => level).Select(indexer => (typed, indexer)));
 
-    private AssignmentTarget? ResolveSubscriptOfCore(BoundExpression receiver, IndexExpression syntax, BindingContext context)
+    /// <summary>
+    /// Finds what the arguments of <paramref name="syntax"/> refer to in <paramref name="receiver"/>, whose type is not
+    /// nullable, as <see cref="ResolveSubscript"/> does.
+    /// </summary>
+    private AssignmentTarget? ResolveSubscriptOf(BoundExpression receiver, IndexExpression syntax, BindingContext context)
     {
         var list = ArgumentList.Of(syntax);
         context = AfterReceiver(syntax, context);

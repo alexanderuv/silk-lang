@@ -51,7 +51,7 @@ internal sealed partial class Binder
             context = After(syntax.Subject, context);
             subjectVariable = new VariableSymbol("<subject>", CheckHasOwnType(subjectValue) ? subjectValue.Type : TypeSymbol.Error);
             subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
-            var stable = FindTestedValue(syntax.Subject, subjectValue, context);
+            var stable = FindTestedValue(syntax.Subject, subjectValue);
             if (stable is null)
                 context = context with { SmartCasts = context.SmartCasts.With(new(subjectVariable), [.. AsEachType(subjectValue).Select(static (typed, i) => new ProvedType(typed.Type, -i))]) };
             _body.RecordSubject(subjectVariable, subjectValue, stable);
@@ -290,9 +290,7 @@ internal sealed partial class Binder
                     RecordTest(condition, tested: null, subject, whenTrue: TypeSymbol.Error, whenFalse: TypeSymbol.Error, present, present, context);
                 }
 
-                var count = _diagnostics.Count;
                 _diagnostics.Report(DiagnosticDescriptors.Binder.SubjectNotInRangeType, condition.Span, notes, subjectName, elementName);
-                NoteUnusedTest(count, subject, value => BoundsFit(value.Type) || Conversions.IsImplicit(value.Type, elementType));
                 return Reject();
             }
 

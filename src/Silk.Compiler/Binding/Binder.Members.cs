@@ -247,7 +247,6 @@ internal sealed partial class Binder
             if (IsHasValue(syntax, receiver, context))
                 RecordMistakenTest(count, syntax, syntax.Target, receiver, isTestForNull: false, context);
             NoteValueOfNullable(count, syntax, receiver, context);
-            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(syntax, value, context.Use, context));
         }
 
         return member;
@@ -366,9 +365,6 @@ internal sealed partial class Binder
                 RecordMistakenTest(count, syntax, callee.Target, receiver, isTestForNull: true, context);
 
             NoteDefaultOfNullable(count, syntax, callee, receiver, context);
-
-            // Whether the arguments fit is another question.
-            NoteUnusedTest(count, receiver, value => CanUseMemberOfCopy(callee, value, new(syntax, UseKind.Call), context));
         }
 
         return call;

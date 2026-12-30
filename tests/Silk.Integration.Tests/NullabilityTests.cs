@@ -932,8 +932,8 @@ public sealed class NullabilityTests
     {
         Assert.Equal(
             [
+                "'Field' is declared in another assembly",
                 "the .NET member 'Legacy.Field' says nothing about null",
-                "'legacy.Field' is not smart-cast because 'Field' is declared in another assembly; copy it into a 'let' local and check the copy",
             ],
             Assert.Single(Compile("if legacy.Field != null { legacy.Field.Trim() }")).Notes.Select(static note => note.Message));
         Assert.Empty(Compile("let field = legacy.Field; if field != null { field.Trim() }"));

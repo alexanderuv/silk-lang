@@ -462,7 +462,7 @@ internal sealed partial class Binder
     private TestedValue? FindTested(SyntaxNode syntax, Expression? tested, BoundExpression value, BindingContext context)
     {
         // The subject of a 'when' is both: its local cannot change, and what the local was read from may.
-        var stable = FindTestedValue(tested, value, context);
+        var stable = FindTestedValue(tested, value);
         var declared = FindConvertedAccess(value) is { } access ? MadeNullable(WithoutSmartCast(access).Type) : WithoutSmartCast(value).Type;
         var unused = !IsNotNullAssertion(tested) && value.Type != TypeSymbol.Error
             && FindChangeableValue(value, context) is var (changeable, reason) && reason is not null
@@ -515,23 +515,45 @@ internal sealed partial class Binder
     /// Finds the value that a test of <paramref name="value"/>, which <paramref name="tested"/> is bound to, says something about, or
     /// returns <see langword="null"/> if it is none that keeps what is proved for it. A test of <c>x!!</c> is none of <c>x</c>.
     /// </summary>
-    private StableValue? FindTestedValue(Expression? tested, BoundExpression value, BindingContext context)
-        => IsNotNullAssertion(tested) ? null : FindStableValue(WithoutSmartCast(value), context);
+    private StableValue? FindTestedValue(Expression? tested, BoundExpression value)
+        => IsNotNullAssertion(tested) ? null : FindStableValue(WithoutSmartCast(value));
+
+    /// <summary>Gets whether a test of <paramref name="value"/> smart-casts it, which one of a safe call never does.</summary>
+    private bool CanBeSmartCast(BoundExpression value)
+        => PartsOfSafeCall(value.Syntax!) is null && FindStableValue(WithoutSmartCast(value)) is not null;
+
+    /// <summary>
+    /// Gets why no test smart-casts <paramref name="value"/>, as a message says it, if the declaration of the variable, property or field
+    /// is the reason, or <see langword="null"/>.
+    /// </summary>
+    private static string? WhyNotSmartCast(BoundExpression value)
+    {
+        return WithoutSmartCast(value) switch
+        {
+            BoundVariableExpression { Variable: { IsMutable: true, IsCopyOfNullable: false, Name: var name } } => $"'{name}' is declared with 'var'",
+            BoundFieldExpression { Field: BackingFieldSymbol { Property: var property } } => WhyNotStable(property),
+            BoundFieldExpression { Field: ValueMemberSymbol field } => OfOtherAssembly(field),
+            BoundCallExpression { ReadProperty: PropertySymbol property } => WhyNotStable(property),
+            BoundCallExpression { ReadProperty: { } property, Arguments: [] } => OfOtherAssembly(property),
+            _ => null,
+        };
+
+        static string OfOtherAssembly(ValueMemberSymbol member) => $"'{member.Name}' is declared in another assembly";
+    }
 
     /// <summary>
     /// Finds the value that <paramref name="read"/> reads, or returns <see langword="null"/> if another read may give another
     /// one.
     /// </summary>
-    private StableValue? FindStableValue(BoundExpression read, BindingContext context) => read switch
+    private StableValue? FindStableValue(BoundExpression read) => read switch
     {
         BoundVariableExpression { Variable: { IsMutable: false } variable } => _body.FindStableSubject(variable) ?? new(variable),
         BoundParameterExpression { Parameter: { ReferenceKind: ReferenceKind.None } parameter } => new(parameter),
-        // Nothing can replace a struct before the property that an initializer is for has its value.
         // In a member that is not 'mutating', 'self' is assumed to stay the same. Other code can still replace the struct while the member
         // runs, for example through the object that holds it, and what is proved about a property is then no longer true.
-        BoundSelfExpression => context is { EnclosingType: StructSymbol } and ({ Function.IsMutating: true } or { IsConstruction: true, InitializerOf: null }) ? null : StableValue.Self,
-        BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var owner } => FindStableProperty(property, owner, context),
-        BoundFieldExpression { Field: BackingFieldSymbol { Property: var property }, Receiver: var owner } => FindStableProperty(property, owner, context),
+        BoundSelfExpression { CanBeReplaced: false } => StableValue.Self,
+        BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var owner } => FindStableProperty(property, owner),
+        BoundFieldExpression { Field: BackingFieldSymbol { Property: var property }, Receiver: var owner } => FindStableProperty(property, owner),
         _ => null,
     };
 
@@ -540,11 +562,11 @@ internal sealed partial class Binder
     /// <c>let</c> that nothing else computes is always the same, unless the struct that it belongs to can be replaced
     /// (see <see cref="FindReplaceableStruct"/>). One of another assembly is no <see cref="PropertySymbol"/>.
     /// </summary>
-    private StableValue? FindStableProperty(PropertySymbol property, BoundExpression? owner, BindingContext context)
+    private StableValue? FindStableProperty(PropertySymbol property, BoundExpression? owner)
         => !IsStable(property) ? null
             : owner is null ? new(property)
             : FindReplaceableStruct(property, owner) is not null ? null
-            : FindStableValue(WithoutAssertion(owner), context) is { } stable ? new(property, stable)
+            : FindStableValue(WithoutAssertion(owner)) is { } stable ? new(property, stable)
             : null;
 
     /// <summary>
@@ -663,7 +685,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression SmartCast(SyntaxNode syntax, BoundExpression read, BindingContext context)
     {
-        if (context.SmartCasts == SmartCasts.None || FindStableValue(read, context) is not { } value)
+        if (context.SmartCasts == SmartCasts.None || FindStableValue(read) is not { } value)
             return read;
 
         var types = SmartCastTypes(value, read.Type, context);

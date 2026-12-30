@@ -356,7 +356,12 @@ internal sealed partial class Binder
     /// for <paramref name="syntax"/>, which is <c>self</c> or the name of a member.
     /// </summary>
     private BoundSelfExpression SelfAt(SyntaxNode syntax, DeclaredTypeSymbol type, BindingContext context)
-        => new(syntax, type, isMutable: type is StructSymbol && FindReasonNotToChangeSelf(context) is null) { CanBeCast = !context.RunsBeforeObject && !context.IsConstruction };
+        => new(syntax, type, isMutable: type is StructSymbol && FindReasonNotToChangeSelf(context) is null)
+        {
+            CanBeCast = !context.RunsBeforeObject && !context.IsConstruction,
+            // Nothing can replace a struct before the property that an initializer is for has its value.
+            CanBeReplaced = type is StructSymbol && context is { Function.IsMutating: true } or { IsConstruction: true, InitializerOf: null },
+        };
 
     /// <summary>
     /// Gets what the code at <paramref name="context"/> uses <paramref name="property"/> through:

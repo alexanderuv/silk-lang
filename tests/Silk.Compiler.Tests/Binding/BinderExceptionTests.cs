@@ -122,7 +122,7 @@ public sealed class BinderExceptionTests
             }
             """,
             "SILK2372 11:13: 'break' cannot leave a 'finally' block",
-            "SILK2065 15:13: The type 'Any' has no member named 'Length'\n14:13: 't' is not smart-cast because 't' is declared with 'var'; copy it into a 'let' local and check the copy");
+            "SILK2065 15:13: The type 'Any' has no member named 'Length'");
 
     [Theory]
     [InlineData("while c { break }")]
@@ -618,8 +618,8 @@ public sealed class BinderExceptionTests
     [InlineData("try { 1 } catch { 2 }", "SILK2010 1:6: Function 'F' must return a value of type 'Int'\n2:1: write 'return' here to return this value")]
     [InlineData("return (try { s } catch { null }) ? 1 : 2", "SILK2029 2:8: A condition must be of type 'Bool', not 'String?'\n2:9: compare it with 'null', as in '(try { s } catch { null }) != null'")]
     [InlineData("return (try { n } catch { null }) + 1", "SILK2020 2:35: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'\n2:15: 'Int?' may be null; use '??', '!!' or check for null first\n2:27: 'null' makes the type 'Int?'; write a value here instead")]
-    [InlineData("return k.S == null ? 1 : (try { k.S } catch { \"a\" }).Length", "SILK2351 2:54: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy\n2:8: 'k.S' is not smart-cast because 'S' is declared with 'var'; copy it into a 'let' local and check the copy")]
-    [InlineData("return k.A is String ? (try { k.A } catch { \"a\" })!!.Length : 1", "SILK2065 2:54: The type 'Any' has no member named 'Length'\n2:8: 'k.A' is not smart-cast because 'A' is declared with 'var'; copy it into a 'let' local and check the copy")]
+    [InlineData("return k.S == null ? 1 : (try { k.S } catch { \"a\" }).Length", "SILK2351 2:54: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
+    [InlineData("return k.A is String ? (try { k.A } catch { \"a\" })!!.Length : 1", "SILK2065 2:54: The type 'Any' has no member named 'Length'")]
     [InlineData("let x = try { 1 }; return x", "SILK2368 2:9: 'try' must be followed by a 'catch' or 'finally' block")]
     [InlineData("try { null } catch { 1 }; return 1", "SILK2355 2:7: 'null' has no type; write a value here instead")]
     public void BlocksOfATry_AreCheckedAsBranches(string statements, params string[] expected) => AssertErrorsBesideWarnings($"func F(s: String?, n: Int?, k: K): Int {{\n{statements}\n}}\nclass K(var S: String?, var A: Any?)\nfunc Two(d: Int): Int = 1\nfunc Two(d: String): Int = 1\nfunc Main() {{ }}", expected);

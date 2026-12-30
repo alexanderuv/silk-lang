@@ -75,42 +75,6 @@ public sealed partial class BinderNullNoteTableTests
             from place in PlacesOutsideABody from source in SourcesOf("i") from value in ValuesOf([.. Untested, .. Tested], source, "i") select OutsideABody(Format(place, value)),
             areNotesNeeded: true);
 
-    /// <summary>
-    /// Wherever a test would be enough for a <c>let</c>, the error of a <c>var</c> says why it is not smart-cast, and a note that a value may
-    /// be null is at that value, and never at the conditional or <c>??</c> around it. It does not ask for the test that is there.
-    /// </summary>
-    [Fact]
-    public void NotesOnATestedValue_AreAtThatValueAndAtItsTest()
-    {
-        var cases =
-            (from place in PlacesInABody
-             from use in UsesOf(source => [.. ValuesOf(Tested, source, place.Type).Select(value => Format(place.Statement, value)), Checked(place.Statement, source)], place.Type)
-             select (use.Source, OfLet: InABody(use.OfLet), OfVar: InABody(use.OfVar)))
-            .Concat(
-                from place in PlacesOutsideABody
-                from use in UsesOf(source => ValuesOf(Tested, source, "i").Select(value => Format(place, value)), "i")
-                select (use.Source, OfLet: OutsideABody(use.OfLet), OfVar: OutsideABody(use.OfVar)))
-            .ToList();
-        var (errorsOfLet, _) = Compile([.. cases.Select(static tested => tested.OfLet)]);
-        var (errors, starts) = Compile([.. cases.Select(static tested => tested.OfVar)]);
-        Assert.All(cases.Index(), tested =>
-        {
-            var ((source, _, attempt), notes) = (tested.Item, errors[tested.Index].SelectMany(static error => error.Notes).ToList());
-            var isExplained = notes.Exists(note => note.Message.StartsWith($"'{source}' is not smart-cast because ", StringComparison.Ordinal));
-            Assert.True(errorsOfLet[tested.Index].Any() || errors[tested.Index].Any() == isExplained, attempt.Path);
-            Assert.All(notes.Where(static note => note.Message.Contains("may be null; use", StringComparison.Ordinal)), note =>
-            {
-                var value = attempt.Statement.Substring(note.Span.Start - starts[tested.Index], note.Span.Length);
-                Assert.DoesNotContain(value, static character => character is ' ' or '(');
-                Assert.True(value != source || !note.Message.Contains("check", StringComparison.Ordinal), attempt.Path);
-            });
-        });
-        Assert.True(errors.Count > cases.Count / 2);
-
-        static IEnumerable<(string Source, string OfLet, string OfVar)> UsesOf(Func<string, IEnumerable<string>> usesOf, string type)
-            => SourcesOf(type)[1..].SelectMany(source => usesOf(SourcesOf(type)[0]).Zip(usesOf(source), (ofLet, ofVar) => (source, ofLet, ofVar)));
-    }
-
     // A value that a test smart-casts, and two that it does not.
     private static string[] SourcesOf(string type) => [$"n{type}", $"v{type}", $"o.{type}"];
 

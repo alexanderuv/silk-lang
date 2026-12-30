@@ -32,7 +32,7 @@ internal sealed partial class Binder
 
         // One whose type is not known has been tested before.
         bool IsOrBecomesBool(BoundExpression operand)
-            => IsUsedAsNullTest(operand) || _body.UnknownReads.Contains(operand) || AsEachType(AsIfSmartCast(operand)).Any(static typed => typed.Type.NonNullable == TypeSymbol.Bool);
+            => IsUsedAsNullTest(operand) || _body.UnknownReads.Contains(operand) || AsEachType(operand).Any(static typed => typed.Type.NonNullable == TypeSymbol.Bool);
     }
 
     /// <summary>

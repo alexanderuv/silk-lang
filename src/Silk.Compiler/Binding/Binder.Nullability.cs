@@ -15,7 +15,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-
     // The operands of the operators that bind tighter than '??', without their parentheses, each with its operator (see OperatorAround).
     private Dictionary<Expression, Expression>? _tightOperands;
 
@@ -52,7 +51,7 @@ internal sealed partial class Binder
         foreach (var (value, type) in values)
         {
             foreach (var result in ResultsOf(value).Where(static result => result.Type is NullableTypeSymbol))
-                notes.AddRange([NoteOnNull(result, result.Type == value.Type ? type : result.Type.Name), .. NotesOnUnannotated(result)]);
+                notes.AddRange([NoteOnNull(result, result.Type == value.Type ? type : result.Type.Name), .. NotesOnDeclaration(result)]);
         }
 
         // Both can come from one 'let'.
@@ -78,8 +77,7 @@ internal sealed partial class Binder
             (coalesced, present) = text is null ? ("'??' in parentheses", present) : ($"'({text} ?? {other})'", $"'{text}!!'");
         }
 
-        // A test that is there already has no effect, which another note explains.
-        return new(syntax.Span, $"'{type}' may be null; use {(IsTestedWithoutEffect(value) ? $"{coalesced} or {present}" : $"{coalesced}, {present} or check for null first")}") { IsAboutNull = true };
+        return new(syntax.Span, $"'{type}' may be null; use {coalesced}, {present} or {HowToCheck(value)}") { IsAboutNull = true };
 
         // Zero would be a wrong example for a divisor, also for one with a sign.
         bool IsDivisor(Expression number, Expression? around)
@@ -90,6 +88,9 @@ internal sealed partial class Binder
         }
     }
 
+    /// <summary>Gets how an error says to check <paramref name="value"/> for null: only a check of a value that it smart-casts helps.</summary>
+    private string HowToCheck(BoundExpression value) => CanBeSmartCast(value) ? "check for null first" : "copy it into a 'let' local and check the copy";
+
     /// <summary>
     /// Gets a value of <paramref name="type"/> for an example, or <see langword="null"/> if there is no obvious one.
     /// </summary>
@@ -97,24 +98,12 @@ internal sealed partial class Binder
         => type.IsNumeric ? "0" : type == TypeSymbol.Bool ? "false" : type == TypeSymbol.String ? "\"\"" : null;
 
     /// <summary>
-    /// Gets whether a test has ruled null out for <paramref name="value"/>, but smart casts do not apply to it.
-    /// </summary>
-    private bool IsTestedWithoutEffect(BoundExpression value)
-        => FindUnusedTests(value) is { Tests: var tests } && tests.Any(static test => test.Proved.Type is not NullableTypeSymbol);
-
-    /// <summary>
     /// Gets the ways to use <paramref name="syntax"/>, a member or element of <paramref name="receiver"/>, which may be null, as the end of the
-    /// error: with <paramref name="safeOperator"/>, except in the operand of a <c>++</c> or <c>--</c>, with <c>!!</c>, or after a check. Only a value
-    /// that smart casts apply to can be checked itself.
+    /// error: with <paramref name="safeOperator"/>, except in the operand of a <c>++</c> or <c>--</c>, with <c>!!</c>, or after a check.
     /// </summary>
     private string WaysToUse(BoundExpression receiver, string safeOperator, Expression syntax, BindingContext context)
     {
-        var operators = IsPartOf(context.Incremented) ? "'!!'" : $"'{safeOperator}', '!!'";
-        var check = IsTestedWithoutEffect(receiver) ? null
-            : FindStableValue(WithoutSmartCast(receiver), context) is not null ? "check for null first"
-            : context.CanDeclareLocal ? "copy it into a 'let' local and check the copy"
-            : null;
-        return check is not null ? $"{operators} or {check}" : operators.Replace(", ", " or ", StringComparison.Ordinal);
+        return $"{(IsPartOf(context.Incremented) ? "" : $"'{safeOperator}', ")}'!!' or {HowToCheck(receiver)}";
 
         // Arguments and subscripts are values of their own, and '!!' ends a safe call.
         bool IsPartOf(Expression? target) => target is not null && (target == syntax || IsPartOf(target switch
@@ -377,11 +366,18 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="value"/>, which is used as a <c>Bool</c>, is meant as a test for null: it may be null, and is no
-    /// <c>Bool</c> if it is not, also not by an <see cref="UnusedTest"/>. One whose type is not known has been tested before.
+    /// <c>Bool</c> if it is not. One whose type is not known has been tested before.
     /// </summary>
     private bool IsUsedAsNullTest(BoundExpression value)
         => value.Type is NullableTypeSymbol && value.Type != TypeSymbol.Null && !_body.UnknownReads.Contains(value)
-            && AsEachType(AsIfSmartCast(value)).All(static typed => typed.Type.NonNullable != TypeSymbol.Bool);
+            && AsEachType(value).All(static typed => typed.Type.NonNullable != TypeSymbol.Bool);
+
+    /// <summary>
+    /// Gets the notes that say what the declaration of <paramref name="value"/>, which may be null, has to do with that: why a check
+    /// for null does not help, and <see cref="NotesOnUnannotated"/>.
+    /// </summary>
+    private ImmutableArray<DiagnosticNote> NotesOnDeclaration(BoundExpression value)
+        => WhyNotSmartCast(value) is { } reason ? [new(value.Syntax!.Span, reason), .. NotesOnUnannotated(value)] : NotesOnUnannotated(value);
 
     /// <summary>
     /// Gets a note for each of the <see cref="ResultsOf"/> <paramref name="value"/> that names the .NET member that the result comes from,
@@ -565,7 +561,7 @@ internal sealed partial class Binder
         if (receiver.Type is not NullableTypeSymbol)
             return true;
 
-        _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.MemberOfNullable, syntax.MemberName.Span, NotesOnUnannotated(receiver), syntax.Name, receiver.Type.Name,
+        _diagnostics.ReportAboutNull(DiagnosticDescriptors.Binder.MemberOfNullable, syntax.MemberName.Span, NotesOnDeclaration(receiver), syntax.Name, receiver.Type.Name,
             WaysToUse(receiver, "?.", syntax, context));
         return false;
     }

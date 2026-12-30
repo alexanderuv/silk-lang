@@ -242,8 +242,8 @@ public sealed class BinderNullableTypeTests
         => AssertErrorsIn("let x = null; x.F(); T(x); Print(x); x + 1", "SILK2354 8:23: The type of 'x' cannot be inferred from 'null'; add a type annotation");
 
     [Theory]
-    [InlineData("Square(null).Tag.ToString()", "SILK2351 8:32: Cannot use 'ToString' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
-    [InlineData("S() + \"a\"", "SILK2020 8:19: Operator '+' cannot be applied to operands of type 'String?' and 'String'\n8:15: 'String?' may be null; use '??' in parentheses, '!!' or check for null first")]
+    [InlineData("Square(null).Tag.ToString()", "SILK2351 8:32: Cannot use 'ToString' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy\n8:15: 'Tag' is declared with 'var'")]
+    [InlineData("S() + \"a\"", "SILK2020 8:19: Operator '+' cannot be applied to operands of type 'String?' and 'String'\n8:15: 'String?' may be null; use '??' in parentheses, '!!' or copy it into a 'let' local and check the copy")]
     [InlineData("if S() { }", "SILK2029 8:18: A condition must be of type 'Bool', not 'String?'\n8:18: compare it with 'null', as in 'S() != null'")]
     public void NullableValue_HasNoMembersOrOperators(string statement, string error) => AssertErrorsIn(statement, error);
 
@@ -416,9 +416,9 @@ public sealed class BinderNullableTypeTests
     /// What a .NET member says about null decides what it is given (V8-74), and which overloads are applicable.
     /// </summary>
     [Theory]
-    [InlineData("Environment.CurrentDirectory = S()", "SILK2009 8:46: Cannot convert type 'String?' to 'String'\n8:46: 'String?' may be null; use '??', '!!' or check for null first")]
+    [InlineData("Environment.CurrentDirectory = S()", "SILK2009 8:46: Cannot convert type 'String?' to 'String'\n8:46: 'String?' may be null; use '??', '!!' or copy it into a 'let' local and check the copy")]
     [InlineData("Environment.CurrentDirectory = C() ? \"a\" : null", "SILK2353 8:58: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
-    [InlineData("Version(S())", "SILK2007 8:23: Argument for parameter 'version' of 'Version': cannot convert type 'String?' to 'String'\n8:23: 'String?' may be null; use '??', '!!' or check for null first")]
+    [InlineData("Version(S())", "SILK2007 8:23: Argument for parameter 'version' of 'Version': cannot convert type 'String?' to 'String'\n8:23: 'String?' may be null; use '??', '!!' or copy it into a 'let' local and check the copy")]
     public void NullForADotNetMemberThatDoesNotTakeIt_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
 
     [Theory]
