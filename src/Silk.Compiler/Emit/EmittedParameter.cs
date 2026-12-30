@@ -14,8 +14,8 @@ internal readonly record struct EmittedParameter(
     public ImmutableArray<byte> Annotation => NullabilityAnnotation.Of(Type);
 
     /// <summary>
-    /// Gets the parameters of a function without defaults. That of a setter has the name that .NET gives it, whatever
-    /// the program calls it.
+    /// Gets the parameters of a function, none of them optional. That of a setter has the name that .NET gives it,
+    /// whatever the program calls it.
     /// </summary>
     public static ImmutableArray<EmittedParameter> Of(FunctionSymbol function)
         => [.. function.Parameters.Select(parameter => new EmittedParameter(

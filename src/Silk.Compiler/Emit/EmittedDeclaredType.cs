@@ -47,8 +47,7 @@ internal abstract class EmittedDeclaredType
         };
 
     /// <summary>
-    /// Gets what a call of each constructor invokes, and of each method whose body is not emitted with those of the
-    /// functions.
+    /// Gets what a call of each constructor invokes, and of each generated method that is no accessor.
     /// </summary>
     public virtual IEnumerable<KeyValuePair<FunctionSymbol, CallTarget>> GetCallTargets(MetadataLayout layout)
         =>

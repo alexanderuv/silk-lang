@@ -73,7 +73,6 @@ internal sealed class MetadataLayout
 
     /// <summary>Adds the rows of all definitions, and those that belong to them.</summary>
     /// <param name="metadata">The builder, which must not have any of these rows yet.</param>
-    /// <param name="references">What the rows refer to.</param>
     /// <param name="interfaces">
     /// The interfaces of a type in the order of their rows, and whether the source lists each. They can contain types
     /// of the module, so they are known only once those have handles.

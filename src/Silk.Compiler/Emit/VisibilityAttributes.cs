@@ -5,8 +5,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The visibility of declarations in .NET, where a <c>private</c> top-level one is visible in the whole assembly,
-/// because no visibility is for a file.
+/// The visibility of declarations in .NET. It has none for a file, so a <c>private</c> top-level declaration is visible
+/// in the whole assembly.
 /// </summary>
 internal static class VisibilityAttributes
 {

@@ -5,13 +5,9 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The method beside a function that computes the defaults a call omits. It is not in the callers, so that a changed
-/// default reaches a caller that is not compiled again.
+/// The method beside a function that computes the defaults a call omits. Callers don't contain the defaults, so a
+/// changed one reaches a caller that is not compiled again.
 /// </summary>
-/// <remarks>
-/// It takes the parameters of the function and then an <c>Int</c> for every 32 of them, whose bits say which are omitted.
-/// <c>F$default</c> also calls the function. That of a constructor, or of a method that can be overridden, only computes.
-/// </remarks>
 internal static class DefaultStub
 {
     public const string Suffix = "$default";
@@ -55,6 +51,7 @@ internal static class DefaultStub
             ],
             TypeSymbol.Unit);
 
+    // An 'Int' for every 32 parameters, whose bits say which are omitted.
     private static IEnumerable<EmittedParameter> DefineMasks(int parameterCount)
         => Enumerable.Range(0, MaskCount(parameterCount)).Select(static mask => new EmittedParameter($"$mask{mask}", TypeSymbol.Int));
 

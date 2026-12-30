@@ -8,7 +8,6 @@ namespace Silk.Compiler.Emit;
 /// Copies the signature of a member of another assembly. Only the handles in it change, because the runtime compares
 /// all of it to find the member.
 /// </summary>
-/// <remarks>Only the types that a program can use are expected, because it uses no member with another one.</remarks>
 internal static class SignatureCopier
 {
     /// <param name="translate">Gets the handle that the emitted module has for a type of the other assembly.</param>
