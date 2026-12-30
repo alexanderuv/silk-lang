@@ -7,6 +7,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
+using static Silk.Compiler.Binding.SimilarNameNotes;
 using static Silk.Compiler.Binding.WrittenNames;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
@@ -102,7 +103,7 @@ internal sealed partial class Binder
             return false;
         }
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownTypeLabel, span, NotesOnSimilar(span, name, [type.Name]), name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownTypeLabel, span, NotesOnSimilar(_diagnostics, span, name, [type.Name]), name);
         return false;
     }
 

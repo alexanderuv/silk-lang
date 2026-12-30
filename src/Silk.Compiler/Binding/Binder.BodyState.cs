@@ -96,11 +96,6 @@ internal sealed partial class Binder
         public bool IsTrial => _trial is not null;
 
         /// <summary>
-        /// Gets whether nobody can read what is reported now, because it is about a trial whose errors are not reported.
-        /// </summary>
-        public bool AreErrorsLost => _trial is { AreErrorsLost: true };
-
-        /// <summary>
         /// Gets how many statements and expressions enclose the binding in progress, those outside the body included.
         /// </summary>
         public int NestingDepth { get; private set; } = nestingDepth;
@@ -445,7 +440,7 @@ internal sealed partial class Binder
         private Trial<T> Run<T>(Func<T> bind, bool mayReport = false)
         {
             var around = _trial;
-            var trial = _trial = new OpenTrial(AreErrorsLost || !mayReport);
+            var trial = _trial = new OpenTrial(Diagnostics.AreDiscarded || !mayReport);
             var value = bind();
             _trial = around;
             return new(value, trial.Diagnostics, trial.HasErrorsInArguments);
@@ -461,13 +456,10 @@ internal sealed partial class Binder
         /// <summary>
         /// A trial that is being bound.
         /// </summary>
-        private sealed class OpenTrial(bool areErrorsLost)
+        private sealed class OpenTrial(bool isDiscarded)
         {
-            /// <summary>Gets whether its errors, or those of a trial around it, are not reported.</summary>
-            public bool AreErrorsLost { get; } = areErrorsLost;
-
             /// <summary>Gets where its errors are reported.</summary>
-            public DiagnosticBag Diagnostics { get; } = new();
+            public DiagnosticBag Diagnostics { get; } = new() { AreDiscarded = isDiscarded };
 
             /// <summary>Gets or sets whether an argument in it has an error.</summary>
             public bool HasErrorsInArguments { get; set; }

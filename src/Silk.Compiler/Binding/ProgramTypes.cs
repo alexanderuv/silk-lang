@@ -767,6 +767,31 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
             || Namespace == @namespace
             || (Namespace.StartsWith(@namespace, StringComparison.Ordinal) && Namespace[@namespace.Length] == '.');
 
+    /// <summary>Gets whether the simple name <paramref name="name"/>, which refers to no type, could only mean one that is not public.</summary>
+    public bool IsInternalType(string name)
+        => OpenNamespaces.Any(@namespace => core.References.HasInternalType(@namespace, name));
+
+    /// <summary>Finds which part of a full name is a type that is not public. The name as a whole leads to no type.</summary>
+    public int? FindInternalType(string[] names)
+    {
+        for (var i = 0; i < names.Length; i++)
+        {
+            // There is nothing inside a namespace that does not exist.
+            var @namespace = string.Join('.', names[..i]);
+            if (i > 0 && !HasNamespace(@namespace) && !core.References.HasInternalNamespace(@namespace))
+                return null;
+
+            if (core.References.HasInternalType(@namespace, names[i])
+                && FindType(@namespace, names[i]) is null
+                && !HasNamespace(string.Join('.', names[..(i + 1)])))
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Gets the names of the types and namespaces in <paramref name="namespace"/>, in any order.
     /// </summary>

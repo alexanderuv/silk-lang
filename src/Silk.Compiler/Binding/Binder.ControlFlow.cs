@@ -8,6 +8,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.SimilarNameNotes;
 
 namespace Silk.Compiler.Binding;
 
@@ -555,7 +556,7 @@ internal sealed partial class Binder
             target = context.Loops.FirstOrDefault(loop => loop.Name == name);
             if (target is null)
             {
-                var notes = NotesOnSimilar(labelToken.Span, name, context.Loops.Select(static loop => loop.Name).OfType<string>());
+                var notes = NotesOnSimilar(_diagnostics, labelToken.Span, name, context.Loops.Select(static loop => loop.Name).OfType<string>());
                 _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownLoopLabel, labelToken.Span, notes, name);
             }
         }

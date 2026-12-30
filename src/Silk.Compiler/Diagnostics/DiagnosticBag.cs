@@ -16,6 +16,9 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     /// </summary>
     public bool HasErrors => _diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
 
+    /// <summary>Gets whether nobody reads the messages, only whether there are any. To look for notes would be wasted.</summary>
+    internal bool AreDiscarded { get; init; }
+
     /// <summary>
     /// Gets the number of diagnostics in the bag.
     /// </summary>
