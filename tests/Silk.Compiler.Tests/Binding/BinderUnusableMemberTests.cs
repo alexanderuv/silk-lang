@@ -65,6 +65,8 @@ public sealed class BinderUnusableMemberTests
 
     [Theory]
     [InlineData("Order", "o.Mix", "SILK2084 13:3: 'Order.Mix' is a method and must be called")]
+    [InlineData("Order", "Int.TryParse(\"1\", &o.Mix)", "SILK2084 13:22: 'Order.Mix' is a method and must be called")]
+    [InlineData("HashCode", "o.GetHashCode()", "SILK2077 13:3: 'GetHashCode' is obsolete: HashCode is a mutable struct and should not be compared with other HashCodes. Use ToHashCode to retrieve the computed hash code.")]
     [InlineData("Order", "o.Id()", "SILK2058 13:3: 'Id' is a property of type 'Int' and cannot be called")]
     [InlineData("Order", "o[0]", "SILK2090 13:2: A value of type 'Order' cannot be indexed")]
     [InlineData("System.AppDomain", "o.AssemblyLoad", "SILK2068 13:3: 'AppDomain.AssemblyLoad' needs events, which is not yet supported by the compiler")]

@@ -594,6 +594,12 @@ public sealed class BinderFunctionDeclarationTests
             """, DiagnosticDescriptors.Binder.MainInvalidReturnType, 1, 6);
     }
 
+    [Fact]
+    public void MainInAnotherCase_IsToldItsName()
+        => AssertErrors(
+            "func main() { }",
+            "SILK2004 1:1: Program does not contain a 'Main' function suitable for an entry point\n1:6: 'main' is not the entry point; name it 'Main'");
+
     [Theory]
     [InlineData("func main() { }\nfunc MAIN() { }")]
     [InlineData("class A { func Main() { } }\nclass B { func Main() { } }")]

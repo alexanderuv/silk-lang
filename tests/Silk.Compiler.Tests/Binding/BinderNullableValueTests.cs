@@ -200,6 +200,8 @@ public sealed class BinderNullableValueTests
 
     [Theory]
     [InlineData("-B()", "SILK2021 7:15: Operator '-' cannot be applied to an operand of type 'Bool?'")]
+    [InlineData("N().GetValueOrDefault()", "SILK2065 7:19: The type 'Int' has no member named 'GetValueOrDefault'\n7:15: use 'N() ?? 0'")]
+    [InlineData("N().GetValueOrDefault(3) + 1", "SILK2065 7:19: The type 'Int' has no member named 'GetValueOrDefault'\n7:15: use '(N() ?? 3)'")]
     [InlineData("N() + true", "SILK2020 7:19: Operator '+' cannot be applied to operands of type 'Int?' and 'Bool'")]
     [InlineData("if N() { }", "SILK2029 7:18: A condition must be of type 'Bool', not 'Int?'\n7:18: compare it with 'null', as in 'N() != null'")]
     [InlineData("for i in 0...B() { }", "SILK2037 7:28: The bounds of a range must be integers, not 'Bool?'")]

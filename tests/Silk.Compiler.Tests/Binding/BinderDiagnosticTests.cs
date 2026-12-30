@@ -581,11 +581,12 @@ public sealed class BinderDiagnosticTests
     [Fact]
     public void LocalWithoutTypeOrInitializer_ReportsError()
     {
-        AssertSingleError("""
+        var d = AssertSingleError("""
             func Main() {
                 let x
             }
             """, DiagnosticDescriptors.Binder.MissingVariableType, 2, 9);
+        Assert.Equal("Variable 'x' must have a type annotation or an initializer", d.Message);
     }
 
     // ---- Related: unknown types, missing Main ----

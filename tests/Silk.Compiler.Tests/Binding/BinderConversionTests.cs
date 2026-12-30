@@ -207,6 +207,16 @@ public sealed class BinderConversionTests
             """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 5, 14);
     }
 
+    [Theory]
+    [InlineData("let c: Char = \"a\"", "SILK2009 1:32: Cannot convert type 'String' to 'Char'\n1:32: write 'a' with single quotes")]
+    [InlineData("let c: Char = \"'\"", "SILK2009 1:32: Cannot convert type 'String' to 'Char'\n1:32: write '\\'' with single quotes")]
+    [InlineData("let c: Char = \"\\\\\"", "SILK2009 1:32: Cannot convert type 'String' to 'Char'\n1:32: write '\\\\' with single quotes")]
+    [InlineData("let d: System.Decimal = 1.5", "SILK2009 1:42: Cannot convert type 'Double' to 'Decimal'\n1:42: use 'Decimal(1.5)' to convert it")]
+    [InlineData("let n: Int? = a", "SILK2009 1:32: Cannot convert type 'Any' to 'Int?'\n1:32: use 'as Int?' to convert it")]
+    [InlineData("var n: Long = 0; Int.TryParse(\"1\", &n)", "SILK2094 1:54: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Long'\n1:54: declare 'n' as 'Int'")]
+    public void ValueOfAnotherType_SaysHowToConvertIt(string statement, string error)
+        => AssertErrors($"func F(a: Any) {{ {statement} }}\nfunc Main() {{ }}", error);
+
     [Fact]
     public void LossyCompoundAssignment_ReportsExplicitConversionRequired()
     {

@@ -4,7 +4,6 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// The errors about a value of another type that give no advice how to convert it, because any would be a guess or lead to another error.
-/// The advice of the others is in the catalog of <see cref="HintTests"/>.
 /// </summary>
 public sealed class ConversionAdviceTests
 {

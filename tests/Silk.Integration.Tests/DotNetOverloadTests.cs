@@ -228,6 +228,8 @@ public sealed class DotNetOverloadTests
     [Theory]
     [InlineData("Announcer().HideByStatic(\"s\")", "SILK2072 2:13: 'Announcer.HideByStatic' is static; use it through the type 'Announcer'")]
     [InlineData("Announcer().Unusable(1)", "SILK2068 2:13: 'Announcer.Unusable' needs 'ref' returns, which is not yet supported by the compiler")]
+    [InlineData("var a: Announcer? = null; a.HideByStatic(\"s\")", "SILK2072 2:29: 'Announcer.HideByStatic' is static; use it through the type 'Announcer'")]
+    [InlineData("var a: Announcer? = null; a.Unusable(1)", "SILK2068 2:29: 'Announcer.Unusable' needs 'ref' returns, which is not yet supported by the compiler")]
     [InlineData("TextReading().Read(1, 2)", "SILK2055 2:15: No overload of 'TextReading.Read' accepts these arguments")]
     public void CallThatOnlyAHiddenMemberFits_IsAnError(string call, string expected) => AssertErrors(call, expected);
 

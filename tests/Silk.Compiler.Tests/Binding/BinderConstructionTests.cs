@@ -336,6 +336,12 @@ public sealed class BinderConstructionTests
     public void MistakeWithoutAClearCorrection_GetsNoAdvice(string declaration, string error) => AssertErrors(declaration + "\nfunc Main() { }", error);
 
     [Fact]
+    public void SelfAssignedAfterACallOfAnotherConstructor_IsToldToPassTheValuesThere()
+        => AssertErrors(
+            "struct S(let N: Int) { init() : self(0) { self = S(1) } }\nfunc Main() { }",
+            "SILK2166 1:43: Cannot assign to 'self' during construction; pass the values to 'self(...)' instead");
+
+    [Fact]
     public void ConstructorCalledOutsideAHeader_IsAnErrorAlsoBesideAMethodInitThatFailed()
         => AssertErrors(
             "class C(let A: Int) {\nfunc `init`<T>(n: Int) { }\nfunc F(c: C) { c.init(1); self.init(1) }\ninit(s: String) { Print(s); self.init(1) } }\nfunc Main() { }",
