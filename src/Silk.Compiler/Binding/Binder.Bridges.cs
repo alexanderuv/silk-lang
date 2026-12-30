@@ -215,7 +215,7 @@ internal sealed partial class Binder
         return interfaces.Except(type.AllInterfaces)
             .SelectMany(PublicMembersOf)
             .Where(member => !ImplementedBy(member).Any() && member.DeclarationObstacle is null)
-            .SelectMany(member => FindDefaultApart(interfaces, member) is { } running ? MethodsToMatch(member, running) : [])
+            .SelectMany(member => RunningMembers.FindDefaultApart(interfaces, member) is { } running ? MethodsToMatch(member, running) : [])
             .Where(pair => pair.Implementation is { IsAbstract: false }
                 && pair.Member is MetadataMethod slot
                 && _inherited.HasVirtualMethodLike(type, slot, until: null)

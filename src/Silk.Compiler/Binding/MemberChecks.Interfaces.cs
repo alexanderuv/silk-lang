@@ -235,16 +235,9 @@ internal sealed partial class MemberChecks
     }
 
     /// <summary>
-    /// Finds the abstract members of the interfaces that <paramref name="type"/>, a struct or a class that can be created,
-    /// has and leaves out, and those with a body where an inherited member of the class, which wins over them,
-    /// does not fit. One that an inherited member could implement but for its type is reported here, if no
-    /// member could, and so is one whose implementation needs generic types. One whose name has failed in the type or a supertype
-    /// is not there, unless the type only has to list an interface (see <see cref="FindImplementationIfListed"/>).
+    /// Finds the interface members that a struct or a class that can be created has to implement but does not. One that a member
+    /// could implement but for its type, or that needs generic types, is reported here instead.
     /// </summary>
-    /// <remarks>
-    /// Those of an interface that an abstract class of a Silk library has, but that the program cannot use, are there if that
-    /// class leaves them out.
-    /// </remarks>
     private List<MemberSymbol> FindMissingInterfaceMembers(DeclaredTypeSymbol type)
     {
         // The closest base class that can be created was checked itself. It has every member of its interfaces, or was
@@ -290,13 +283,8 @@ internal sealed partial class MemberChecks
             // Nothing in the program is meant to implement one that only an interface which the type cannot use declares.
             if (!IsKnownTo(type, member))
             {
-                // Only a class of the library can list the interface.
-                if ((KeepsUnfitting(member) ? IsLeftBesideKept(member) : IsLeftToSubclasses(dotNetBase!, member))
-                    && inheritedMembers.FindMatchOfOtherKind(type, member) is null)
-                {
+                if (IsLeftOutByLibrary(member) && inheritedMembers.FindMatchOfOtherKind(type, member) is null)
                     missing.Add(member);
-                }
-
                 continue;
             }
 
@@ -320,14 +308,10 @@ internal sealed partial class MemberChecks
                 continue;
             }
 
-            if (!IsAbstractIn(type, member) && !inheritedMembers.InheritsMemberLike(type, member) && !RunsInDotNetBase(member) || inheritedMembers.IsOnlyInInterface(type, member))
-                continue;
-
-            if (!unfitting.ContainsKey(member)
-                    && (implemented.Contains(member)
-                        || inheritedMembers.IsImplementedByDotNet(type, member) && !IsLeftBesideKept(member) && !DiffersInNothing(member)
-                        || inheritedMembers.FindImplementation(type, member) is not null)
-                || unknown.IsInConflict(type, member)
+            var running = runningMembers.Find(type, member);
+            if (running is RunningMember.Unknown or RunningMember.Default or RunningMember.Several
+                || !unfitting.ContainsKey(member) && (implemented.Contains(member) || running is not RunningMember.None)
+                || running is RunningMember.None { Reason: ReasonNotToRun.KeptInLibrary } && IsReportedOfDotNetClass(member)
                 || HasMatchOfOtherKind(member)
                 || IsReportedForNullInBaseClass(type, member)
                 // Once the base class implements what the member overrides, that may be all that is left to do.
@@ -337,8 +321,9 @@ internal sealed partial class MemberChecks
                 continue;
             }
 
-            var inherited = unfitting.GetValueOrDefault(member) ?? inheritedMembers.FindMemberLike(type, member);
-            if (inheritedMembers.FindFittingMember(type, member) is { } fitting && inheritedMembers.FindMethodThatNeedsGenericTypes(type, member, fitting) is { Obstacle: { } obstacle } method)
+            var none = running as RunningMember.None;
+            var inherited = unfitting.GetValueOrDefault(member) ?? (none is { Reason: not ReasonNotToRun.NotPublic } ? none.Rejected : null);
+            if (none is { Reason: ReasonNotToRun.NeedsGenericTypes, Rejected: { } fitting, Unusable: { Obstacle: { } obstacle } method })
             {
                 Diagnostics.Add(ObstacleError(SpanOfListed(type, OwnerOf(member)), method.DeclaringType, fitting.Name, obstacle));
                 reported.Add(member);
@@ -444,33 +429,21 @@ internal sealed partial class MemberChecks
             return fits ? null : own;
         }
 
-        // .NET takes any 'void' method for the member, but one that returns 'Nothing' counts only as itself.
-        bool DiffersInNothing(MemberSymbol member)
-            => member is MetadataMethod { DeclaringType: var @interface }
-                && dotNetBase?.HasSupertype(@interface) is not true
-                && inheritedMembers.FindMemberLike(type, member) is MetadataMethod own
-                && (memberTypes.TypeOf(own) == TypeSymbol.Nothing) != (memberTypes.TypeOf(member) == TypeSymbol.Nothing);
+        // Only a class of the library can list an interface that the type cannot use.
+        bool IsLeftOutByLibrary(MemberSymbol member)
+        {
+            if (runningMembers.FindKeptInLibrary(type, member) is null)
+                return IsLeftToSubclasses(dotNetBase!, member);
+
+            // The library leaves the member out because what its own base class implements does not fit.
+            return runningMembers.Find(type, member) is RunningMember.None && !IsReportedOfDotNetClass(member);
+        }
 
         bool IsOfDotNetClass(MemberSymbol member) => dotNetMembers.Exists(leftOut => StandsFor(leftOut, member));
 
         bool IsReportedOfDotNetClass(MemberSymbol member) => dotNetMembers.Exists(leftOut => StandsFor(leftOut, member) && inheritedMembers.LacksDotNetMember(type, leftOut));
 
         bool StandsFor(MemberSymbol leftOut, MemberSymbol member) => MemberSignatures.AreLike(member, leftOut) && comparison.SaysAtLeast(leftOut, member);
-
-        // An abstract class of a library can leave a member out because what its own base class implements does not fit. .NET runs
-        // that, unless a class of the program has a member of its own.
-        bool IsLeftBesideKept(MemberSymbol member)
-            => dotNetBase is { IsAbstract: true }
-                && KeepsUnfitting(member)
-                && inheritedMembers.FindImplementation(type, member) is null
-                && !IsReportedOfDotNetClass(member);
-
-        bool KeepsUnfitting(MemberSymbol member) => inheritedMembers.FindKeptImplementations(type, member).Any(own => !inheritedMembers.CanImplement(own, member));
-
-        // The .NET base class implements what the member overrides, possibly with a method that no program can name. That one
-        // runs instead of a default.
-        bool RunsInDotNetBase(MemberSymbol member) => MethodsOf(member).Any(method => method.CalledThrough.Any(overridden
-            => overridden is MetadataMethod dotNet && type.HasDotNetInterface(dotNet.DeclaringType) && inheritedMembers.IsImplementedByDotNet(type, dotNet)));
     }
 
     /// <summary>

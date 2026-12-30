@@ -18,6 +18,7 @@ namespace Silk.Compiler.Binding;
 /// <param name="types">The types of the program, and the names of types.</param>
 /// <param name="unknown">The members that are not known because of an error.</param>
 /// <param name="inheritedMembers">What the types inherit.</param>
+/// <param name="runningMembers">What the types run for the members of their interfaces.</param>
 /// <param name="membersOfTypes">The members of a type by their names.</param>
 /// <param name="memberTypes">The types of the members.</param>
 /// <param name="comparison">Compares what two members say.</param>
@@ -29,6 +30,7 @@ internal sealed partial class MemberChecks(
     ProgramTypes types,
     UnknownMembers unknown,
     InheritedMembers inheritedMembers,
+    RunningMembers runningMembers,
     MembersOfTypes membersOfTypes,
     IMemberTypes memberTypes,
     MemberComparison comparison,

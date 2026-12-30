@@ -594,7 +594,7 @@ internal sealed partial class InheritedMembers
     /// Finds the member that <see cref="FindImplementation"/> does, also one that needs generic types. If the type of that one
     /// is not known because of them, it counts as one that fits.
     /// </summary>
-    public MemberSymbol? FindFittingMember(DeclaredTypeSymbol type, MemberSymbol member)
+    private MemberSymbol? FindFittingMember(DeclaredTypeSymbol type, MemberSymbol member)
         => FindMemberLike(type, member) is { } found && CanImplement(found, member) ? found : null;
 
     /// <summary>

@@ -1,0 +1,123 @@
+using System.Collections.Immutable;
+using Silk.Compiler.References;
+using Silk.Compiler.Symbols;
+using static Silk.Compiler.Binding.InheritedMembers;
+using static Silk.Compiler.Symbols.MemberQuestions;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>Decides which member the objects of a class or struct run for each member of an interface.</summary>
+internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers inherited, IMemberTypes memberTypes)
+{
+    /// <summary>Finds what the objects of <paramref name="type"/> run for <paramref name="member"/>, one of an interface that it has.</summary>
+    public RunningMember Find(DeclaredTypeSymbol type, MemberSymbol member)
+    {
+        if (unknown.IsInConflict(type, member))
+            return new RunningMember.Unknown();
+        if (inherited.FindExplicitImplementation(type, member) is { } @explicit)
+        {
+            if (@explicit.ContainingType is not { IsInterface: true } declaring)
+                return new RunningMember.OfClass(@explicit);
+            if (declaring == type)
+                return new RunningMember.Default(declaring, @explicit);
+            // What the .NET base class implements for an interface of its own comes before every body in an interface.
+            if (inherited.IsKeptByDotNet(type, member))
+                return new RunningMember.FromDotNet();
+            return FindSeveral(type, member) ?? (RunningMember)new RunningMember.Default(declaring, @explicit);
+        }
+
+        if (inherited.FindSettlingInterface(type, member) is { } settling)
+            return new RunningMember.Default(settling, Member: null);
+
+        var like = inherited.FindMemberLike(type, member);
+        var fitting = like is not null && inherited.CanImplement(like, member) ? like : null;
+        var unusable = fitting is null ? null : inherited.FindMethodThatNeedsGenericTypes(type, member, fitting);
+        if (inherited.IsImplementedByDotNet(type, member))
+        {
+            if ((fitting is null || unusable is not null) && FindKeptInLibrary(type, member) is { } kept)
+                return new RunningMember.None(ReasonNotToRun.KeptInLibrary, kept);
+            if (!DiffersInNothing(type, member, like))
+                return new RunningMember.FromDotNet();
+        }
+
+        if (unusable is not null)
+            return new RunningMember.None(ReasonNotToRun.NeedsGenericTypes, like, unusable);
+        if (like is not null)
+            return fitting is not null ? new RunningMember.OfClass(fitting) : new RunningMember.None(ReasonNotToRun.DoesNotFit, like);
+        if (inherited.MembersLike(type, member).Any())
+            return new RunningMember.None(ReasonNotToRun.NotPublic, inherited.FindMemberLikeThatIsNotPublic(type, member));
+        if (RunsWhatItOverrides(type, member))
+            return new RunningMember.None(ReasonNotToRun.KeptByDotNet);
+
+        return (RunningMember?)FindSeveral(type, member) ?? FindDefault(type, member) ?? (RunningMember)new RunningMember.None(ReasonNotToRun.Missing);
+    }
+
+    /// <summary>
+    /// Finds the default for a member among the interfaces of a type. There is none if an override without a body leaves open a member
+    /// that .NET can only implement together with this one.
+    /// </summary>
+    public static MemberSymbol? FindDefaultAmong(ImmutableArray<NamedTypeSymbol> interfaces, MemberSymbol member)
+    {
+        List<MemberSymbol> withoutBody =
+        [
+            .. FindShared(member, interfaces.SelectMany(PublicMembersOf)).Where(static shared => IsAbstract(shared) && ImplementedBy(shared).Any()),
+        ];
+        // One that another interface overrides again takes nothing away.
+        if (withoutBody.Count > 0 && withoutBody.Except(interfaces.SelectMany(MembersOf).SelectMany(ImplementedBy)).Any())
+            return null;
+
+        return FindDefaultApart(interfaces, member);
+    }
+
+    /// <summary>
+    /// Finds the default for a member that a base class of another language can implement apart from others, so only an override of the
+    /// member itself takes it away.
+    /// </summary>
+    public static MemberSymbol? FindDefaultApart(ImmutableArray<NamedTypeSymbol> interfaces, MemberSymbol member)
+    {
+        var overrides = FindClosestOverrides(interfaces, member);
+        return overrides.Exists(IsAbstract) ? null
+            : overrides is [var first, ..] ? first
+            : IsAbstract(member) ? null : member;
+    }
+
+    /// <summary>Finds the first interface of <paramref name="type"/> that gives <paramref name="method"/> a body which no program can name.</summary>
+    public static NamedTypeSymbol? FindInterfaceWithBody(NamedTypeSymbol type, FunctionSymbol method)
+        => method is MetadataMethod dotNet
+            ? OverridesInInterfacesOf(type, dotNet).Find(other => !other.IsAbstract && HasUnnamedOverrides(type, other.Interface)).Interface
+            : null;
+
+    private static RunningMember.Default? FindDefault(DeclaredTypeSymbol type, MemberSymbol member)
+    {
+        if (SlotsOf(member).Select(slot => FindInterfaceWithBody(type, slot)).FirstOrDefault(static declaring => declaring is not null) is { } unnamed)
+            return IsAbstractIn(type, member) ? null : new RunningMember.Default(unnamed, Member: null);
+
+        return FindDefaultAmong([.. type.AllInterfaces], member) is { } running && !(running == member && IsAbstractIn(type, member))
+            ? new RunningMember.Default(running.ContainingType!, running)
+            : null;
+    }
+
+    /// <summary>Finds two overrides that compete, if one is explicit. <see cref="MemberChecks"/> compares implicit ones itself.</summary>
+    private static RunningMember.Several? FindSeveral(DeclaredTypeSymbol type, MemberSymbol member)
+        => FindClosestOverrides(type.AllInterfaces, member) is [var first, .., var second] overrides && overrides.Exists(IsExplicit)
+            ? new RunningMember.Several(first, second)
+            : null;
+
+    /// <summary>Finds the member that an abstract .NET base class keeps for <paramref name="member"/>, although it does not fit.</summary>
+    public MemberSymbol? FindKeptInLibrary(DeclaredTypeSymbol type, MemberSymbol member)
+        => type is ClassSymbol { DotNetBaseClass.IsAbstract: true }
+            ? inherited.FindKeptImplementations(type, member).FirstOrDefault(own => !inherited.CanImplement(own, member))
+            : null;
+
+    /// <summary>.NET takes any <c>void</c> method for one that returns nothing, but in Silk <c>Nothing</c> counts only as itself.</summary>
+    private bool DiffersInNothing(DeclaredTypeSymbol type, MemberSymbol member, MemberSymbol? like)
+        => member is MetadataMethod { DeclaringType: var @interface }
+            && !type.HasDotNetInterface(@interface)
+            && like is MetadataMethod
+            && (memberTypes.TypeOf(like) == TypeSymbol.Nothing) != (memberTypes.TypeOf(member) == TypeSymbol.Nothing);
+
+    /// <summary>Gets whether the .NET base class implements what <paramref name="member"/> overrides.</summary>
+    private bool RunsWhatItOverrides(DeclaredTypeSymbol type, MemberSymbol member)
+        => MethodsOf(member).Any(method => method.CalledThrough.Any(overridden
+            => overridden is MetadataMethod dotNet && type.HasDotNetInterface(dotNet.DeclaringType) && inherited.IsImplementedByDotNet(type, dotNet)));
+}

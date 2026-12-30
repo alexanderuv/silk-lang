@@ -449,7 +449,7 @@ internal sealed partial class InheritedMembers
     /// declare itself, whether it fits or not: it inherits one from its base classes, or the compiler generates one. An
     /// interface never does.
     /// </summary>
-    public bool InheritsMemberLike(DeclaredTypeSymbol type, MemberSymbol member)
+    private bool InheritsMemberLike(DeclaredTypeSymbol type, MemberSymbol member)
         => member is FunctionSymbol method
             ? type.FindGeneratedMethods(method.Name).Concat(InheritedMethodsOf(type, method.Name)).Any(inherited => CanBeLike(inherited, method, type))
             : PropertiesToInheritOf(type, member.Name).Any();

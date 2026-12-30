@@ -56,7 +56,7 @@ internal sealed partial class InheritedMembers
             return slot.IsAbstract ? null : new InterfaceDefault(declaring, Body: null);
 
         ImmutableArray<NamedTypeSymbol> interfaces = [.. type.InterfacesOfDotNetBase.Union(type.AllInterfaces)];
-        var running = type.AllInterfaces.Contains(declaring) ? FindDefaultAmong(interfaces, member) : FindDefaultApart(interfaces, member);
+        var running = type.AllInterfaces.Contains(declaring) ? RunningMembers.FindDefaultAmong(interfaces, member) : RunningMembers.FindDefaultApart(interfaces, member);
         if (running is null
             || MethodsToMatch(member, running).FirstOrDefault(pair => pair.Member == slot).Implementation is not { } body)
             return null;
@@ -268,7 +268,7 @@ internal sealed partial class InheritedMembers
     public MemberSymbol? FindRunning(DeclaredTypeSymbol type, MemberSymbol member)
         => FindExplicitImplementation(type, member)
             ?? FindImplementation(type, member)
-            ?? FindDefaultAmong([.. type.AllInterfaces], member);
+            ?? RunningMembers.FindDefaultAmong([.. type.AllInterfaces], member);
 
     /// <summary>
     /// Gets whether <paramref name="own"/>, a method or accessor of <paramref name="type"/> or a base class, is
