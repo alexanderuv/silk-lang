@@ -12,10 +12,8 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Binds <c>a ?? b</c>, whose operands unify as the branches of a conditional do, with the left one as the value that it
-    /// is when it is not null. An expected type applies to both. An operand beside a string becomes text, unless
-    /// another type is expected. For <c>Print</c> they need no common type, as the
-    /// branches of a conditional do not.
+    /// Binds <c>a ?? b</c>, whose operands get a common type as the branches of a conditional do. An operand beside a string becomes
+    /// text, unless another type is expected.
     /// </summary>
     private FlexibleValue BindCoalesce(BinaryExpression syntax, BindingContext context, ExpressionUse use)
     {
@@ -28,13 +26,7 @@ internal sealed partial class Binder
         RecordCoalesce(syntax, left, right, context);
 
         if (left.Type != TypeSymbol.Error && right.Type != TypeSymbol.Error && !CheckCoalescedOperands(syntax, left, right))
-        {
-            // What the conditionals in the operands do still counts, but not whether their branches convert.
-            var count = _diagnostics.Count;
-            _ = (Settle(left), Settle(right));
-            _diagnostics.Truncate(count);
             return new SettledValue(new BoundErrorExpression(syntax));
-        }
 
         var present = new PresentValue(left);
         var text = FindTextType(present, right, use);
