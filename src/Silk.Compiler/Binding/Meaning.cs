@@ -88,6 +88,9 @@ internal sealed record NamedType(TypeSymbol Type, MetadataTypeSymbol? Definition
     /// <summary>Gets the name with the namespace and the types around it.</summary>
     public string FullName => (Definition ?? Type as NamedTypeSymbol)?.FullName ?? Name;
 
+    /// <summary>Gets whether nothing is a value of the type, so that a test cannot look for one.</summary>
+    public bool IsWithoutValues => Type == TypeSymbol.Unit || Type == TypeSymbol.Nothing || Definition is { Kind: MetadataTypeKind.StaticClass };
+
     /// <summary>
     /// Gets whether the members of the type are used on <c>super</c>: the type is the base class of the one that the
     /// code is in.

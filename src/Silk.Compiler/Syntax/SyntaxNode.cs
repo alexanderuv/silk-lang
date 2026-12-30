@@ -35,4 +35,6 @@ internal abstract class SyntaxNode
     /// </summary>
     public string DescriptionWithArticle =>
         $"{(Description.AsSpan().TrimStart('\'')[0] is 'a' or 'e' or 'i' or 'o' ? "an" : "a")} {Description}";
+
+    public string DescriptionAtStart => $"{char.ToUpperInvariant(DescriptionWithArticle[0])}{DescriptionWithArticle.AsSpan(1)}";
 }

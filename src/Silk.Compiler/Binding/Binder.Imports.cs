@@ -4,6 +4,7 @@ using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.UnusableMembers;
 using static Silk.Compiler.Binding.WrittenNames;
 
 namespace Silk.Compiler.Binding;
@@ -95,9 +96,9 @@ internal sealed partial class Binder
             if (member is not null)
                 known++;
         }
-        else if (type is null && FindInternalType(names) is { } index)
+        else if (type is null && _types.FindInternalType(names) is { } index)
         {
-            ReportInternalType(parts[index].Span, names[index]);
+            _diagnostics.Add(InternalTypeError(parts[index].Span, names[index]));
             return;
         }
 

@@ -7,6 +7,8 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.SimilarNameNotes;
+using static Silk.Compiler.Binding.UnusableMembers;
 using static Silk.Compiler.Binding.WrittenNames;
 
 namespace Silk.Compiler.Binding;
@@ -156,7 +158,7 @@ internal sealed partial class Binder
         if (isNamespace)
             return new NamespaceMeaning(name);
 
-        return value is null && !IsInternalType(name) && _core.References.HasInternalNamespace(name)
+        return value is null && !_types.IsInternalType(name) && _core.References.HasInternalNamespace(name)
             ? new NamespaceMeaning(name) { ReportUndefined = () => BindIdentifierExpression(syntax, context) }
             : ReadValue(syntax, context);
     }
@@ -308,7 +310,7 @@ internal sealed partial class Binder
             @namespace.Name,
             syntax.Name));
         if (_core.References.HasInternalType(@namespace.Name, syntax.Name))
-            ReportInternalType(syntax.MemberName.Span, syntax.Name);
+            _diagnostics.Add(InternalTypeError(syntax.MemberName.Span, syntax.Name));
         else if (memberName is not null && syntax.TypeArguments is null && _core.References.HasInternalNamespace(fullName))
             return new NamespaceMeaning(fullName) { ReportUndefined = reportUndefined };
         else
@@ -317,16 +319,9 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that the simple name <paramref name="name"/> means nothing in an expression, which
-    /// <paramref name="undefined"/> says of a name, or that it is that of a type or, in a class or
-    /// struct, of an inherited member that it cannot use. Nothing is reported in a class
-    /// or struct that may inherit a member of the name.
+    /// Reports that a simple name means nothing in an expression, or why what it means cannot be used. Nothing is reported if
+    /// the type may inherit a member with that name.
     /// </summary>
-    /// <param name="undefined">What to report of a name that means nothing.</param>
-    /// <param name="syntax">The expression that the name is.</param>
-    /// <param name="span">Where the name is.</param>
-    /// <param name="name">The name.</param>
-    /// <param name="context">The context of the expression.</param>
     private void ReportUndefinedName(DiagnosticDescriptor undefined, Expression syntax, TextSpan span, string name, BindingContext context)
     {
         if (_unknownMembers.MayInherit(name, context))
@@ -339,24 +334,15 @@ internal sealed partial class Binder
             return;
         }
 
-        if (IsInternalType(name))
-            ReportInternalType(span, name);
+        if (_types.IsInternalType(name))
+            _diagnostics.Add(InternalTypeError(span, name));
         else
             _diagnostics.Report(undefined, span, NotesOnSimilarName(name, span, context), name);
     }
 
-    /// <summary>
-    /// Gets the note of an error about <paramref name="written"/>, a name at <paramref name="span"/> that means nothing: which similar one of
-    /// <paramref name="names"/> may be meant. It is one that <paramref name="isFound"/>, the lookup that did not find the written one, finds or
-    /// answers with unknown. There is none if two are equally close, and none where nobody can read it.
-    /// </summary>
-    private ImmutableArray<DiagnosticNote> NotesOnSimilar(TextSpan span, string written, IEnumerable<string> names, Func<string, bool>? isFound = null)
-        => !_body.AreErrorsLost && SimilarName.Find(written, names, isFound ?? (static _ => true)) is { } similar
-            ? [new(span, $"Did you mean '{TokenSpelling.InCode(similar)}'?")]
-            : [];
-
     private ImmutableArray<DiagnosticNote> NotesOnSimilarName(string written, TextSpan span, BindingContext context)
         => NotesOnSimilar(
+            _diagnostics,
             span,
             written,
             context.Scope.NamesOfValues.Concat(context.EnclosingType is { } type ? _members.NamesOf(NamedTypeOf(type)) : []).Concat(NamesOfTypesIn(context.Scope)),
@@ -373,7 +359,7 @@ internal sealed partial class Binder
         var names = missing.Types is [.., var outer] ? _members.NamesOf(outer)
             : at == 0 ? NamesOfTypesIn(scope)
             : _types.NamesIn(string.Join('.', parts[..at]));
-        return NotesOnSimilar(written[at].Span, parts[at], names, LeadsFurther);
+        return NotesOnSimilar(_diagnostics, written[at].Span, parts[at], names, LeadsFurther);
 
         bool LeadsFurther(string name)
         {
@@ -386,6 +372,7 @@ internal sealed partial class Binder
 
     private ImmutableArray<DiagnosticNote> NotesOnSimilarIn(string @namespace, TextSpan span, string written)
         => NotesOnSimilar(
+            _diagnostics,
             span,
             written,
             _types.NamesIn(@namespace),
@@ -408,43 +395,6 @@ internal sealed partial class Binder
         return reasons.Count == 0
             ? _unknownMembers.MayInherit(syntax.Name, context)
             : reasons.Any(static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UndefinedIdentifier);
-    }
-
-    private void ReportInternalType(TextSpan span, string name)
-        => _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, "internal");
-
-    /// <summary>
-    /// Gets whether a type that is not public is all that the simple name <paramref name="name"/>,
-    /// which refers to no type, could mean: one in the namespace of the file, in an imported one, or
-    /// in <c>System</c>.
-    /// </summary>
-    private bool IsInternalType(string name)
-        => _types.OpenNamespaces.Any(@namespace => _core.References.HasInternalType(@namespace, name));
-
-    /// <summary>
-    /// Finds the first of <paramref name="names"/>, a full name that leads to no type, that names
-    /// a type that is not public in the namespace before it, and nothing that a program can name.
-    /// </summary>
-    /// <param name="names">The names, outermost first.</param>
-    /// <returns>The index of the name, or <see langword="null"/> if there is none.</returns>
-    private int? FindInternalType(string[] names)
-    {
-        for (var i = 0; i < names.Length; i++)
-        {
-            // There is nothing inside a namespace that does not exist.
-            var @namespace = string.Join('.', names[..i]);
-            if (i > 0 && !_types.HasNamespace(@namespace) && !_core.References.HasInternalNamespace(@namespace))
-                return null;
-
-            if (_core.References.HasInternalType(@namespace, names[i])
-                && _types.FindType(@namespace, names[i]) is null
-                && !_types.HasNamespace(string.Join('.', names[..(i + 1)])))
-            {
-                return i;
-            }
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -603,7 +553,7 @@ internal sealed partial class Binder
     {
         string[] parts = [.. names.Select(static name => name.Text)];
         var (types, next, isFirstMissing, hidden, isGeneric) = missing;
-        if (testOperator is not null && types is [.., var target] && !IsWithoutValues(target) && _members.HasMemberOfObject(target, parts[next], scope))
+        if (testOperator is not null && types is [.., var target] && !target.IsWithoutValues && _members.HasMemberOfObject(target, parts[next], scope))
         {
             var type = string.Join('.', parts[..next]);
             var (cast, access) = testOperator == "as?" ? ("as?", "?.") : ("as", ".");
@@ -621,21 +571,11 @@ internal sealed partial class Binder
             _diagnostics.Add(InaccessibleError(names[next].Span, parts[next], hidden, new UseSite(scope, Receiver: null)));
         else if (isGeneric && next == parts.Length - 1)
             ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
-        else if ((isFirstMissing && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } index)
-            ReportInternalType(names[index].Name.Span, parts[index]);
+        else if ((isFirstMissing && _types.IsInternalType(parts[0]) ? 0 : _types.FindInternalType(parts)) is { } index)
+            _diagnostics.Add(InternalTypeError(names[index].Name.Span, parts[index]));
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, NotesOnSimilarType(missing, syntax, names, scope), string.Join('.', parts));
     }
-
-    /// <summary>
-    /// Describes a type that no value can have because of <paramref name="obstacle"/>, as the
-    /// subject of an error.
-    /// </summary>
-    private static string DescribeType(MemberObstacle obstacle)
-        => obstacle == MemberObstacle.GenericTypes ? "A generic type"
-            : obstacle == MemberObstacle.Delegates ? "A delegate type"
-            : obstacle == MemberObstacle.RefStructs ? "A 'ref struct' type"
-            : "A type that uses a feature this compiler does not know";
 
     /// <summary>
     /// Reports what <paramref name="type"/>, named at <paramref name="name"/>, tells a program
@@ -647,29 +587,9 @@ internal sealed partial class Binder
         return type;
     }
 
-    /// <summary>
-    /// Reports <paramref name="notices"/> of the type or member <paramref name="name"/>, used at
-    /// <paramref name="span"/>.
-    /// </summary>
     private void ReportUsageNotices(IEnumerable<UsageNotice> notices, TextSpan span, string name)
     {
         foreach (var notice in notices)
-        {
-            switch (notice.Kind)
-            {
-                case UsageNoticeKind.Obsolete or UsageNoticeKind.ObsoleteAsError:
-                    _diagnostics.Report(
-                        notice.Kind == UsageNoticeKind.Obsolete ? DiagnosticDescriptors.Binder.Obsolete : DiagnosticDescriptors.Binder.ObsoleteAsError,
-                        span,
-                        name,
-                        string.IsNullOrEmpty(notice.Text) ? "" : $": {notice.Text}");
-                    break;
-                case UsageNoticeKind.Experimental:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.Experimental, span, name, notice.Text ?? "");
-                    break;
-                default:
-                    throw new UnreachableException($"Unexpected notice '{notice.Kind}'.");
-            }
-        }
+            _diagnostics.Add(notice.DiagnosticAt(span, name));
     }
 }

@@ -1,8 +1,7 @@
-using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.UnusableMembers;
 using static Silk.Compiler.Binding.WrittenNames;
 
 namespace Silk.Compiler.Binding;
@@ -35,21 +34,4 @@ internal sealed partial class Binder
         // An import takes only the full name.
         => _diagnostics.Add(AmbiguousStaticError(
             nested.Definition!.Name, span, nested.Definition.DeclaringType!, other, type => isImport ? type.FullName : FindNameIn(_types, type.SilkType, scope, HiddenNamesAt(expression))));
-
-    /// <summary>
-    /// Gets the error that <paramref name="name"/>, used at <paramref name="span"/>, can mean a member or type of <paramref name="first"/> or of
-    /// <paramref name="second"/>. <paramref name="findName"/> finds the name that leads to each of them there.
-    /// </summary>
-    private static Diagnostic AmbiguousStaticError(string name, TextSpan span, NamedTypeSymbol first, NamedTypeSymbol second, Func<NamedTypeSymbol, string?> findName)
-    {
-        var (firstName, secondName) = (findName(first), findName(second));
-        return new(
-            DiagnosticDescriptors.Binder.AmbiguousStaticMember,
-            span,
-            notes: [],
-            name,
-            TokenSpelling.InCode(firstName ?? first.FullName),
-            TokenSpelling.InCode(secondName ?? second.FullName),
-            firstName is null || secondName is null ? "" : "; use it through one of these interfaces");
-    }
 }

@@ -1,3 +1,4 @@
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Syntax;
 
 namespace Silk.Compiler.Binding;
@@ -36,6 +37,17 @@ internal sealed class UnknownUses
         if (_unknown.GetViewBetween(start, Math.Max(start, end - 1)).FirstOrDefault(-1) < 0)
             _starts.Add(start);
         _unknown.Add(start);
+    }
+
+    /// <summary>
+    /// Adds <paramref name="code"/>, whose type is not known. An error in it that is among <paramref name="diagnostics"/> explains that.
+    /// </summary>
+    public void Add(SyntaxNode code, DiagnosticBag diagnostics)
+    {
+        if (diagnostics.HasErrorsAfter(0, code.Span))
+            AddExplained(code);
+        else
+            Add(code);
     }
 
     /// <summary>

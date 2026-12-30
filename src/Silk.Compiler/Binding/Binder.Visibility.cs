@@ -66,19 +66,6 @@ internal sealed partial class Binder
         }
     }
 
-    /// <summary>
-    /// Gets the error that the code at <paramref name="site"/> cannot use the member <paramref name="name"/>, named at
-    /// <paramref name="span"/>, which <paramref name="member"/> describes.
-    /// </summary>
-    private static Diagnostic InaccessibleError(TextSpan span, string name, HiddenMember member, UseSite site)
-    {
-        if (FindClassOfReceiver(member, site) is not { } needed)
-            return new(DiagnosticDescriptors.Binder.InaccessibleMember, span, notes: [], name, member.Visibility);
-
-        var (declaring, @class) = TypeNames.Of(member.Declaring, needed);
-        return new(DiagnosticDescriptors.Binder.ProtectedMemberOfOtherReceiver, span, notes: [], declaring, name, @class);
-    }
-
     private void ReportInaccessible(TextSpan span, string name, Visibility visibility)
         => _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility.Keyword);
 }

@@ -12,6 +12,7 @@ using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
+using static Silk.Compiler.Binding.SimilarNameNotes;
 using static Silk.Compiler.Binding.VisibilityChecks;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
@@ -483,7 +484,7 @@ internal sealed partial class Binder : IMemberCheckContext
                 return BindType(typeSyntax.WithoutParentheses(), scope);
 
             default:
-                ReportUnsupported(typeSyntax.Span, Capitalize(typeSyntax.DescriptionWithArticle));
+                ReportUnsupported(typeSyntax.Span, typeSyntax.DescriptionAtStart);
                 return TypeSymbol.Error;
         }
     }
@@ -1091,10 +1092,10 @@ internal sealed partial class Binder : IMemberCheckContext
             return;
 
         var isLocal = context is not null && syntax is IdentifierExpression name && LookUpValue(name, context) is MemberLookup.Found { Member: VariableSymbol };
-        if (isLocal || _diagnostics.HasErrorsAfter(0, syntax.Span))
+        if (isLocal)
             _unknownUses.AddExplained(syntax);
         else
-            _unknownUses.Add(syntax);
+            _unknownUses.Add(syntax, _diagnostics);
     }
 
     /// <summary>
@@ -1128,11 +1129,8 @@ internal sealed partial class Binder : IMemberCheckContext
 
     private BoundExpression BindUnsupportedExpression(Expression syntax)
     {
-        // Without this diagnostic, the emitter would happily produce IL for the
-        // BoundErrorExpression and the resulting assembly would fail CLR
-        // verification at runtime. Reporting here turns it into a clean compile
-        // error until the binder grows real support for the expression kind.
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedExpression, syntax.Span, Capitalize(syntax.DescriptionWithArticle));
+        // Without this error, the emitter would produce IL that fails verification.
+        _diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedExpression, syntax.Span, syntax.DescriptionAtStart);
         return new BoundErrorExpression(syntax);
     }
 
@@ -2037,7 +2035,7 @@ internal sealed partial class Binder : IMemberCheckContext
                 case ArgumentMappingErrorKind.UnknownName:
                     var named = arguments[error.ArgumentIndex];
                     var (at, written) = (named.Name?.Span ?? named.Span, names[error.ArgumentIndex] ?? "");
-                    var notes = NotesOnSimilar(at, written, function.Parameters.Select(static parameter => parameter.Name));
+                    var notes = NotesOnSimilar(_diagnostics, at, written, function.Parameters.Select(static parameter => parameter.Name));
                     _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownArgumentName, at, notes, function.DisplayName, written);
                     break;
                 case ArgumentMappingErrorKind.ParameterAlreadyGiven:
@@ -2173,12 +2171,6 @@ internal sealed partial class Binder : IMemberCheckContext
     {
         _diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, span, what);
     }
-
-    /// <summary>
-    /// Upper-cases the first letter of <paramref name="text"/> so a phrase can open a message.
-    /// </summary>
-    private static string Capitalize(string text) =>
-        $"{char.ToUpperInvariant(text[0])}{text.AsSpan(1)}";
 }
 
 /// <summary>

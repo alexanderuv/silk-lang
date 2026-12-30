@@ -7,6 +7,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.SimilarNameNotes;
 using static Silk.Compiler.Binding.UnusableMembers;
 using static Silk.Compiler.Binding.VisibilityRules;
 using static Silk.Compiler.Binding.WrittenNames;
@@ -718,6 +719,7 @@ internal sealed partial class Binder
         // A smart cast has the members of several types.
         NamedType[] types = [type, .. type.Receiver is { } receiver ? AsEachType(receiver).Skip(1).Select(typed => NamedTypeOf(typed.Type.NonNullable)) : []];
         var notes = NotesOnSimilar(
+            _diagnostics,
             span,
             name,
             types.Append(type.NamedByValue ?? type).SelectMany(_members.NamesOf),

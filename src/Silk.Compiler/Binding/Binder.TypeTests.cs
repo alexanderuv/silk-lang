@@ -1,6 +1,5 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
-using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -170,7 +169,7 @@ internal sealed partial class Binder
             return BindType(syntax, scope);
 
         var types = FindNamedTypes(syntax, names, scope, @operator);
-        if (types is [.., var type] && IsWithoutValues(type))
+        if (types is [.., var type] && type.IsWithoutValues)
         {
             // 'Unit' and 'Nothing' cannot be nullable anywhere.
             if (nullable is not null && (type.Type == TypeSymbol.Unit || type.Type == TypeSymbol.Nothing))
@@ -182,12 +181,6 @@ internal sealed partial class Binder
 
         return UseNamedType(syntax, names, types);
     }
-
-    /// <summary>
-    /// Gets whether nothing is a value of <paramref name="type"/> that a test could look for.
-    /// </summary>
-    private static bool IsWithoutValues(NamedType type)
-        => type.Type == TypeSymbol.Unit || type.Type == TypeSymbol.Nothing || type.Definition is { Kind: MetadataTypeKind.StaticClass };
 
     /// <summary>
     /// Checks for each type of <paramref name="value"/> what <see cref="CheckMayBe(BoundExpression, TypeSymbol, TypeSymbol, TextSpan)"/> does.
