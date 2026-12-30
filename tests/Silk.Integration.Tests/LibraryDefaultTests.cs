@@ -273,6 +273,10 @@ public sealed class LibraryDefaultTests
         "SILK2315 1:27: 'E' implements 'A.P' only for 'A'; convert it to 'A' first",
         "SILK2315 1:35: 'S' implements 'A.F' only for 'A'; convert it to 'A' first")]
     [InlineData(
+        "func Use(b: Both) { b.F(); b.P }",
+        "SILK2315 1:23: 'Both' implements 'F' only for 'A' and 'V'; convert it to 'A' or 'V' first",
+        "SILK2315 1:30: 'Both' implements 'P' only for 'A' and 'V'; convert it to 'A' or 'V' first")]
+    [InlineData(
         "class X : E() { func Use() { F(); super.F(); self.P } }",
         "SILK2315 1:30: 'E' implements 'A.F' only for 'A'; convert 'self' to 'A' first",
         "SILK2315 1:41: 'E' implements 'A.F' only for 'A'; convert 'self' to 'A' first",
@@ -294,6 +298,8 @@ public sealed class LibraryDefaultTests
             public open class K : A
             public open class E : A { override func A.F() = 4; override let A.P: Int = 5 }
             public struct S(let N: Int) : A { override func A.F() = 6 }
+            public interface V { func F(): Int; let P: Int }
+            public class Both : A, V { override func A.F() = 4; override func V.F() = 6; override let A.P: Int = 5; override let V.P: Int = 7 }
             public interface One { let Same: One }
             public interface Other { let Same: Other }
             public abstract class Two : One, Other
