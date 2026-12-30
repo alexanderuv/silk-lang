@@ -8,7 +8,9 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.VisibilityChecks;
 using static Silk.Compiler.Binding.WrittenNames;
+using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -81,7 +83,7 @@ internal sealed partial class Binder
         if (isInInterface)
             CheckInterfaceProperty(syntax, property, fieldInGetter.UsedAt ?? fieldInSetter.UsedAt);
         // What the setter of an override overrides is not known yet (see BindPropertyOverride).
-        else if (explicitTarget is null && !property.IsOverride && CheckSetterVisibility(property) && overridable is not null)
+        else if (explicitTarget is null && !property.IsOverride && CheckSetterVisibility(_diagnostics, property) && overridable is not null)
             CheckSetterIsNotPrivate(property, overridable);
 
         // What a declared 'field' would have been meant for is not known, nor is whether a property that only
@@ -165,7 +167,7 @@ internal sealed partial class Binder
         DeclareIfTypeUnknown(property);
         // An override has the visibility of what it overrides, which is not known yet (see BindPropertyOverride).
         if (!property.IsOverride)
-            CheckWrittenType(property);
+            CheckWrittenType(_diagnostics, _unknownMembers, property);
         return property;
     }
 
@@ -443,7 +445,7 @@ internal sealed partial class Binder
                 return TypeSymbol.Error;
             }
 
-            CheckShownType(diagnostics, property.Name, KnownVisibilityOf(property), property.DeclaringType, value.Type, property.DeclaredAt);
+            CheckShownType(diagnostics, property.Name, KnownVisibilityOf(_unknownMembers, property), property.DeclaringType, value.Type, property.DeclaredAt);
             return FitsOverridden(property, value.Type, diagnostics) ? value.Type : TypeSymbol.Error;
         }
     }
@@ -471,9 +473,6 @@ internal sealed partial class Binder
             return value;
         });
     }
-
-    private static PropertyDeclaration DeclarationOf(PropertySymbol property)
-        => property.Declaration ?? throw new UnreachableException($"Property '{property.Name}' is a constructor parameter.");
 
     /// <summary>
     /// Binds the accessors that the program writes for the properties of <paramref name="type"/>, or for

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.References;
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 
@@ -331,4 +332,21 @@ internal static class MemberQuestions
 
         return shared.DrainToImmutable();
     }
+
+    /// <summary>
+    /// Gets the declaration of <paramref name="symbol"/>, a function that the program declares.
+    /// </summary>
+    public static FunctionDeclaration DeclarationOf(FunctionSymbol symbol)
+        => symbol.Declaration ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
+
+    /// <summary>
+    /// Gets the declaration of <paramref name="property"/>, which the program declares.
+    /// </summary>
+    public static PropertyDeclaration DeclarationOf(PropertySymbol property)
+        => property.Declaration ?? throw new UnreachableException($"Property '{property.Name}' is a constructor parameter.");
+
+    /// <summary>
+    /// Gets whether <paramref name="function"/> has a body in braces and no return type, so that it returns nothing.
+    /// </summary>
+    public static bool LacksReturnType(FunctionSymbol function) => function.Declaration is { ReturnType: null, Body: BlockFunctionBody };
 }

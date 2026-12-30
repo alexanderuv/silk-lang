@@ -232,5 +232,5 @@ internal sealed partial class Binder
     /// Gets whether an example can have <paramref name="target"/>, that of an assignment, twice: it is on one line and has no effect.
     /// </summary>
     private bool CanRepeat(Expression target)
-        => !IsOnSeveralLines(target) && !Contains(target, static part => part is CallExpression || part is UnaryExpression unary && IsIncrement(unary));
+        => !IsOnSeveralLines(target) && !target.Contains(static part => part is CallExpression || part is UnaryExpression unary && IsIncrement(unary));
 }

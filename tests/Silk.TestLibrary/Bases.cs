@@ -670,6 +670,22 @@ public class Garage(string name) : Workshop(name)
     public override int Fee { protected get => base.Fee + 1; set => base.Fee = value; }
 }
 
+/// <summary>A class with arrays of a struct that only subclasses can use.</summary>
+public class Dresser
+{
+    /// <summary>Can be used only by subclasses.</summary>
+    protected struct Drawer;
+
+    /// <summary>Returns drawers.</summary>
+    protected Drawer[] Drawers() => [new()];
+
+    /// <summary>Returns drawers, some of which are missing.</summary>
+    protected Drawer?[] DrawersOrNull() => [new(), null];
+
+    /// <summary>Returns rows of drawers, some of which are missing.</summary>
+    protected Drawer?[][] RowsOrNull() => [[new(), null]];
+}
+
 /// <summary>A class whose indexers only its own assembly can use.</summary>
 public class Locker
 {

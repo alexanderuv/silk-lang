@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
 
@@ -65,7 +64,7 @@ internal sealed partial class Binder
     {
         return (warning.Descriptor == DiagnosticDescriptors.Binder.UnneededNullOperator || warning.Descriptor == DiagnosticDescriptors.Binder.NullComparisonAlwaysSame
                 || warning.Descriptor == DiagnosticDescriptors.Binder.TypeTestAlwaysSame)
-            && Contains(syntax.Right, part => part switch
+            && syntax.Right.Contains(part => part switch
             {
                 // A comparison is reported as a whole, and any other operator, which follows its operand, alone.
                 BinaryExpression comparison when comparison.Span == warning.Span => MayBeNull(comparison.Left) || MayBeNull(comparison.Right),
@@ -75,6 +74,6 @@ internal sealed partial class Binder
             });
 
         bool MayBeNull(Expression operand)
-            => IsWrittenLike(operand, syntax.Left) || Contains(syntax.Left, part => PartsOfSafeCall(part) is var (target, _) && IsWrittenLike(operand, target));
+            => IsWrittenLike(operand, syntax.Left) || syntax.Left.Contains(part => PartsOfSafeCall(part) is var (target, _) && IsWrittenLike(operand, target));
     }
 }

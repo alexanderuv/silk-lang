@@ -1,8 +1,12 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Statements;
 using static Silk.Compiler.Binding.MemberNames;
+using static Silk.Compiler.Binding.VisibilityChecks;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
@@ -27,8 +31,8 @@ internal sealed partial class Binder
         if (!property.IsOverride)
             return isValid;
 
-        CheckWrittenType(property);
-        if (!CheckSetterVisibility(property))
+        CheckWrittenType(_diagnostics, _unknownMembers, property);
+        if (!CheckSetterVisibility(_diagnostics, property))
             return false;
 
         ValueMemberSymbol[] inherited = overridden is null ? [.. property.Implemented] : [overridden, .. property.Implemented];
@@ -177,5 +181,23 @@ internal sealed partial class Binder
         var (missing, given) = member is PropertySymbol { IsMutable: false } ? ("be declared with 'var'", "a setter") : ("have a setter", "one");
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.OverrideWithoutSetter, DeclaredAtOf(member)!.Value, NotesAt(overridden, type), overridden.Name, missing, OwnerNameOf(overridden, type), given);
+    }
+
+    /// <summary>
+    /// Gets whether a constructor or an <c>init</c> block of <paramref name="type"/> assigns
+    /// <paramref name="name"/>, alone or after <c>self.</c>. A compound assignment reads it first, so it
+    /// does not give it its first value.
+    /// </summary>
+    private static bool MayAssignInConstruction(DeclaredTypeSymbol type, string name)
+    {
+        return type.Declaration.Members.Any(member
+            => member is ConstructorDeclaration or InitializerBlock && member.Contains(IsAssignment));
+
+        bool IsAssignment(SyntaxNode syntax) => syntax is AssignmentStatement { Kind: AssignmentOperatorKind.Assign, Target: var assigned } && assigned switch
+        {
+            IdentifierExpression identifier => identifier.Name == name,
+            MemberAccessExpression { Name: var member, Target: var target } => member == name && WithoutParentheses(target) is SelfExpression,
+            _ => false,
+        };
     }
 }

@@ -8,6 +8,8 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.VisibilityChecks;
+using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -28,7 +30,7 @@ internal sealed partial class Binder
         CheckModifiers(syntax.Modifiers, ModifierTarget.Constructor, type);
         var parameters = BindParameters(syntax.Parameters, _types.BodyOf(type));
         var constructor = new ConstructorSymbol(type, parameters, [.. parameters.Select(static _ => (PropertySymbol?)null)], syntax);
-        CheckShownTypes(constructor, syntax.Modifiers, syntax.Parameters.Select(static parameter => parameter.Type), returnType: null);
+        CheckShownTypes(_diagnostics, _unknownMembers, constructor, syntax.Modifiers, syntax.Parameters.Select(static parameter => parameter.Type), returnType: null);
         if (FindDuplicate(constructor) is { } earlier)
         {
             ReportDuplicateOverload(constructor, earlier);
@@ -49,7 +51,7 @@ internal sealed partial class Binder
         if (type.PrimaryConstructor is null
             || syntax.Call is not null
             || _broken.Contains(syntax.Body)
-            || Contains(syntax.Body, node => IsMeantAsDelegation(node, type) || FindBaseCall(node) is not null))
+            || syntax.Body.Contains(node => IsMeantAsDelegation(node, type) || FindBaseCall(node) is not null))
         {
             return;
         }
@@ -87,24 +89,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether a constructor or an <c>init</c> block of <paramref name="type"/> assigns
-    /// <paramref name="name"/>, alone or after <c>self.</c>. A compound assignment reads it first, so it
-    /// does not give it its first value.
-    /// </summary>
-    private static bool MayAssignInConstruction(DeclaredTypeSymbol type, string name)
-    {
-        return type.Declaration.Members.Any(member
-            => member is ConstructorDeclaration or InitializerBlock && Contains(member, IsAssignment));
-
-        bool IsAssignment(SyntaxNode syntax) => syntax is AssignmentStatement { Kind: AssignmentOperatorKind.Assign, Target: var assigned } && assigned switch
-        {
-            IdentifierExpression identifier => identifier.Name == name,
-            MemberAccessExpression { Name: var member, Target: var target } => member == name && WithoutParentheses(target) is SelfExpression,
-            _ => false,
-        };
-    }
-
-    /// <summary>
     /// Binds the default values of <paramref name="constructor"/>, its call of another constructor and its body, in
     /// which its parameters hide the members of their names.
     /// </summary>
@@ -133,7 +117,7 @@ internal sealed partial class Binder
         var body = BindBodyOfConstruction(syntax.Body, context);
 
         // Only the bound body tells what its calls of 'this' and 'base' mean, and so whether a call is left out of the header.
-        var delegates = type.PrimaryConstructor is not null || syntax.Call is { IsDelegation: true } || Contains(syntax.Body, node => IsMeantAsDelegation(node, type));
+        var delegates = type.PrimaryConstructor is not null || syntax.Call is { IsDelegation: true } || syntax.Body.Contains(node => IsMeantAsDelegation(node, type));
         CheckDelegates(constructor, syntax);
         if (syntax.Call is null && !delegates)
             call = BindBaseCall(type, syntax, call: null, context);
@@ -221,12 +205,6 @@ internal sealed partial class Binder
         WhenEntry entry => IsDelegationWithoutSelf(entry.Body),
         _ => FindDelegationInBody(syntax, type) is not null,
     };
-
-    /// <summary>
-    /// Gets whether <paramref name="syntax"/> or a node in it is one that <paramref name="isMatch"/> accepts.
-    /// </summary>
-    private static bool Contains(SyntaxNode syntax, Func<SyntaxNode, bool> isMatch)
-        => isMatch(syntax) || syntax.Children.Any(child => Contains(child, isMatch));
 
     /// <summary>
     /// Binds <paramref name="syntax"/>, the <c>self(...)</c> in the header of a constructor of

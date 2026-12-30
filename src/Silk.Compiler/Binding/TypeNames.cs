@@ -17,7 +17,7 @@ internal sealed class TypeNames
     /// Creates the names for a message about <paramref name="types"/>.
     /// </summary>
     public TypeNames(IEnumerable<TypeSymbol> types)
-        => _shared = [.. types.Select(WithoutArrays).Distinct().GroupBy(static type => type.Name).Where(static named => named.Skip(1).Any()).Select(static named => named.Key)];
+        => _shared = [.. types.Select(static type => type.WithoutArrays).Distinct().GroupBy(static type => type.Name).Where(static named => named.Skip(1).Any()).Select(static named => named.Key)];
 
     /// <summary>
     /// Names the two types of a message.
@@ -52,6 +52,4 @@ internal sealed class TypeNames
         PrimitiveTypeSymbol { HasValue: true } primitive when CoreTypes.GetMetadataName(primitive) is var (@namespace, name) => $"{@namespace}.{name}",
         _ => type.Name,
     };
-
-    private static TypeSymbol WithoutArrays(TypeSymbol type) => type.NonNullable is ArrayTypeSymbol array ? WithoutArrays(array.ElementType) : type.NonNullable;
 }

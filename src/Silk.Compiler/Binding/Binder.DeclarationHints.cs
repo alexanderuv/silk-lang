@@ -25,11 +25,6 @@ internal sealed partial class Binder
     private readonly List<(PropertySymbol Used, PropertySymbol Initialized, Diagnostic Error)> _earlyUses = [];
 
     /// <summary>
-    /// Gets whether <paramref name="function"/> has a body in braces and no return type, so that it returns nothing.
-    /// </summary>
-    private static bool LacksReturnType(FunctionSymbol function) => function.Declaration is { ReturnType: null, Body: BlockFunctionBody };
-
-    /// <summary>
     /// Binds <paramref name="value"/>, or nothing, as what <paramref name="function"/>, which <see cref="LacksReturnType"/>, returns. In an
     /// override that has been reported for that, any value is right.
     /// </summary>
@@ -155,7 +150,7 @@ internal sealed partial class Binder
         => overload is ConstructorSymbol { Syntax: { Call: null, Body: var body } }
             && previous is ConstructorSymbol { Syntax: null }
             && overload.Parameters.Select(static parameter => parameter.Name).SequenceEqual(previous.Parameters.Select(static parameter => parameter.Name))
-            && !Contains(body, static node => node is ReturnExpression)
+            && !body.Contains(static node => node is ReturnExpression)
                 ? "; for code that always runs, write 'init { ... }'"
                 : "";
 

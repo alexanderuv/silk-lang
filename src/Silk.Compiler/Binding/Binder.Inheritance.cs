@@ -7,6 +7,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.UnusableMembers;
 using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
@@ -183,9 +184,6 @@ internal sealed partial class Binder
         ReasonNotToExtend.AbstractRecord => "it is an abstract C# record, which requires a member that only another C# record can have",
         _ => throw new UnreachableException($"Unexpected reason '{reason}'."),
     };
-
-    /// <summary>Says why no type can have a .NET type as a supertype whose abstract member <paramref name="member"/> it cannot see.</summary>
-    private static string DescribeInaccessible(string member) => $"its abstract member '{member}' is not accessible";
 
     /// <summary>
     /// Checks that <paramref name="type"/> is not more visible than its base class, or than the interfaces that it extends.

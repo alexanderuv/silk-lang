@@ -7,6 +7,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.UnusableMembers;
 using static Silk.Compiler.Binding.VisibilityRules;
 using static Silk.Compiler.Binding.WrittenNames;
 
@@ -733,31 +734,9 @@ internal sealed partial class Binder
         => _diagnostics.Add(ObstacleError(name, type, member, obstacle));
 
     /// <summary>
-    /// Gets the error that no program can use <paramref name="member"/> of <paramref name="type"/>.
-    /// </summary>
-    private static Diagnostic ObstacleError(TextSpan name, NamedTypeSymbol type, string member, MemberObstacle obstacle) => obstacle.Kind switch
-    {
-        MemberObstacleKind.NeedsFeature => new(DiagnosticDescriptors.Binder.MemberNeedsUnsupportedFeature, name, notes: [], type.SilkType.Name, member, obstacle.Text),
-        MemberObstacleKind.CannotBeUsed => new(DiagnosticDescriptors.Binder.UnusableMember, name, notes: [], type.SilkType.Name, member, obstacle.Text),
-        MemberObstacleKind.CannotBeCreated => new(DiagnosticDescriptors.Binder.CannotCreateType, name, notes: [], type.SilkType.Name, obstacle.Text),
-        MemberObstacleKind.NeedsReference or MemberObstacleKind.NeedsOtherVersion => MissingTypeError(name, obstacle),
-        _ => throw new UnreachableException($"Unexpected obstacle '{obstacle.Kind}'."),
-    };
-
-    /// <summary>
     /// Reports that what is at <paramref name="span"/> needs a type that the references do not have.
     /// </summary>
     private void ReportMissingType(TextSpan span, MemberObstacle missing) => _diagnostics.Add(MissingTypeError(span, missing));
-
-    private static Diagnostic MissingTypeError(TextSpan span, MemberObstacle missing)
-        => new(
-            missing.Kind == MemberObstacleKind.NeedsReference
-                ? DiagnosticDescriptors.Binder.TypeNotReferenced
-                : DiagnosticDescriptors.Binder.TypeNotInReferencedVersion,
-            span,
-            notes: [],
-            missing.Text,
-            missing.Assembly ?? "");
 
     /// <summary>
     /// Gets whether <paramref name="function"/> is a method that is called on a value.

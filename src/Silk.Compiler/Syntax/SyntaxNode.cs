@@ -19,6 +19,11 @@ internal abstract class SyntaxNode
     public IEnumerable<SyntaxNode> Children => SyntaxNodeChildren.Of(this);
 
     /// <summary>
+    /// Gets whether this node or one in it is one that <paramref name="isMatch"/> accepts.
+    /// </summary>
+    public bool Contains(Func<SyntaxNode, bool> isMatch) => isMatch(this) || Children.Any(child => child.Contains(isMatch));
+
+    /// <summary>
     /// Gets the user-facing name of this kind of node, such as <c>class declaration</c>
     /// or <c>member access</c>, for use in diagnostics.
     /// </summary>
