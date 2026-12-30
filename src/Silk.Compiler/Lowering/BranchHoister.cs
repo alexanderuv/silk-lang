@@ -5,10 +5,13 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Lowering;
 
 /// <summary>
-/// Stores what branches in a local while an address is on the stack, because the JIT of .NET 10 can lose a change made
-/// through that address. A <c>try</c> needs an empty stack, so what is evaluated before one is stored as well.
+/// Stores a value that branches in a local before an address is put on the stack, because the JIT of .NET 10 can lose a
+/// change made through that address. A <c>try</c> needs an empty stack, so what is evaluated before one is stored as
+/// well.
 /// </summary>
-/// <remarks><c>s.N = c ? 1 : 2</c> becomes <c>{ let v = c ? 1 : 2; s.N = v }</c>.</remarks>
+/// <code>
+/// s.N = c ? 1 : 2   becomes   { let v = c ? 1 : 2; s.N = v }
+/// </code>
 internal sealed class BranchHoister : BoundTreeRewriter
 {
     // How many have been visited, so that only code with one is searched for it.
@@ -50,10 +53,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
         return new BoundBlockStatement(syntax, [.. statements, new BoundSelfAssignmentStatement(syntax, assignment.Type, value)]);
     }
 
-    /// <summary>
-    /// Stores the array, the index and the value up to the last one with a <c>try</c>. The element is found only after
-    /// the value is evaluated, so its address is not stored.
-    /// </summary>
+    /// <summary>The element is found only after the value is evaluated, so its address is not stored.</summary>
     protected internal override BoundNode VisitElementAssignmentStatement(BoundElementAssignmentStatement node)
     {
         var triesBefore = _tryCount;
@@ -70,10 +70,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
                 : assignment;
     }
 
-    /// <summary>
-    /// Stores the array and an index with a <c>try</c>. The array becomes a block that declares both, so that the
-    /// element is still a place.
-    /// </summary>
+    /// <summary>The array becomes a block that declares the locals, so that the element is still a place.</summary>
     protected internal override BoundNode VisitElementExpression(BoundElementExpression node)
     {
         var triesBefore = _tryCount;
@@ -88,8 +85,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Stores the operands up to the last one with a <c>try</c>. Nothing is on the stack when the right one of
-    /// <c>&amp;&amp;</c> or <c>||</c> is evaluated.
+    /// Nothing is on the stack when the right operand of <c>&amp;&amp;</c> or <c>||</c> is evaluated.
     /// </summary>
     protected internal override BoundNode VisitBinaryExpression(BoundBinaryExpression node)
     {
@@ -180,7 +176,6 @@ internal sealed class BranchHoister : BoundTreeRewriter
     /// <param name="operands">
     /// The operands, in the order they are evaluated in, with the types that they are used as.
     /// </param>
-    /// <param name="statements">Gets the declarations of the locals.</param>
     /// <param name="isAboveOther">Whether something is pushed before the first operand.</param>
     private static BoundExpression[]? StoreOperands(
         SyntaxNode syntax, ReadOnlySpan<(BoundExpression Value, TypeSymbol Type)> operands, List<BoundStatement> statements, bool isAboveOther = false)
@@ -203,7 +198,6 @@ internal sealed class BranchHoister : BoundTreeRewriter
     /// <c>self</c>.
     /// </summary>
     /// <param name="type">The type that the value is used as, which one of type <c>Nothing</c> lacks.</param>
-    /// <param name="statements">Gets the declaration of the local.</param>
     private static BoundExpression StoreValue(SyntaxNode syntax, BoundExpression value, TypeSymbol type, List<BoundStatement> statements)
     {
         // A constructor can only initialize 'self', not a copy of the reference to it.

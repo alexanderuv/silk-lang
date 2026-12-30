@@ -79,10 +79,10 @@ internal sealed class SmartCastObjects : BoundTreeRewriter
         return node;
     }
 
-    /// <summary>
-    /// Declares a local for the object, if something needs it: <c>{ let value = x; ... }</c> becomes <c>{ let object =
-    /// x; let value = object as T?; ... }</c>.
-    /// </summary>
+    /// <summary>Declares a local for the object, if something needs it.</summary>
+    /// <code>
+    /// { let value = x; ... }   becomes   { let object = x; let value = object as T?; ... }
+    /// </code>
     protected internal override BoundNode VisitBlockExpression(BoundBlockExpression node)
     {
         if (node is not { Statements: [BoundVariableDeclaration { Variable: { Object: { } @object, Type: NullableTypeSymbol } variable, Initializer: { } initializer } declaration] })

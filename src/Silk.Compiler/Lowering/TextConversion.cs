@@ -14,7 +14,6 @@ internal sealed class TextConversion(CoreTypes core)
 {
     private readonly CoreTypes _core = core;
 
-    // The methods that it calls, each found once a value needs it.
     private readonly Dictionary<TypeSymbol, MetadataMethod> _convertToString = [];
     private MetadataMethod? _invariantCulture;
     private MetadataMethod? _toString;
@@ -89,7 +88,6 @@ internal sealed class TextConversion(CoreTypes core)
     {
         BoundLiteralExpression or BoundConcatenationExpression or BoundCoalesceExpression or BoundNotNullExpression => false,
         BoundCallExpression { Function: MetadataMethod method } => !IsConvertToString(method),
-        // The generated 'ToString'.
         BoundCallExpression { Function: MethodSymbol { IsGenerated: true } } => false,
         BoundIfExpression { Else: { } @else } conditional => MayBeNull(conditional.Then) || MayBeNull(@else),
         BoundBlockExpression { Value: { } last } => MayBeNull(last),
@@ -164,7 +162,6 @@ internal sealed class TextConversion(CoreTypes core)
         _ => false,
     };
 
-    /// <summary>Returns <c>{ let v = value; if v is T { text(v as T) } else { "null" } }</c>.</summary>
     private BoundBlockExpression TextOfNullable(BoundExpression value, TypeSymbol underlying, SyntaxNode syntax)
     {
         var variable = new VariableSymbol("<value>", value.Type);
@@ -182,22 +179,9 @@ internal sealed class TextConversion(CoreTypes core)
     }
 
     /// <summary>
-    /// Returns the text of an object, which may be a boxed value or null. Tests that its type answers are left out.
+    /// Returns the text of an object, which may be a boxed value or null. <c>Convert.ToString(object)</c> gives another
+    /// text for some objects, because it prefers <c>IConvertible</c> to <c>IFormattable</c>.
     /// </summary>
-    /// <remarks>
-    /// <c>Convert.ToString(object)</c> would give another text for some objects, because it prefers <c>IConvertible</c> to
-    /// <c>IFormattable</c>.
-    /// </remarks>
-    /// <code>
-    /// {
-    ///     let v = value
-    ///     if v is Any {
-    ///         if v is Bool { v ? "true" : "false" }
-    ///         else if v is IFormattable { v.ToString(null, CultureInfo.InvariantCulture) ?? "" }
-    ///         else { v.ToString() ?? "" }
-    ///     } else { "null" }
-    /// }
-    /// </code>
     private BoundBlockExpression TextOfObject(BoundExpression value, SyntaxNode syntax)
     {
         // Null is tested for below, also where the type says that there is none.

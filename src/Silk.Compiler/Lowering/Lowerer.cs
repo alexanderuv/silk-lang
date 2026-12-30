@@ -18,10 +18,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     private readonly CoreTypes _core;
     private readonly TextConversion _text;
 
-    // Found once a call of 'Print' needs it.
     private MetadataMethod? _writeLine;
 
-    // The calls of setters that run as stores in the backing field.
     private readonly FrozenSet<BoundCallExpression> _firstAssignments;
 
     // The locals that replace those of a safe call or '??' whose value comes from an object, which only the lowered
@@ -35,9 +33,6 @@ internal sealed class Lowerer : BoundTreeRewriter
         _text = new TextConversion(_core);
     }
 
-    /// <summary>
-    /// Lowers a program that has no errors, and adds the <see cref="GeneratedMethods"/> of its types.
-    /// </summary>
     /// <param name="firstAssignments">
     /// The calls of setters that become stores in the backing field, because an override would run before the subclass
     /// has its own properties.
@@ -62,6 +57,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             functions,
             main,
             program.Namespace);
+        // Last, because no other pass may take apart the locals that it adds.
         return BranchHoister.Rewrite(SmartCastObjects.Rewrite(rewritten));
     }
 
@@ -100,9 +96,6 @@ internal sealed class Lowerer : BoundTreeRewriter
             ? new BoundFieldAssignmentStatement(call.Syntax, property.BackingField, call.Receiver, RewriteExpression(call.Arguments[0]))
             : base.VisitExpressionStatement(node);
 
-    /// <summary>
-    /// Lowers <c>when</c> to <c>{ let subject = s; if c1 || c2 { a } else if c3 { b } else { e } }</c>.
-    /// </summary>
     protected internal override BoundNode VisitWhenExpression(BoundWhenExpression node)
     {
         var subject = RewriteOptional(node.Subject);
@@ -156,10 +149,10 @@ internal sealed class Lowerer : BoundTreeRewriter
         ]);
     }
 
-    /// <summary>
-    /// Lowers <c>value in lower...upper</c> to <c>{ v = value; lo = lower; hi = upper; v &gt;= lo &amp;&amp; v &lt;= hi
-    /// }</c>.
-    /// </summary>
+    /// <summary>Lowers a test whether a value is in a range.</summary>
+    /// <code>
+    /// { v = value; lo = lower; hi = upper; v &gt;= lo &amp;&amp; v &lt;= hi }
+    /// </code>
     protected internal override BoundNode VisitRangeTestExpression(BoundRangeTestExpression node)
     {
         var syntax = node.Syntax;
@@ -185,7 +178,6 @@ internal sealed class Lowerer : BoundTreeRewriter
         return new BoundBlockExpression(syntax, declarations, test);
     }
 
-    /// <summary>Lowers <c>"a$x"</c> to <c>Concat("a", text(x))</c>.</summary>
     protected internal override BoundNode VisitStringTemplateExpression(BoundStringTemplateExpression node)
         => Concatenate(node.Syntax, RewriteList(node.Parts));
 
@@ -270,7 +262,6 @@ internal sealed class Lowerer : BoundTreeRewriter
         return statements.Count == 0 ? test : new BoundBlockExpression(syntax, statements, test);
     }
 
-    /// <summary>Tests that a reference, or a variable of a nullable value type, is not null.</summary>
     private static BoundTypeTestExpression IsNotNull(SyntaxNode syntax, BoundExpression value)
         => new(syntax, value, value.Type.IsValueType ? value.Type.NonNullable : TypeSymbol.Any);
 
@@ -436,7 +427,6 @@ internal sealed class Lowerer : BoundTreeRewriter
         return replacement;
     }
 
-    /// <summary>Reads the local that <see cref="WithObject"/> put in place of another one.</summary>
     protected internal override BoundNode VisitVariableExpression(BoundVariableExpression node)
         => _valuesOfObjects.TryGetValue(node.Variable, out var replacement) ? new BoundVariableExpression(node.Syntax, replacement) : node;
 
@@ -477,10 +467,10 @@ internal sealed class Lowerer : BoundTreeRewriter
     private static VariableSymbol? ObjectOf(BoundExpression value)
         => SmartCastObjects.Find(value, TypeSymbol.Any) is null ? null : new VariableSymbol("<object>", TypeSymbol.Any);
 
-    /// <summary>
-    /// Chooses by whether <paramref name="receiver"/> is null: <c>{ let present = receiver; if present is Any { then }
-    /// else { otherwise } }</c>.
-    /// </summary>
+    /// <summary>Chooses by whether <paramref name="receiver"/> is null.</summary>
+    /// <code>
+    /// { let present = receiver; if present is Any { then } else { otherwise } }
+    /// </code>
     /// <param name="receiver">
     /// The value, of a nullable type unless it is the receiver of a safe call that is not needed.
     /// </param>
@@ -556,9 +546,6 @@ internal sealed class Lowerer : BoundTreeRewriter
             && function is not MethodSymbol { IsGenerated: true }
             && (receiver is not (PrimitiveTypeSymbol or { IsEnum: true }) || receiver == TypeSymbol.Any);
 
-    /// <summary>
-    /// Reads the receiver from a local, whose declaration is added to <paramref name="declarations"/>.
-    /// </summary>
     private static BoundCallExpression StoreReceiver(BoundCallExpression call, List<BoundStatement> declarations)
     {
         if (call.Receiver is not { } receiver)
@@ -570,10 +557,6 @@ internal sealed class Lowerer : BoundTreeRewriter
         return call.With(call.Arguments, call.ParameterForArgument, new BoundVariableExpression(call.Syntax, variable));
     }
 
-    /// <summary>
-    /// Puts the arguments in parameter order. Those that must run first are stored in locals, which are added to
-    /// <paramref name="declarations"/>.
-    /// </summary>
     private static BoundCallExpression PassInParameterOrder(
         BoundCallExpression node, IReadOnlyList<int> parameterForArgument, List<BoundStatement> declarations)
     {
@@ -662,9 +645,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             receiver);
     }
 
-    /// <summary>
-    /// Stores each argument of an <c>in</c> parameter that has no address to pass in a local when its turn comes.
-    /// </summary>
+    /// <summary>Stores each value of an <c>in</c> parameter that has no address to pass.</summary>
     private static BoundCallExpression StoreReferencedValues(BoundCallExpression call)
     {
         var syntax = call.Syntax;
