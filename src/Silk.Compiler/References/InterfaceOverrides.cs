@@ -81,13 +81,13 @@ internal sealed record InterfaceOverrides(
                 continue;
 
             var implemented = MemberQuestions.FindShared(target, inherited);
-            slots.ExceptWith(implemented.SelectMany(MemberQuestions.SlotsInLibraryOf));
+            slots.ExceptWith(implemented.SelectMany(MetadataMethod.SlotsOf));
             explicitMembers.Add(Create(type, target, implemented, own, ExplicitNameFor(target)));
         }
 
         var methods = ImmutableArray.CreateBuilder<MetadataMethod>();
         var properties = ImmutableArray.CreateBuilder<MetadataProperty>();
-        List<MemberSymbol> remaining = [.. inherited.Where(member => MemberQuestions.SlotsInLibraryOf(member).Any(slots.Contains))];
+        List<MemberSymbol> remaining = [.. inherited.Where(member => MetadataMethod.SlotsOf(member).Any(slots.Contains))];
         while (remaining is [var first, ..])
         {
             ImmutableArray<MemberSymbol> overridden = [.. remaining.Where(other => IsLike(other, first))];

@@ -110,7 +110,7 @@ internal static class MemberFit
                 return Misfits.Null;
         }
 
-        return MemberQuestions.HasSetter(member) || MemberQuestions.HasSetter(other) ? Misfits.SetterType : Misfits.None;
+        return member.HasSetter || other.HasSetter ? Misfits.SetterType : Misfits.None;
 
         static bool IsUnknown(TypeSymbol compared) => compared == TypeSymbol.Error || compared == SignatureType.Unrepresentable;
     }
@@ -127,7 +127,7 @@ internal static class MemberFit
             return property.OwnObstacle is null && setter.DiffersInVariables(implemented, []) ? Misfits.SetterNull : Misfits.None;
 
         // For another language, a setter that takes no null is no reason not to implement a property without one.
-        var isCompared = MemberQuestions.HasSetter(other) || MemberQuestions.HasSetter(member) && !member.IsOfOtherLanguage;
+        var isCompared = other.HasSetter || member.HasSetter && !member.IsOfOtherLanguage;
         return isCompared && type != expected && type.NonNullable == expected.NonNullable ? Misfits.SetterNull : Misfits.None;
     }
 }

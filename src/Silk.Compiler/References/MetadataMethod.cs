@@ -145,6 +145,9 @@ internal sealed class MetadataMethod : MetadataFunction
     public override IEnumerable<FunctionSymbol> DefaultsDeclarations
         => Implemented.Count == 0 ? base.DefaultsDeclarations : Implemented.SelectMany(static method => method.DefaultsDeclarations).Distinct();
 
+    /// <summary>Gets those of the <see cref="MemberSymbol.Slots"/> of <paramref name="member"/> that a library declares.</summary>
+    public static IEnumerable<MetadataMethod> SlotsOf(MemberSymbol member) => member.Slots.OfType<MetadataMethod>();
+
     /// <summary>Gets the method's definition in the assembly of <see cref="MetadataFunction.DeclaringType"/>.</summary>
     public MethodDefinitionHandle Handle { get; }
 

@@ -36,6 +36,15 @@ internal sealed class MetadataIndexer : MetadataFunction
     public override MetadataProperty Property { get; }
 
     /// <inheritdoc/>
+    public override FunctionSymbol? GetMethod => Property.GetMethod;
+
+    /// <inheritdoc/>
+    public override FunctionSymbol? SetMethod => Property.SetMethod;
+
+    /// <inheritdoc/>
+    public override IEnumerable<FunctionSymbol> Methods => Property.Methods;
+
+    /// <inheritdoc/>
     public override string MemberName => SilkName;
 
     /// <inheritdoc/>

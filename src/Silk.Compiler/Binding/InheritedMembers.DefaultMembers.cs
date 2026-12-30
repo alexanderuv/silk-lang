@@ -385,7 +385,7 @@ internal sealed partial class InheritedMembers
             && (member.DeclarationObstacle is null
                 || IsReportedItself()
                 || IsImplementedByDotNet(type, member)
-                || MethodsOf(member).All(IsMatched) && (!type.HasDotNetInterface(member.ContainingType) || IsMatchedAgain()));
+                || member.Methods.All(IsMatched) && (!type.HasDotNetInterface(member.ContainingType) || IsMatchedAgain()));
 
         // One that the type declares is reported because it looks like an implementation, except for a property that overrides one
         // which is not public.
@@ -398,7 +398,7 @@ internal sealed partial class InheritedMembers
         bool IsMatched(FunctionSymbol slot)
             => MembersLike(type, member).Any(own => own.ContainingType != type
                 && own.IsPublicInstance
-                && MethodsOf(own).Any(method => method.IsVirtual && method.Visibility == Visibility.Public && MemberSignatures.HaveSameSlot(method, slot)));
+                && own.Methods.Any(method => method.IsVirtual && method.Visibility == Visibility.Public && MemberSignatures.HaveSameSlot(method, slot)));
 
         // The runtime keeps what it found for an interface of the .NET base class. It only looks again at the members that a class
         // with an abstract base class declares itself.
@@ -425,7 +425,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public bool IsKeptByDotNet(DeclaredTypeSymbol type, MemberSymbol member)
         => type.HasDotNetInterface(member.ContainingType)
-            && SlotsOf(member).All(slot => slot is MetadataMethod method && IsImplementedByDotNet(type, method));
+            && member.Slots.All(slot => slot is MetadataMethod method && IsImplementedByDotNet(type, method));
 
     /// <summary>
     /// Gets whether <paramref name="type"/> declares a member like <paramref name="member"/>, one of its interfaces, or has

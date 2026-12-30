@@ -67,6 +67,12 @@ internal class FunctionSymbol(
     public virtual bool MayChangeStruct => IsMutating;
 
     /// <inheritdoc/>
+    public override IEnumerable<FunctionSymbol> Methods => [this];
+
+    /// <summary>Gets whether the function has a body in braces and no return type, so that it returns nothing.</summary>
+    public bool LacksReturnType => Declaration is { ReturnType: null, Body: BlockFunctionBody };
+
+    /// <inheritdoc/>
     public override IReadOnlyList<Modifier> Modifiers => Declaration?.Modifiers ?? [];
 
     /// <inheritdoc/>

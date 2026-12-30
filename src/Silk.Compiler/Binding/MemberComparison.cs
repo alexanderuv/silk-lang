@@ -63,7 +63,7 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     /// type and the accessors of the first.
     /// </summary>
     public bool SaysAtLeast(MemberSymbol member, MemberSymbol other)
-        => HasAccessorsOf(member, other) && (memberTypes.TypeOf(member) == memberTypes.TypeOf(other) || !HasSetter(member) && !HasSetter(other) && IsSubtypeForOverride(memberTypes.TypeOf(member), memberTypes.TypeOf(other)));
+        => HasAccessorsOf(member, other) && (memberTypes.TypeOf(member) == memberTypes.TypeOf(other) || !member.HasSetter && !other.HasSetter && IsSubtypeForOverride(memberTypes.TypeOf(member), memberTypes.TypeOf(other)));
 
     /// <summary>
     /// Gets whether <paramref name="member"/> and <paramref name="other"/> have the same type and accessors.
@@ -85,7 +85,7 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
         if (type == TypeSymbol.Nothing || other == TypeSymbol.Nothing)
             return false;
 
-        var haveSetter = HasSetter(first) || HasSetter(second);
+        var haveSetter = first.HasSetter || second.HasSetter;
         // A 'T' fits a 'T?' too. For a property of another language, what its setter takes is compared apart.
         if (!haveSetter || first.IsOfOtherLanguage || second.IsOfOtherLanguage)
             (type, other) = (type.DotNetType, other.DotNetType);
@@ -110,7 +110,7 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
 
         return !CanHaveOneImplementation(first, second)
             || one != other
-                && (HasSetter(first) || HasSetter(second)
+                && (first.HasSetter || second.HasSetter
                     || !core.IsSubtypeWithNull(one, other) && !core.IsSubtypeWithNull(other, one) && !types.MayDeriveFrom(one, other) && !types.MayDeriveFrom(other, one));
     }
 
@@ -122,7 +122,7 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     public bool DifferByBoxing(MemberSymbol specific, MemberSymbol general)
         => specific.ContainingType is { IsInterface: true }
             && general.ContainingType is { IsInterface: true }
-            && !HasSetter(general)
+            && !general.HasSetter
             && memberTypes.TypeOf(specific) is { IsValueType: true } type
             && memberTypes.TypeOf(general) is { IsValueType: false } reference
             && Conversions.IsImplicit(type, reference, types);
@@ -133,9 +133,9 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     /// setter, that is only so for two of .NET: a property of the program is told which member it does not implement.
     /// </summary>
     public bool DifferByNullWithSetter(MemberSymbol found, MemberSymbol member)
-        => !HasSetter(member) ? MisfitsOf(found, member).HasFlag(Misfits.SetterNull)
+        => !member.HasSetter ? MisfitsOf(found, member).HasFlag(Misfits.SetterNull)
             : found.IsFromLibrary
-                && HasSetter(found)
+                && found.HasSetter
                 && member.IsOfOtherLanguage
                 && memberTypes.TypeOf(found) != memberTypes.TypeOf(member)
                 && (MisfitsOf(found, member) & (Misfits.Null | Misfits.SetterNull)) != Misfits.None;

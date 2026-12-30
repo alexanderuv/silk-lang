@@ -90,7 +90,7 @@ internal sealed partial class Binder
         [
             .. type.InterfacesOfDotNetBase.OfType<MetadataTypeSymbol>()
                 .Where(inherited => inherited is { IsSilkInterface: true, IsPublicType: false })
-                .SelectMany(static inherited => PublicMembersOf(inherited).SelectMany(member => MethodsOf(member).OfType<MetadataMethod>()
+                .SelectMany(static inherited => PublicMembersOf(inherited).SelectMany(member => member.Methods.OfType<MetadataMethod>()
                     .Where(static method => method.CalledThrough.IsEmpty)
                     .Select(method => (Member: member, Method: method))))
                 .Select(slot => new HiddenSlot(slot.Member, slot.Method, [.. type.DotNetBaseClass!.FindRunFor(slot.Method)])),
@@ -138,7 +138,7 @@ internal sealed partial class Binder
         var bridged = type.Bridges.Concat(type.LeftOutBridges).FirstOrDefault(bridge => bridge.Member == slot).Implementation;
         return bridged switch
         {
-            null => type.ExplicitMembers.SelectMany(MethodsOf).FirstOrDefault(own => own.ExplicitlyImplemented is [var first, ..] && first == slot),
+            null => type.ExplicitMembers.SelectMany(static other => other.Methods).FirstOrDefault(own => own.ExplicitlyImplemented is [var first, ..] && first == slot),
             // It can call the explicit implementation of another type by way of a method there (see 'ForwarderTo').
             MethodSymbol method => method.DeclaringType.Forwarders.FirstOrDefault(pair => pair.Method == method).Implementation ?? method,
             _ => bridged,
@@ -155,7 +155,7 @@ internal sealed partial class Binder
         if (!slot.Run.IsEmpty || !type.HasAbstractBaseClass)
             return WithOverrides(type, slot);
 
-        return type.LeftOutMembers.SelectMany(MethodsOf).Concat(_inherited.FunctionsNamed(type, slot.Method.Name))
+        return type.LeftOutMembers.SelectMany(static own => own.Methods).Concat(_inherited.FunctionsNamed(type, slot.Method.Name))
             .FirstOrDefault(own => own is { IsVirtual: true, Visibility: Visibility.Public } && MemberSignatures.HaveSameSlot(own, slot.Method)) is { } match
                 ? slot with { Run = [match] }
                 : slot;
@@ -171,7 +171,7 @@ internal sealed partial class Binder
         {
             if (type.LeftOutBridges.Concat(type.SlotBridges).FirstOrDefault(bridge => Overrides(type, bridge.Item1, called)) is ({ } member, { } implementation))
                 return slot with { Run = member == implementation ? [.. slot.Run[..i], implementation] : [.. slot.Run[..(i + 1)], implementation] };
-            if (type.Methods.Concat(type.Properties.Concat(type.LeftOutMembers).SelectMany(MethodsOf)).FirstOrDefault(own => Overrides(type, own, called)) is { } overriding)
+            if (type.Methods.Concat(type.Properties.Concat(type.LeftOutMembers).SelectMany(static other => other.Methods)).FirstOrDefault(own => Overrides(type, own, called)) is { } overriding)
                 return slot with { Run = [.. slot.Run[..i], overriding] };
         }
 

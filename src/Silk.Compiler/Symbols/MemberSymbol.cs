@@ -81,6 +81,27 @@ internal abstract class MemberSymbol : ValueSymbol
     /// </param>
     public virtual bool MayBeNull(TypeSymbol type) => type.MayBeNullReference;
 
+    /// <summary>
+    /// Gets the method that reads the member, or <see langword="null"/> if it is no property, or one that a subclass
+    /// cannot read.
+    /// </summary>
+    public virtual FunctionSymbol? GetMethod => null;
+
+    /// <summary>
+    /// Gets the method that assigns the member, or <see langword="null"/> if it is no property, or one that a subclass
+    /// cannot assign.
+    /// </summary>
+    public virtual FunctionSymbol? SetMethod => null;
+
+    /// <summary>Gets whether the member is a property with a setter, which an override needs too.</summary>
+    public virtual bool HasSetter => SetMethod is not null;
+
+    /// <summary>Gets the accessors of the member, or the member itself if it is a function.</summary>
+    public virtual IEnumerable<FunctionSymbol> Methods => new[] { GetMethod, SetMethod }.OfType<FunctionSymbol>();
+
+    /// <summary>Gets the methods that .NET matches for this member of an interface: its own, or those that they override.</summary>
+    public IEnumerable<FunctionSymbol> Slots => Methods.SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method));
+
     /// <summary>Gets whether the member is used without an object.</summary>
     public abstract bool IsStatic { get; }
 

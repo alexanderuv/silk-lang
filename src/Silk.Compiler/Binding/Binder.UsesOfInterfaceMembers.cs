@@ -118,8 +118,8 @@ internal sealed partial class Binder
 
         // One without a setter does not help where the code changes the property. The one that adds the setter does.
         NamedTypeSymbol? FindUsable(MemberOfInterface other)
-            => !ChangesProperty(other.Member, span, context.Use) || PublicMembersOf(other.Interface).Any(own => own.Name == other.Member.Name && HasSetter(own)) ? other.Interface
-                : HasSetter(other.Member) ? other.Member.ContainingType : null;
+            => !ChangesProperty(other.Member, span, context.Use) || PublicMembersOf(other.Interface).Any(own => own.Name == other.Member.Name && own.HasSetter) ? other.Interface
+                : other.Member.HasSetter ? other.Member.ContainingType : null;
     }
 
     /// <summary>

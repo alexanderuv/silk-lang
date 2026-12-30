@@ -369,13 +369,13 @@ internal sealed partial class MemberChecks
             => checkedClass is not null
                 && dotNetBase?.ClosestOutsideSilk is { } dotNet
                 && MayBeNullBesideExplicitOverride(type, dotNet, member)
-                && SlotsOf(member).Any(slot => FindOverridingInSilk(checkedClass, slot) is null);
+                && member.Slots.Any(slot => FindOverridingInSilk(checkedClass, slot) is null);
 
         // A base class can implement a member with a method of .NET that the type, or an abstract class between them, overrides with one
         // that takes no null. The type can still implement the member explicitly, or list the interface again and have the default.
         bool LosesImplementation(MemberSymbol member)
             => dotNetBase is not null
-                && SlotsInLibraryOf(member).Any(slot => dotNetBase.FindMatchFor(slot) is { } match
+                && MetadataMethod.SlotsOf(member).Any(slot => dotNetBase.FindMatchFor(slot) is { } match
                     && inheritedMembers.FindUnlikeFor(type, match, slot) is { } unlike
                     && !unlike.IsOfOtherLanguage
                     && !inheritedMembers.IsImplementedByDotNet(type, slot)
@@ -408,12 +408,12 @@ internal sealed partial class MemberChecks
         MemberSymbol? FindFittingOnlyOverridesOf(MemberSymbol member)
         {
             if (inheritedMembers.FindMemberLike(type, member, kept: []) is not { } own
-                || !HasSetter(own)
+                || !own.HasSetter
                 || inheritedMembers.CanImplement(own, member)
                 || inheritedMembers.IsOnlyInInterface(type, member)
                 || inheritedMembers.IsImplementedApartByDotNet(type, member)
                 || inheritedMembers.FindExplicitImplementation(type, member) is not null
-                || dotNetBase?.ClosestOutsideSilk?.Supertypes.Types is { } ofDotNet && SlotsOf(member).Any(slot => ofDotNet.Contains(slot.ContainingType)))
+                || dotNetBase?.ClosestOutsideSilk?.Supertypes.Types is { } ofDotNet && member.Slots.Any(slot => ofDotNet.Contains(slot.ContainingType)))
             {
                 return null;
             }

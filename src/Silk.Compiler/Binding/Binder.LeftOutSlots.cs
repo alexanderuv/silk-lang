@@ -138,7 +138,7 @@ internal sealed partial class Binder
     private static ImmutableArray<ReplacedMethod> ReplacedInLibrary(MetadataTypeSymbol dotNet, MemberSymbol member)
         =>
         [
-            .. MethodsOf(member).OfType<MetadataMethod>()
+            .. member.Methods.OfType<MetadataMethod>()
                 .Select(@abstract => dotNet.FindReplacedBy(@abstract) is (var method, var isLed) ? new ReplacedMethod(method, @abstract, isLed) : (ReplacedMethod?)null)
                 .OfType<ReplacedMethod>(),
         ];
@@ -148,7 +148,7 @@ internal sealed partial class Binder
     /// <paramref name="dotNet"/> or a class that this extends.
     /// </summary>
     private static ImmutableArray<FunctionSymbol> EarlierInLibrary(MetadataTypeSymbol dotNet, MemberSymbol member)
-        => [.. MethodsOf(member).OfType<MetadataMethod>().SelectMany(method => dotNet.WithOverridden(method).Skip(1))];
+        => [.. member.Methods.OfType<MetadataMethod>().SelectMany(method => dotNet.WithOverridden(method).Skip(1))];
 
     /// <summary>A method or accessor that a base class declares, and that an abstract one takes the place of.</summary>
     /// <param name="Method">The method.</param>

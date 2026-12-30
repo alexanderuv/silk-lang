@@ -56,14 +56,14 @@ internal sealed partial class Binder
                 {
                     ImmutableHashSet<FunctionSymbol> slots = [.. _inherited.SlotsFor(member)];
                     var earlier = EarlierInLibrary(dotNet, member);
-                    return new LeftOutMember(member, slots, [.. MethodsOf(member)])
+                    return new LeftOutMember(member, slots, [.. member.Methods])
                     {
                         IsOpen = dotNet.StillLeavesOut(member),
                         RunsInLibrary = !dotNet.StillLeavesOut(member),
                         Matched = slots,
                         Replaced = ReplacedInLibrary(dotNet, member),
                         Earlier = earlier,
-                        Apart = [.. bridged.Where(slot => MethodsOf(member).Concat(earlier).Any(own => _inherited.IsMatched(type, own, slot)))],
+                        Apart = [.. bridged.Where(slot => member.Methods.Concat(earlier).Any(own => _inherited.IsMatched(type, own, slot)))],
                     };
                 }),
             ];
@@ -92,7 +92,7 @@ internal sealed partial class Binder
         ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> past = [.. BridgesPastLeftOut(type, forwarders)];
         type.LeftOutBridges = [.. bridges, .. past.Where(added => !type.Bridges.Concat(bridges).Any(bridge => bridge.Member == added.Member))];
         // A subclass that has another default for one of these needs a bridge of its own.
-        return [.. members.Select(member => member with { Apart = member.Apart.Union(past.Select(static bridge => bridge.Member).Where(slot => MethodsOf(member.Member).Any(own => _inherited.IsMatched(type, own, slot)))) })];
+        return [.. members.Select(member => member with { Apart = member.Apart.Union(past.Select(static bridge => bridge.Member).Where(slot => member.Member.Methods.Any(own => _inherited.IsMatched(type, own, slot)))) })];
     }
 
     /// <summary>
@@ -106,12 +106,12 @@ internal sealed partial class Binder
                 .Where(member => MemberSignatures.AreLike(member, leftOut)
                     && _inherited.FindRunning(type, member) is { ContainingType: { IsInterface: true } declaring }
                     && !type.CanUse(declaring))
-                .SelectMany(MethodsOf)
+                .SelectMany(static own => own.Methods)
                 .OfType<MetadataMethod>()
                 .FirstOrDefault(method => method.CalledThrough.IsEmpty
                     && !dotNetBase.HasBodyFor(method)
                     && IsLookedUpIn(leftOut.ContainingType!, method.DeclaringType)
-                    && MethodsOf(leftOut).Any(own => MemberSignatures.HaveSameSlot(own, method)));
+                    && leftOut.Methods.Any(own => MemberSignatures.HaveSameSlot(own, method)));
 
     /// <summary>
     /// Gets whether .NET looks in <paramref name="type"/>, a class, for the methods of <paramref name="interface"/>, although a
@@ -139,7 +139,7 @@ internal sealed partial class Binder
             return result;
 
         ImmutableArray<MemberSymbol> alike = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => MemberSignatures.AreLike(member, leftOut.Member) && IsKnownTo(type, member))];
-        ImmutableArray<MemberSymbol> represented = [.. alike.Where(member => SlotsOf(member).Any(leftOut.Slots.Contains))];
+        ImmutableArray<MemberSymbol> represented = [.. alike.Where(member => member.Slots.Any(leftOut.Slots.Contains))];
         // It runs what the member with its own type does.
         var main = represented.FirstOrDefault(member => _comparison.SaysTheSame(member, leftOut.Member)) ?? represented.FirstOrDefault();
         // An explicit implementation may not be specific enough for an interface that a subclass adds, which leaves both out again.
@@ -224,7 +224,7 @@ internal sealed partial class Binder
             {
                 var isMatched = own.Matched.Contains(method)
                     || type.HasDotNetInterface(member.ContainingType)
-                    || MethodsOf(leftOut.Member).Concat(leftOut.Earlier).Any(slot => MemberSignatures.HaveSameSlot(slot, method));
+                    || leftOut.Member.Methods.Concat(leftOut.Earlier).Any(slot => MemberSignatures.HaveSameSlot(slot, method));
                 if (isMatched && (running != own.Running || own.Apart.Contains(method) || leftOut.RunsInLibrary))
                 {
                     if (!type.Bridges.Concat(bridges).Any(bridge => bridge.Member == method))
@@ -275,7 +275,7 @@ internal sealed partial class Binder
                 continue;
 
             // Another member stands for one that a base class implements only for its interface.
-            ImmutableHashSet<FunctionSymbol> slots = [.. alike.SelectMany(SlotsOf)];
+            ImmutableHashSet<FunctionSymbol> slots = [.. alike.SelectMany(static own => own.Slots)];
             var known = members.Find(member => member.IsOpen && MemberSignatures.AreLike(member.Member, main) && member.Slots.Overlaps(slots));
             MemberSymbol? overridden = null;
             if (known is not null && _comparison.SaysTheSame(known.Member, main))
@@ -291,12 +291,12 @@ internal sealed partial class Binder
             var added = CreateLeftOut(type, main, alike);
             type.LeftOutMembers = type.LeftOutMembers.Add(added);
             var leadingToAdded = BridgesToLeftOut(added);
-            var leftOut = new LeftOutMember(added, slots, [.. MethodsOf(added)])
+            var leftOut = new LeftOutMember(added, slots, [.. added.Methods])
             {
                 IsOpen = true,
                 Matched = [.. known?.Matched ?? [], .. leadingToAdded],
                 Replaced = Replace(type, added, known, overridden, members, bridges),
-                Earlier = known is null ? [] : [.. known.Earlier, .. MethodsOf(known.Member)],
+                Earlier = known is null ? [] : [.. known.Earlier, .. known.Member.Methods],
                 Apart = known?.Apart.Except(leadingToAdded) ?? [],
             };
             if (known is not null)
@@ -323,7 +323,7 @@ internal sealed partial class Binder
                 => known?.Matched.Contains(method) is true
                     || MemberSignatures.HaveSameSlot(implementation, method)
                         && !IsKeptApart(method)
-                        && !members.Exists(other => other != known && (other.Matched.Contains(method) || MethodsOf(other.Member).Any(slot => MemberSignatures.HaveSameSlot(slot, method))))
+                        && !members.Exists(other => other != known && (other.Matched.Contains(method) || other.Member.Methods.Any(slot => MemberSignatures.HaveSameSlot(slot, method))))
                     || known?.Methods.Any(slot => MemberSignatures.HaveSameSlot(slot, method)) is true;
 
             // A class that only inherits the abstract member would keep the implementation of the .NET base class, unless the
@@ -409,9 +409,9 @@ internal sealed partial class Binder
             return false;
 
         // .NET does not tell a method such as 'get_X' from the getter of 'X', and a class has only one of a signature.
-        if (MethodsOf(main).Any(method => _inherited.FunctionsLike(type, method).Any(own => own.IsSpecialName != method.IsSpecialName)
+        if (main.Methods.Any(method => _inherited.FunctionsLike(type, method).Any(own => own.IsSpecialName != method.IsSpecialName)
             || _inherited.FunctionsNamed(type, method.Name).Any(own => MemberSignatures.HaveSameSlot(own, method))
-            || type.LeftOutMembers.SelectMany(MethodsOf).Any(own => MemberSignatures.HaveSameSlot(own, method))))
+            || type.LeftOutMembers.SelectMany(static other => other.Methods).Any(own => MemberSignatures.HaveSameSlot(own, method))))
         {
             return false;
         }
@@ -449,7 +449,7 @@ internal sealed partial class Binder
     {
         for (var current = type.BaseClass; current is not null; current = current.BaseClass)
         {
-            if (current.LeftOutMembers.SelectMany(MethodsOf).Concat(_inherited.FunctionsNamed(current, own.Name).Where(static other => other.IsVirtual)).FirstOrDefault(IsMatched) is { } closest)
+            if (current.LeftOutMembers.SelectMany(static other => other.Methods).Concat(_inherited.FunctionsNamed(current, own.Name).Where(static other => other.IsVirtual)).FirstOrDefault(IsMatched) is { } closest)
                 return closest == method;
         }
 
