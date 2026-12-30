@@ -202,30 +202,6 @@ internal sealed partial class Binder
         => parts is [var only] ? only : $"{string.Join(", ", parts[..^1])} {conjunction} {parts[^1]}";
 
     /// <summary>
-    /// Reports the subscript at <paramref name="span"/> on <paramref name="receiver"/>, a value of <paramref name="type"/>, if the type is
-    /// an interface of another assembly that has an indexer only through an interface that it extends. The error is that of a member that
-    /// <see cref="InheritedMembers.LookUpExplicitMember"/> finds only there.
-    /// </summary>
-    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportSettledIndexer(MetadataTypeSymbol type, BoundExpression? receiver, TextSpan span, BindingContext context)
-    {
-        if (!type.IsInterface)
-            return false;
-
-        ImmutableArray<MemberOfInterface> found =
-        [
-            .. type.AllInterfaces.SelectMany(static inherited => inherited.Indexers)
-                .Select(indexer => _inherited.FindBodyBesideAnother(type, indexer) is { } settling ? OfSettled(settling, indexer) : null)
-                .OfType<MemberOfInterface>(),
-        ];
-        if (found.IsEmpty)
-            return false;
-
-        _diagnostics.Add(OnlyInInterfacesError(found, type, MetadataIndexer.SilkName, isSuper: false, receiver, span, context));
-        return true;
-    }
-
-    /// <summary>
     /// Reports each argument that a call left out for the default value of an interface method which the called one turns out
     /// not to implement, because its type does not fit. The types were not known when the call was bound, and neither
     /// were the errors because of which nothing is reported about a call (see <see cref="BindArguments"/>).

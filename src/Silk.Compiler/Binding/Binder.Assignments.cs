@@ -208,28 +208,24 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Creates the target <paramref name="member"/> of <paramref name="receiver"/>. A property that several interfaces of the
-    /// receiver declare takes null only if each of them does, whichever is used. On <c>super</c>, only the one
-    /// that runs counts.
+    /// Creates the target <paramref name="member"/> of <paramref name="receiver"/>. On <c>super</c>, only the property that runs counts,
+    /// and not those of other interfaces.
     /// </summary>
     private MemberTarget TargetOf(ValueMemberSymbol member, BoundExpression? receiver, BindingContext context)
     {
         var target = new MemberTarget(member, receiver);
-        if (receiver is null or { Syntax: SuperExpression }
-            || member.ContainingType is not { IsInterface: true }
-            || member.AssignedType is not NullableTypeSymbol { IsValueType: false, UnderlyingType: var withoutNull })
-        {
-            return target;
-        }
-
-        var type = NamedTypeOf(receiver.Type);
-        IEnumerable<MemberSymbol> declarations = type.InheritingType is { } inheriting ? _inherited.EffectiveMembersOf(inheriting, member.Name, isSuper: false, UseSite.Of(receiver, context.Scope))
-            : type.Definition is { IsInterface: true } dotNet ? _inherited.FindPropertiesInInterfaces(dotNet, member.Name)
-            : [];
-        return declarations.Any(static declaration => declaration is ValueMemberSymbol { HasSetter: true, AssignedType: not NullableTypeSymbol })
-            ? target with { Type = withoutNull }
-            : target;
+        return receiver is null or { Syntax: SuperExpression } || member.ContainingType is not { IsInterface: true }
+            ? target
+            : target with { Type = AssignedTypeOf(target.Type, _inherited.PropertiesOfInterfaces(NamedTypeOf(receiver.Type), member.Name, UseSite.Of(receiver, context.Scope))) };
     }
+
+    /// <summary>
+    /// Gets what can be assigned to a property or indexer of <paramref name="type"/>. If several interfaces declare it, it takes null only if
+    /// each of <paramref name="declarations"/> does, whichever is used.
+    /// </summary>
+    private static TypeSymbol AssignedTypeOf(TypeSymbol type, IEnumerable<ValueMemberSymbol> declarations)
+        => type is NullableTypeSymbol { IsValueType: false, UnderlyingType: var withoutNull }
+            && declarations.Any(static declaration => declaration is { HasSetter: true, AssignedType: not NullableTypeSymbol }) ? withoutNull : type;
 
     /// <summary>
     /// Checks that <paramref name="target"/>, the element or indexer that <paramref name="syntax"/> was found to refer to, if
