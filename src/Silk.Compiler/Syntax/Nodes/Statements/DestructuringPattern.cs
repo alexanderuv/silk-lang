@@ -5,8 +5,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Statements;
 
 /// <summary>
-/// A parenthesized list of names that a value is destructured into, as in
-/// <c>for (key, value) in pairs</c>.
+/// The names that a value is taken apart into: the <c>(key, value)</c> in <c>for (key, value) in pairs</c>.
 /// </summary>
 internal sealed class DestructuringPattern(
     Token openParen,
@@ -16,14 +15,8 @@ internal sealed class DestructuringPattern(
 {
     public Token OpenParen { get; } = openParen;
 
-    /// <summary>
-    /// Gets the names, without the commas between them.
-    /// </summary>
     public ImmutableArray<Token> Names { get; } = names;
 
-    /// <summary>
-    /// Gets the commas between the names.
-    /// </summary>
     public ImmutableArray<Token> Commas { get; } = commas;
 
     public Token CloseParen { get; } = closeParen;

@@ -3,9 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Types;
 
-/// <summary>
-/// Represents a nullable type (e.g., Int?, String?).
-/// </summary>
 internal sealed class NullableTypeSyntax(TypeSyntax elementType, Token questionToken) : TypeSyntax
 {
     public TypeSyntax ElementType { get; } = elementType;

@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a literal value (integer, string, boolean, null, etc.).
-/// </summary>
 internal sealed class LiteralExpression(Token token, LiteralKind kind, object? value) : Expression
 {
     public Token Token { get; } = token;

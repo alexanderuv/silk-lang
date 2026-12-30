@@ -3,9 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Types;
 
-/// <summary>
-/// Represents a parenthesized type (for grouping).
-/// </summary>
 internal sealed class ParenthesizedTypeSyntax(Token openParen, TypeSyntax innerType, Token closeParen) : TypeSyntax
 {
     public Token OpenParen { get; } = openParen;

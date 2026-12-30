@@ -7,9 +7,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
-/// <summary>
-/// Represents a property declaration (let/var).
-/// </summary>
 internal sealed class PropertyDeclaration(
     ImmutableArray<Modifier> modifiers,
     Token keyword,
@@ -28,7 +25,6 @@ internal sealed class PropertyDeclaration(
     public bool IsLet => Keyword.Kind == TokenKind.LetKeyword;
     public bool IsVar => Keyword.Kind == TokenKind.VarKeyword;
 
-    /// <summary>Gets the interface whose member this one implements explicitly, or <see langword="null"/> if the program names none.</summary>
     public ExplicitInterface? ExplicitInterface { get; } = explicitInterface;
     public Token Name { get; } = name;
     public Token? Colon { get; } = colon;
@@ -39,7 +35,7 @@ internal sealed class PropertyDeclaration(
     public Expression? DelegateTarget { get; } = delegateTarget;
     public PropertyAccessors? Accessors { get; } = accessors;
 
-    /// <summary>Gets the number of levels in the property, itself included (see <see cref="Nesting.MaxDepth"/>).</summary>
+    /// <summary>Gets the number of levels in the property, itself included.</summary>
     public int NestingDepth { get; init; }
 
     public override TextSpan Span
@@ -56,8 +52,7 @@ internal sealed class PropertyDeclaration(
 }
 
 /// <summary>
-/// Represents the accessors of a property, or those of a subscript, which have braces around them. There
-/// is at least one, except in the braces of a subscript.
+/// The accessors of a property or a subscript. Only those of a subscript have braces, and only they can be empty.
 /// </summary>
 internal sealed class PropertyAccessors(
     Token? openBrace,
@@ -66,12 +61,10 @@ internal sealed class PropertyAccessors(
 {
     public Token? OpenBrace { get; } = openBrace;
 
-    /// <summary>Gets the getter, the setter or both, in source order.</summary>
     public ImmutableArray<PropertyAccessor> Accessors { get; } = accessors;
     public Token? CloseBrace { get; } = closeBrace;
 
-    // These are not public, because a node in a public property is a child (see SyntaxNodeChildren),
-    // and Accessors already has both.
+    // These are not public: a node in a public property is a child, and Accessors already has both.
     internal PropertyAccessor? Getter => Accessors.FirstOrDefault(static accessor => accessor.IsGetter);
     internal PropertyAccessor? Setter => Accessors.FirstOrDefault(static accessor => accessor.IsSetter);
 
@@ -81,10 +74,7 @@ internal sealed class PropertyAccessors(
     public override string Description => "property accessor list";
 }
 
-/// <summary>
-/// Represents a single property accessor (get or set). One without parentheses and a body is the
-/// generated accessor.
-/// </summary>
+/// <summary>A <c>get</c> or <c>set</c>. One without parentheses and a body is generated.</summary>
 internal sealed class PropertyAccessor(
     ImmutableArray<Modifier> modifiers,
     Token keyword,
@@ -99,7 +89,6 @@ internal sealed class PropertyAccessor(
     public bool IsSetter => Keyword.Kind == TokenKind.SetKeyword;
     public Token? OpenParen { get; } = openParen;
 
-    /// <summary>Gets the parameter of a setter with a body.</summary>
     public SetterParameter? Parameter { get; } = parameter;
     public Token? CloseParen { get; } = closeParen;
     public FunctionBody? Body { get; } = body;
@@ -117,9 +106,7 @@ internal sealed class PropertyAccessor(
     public override string Description => "property accessor";
 }
 
-/// <summary>
-/// Represents the parameter of a setter, whose type is that of the property and may be left out.
-/// </summary>
+/// <summary>The parameter of a setter. Its type may be left out, because it is that of the property.</summary>
 internal sealed class SetterParameter(Token name, Token? colon, TypeSyntax? type) : SyntaxNode
 {
     public Token Name { get; } = name;

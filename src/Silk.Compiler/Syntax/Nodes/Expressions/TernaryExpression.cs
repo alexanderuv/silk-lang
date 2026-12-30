@@ -3,10 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a ternary conditional (e.g., <c>n &lt;= 1 ? 1 : n * f(n - 1)</c>). Only the
-/// branch the condition selects is evaluated.
-/// </summary>
 internal sealed class TernaryExpression(
     Expression condition,
     Token questionToken,
@@ -14,19 +10,15 @@ internal sealed class TernaryExpression(
     Token colonToken,
     Expression whenFalse) : Expression
 {
-    /// <summary>Gets the condition, which must be a <c>Bool</c>.</summary>
     public Expression Condition { get; } = condition;
 
-    /// <summary>Gets the <c>?</c> token.</summary>
     public Token QuestionToken { get; } = questionToken;
 
-    /// <summary>Gets the branch evaluated when the condition is true.</summary>
     public Expression WhenTrue { get; } = whenTrue;
 
-    /// <summary>Gets the <c>:</c> token, or the token found in its place when it is missing.</summary>
+    /// <summary>Gets the <c>:</c>, or the token found in its place when it is missing.</summary>
     public Token ColonToken { get; } = colonToken;
 
-    /// <summary>Gets the branch evaluated when the condition is false.</summary>
     public Expression WhenFalse { get; } = whenFalse;
 
     public override TextSpan Span => TextSpan.FromBounds(Condition.Span.Start, WhenFalse.Span.End);

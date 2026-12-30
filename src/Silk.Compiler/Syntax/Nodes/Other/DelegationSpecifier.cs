@@ -5,18 +5,13 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Other;
 
-/// <summary>
-/// Base class for delegation specifiers in class/struct declarations.
-/// </summary>
+/// <summary>A base type in the header of a type.</summary>
 internal abstract class DelegationSpecifier : SyntaxNode
 {
-    /// <summary>Gets the type that is listed.</summary>
     public abstract TypeSyntax Type { get; }
 }
 
-/// <summary>
-/// Represents a constructor delegation to a base class.
-/// </summary>
+/// <summary>A base class with the arguments for its constructor: <c>Base(1)</c>.</summary>
 internal sealed class ConstructorDelegation(
     TypeSyntax type,
     Token openParen,
@@ -33,9 +28,7 @@ internal sealed class ConstructorDelegation(
     public override string Description => "constructor delegation";
 }
 
-/// <summary>
-/// Represents an interface delegation (e.g., : Comparable by field).
-/// </summary>
+/// <summary>An interface, which a member may implement for the type: <c>Comparable by field</c>.</summary>
 internal sealed class InterfaceDelegation(
     TypeSyntax type,
     Token? byKeyword,

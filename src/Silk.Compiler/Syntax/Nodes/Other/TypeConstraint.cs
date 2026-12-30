@@ -5,16 +5,12 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Other;
 
-/// <summary>
-/// Represents a type constraints clause (e.g., where T: Comparable, U: Hashable).
-/// Grammar: typeConstraints = "where" typeConstraint { "," typeConstraint } ;
-/// </summary>
+/// <summary>The constraints of type parameters: <c>where T: Comparable, U: Hashable</c>.</summary>
 internal sealed class TypeConstraintClause(Token whereKeyword, SeparatedList<TypeConstraint> constraints) : SyntaxNode
 {
     public Token WhereKeyword { get; } = whereKeyword;
     public SeparatedList<TypeConstraint> Constraints { get; } = constraints;
 
-    // For backwards compatibility - returns the first constraint's type parameter
     public Token TypeParameter => Constraints.Count > 0 ? Constraints[0].TypeParameter : default;
 
     public override TextSpan Span
@@ -29,11 +25,6 @@ internal sealed class TypeConstraintClause(Token whereKeyword, SeparatedList<Typ
     public override string Description => "'where' clause";
 }
 
-/// <summary>
-/// Represents a single type constraint (e.g., T: Comparable, T: class).
-/// Grammar: typeConstraint = IDENTIFIER ":" typeBound ;
-///          typeBound = type { "&amp;" type } ;
-/// </summary>
 internal sealed class TypeConstraint(
     Token typeParameter,
     Token colon,
@@ -44,7 +35,6 @@ internal sealed class TypeConstraint(
 {
     public Token TypeParameter { get; } = typeParameter;
     public Token Colon { get; } = colon;
-    /// <summary>Type bounds separated by &amp; (e.g., Comparable &amp; Hashable)</summary>
     public ImmutableArray<TypeSyntax> TypeBounds { get; } = typeBounds;
     public ImmutableArray<Token> Ampersands { get; } = ampersands;
     public Token? ClassKeyword { get; } = classKeyword;

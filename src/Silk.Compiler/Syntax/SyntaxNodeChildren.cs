@@ -5,22 +5,15 @@ using System.Reflection;
 namespace Silk.Compiler.Syntax;
 
 /// <summary>
-/// Derives a syntax node's children from its child-valued properties, so no node type
-/// lists them by hand.
+/// Finds the children of a node by reflection, so that no type of node has to list them. Every public property that
+/// holds a node, or a list of nodes, holds children.
 /// </summary>
-/// <remarks>
-/// A child-valued property holds a node, an <see cref="ImmutableArray{T}"/> of nodes or a
-/// <see cref="SeparatedList{T}"/> of nodes. Each node type's properties are found by
-/// reflection once, in declaration order, and read through cached delegates after that.
-/// </remarks>
 internal static class SyntaxNodeChildren
 {
     private static readonly ConcurrentDictionary<Type, ImmutableArray<ChildProperty>> s_properties = new();
 
     /// <summary>
-    /// Gets the children of <paramref name="node"/>: the nodes its child-valued properties
-    /// hold, in the order the properties are declared (a base type's before its derived
-    /// type's), skipping absent optional children.
+    /// Gets the children in the order in which the properties are declared, those of a base type first.
     /// </summary>
     public static IEnumerable<SyntaxNode> Of(SyntaxNode node)
     {
@@ -104,18 +97,9 @@ internal static class SyntaxNodeChildren
         return node => ImmutableArray<SyntaxNode>.CastUp(get((TNode)node).Items);
     }
 
-    /// <summary>
-    /// Reads one child-valued property of a node.
-    /// </summary>
     private abstract record ChildProperty;
 
-    /// <summary>
-    /// Reads a property that holds a node, or <see langword="null"/> when an optional child is absent.
-    /// </summary>
     private sealed record SingleChild(Func<SyntaxNode, SyntaxNode?> Get) : ChildProperty;
 
-    /// <summary>
-    /// Reads a property that holds a list of nodes.
-    /// </summary>
     private sealed record ChildList(Func<SyntaxNode, ImmutableArray<SyntaxNode>> Get) : ChildProperty;
 }

@@ -5,10 +5,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Statements;
 
-/// <summary>
-/// Represents a for loop statement (<c>for i in collection { ... }</c>,
-/// <c>for i: Long in 1...n { ... }</c> or <c>for (key, value) in pairs { ... }</c>).
-/// </summary>
 internal sealed class ForStatement(
     Token? label,
     Token? atToken,
@@ -27,29 +23,24 @@ internal sealed class ForStatement(
     public Token ForKeyword { get; } = forKeyword;
 
     /// <summary>
-    /// Gets the <c>let</c> or <c>var</c> written before the loop variable, if any. Loop
-    /// variables take neither; the parser keeps it so the binder can say why.
+    /// Gets the <c>let</c> or <c>var</c> before the loop variable, which is an error that the binder explains.
     /// </summary>
     public Token? BindingKeyword { get; } = bindingKeyword;
 
     /// <summary>
-    /// Gets the single loop variable's name, or <see langword="null"/> for a destructuring
-    /// loop. Exactly one of <see cref="VariableName"/> and <see cref="Destructuring"/> is set.
+    /// Gets the name of the loop variable, or <see langword="null"/> if there is a <see cref="Destructuring"/>.
     /// </summary>
     public Token? VariableName { get; } = (variableName is null) != (destructuring is null)
         ? variableName
         : throw new ArgumentException("A 'for' loop has either a variable name or a destructuring pattern.", nameof(variableName));
 
     /// <summary>
-    /// Gets the names the element is destructured into, or <see langword="null"/>
-    /// for a single loop variable.
+    /// Gets the names that the element is taken apart into, or <see langword="null"/> if there is a
+    /// <see cref="VariableName"/>.
     /// </summary>
     public DestructuringPattern? Destructuring { get; } = destructuring;
 
-    /// <summary>
-    /// Gets the loop variable's name: <see cref="VariableName"/>, or for a destructuring
-    /// loop the first name of <see cref="Destructuring"/>, which holds it.
-    /// </summary>
+    /// <summary>Gets <see cref="VariableName"/>, or the first name of <see cref="Destructuring"/>.</summary>
     public Token Variable => VariableName ?? Destructuring!.Names[0];
 
     public Token? Colon { get; } = colon;

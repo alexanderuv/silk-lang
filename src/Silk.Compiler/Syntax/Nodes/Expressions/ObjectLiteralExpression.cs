@@ -5,9 +5,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents an object literal expression.
-/// </summary>
 internal sealed class ObjectLiteralExpression(
     Token objectKeyword,
     Token? colon,
@@ -23,9 +20,6 @@ internal sealed class ObjectLiteralExpression(
     public Token OpenBrace { get; } = openBrace;
     public ImmutableArray<SyntaxNode> Members { get; } = members;
 
-    /// <summary>
-    /// Gets the <c>;</c> written after the members, in source order.
-    /// </summary>
     public ImmutableArray<Token> Semicolons { get; } = semicolons;
 
     public Token CloseBrace { get; } = closeBrace;

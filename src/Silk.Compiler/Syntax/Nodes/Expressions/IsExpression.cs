@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a type check expression (e.g., x is Int, x !is String).
-/// </summary>
 internal sealed class IsExpression(Expression expression, Token? bangToken, Token isKeyword, TypeSyntax type) : Expression
 {
     public Expression Expression { get; } = expression;

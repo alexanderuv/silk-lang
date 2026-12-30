@@ -3,9 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents indexer access (e.g., a[0], a?[0]).
-/// </summary>
 internal sealed class IndexExpression(
     Expression target,
     Token openBracket,
@@ -14,7 +11,6 @@ internal sealed class IndexExpression(
 {
     public Expression Target { get; } = target;
 
-    /// <summary>Gets the <c>[</c> or <c>?[</c> token.</summary>
     public Token OpenBracket { get; } = openBracket;
     public SeparatedList<Argument> Arguments { get; } = arguments;
     public Token CloseBracket { get; } = closeBracket;

@@ -7,9 +7,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Other;
 
-/// <summary>
-/// Represents a primary constructor on a class or struct.
-/// </summary>
 internal sealed class PrimaryConstructor(
     Token openParen,
     SeparatedList<PrimaryConstructorParameter> parameters,
@@ -24,9 +21,6 @@ internal sealed class PrimaryConstructor(
     public override string Description => "primary constructor";
 }
 
-/// <summary>
-/// Represents a parameter in a primary constructor.
-/// </summary>
 internal sealed class PrimaryConstructorParameter(
     ImmutableArray<Modifier> modifiers,
     Modifier? varargModifier,
@@ -40,11 +34,13 @@ internal sealed class PrimaryConstructorParameter(
 {
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
 
-    /// <summary>Gets the <c>vararg</c> after the other modifiers, or null.</summary>
     public Modifier? VarargModifier { get; } = varargModifier;
     public Token? LetOrVar { get; } = letOrVar;
 
-    /// <summary>Gets the interface before the name of a property, which only a member of the body can have.</summary>
+    /// <summary>
+    /// Gets the interface before the name of a property. It is an error, because only a member in the body can have
+    /// one.
+    /// </summary>
     public ExplicitInterface? ExplicitInterface { get; } = explicitInterface;
     public Token Name { get; } = name;
     public Token Colon { get; } = colon;

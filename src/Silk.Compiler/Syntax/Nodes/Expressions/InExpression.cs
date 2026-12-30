@@ -3,9 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a containment check expression (e.g., x in list, x !in range).
-/// </summary>
 internal sealed class InExpression(
     Expression element,
     Token? bangToken,

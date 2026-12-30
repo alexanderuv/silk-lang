@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a when expression (pattern matching).
-/// </summary>
 internal sealed class WhenExpression(
     Token whenKeyword,
     Expression? subject,
@@ -21,8 +18,7 @@ internal sealed class WhenExpression(
     public ImmutableArray<WhenEntry> Entries { get; } = entries;
 
     /// <summary>
-    /// Gets the <c>;</c> written after entries. An entry may also end at a newline or at
-    /// the <c>}</c>, so there may be fewer than there are entries.
+    /// Gets the <c>;</c> after entries, of which there may be fewer than entries, because a newline also ends one.
     /// </summary>
     public ImmutableArray<Token> Semicolons { get; } = semicolons;
 
@@ -33,9 +29,6 @@ internal sealed class WhenExpression(
     public override string Description => "'when' expression";
 }
 
-/// <summary>
-/// Represents a single entry in a when expression.
-/// </summary>
 internal sealed class WhenEntry(
     SeparatedList<WhenCondition> conditions,
     ImmutableArray<Token> arrowTokens,
@@ -43,20 +36,14 @@ internal sealed class WhenEntry(
     bool isElse,
     Token? elseKeyword) : SyntaxNode
 {
-    /// <summary>
-    /// Gets the entry's conditions and the commas between them; empty for an <c>else</c> entry.
-    /// </summary>
+    /// <summary>Gets the conditions, of which an <c>else</c> has none.</summary>
     public SeparatedList<WhenCondition> Conditions { get; } = conditions;
 
-    /// <summary>
-    /// Gets the <c>-</c> and <c>&gt;</c> that spell the entry's <c>-&gt;</c>.
-    /// </summary>
     public ImmutableArray<Token> ArrowTokens { get; } = arrowTokens;
 
     /// <summary>
-    /// Gets the entry's body: a <c>Block</c>, an <see cref="Expression"/> (an expression
-    /// statement's expression, unwrapped), or another <c>Statement</c> such as an
-    /// assignment, a loop or a local.
+    /// Gets a <see cref="Statements.Block"/>, an <see cref="Expression"/>, or a statement that is no expression, such
+    /// as an assignment.
     /// </summary>
     public SyntaxNode Body { get; } = body;
 

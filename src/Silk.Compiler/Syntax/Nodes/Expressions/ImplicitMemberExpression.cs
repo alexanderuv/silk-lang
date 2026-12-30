@@ -5,18 +5,14 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
 /// <summary>
-/// Represents a static member of the expected type, whose name is left out (e.g., .Monday, or the
-/// callee of .Parse("1.2")).
+/// A static member of the expected type, whose name is left out: <c>.Monday</c>, or the callee of <c>.Parse("1.2")</c>.
 /// </summary>
 internal sealed class ImplicitMemberExpression(Token dot, Token memberName, TypeArgumentList? typeArguments) : MemberExpression
 {
-    /// <summary>Gets the <c>.</c> token.</summary>
     public Token Dot { get; } = dot;
 
-    /// <inheritdoc/>
     public override Token MemberName { get; } = memberName;
 
-    /// <inheritdoc/>
     public override TypeArgumentList? TypeArguments { get; } = typeArguments;
 
     public override TextSpan Span => TextSpan.FromBounds(Dot.Span.Start, TypeArguments?.Span.End ?? MemberName.Span.End);

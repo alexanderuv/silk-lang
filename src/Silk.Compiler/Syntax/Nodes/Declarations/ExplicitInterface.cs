@@ -5,8 +5,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
 /// <summary>
-/// Represents the interface before the name of a member that implements one of its members explicitly, with the
-/// dot after it: <c>Outer.A.</c> in <c>override func Outer.A.F()</c>.
+/// The <c>Outer.A.</c> in <c>override func Outer.A.F()</c>, which implements a member of <c>Outer.A</c> explicitly.
 /// </summary>
 internal sealed class ExplicitInterface(TypeSyntax type, Token dot) : SyntaxNode
 {

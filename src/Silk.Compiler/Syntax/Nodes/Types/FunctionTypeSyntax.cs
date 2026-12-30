@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Types;
 
-/// <summary>
-/// Represents a function type (e.g., (Int, Int) -> Int).
-/// </summary>
 internal sealed class FunctionTypeSyntax(
     TypeSyntax? receiverType,
     Token? receiverDot,
@@ -22,9 +19,6 @@ internal sealed class FunctionTypeSyntax(
     public SeparatedList<TypeSyntax> ParameterTypes { get; } = parameterTypes;
     public Token CloseParen { get; } = closeParen;
 
-    /// <summary>
-    /// Gets the <c>-</c> and <c>&gt;</c> that spell the type's <c>-&gt;</c>.
-    /// </summary>
     public ImmutableArray<Token> ArrowTokens { get; } = arrowTokens;
 
     public TypeSyntax ReturnType { get; } = returnType;

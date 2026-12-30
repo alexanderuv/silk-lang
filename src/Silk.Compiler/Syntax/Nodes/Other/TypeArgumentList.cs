@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Other;
 
-/// <summary>
-/// Represents a list of type arguments (e.g., &lt;Int, String&gt;).
-/// </summary>
 internal sealed class TypeArgumentList(
     Token lessThan,
     SeparatedList<TypeSyntax> arguments,

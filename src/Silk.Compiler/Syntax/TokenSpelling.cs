@@ -4,23 +4,12 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax;
 
-/// <summary>
-/// The user-facing spelling of tokens in diagnostics. A token kind is spelled by
-/// quoting its fixed text, such as <c>')'</c> or <c>'class'</c>, or by naming its
-/// category, such as <c>identifier</c> or <c>end of file</c>. A token found in the
-/// source is quoted as written, such as <c>'count'</c>, except where
-/// <see cref="Of(Token, SourceText)"/> spells it by its kind instead.
-/// <see cref="InCode"/> spells the names in code that a message shows for the user to write.
-/// </summary>
+/// <summary>How a diagnostic spells a token: its text in quotes, or what it is, such as <c>end of file</c>.</summary>
 internal static partial class TokenSpelling
 {
     [GeneratedRegex(@"\w+")]
     private static partial Regex Word { get; }
 
-    /// <summary>
-    /// Gets the spelling of what a token of <paramref name="kind"/> is, as used when
-    /// a diagnostic says which token was expected.
-    /// </summary>
     public static string Of(TokenKind kind) => kind switch
     {
         TokenKind.Invalid => "invalid token",
@@ -79,18 +68,8 @@ internal static partial class TokenSpelling
     };
 
     /// <summary>
-    /// Describes the token actually found in <paramref name="source"/>: its source
-    /// text in quotes, or the spelling of its kind when quoting its text would not
-    /// read well:
-    /// <list type="bullet">
-    /// <item>a token with no text, such as <c>end of file</c>; a <c>}</c> with no text is
-    /// where the lexer ended an interpolation left open with its string, so it is
-    /// <c>end of string</c>;</item>
-    /// <item>a string or character literal, or a piece of one, whose text may carry
-    /// quotes of its own or span lines;</item>
-    /// <item>an invalid token, whose text may not print. The lexer has reported it, so no
-    /// parser diagnostic shows this description.</item>
-    /// </list>
+    /// Spells a token that was found in <paramref name="source"/>. One that has no text, or whose text would not read
+    /// well in quotes, is spelled by its kind.
     /// </summary>
     public static string Of(Token token, SourceText source)
     {
@@ -105,9 +84,7 @@ internal static partial class TokenSpelling
     }
 
     /// <summary>
-    /// Gets <paramref name="name"/>, that of a member or a type, as a program writes it, with each hard keyword in
-    /// backticks: <c>Outer.`class`</c>. A message uses it in code that it shows for the user to write, and gives the name
-    /// itself everywhere else.
+    /// Spells a name for code that a message shows, with each hard keyword in backticks: <c>Outer.`class`</c>.
     /// </summary>
     public static string InCode(string name)
         => Word.Replace(name, static word => Keywords.IsHard(word.Value) ? $"`{word.Value}`" : word.Value);

@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Statements;
 
-/// <summary>
-/// Represents an expression used as a statement.
-/// </summary>
 internal sealed class ExpressionStatement(Expression expression, Token? semicolon) : Statement
 {
     public Expression Expression { get; } = expression;

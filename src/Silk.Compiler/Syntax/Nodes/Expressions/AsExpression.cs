@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a type cast expression (e.g., x as Int, x as? String).
-/// </summary>
 internal sealed class AsExpression(
     Expression expression,
     Token asKeyword,

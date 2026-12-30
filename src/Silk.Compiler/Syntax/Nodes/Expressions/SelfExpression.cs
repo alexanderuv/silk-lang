@@ -3,9 +3,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents <c>self</c>, or <c>self@T</c>, the <c>self</c> of the type <c>T</c> around it.
-/// </summary>
+/// <summary>A <c>self</c>, or <c>self@T</c> for that of the type <c>T</c> around it.</summary>
 internal sealed class SelfExpression(Token selfKeyword, Token? atToken, Token? label) : Expression
 {
     public Token SelfKeyword { get; } = selfKeyword;

@@ -6,8 +6,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
 /// <summary>
-/// Represents a class, struct or interface declaration, which have the same parts. An interface has no use for
-/// some of them, such as a primary constructor, which the binder reports.
+/// A class, struct or interface, which have the same parts. The binder reports those that an interface can't have.
 /// </summary>
 internal abstract class TypeDeclaration(
     ImmutableArray<Modifier> modifiers,
@@ -25,9 +24,6 @@ internal abstract class TypeDeclaration(
 {
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
 
-    /// <summary>
-    /// Gets the <c>class</c>, <c>struct</c> or <c>interface</c>.
-    /// </summary>
     public Token Keyword { get; } = keyword;
 
     public Token Name { get; } = name;
@@ -45,8 +41,8 @@ internal abstract class TypeDeclaration(
     public bool HasBrokenMember => Members.Any(static member => member is ErrorNode);
 
     /// <summary>
-    /// Gets the names that the declaration gives its properties and methods, also those that are not supported. One that implements a
-    /// member of an interface explicitly has no name of its own.
+    /// Gets the names of the properties and methods, but not of those that implement a member of an interface
+    /// explicitly.
     /// </summary>
     public IEnumerable<string> NamesOfMembers
         => (PrimaryConstructor?.Parameters ?? [])
@@ -60,9 +56,6 @@ internal abstract class TypeDeclaration(
             }))
             .OfType<string>();
 
-    /// <summary>
-    /// Gets the <c>;</c> written after the members, in source order.
-    /// </summary>
     public ImmutableArray<Token> Semicolons { get; } = semicolons;
 
     public Token? CloseBrace { get; } = closeBrace;

@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a unary operation (e.g., -x, !y, x++).
-/// </summary>
 internal sealed class UnaryExpression(
     UnaryOperatorKind kind,
     Expression operand,

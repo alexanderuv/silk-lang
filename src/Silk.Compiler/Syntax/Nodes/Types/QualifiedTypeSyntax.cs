@@ -3,9 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Types;
 
-/// <summary>
-/// Represents a qualified type reference (e.g., Module.Type).
-/// </summary>
 internal sealed class QualifiedTypeSyntax(TypeSyntax left, Token dot, SimpleTypeSyntax right) : TypeSyntax
 {
     public TypeSyntax Left { get; } = left;

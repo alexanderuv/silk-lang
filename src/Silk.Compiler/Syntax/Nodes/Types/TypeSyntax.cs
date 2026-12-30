@@ -1,13 +1,8 @@
 namespace Silk.Compiler.Syntax.Nodes.Types;
 
-/// <summary>
-/// Base class for all type syntax nodes.
-/// </summary>
 internal abstract class TypeSyntax : SyntaxNode
 {
-    /// <summary>
-    /// Gets the type in the parentheses around it, which mean nothing themselves.
-    /// </summary>
+    /// <summary>Gets the type in any parentheses around it, which mean nothing themselves.</summary>
     public TypeSyntax WithoutParentheses()
     {
         var syntax = this;
@@ -17,7 +12,8 @@ internal abstract class TypeSyntax : SyntaxNode
     }
 
     /// <summary>
-    /// Finds the names that it consists of, outermost first, or returns <see langword="null"/> if it is not only names separated by dots.
+    /// Finds the names that the type consists of, outermost first, or returns <see langword="null"/> if it is more than
+    /// names.
     /// </summary>
     public IReadOnlyList<SimpleTypeSyntax>? FindNames()
     {

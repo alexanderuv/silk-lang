@@ -1,57 +1,45 @@
 namespace Silk.Compiler.Syntax;
 
-/// <summary>
-/// Operator precedence levels for expression parsing.
-/// Higher values bind tighter. Gaps allow future insertion without renumbering.
-/// </summary>
-/// <remarks>
-/// The integer values are part of the public contract. Renumbering an existing
-/// value is a breaking change; inserting a new value into one of the gaps is not.
-/// Precedence values reflect the Silk language specification (see
-/// <c>grammar/silk.ebnf</c>) — changes are language-version changes, not API changes.
-/// </remarks>
+/// <summary>How tightly an operator binds, where a higher value binds tighter.</summary>
 internal enum Precedence
 {
-    /// <summary>No precedence; used as the floor when starting expression parsing.</summary>
+    /// <summary>Where parsing an expression starts: below every operator.</summary>
     None = 0,
-    /// <summary>Ternary conditional (<c>c ? a : b</c>); right-associative.</summary>
+    /// <summary><c>c ? a : b</c></summary>
     Ternary = 15,
-    /// <summary>Logical disjunction (<c>||</c>); left-associative.</summary>
+    /// <summary><c>||</c></summary>
     Disjunction = 30,
-    /// <summary>Logical conjunction (<c>&amp;&amp;</c>); left-associative.</summary>
+    /// <summary><c>&amp;&amp;</c></summary>
     Conjunction = 40,
-    /// <summary>Equality (<c>==</c>, <c>!=</c>, <c>===</c>, <c>!==</c>); left-associative.</summary>
+    /// <summary><c>==</c>, <c>!=</c>, <c>===</c>, <c>!==</c></summary>
     Equality = 50,
-    /// <summary>Comparison (<c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c>, <c>&gt;=</c>); left-associative.</summary>
+    /// <summary><c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c>, <c>&gt;=</c></summary>
     Comparison = 60,
-    /// <summary>Type check (<c>is</c>, <c>!is</c>); left-associative.</summary>
+    /// <summary><c>is</c>, <c>!is</c></summary>
     TypeCheck = 70,
-    /// <summary>Containment (<c>in</c>, <c>!in</c>); left-associative. The grammar also has user-defined infix functions here.</summary>
+    /// <summary><c>in</c>, <c>!in</c></summary>
     Containment = 80,
     /// <summary>
-    /// Null coalescing (<c>??</c>); right-associative. Binds tighter than comparison,
-    /// so <c>count ?? 0 > 5</c> is <c>(count ?? 0) > 5</c>.
+    /// <c>??</c>, which binds tighter than a comparison: <c>count ?? 0 > 5</c> is <c>(count ?? 0) > 5</c>.
     /// </summary>
     NullCoalescing = 83,
     /// <summary>
-    /// Range (<c>...</c>, <c>..&lt;</c>); left-associative. Binds looser than additive,
-    /// so <c>0...n-1</c> is <c>0...(n-1)</c>.
+    /// <c>...</c>, <c>..&lt;</c>, which bind looser than <c>-</c>: <c>0...n-1</c> is <c>0...(n-1)</c>.
     /// </summary>
     Range = 85,
-    /// <summary>Additive (<c>+</c>, <c>-</c>); left-associative.</summary>
+    /// <summary><c>+</c>, <c>-</c></summary>
     Additive = 90,
-    /// <summary>Multiplicative (<c>*</c>, <c>/</c>, <c>%</c>); left-associative.</summary>
+    /// <summary><c>*</c>, <c>/</c>, <c>%</c></summary>
     Multiplicative = 110,
-    /// <summary>Type cast (<c>as</c>, <c>as?</c>); left-associative.</summary>
+    /// <summary><c>as</c>, <c>as?</c></summary>
     TypeCast = 120,
-    /// <summary>Prefix unary (<c>+</c>, <c>-</c>, <c>!</c>, <c>++</c>, <c>--</c>); right-associative.</summary>
+    /// <summary><c>+</c>, <c>-</c>, <c>!</c>, <c>++</c>, <c>--</c></summary>
     Prefix = 130,
     /// <summary>
-    /// Postfix unary (<c>++</c>, <c>--</c>, <c>!!</c>); left-associative. The grammar has one
-    /// level for these and the <see cref="Call"/> forms. Two values parse the same way: a
-    /// postfix form has no right operand, so <c>x++.Y</c> and <c>x.Y++</c> both chain left to right.
+    /// <c>++</c>, <c>--</c>, <c>!!</c>. The grammar has one level for these and for <see cref="Call"/>, which parses
+    /// the same way.
     /// </summary>
     Postfix = 140,
-    /// <summary>Call, index, and member access (<c>()</c>, <c>[]</c>, <c>?[]</c>, <c>.</c>, <c>?.</c>); left-associative.</summary>
+    /// <summary><c>()</c>, <c>[]</c>, <c>?[]</c>, <c>.</c>, <c>?.</c></summary>
     Call = 150,
 }

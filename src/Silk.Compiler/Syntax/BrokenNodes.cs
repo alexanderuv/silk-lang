@@ -3,16 +3,11 @@ using Silk.Compiler.Syntax.Nodes.Other;
 
 namespace Silk.Compiler.Syntax;
 
-/// <summary>
-/// The nodes of a file that have text in them which the parser abandoned.
-/// </summary>
+/// <summary>The nodes of a file with text in them that the parser abandoned.</summary>
 internal sealed class BrokenNodes
 {
     private readonly HashSet<SyntaxNode> _nodes = [];
 
-    /// <summary>
-    /// Finds those among <paramref name="root"/> and the nodes in it.
-    /// </summary>
     public static BrokenNodes In(SyntaxNode root)
     {
         var found = new BrokenNodes();
@@ -20,9 +15,7 @@ internal sealed class BrokenNodes
         return found;
     }
 
-    /// <summary>
-    /// Gets whether <paramref name="node"/>, or a node in it, is one that the parser abandoned.
-    /// </summary>
+    /// <summary>Gets whether <paramref name="node"/>, or a node in it, is one that the parser abandoned.</summary>
     public bool Contains(SyntaxNode node) => _nodes.Contains(node);
 
     private bool Find(SyntaxNode node)

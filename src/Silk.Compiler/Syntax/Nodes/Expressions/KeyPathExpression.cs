@@ -5,9 +5,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a key path expression (e.g., \Person.name).
-/// </summary>
+/// <summary>A path to a member, such as <c>\Person.name</c>.</summary>
 internal sealed class KeyPathExpression(
     Token backslash,
     TypeSyntax? type,
@@ -29,9 +27,6 @@ internal sealed class KeyPathExpression(
     public override string Description => "key path";
 }
 
-/// <summary>
-/// Represents a component in a key path.
-/// </summary>
 internal sealed class KeyPathComponent(Token dot, Token member) : SyntaxNode
 {
     public Token Dot { get; } = dot;
