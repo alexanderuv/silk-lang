@@ -128,7 +128,7 @@ internal sealed class CoreTypes
 
     // The protected ones have no parameters.
     private bool IsProtectedMethodOfAny(string name)
-        => Object.FindOtherMember(name) is { Kind: MetadataMemberKind.Method, Visibility: "protected" };
+        => Object.ProtectedMethods.Any(method => method.IsNamed(name));
 
     public MetadataTypeSymbol EqualityComparer => _types[("System.Collections.Generic", "EqualityComparer`1")];
 

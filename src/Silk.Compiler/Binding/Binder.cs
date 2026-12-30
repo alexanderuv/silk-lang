@@ -168,7 +168,7 @@ internal sealed partial class Binder : IMemberCheckContext
         _unknownMembers = new UnknownMembers(_types, _core);
         _comparison = new MemberComparison(_types, _inference, _core);
         _inherited = new InheritedMembers(_types, _unknownMembers, _inference, _comparison, _core);
-        _members = new MembersOfTypes(_types, _unknownMembers, _inherited, _core, _topLevelScope);
+        _members = new MembersOfTypes(_types, _unknownMembers, _inherited, _core);
         _writtenTypes = new WrittenTypes(_types, _members, _unknownUses, _core);
         _running = new RunningMembers(_unknownMembers, _inherited, _inference);
         _checks = new MemberChecks(this, _programDiagnostics, _source, _types, _unknownMembers, _inherited, _running, _members, _inference, _comparison, _core);

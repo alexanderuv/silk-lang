@@ -196,8 +196,8 @@ internal sealed partial class Binder
         if (owner.Type is DeclaredTypeSymbol declared && declared.FindProperty(name) is not null)
             return false;
 
-        return _members.FindMember(owner, name, site) is { Declaring: var declaring, Member.Kind: MetadataMemberKind.PropertyOrField }
-            ? declaring.FindValueMember(name) is { IsStatic: true }
+        return _members.FindMember(owner, name, site) is { Member: { Kind: OwnMemberKind.PropertyOrField } value }
+            ? value.IsStatic
             : isNested || _members.HasStaticMethod(type, name, scope) || owner.Type != type.Type && _members.FindInterfaceWithStatic(type, name, site) is not null;
     }
 

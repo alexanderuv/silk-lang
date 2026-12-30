@@ -54,23 +54,23 @@ internal sealed partial class InheritedMembers
             {
                 if (owner.Methods.Concat(owner.ProtectedMethods).FirstOrDefault(method => method.IsNamed(name) && Hides(method) && IsInheritedIfLeftOut(declaring, method)) is { } hiddenInDotNet)
                     return (owner.SilkType, hiddenInDotNet, Method);
-                if (owner.FindOtherMember(name) is not { Kind: not MetadataMemberKind.Method } other || !other.IsPublic && other.Visibility != Visibility.Protected.Keyword)
+                if (owner.FindOtherMember(name) is not { Kind: not OwnMemberKind.Method, Visibility: not null } other)
                     continue;
 
                 switch (other.Kind)
                 {
-                    case MetadataMemberKind.Event:
+                    case OwnMemberKind.Event:
                         return (owner.SilkType, null, EventKindName);
-                    case MetadataMemberKind.PropertyOrField when owner.FindValueMember(name) is { } value && IsInheritedIfLeftOut(declaring, value):
+                    case OwnMemberKind.PropertyOrField when owner.FindValueMember(name) is { } value && IsInheritedIfLeftOut(declaring, value):
                         return member is PropertySymbol && value.ReasonNotToOverride is null ? null : (owner.SilkType, value, value.KindName);
-                    case MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType when member is not TypeSymbol:
+                    case OwnMemberKind.NestedType or OwnMemberKind.GenericNestedType when member is not TypeSymbol:
                         return (owner.SilkType, null, Type);
                 }
             }
         }
 
         if (type.AllInterfaces.OfType<MetadataTypeSymbol>()
-            .FirstOrDefault(inherited => inherited.FindOtherMember(name) is { Kind: MetadataMemberKind.Event, IsPublic: true }) is { } withEvent)
+            .FirstOrDefault(inherited => inherited.FindOtherMember(name) is { Kind: OwnMemberKind.Event, IsPublic: true }) is { } withEvent)
         {
             return (withEvent, null, EventKindName);
         }
@@ -80,7 +80,7 @@ internal sealed partial class InheritedMembers
 
         if (type is InterfaceSymbol
             && ProgramTypes.InterfacesWith(type.AllInterfaces, name, types.MembersOf(type)).FirstOrDefault(
-                inherited => inherited.FindOtherMember(name) is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }) is { } around)
+                inherited => inherited.FindOtherMember(name) is { IsNestedType: true }) is { } around)
         {
             return (around, null, Type);
         }

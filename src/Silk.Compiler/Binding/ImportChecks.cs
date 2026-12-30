@@ -71,10 +71,10 @@ internal sealed class ImportChecks(DiagnosticBag diagnostics, ProgramTypes types
         }
         else if (type is { Type: not DeclaredTypeSymbol })
         {
-            var member = members.FindMember(type, names[known]);
-            if (member is { IsUsable: false, Member: { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType } nested })
+            var member = members.FindMember(type, names[known], UseSite.Of(type, isStatic: true, topLevelScope));
+            if (member is { IsUsable: false, Member: { IsNestedType: true } nested })
             {
-                diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, parts[known].Span, nested.Name, nested.Visibility);
+                diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, parts[known].Span, nested.Name, nested.VisibilityKeyword);
                 return;
             }
 

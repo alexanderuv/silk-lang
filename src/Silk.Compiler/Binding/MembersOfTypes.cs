@@ -14,14 +14,15 @@ namespace Silk.Compiler.Binding;
 /// <param name="unknown">The members that are not known because of an error.</param>
 /// <param name="inherited">What the types inherit, and which of it a use means.</param>
 /// <param name="core">The .NET types of the program's references.</param>
-/// <param name="topLevelScope">The scope of the program outside of its types.</param>
-internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown, InheritedMembers inherited, CoreTypes core, TopLevelScope topLevelScope) : IMembersOfTypes
+internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown, InheritedMembers inherited, CoreTypes core) : IMembersOfTypes
 {
     /// <inheritdoc/>
-    public FoundMember? FindMember(NamedType type, string name, UseSite? site = null)
+    public FoundMember? FindMember(NamedType type, string name, UseSite site)
     {
-        if (type.Definition is { } definition && NumericConversion.Find(type.Type, name) is not null)
-            return new FoundMember(definition, Member: null, IsUsable: true);
+        if (type.Definition is not { } definition)
+            return null;
+        if (NumericConversion.Find(type.Type, name) is { } conversion)
+            return new FoundMember(OwnMember.Of(conversion, definition), IsUsable: true);
 
         FoundMember? hidden = null;
         FoundMember? ofMethods = null;
@@ -29,48 +30,64 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         FoundMember? ofOtherKind = null;
         foreach (var declaring in type.Levels.SelectMany(static level => level))
         {
-            if (HasMethodInLibrary(type.Definition, declaring, name) || site is { } use && ProtectedMethodsOf(declaring, name, use).Any())
+            if (FindOwnMember(definition, declaring, name, site) is not { Member: var member } found)
+                continue;
+
+            if (found is { IsUsable: true, Member.Kind: OwnMemberKind.Method })
             {
-                ofMethods ??= new FoundMember(declaring, Member: null, IsUsable: true);
-                if (type.Definition is not { IsInterface: true })
+                ofMethods ??= found;
+                if (!definition.IsInterface)
                     return ofMethods;
                 continue;
             }
 
-            if (declaring.FindOtherMember(name) is not { } member || ofOtherKind?.Declaring.AllInterfaces.Contains(declaring) is true)
+            if (ofOtherKind?.Member.DeclaringType.AllInterfaces.Contains(declaring) is true)
                 continue;
 
-            var value = member.Kind == MetadataMemberKind.PropertyOrField ? declaring.FindValueMember(name) : null;
-            if (value is not null
-                && (inherited.IsReplaced(type.Definition!, value) || IsPassedOverStatic(type.Definition!, value, site?.Scope ?? topLevelScope) || value.IsLeftOut))
-            {
-                continue;
-            }
-
-            var found = new FoundMember(declaring, member, member.IsPublic || site is { } other && IsProtectedMemberUsable(declaring, member, other));
-            if (found.IsUsable && declaring.IsInterface && site is { } place && member.IsStatic != place.IsThroughType)
+            if (found.IsUsable && declaring.IsInterface && member.IsStatic != site.IsThroughType)
             {
                 ofOtherKind ??= found;
                 continue;
             }
 
-            if (found.IsUsable && (ofMethods is null || member.Kind == MetadataMemberKind.PropertyOrField))
+            if (found.IsUsable && (ofMethods is null || member.Kind == OwnMemberKind.PropertyOrField))
                 return found;
-            if (hidden is null || site is { } here && FindClassOfReceiver(hidden.AsHidden(), here) is null && FindClassOfReceiver(found.AsHidden(), here) is not null)
+            if (hidden is null || FindClassOfReceiver(hidden.AsHidden(), site) is null && FindClassOfReceiver(found.AsHidden(), site) is not null)
                 hidden = found;
         }
 
-        if (ofOtherKind is not null && (ofMethods is null || ofOtherKind.Member?.Kind == MetadataMemberKind.PropertyOrField))
+        if (ofOtherKind is not null && (ofMethods is null || ofOtherKind.Member.Kind == OwnMemberKind.PropertyOrField))
             return ofOtherKind;
 
         // Those of interfaces come after the members of every class.
-        return ofMethods ?? inherited.LeftOutMembersOf(type, name, isThroughType: site is { IsThroughType: true }).FirstOrDefault() switch
-        {
-            MetadataMethod method => new FoundMember(method.DeclaringType, Member: null, IsUsable: true),
-            MetadataProperty property => new FoundMember(property.DeclaringType, property.DeclaringType.FindOtherMember(name), IsUsable: true),
-            _ => hidden,
-        };
+        return ofMethods
+            ?? (inherited.LeftOutMembersOf(type, name, site.IsThroughType).FirstOrDefault() is { } leftOut ? new FoundMember(OwnMember.Of(leftOut), IsUsable: true) : hidden);
     }
+
+    /// <summary>
+    /// Finds what <paramref name="declaring"/>, one of the types whose members <paramref name="type"/> has, itself declares under
+    /// <paramref name="name"/>: one that the code at <paramref name="site"/> can use, or else the first.
+    /// </summary>
+    private FoundMember? FindOwnMember(MetadataTypeSymbol type, MetadataTypeSymbol declaring, string name, UseSite site)
+    {
+        OwnMember? hidden = null;
+        foreach (var member in declaring.OwnMembersNamed(name).Where(member => !IsPassedOver(type, member, site.Scope)))
+        {
+            if (IsVisible(member, site))
+                return new FoundMember(member, IsUsable: true);
+            hidden ??= member;
+        }
+
+        return hidden is null ? null : new FoundMember(hidden, IsUsable: false);
+    }
+
+    /// <summary>
+    /// Gets whether a use on <paramref name="type"/> does not mean <paramref name="member"/>, one that it declares or inherits, because
+    /// another member is used instead.
+    /// </summary>
+    private bool IsPassedOver(MetadataTypeSymbol type, OwnMember member, Scope scope)
+        => member.Symbol is MemberSymbol symbol
+            && (symbol.IsLeftOut || inherited.IsReplaced(type, symbol) || IsPassedOverStatic(type, symbol as MetadataValueMember, scope));
 
     /// <summary>
     /// Gets the names of the members and nested types that <paramref name="type"/> has or inherits, in any order. The code may not be able
@@ -85,42 +102,11 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             .Concat(NumericConversion.NamesFor(type.Type));
 
     /// <summary>
-    /// Gets whether <paramref name="declaring"/>, which <paramref name="type"/> is or derives from, has a public method
-    /// <paramref name="name"/> that <paramref name="type"/> does not only have through the interface.
+    /// Gets the property, field or constant that a use of <paramref name="member"/> names. An override that no program can use leaves
+    /// the property it overrides, whose accessors run the override, unless it is used on <c>super</c>.
     /// </summary>
-    private bool HasMethodInLibrary(MetadataTypeSymbol? type, MetadataTypeSymbol declaring, string name)
-        => declaring.MethodsNamed(name).Any(method => !(type is not null && inherited.IsReplaced(type, method)));
-
-    /// <summary>
-    /// Gets the <c>protected</c> methods <paramref name="name"/> that <paramref name="declaring"/> itself declares and that
-    /// the code at <paramref name="site"/> can use. Finalizers are no members in Silk.
-    /// </summary>
-    private static IEnumerable<MetadataMethod> ProtectedMethodsOf(MetadataTypeSymbol declaring, string name, UseSite site)
-        => declaring.ProtectedMethods.Where(method => method.IsNamed(name)
-            && method is not { Name: "Finalize", Parameters: [], IsVirtual: true }
-            && IsUsableInSubclass(declaring, site.ForMember(method.IsStatic)));
-
-    /// <summary>
-    /// Gets whether <paramref name="member"/> of <paramref name="declaring"/>, one that is not a method, is a
-    /// <c>protected</c> one that the code at <paramref name="site"/> can use.
-    /// </summary>
-    private static bool IsProtectedMemberUsable(MetadataTypeSymbol declaring, MetadataMember member, UseSite site)
+    private static ValueMemberSymbol UsableDeclarationOf(ValueMemberSymbol member, bool isSuper = false)
     {
-        if (member.Kind == MetadataMemberKind.Method || member.Visibility != Visibility.Protected.Keyword)
-            return false;
-
-        return IsUsableInSubclass(declaring, site.ForMember(member.IsStatic));
-    }
-
-    /// <summary>
-    /// Gets the property, field or constant <paramref name="name"/>, which <paramref name="declaring"/>
-    /// declares. An override that no program can use leaves the property it overrides, whose accessors
-    /// run the override, unless it is used on <c>super</c>.
-    /// </summary>
-    private static ValueMemberSymbol FindUsableMember(MetadataTypeSymbol declaring, string name, bool isSuper = false)
-    {
-        var member = declaring.FindValueMember(name)
-            ?? throw new UnreachableException($"'{declaring.FullName}' has a member '{name}'.");
         if (member.Obstacle is null || isSuper)
             return member;
 
@@ -184,7 +170,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
 
             // They include those of `Any`.
             levels.AddRange(declaring
-                .FindMembers(owner => owner.MethodsNamed(name).Where(method => !inherited.IsReplaced(declaring.Definition!, method)).Concat(ProtectedMethodsOf(owner, name, site)))
+                .FindMembers(owner => owner.MethodsNamed(name).Where(method => IsVisible(method, site) && !inherited.IsReplaced(declaring.Definition!, method)))
                 .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
             isDotNet = true;
@@ -257,10 +243,10 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         List<MetadataValueMember> values =
         [
             .. ProgramTypes.InterfacesWith(interfaces, name, scope)
-                .Where(type => type.FindOtherMember(name) is { IsPublic: true, Kind: MetadataMemberKind.PropertyOrField })
-                .Select(type => type.FindValueMember(name))
-                .OfType<MetadataValueMember>()
-                .Where(static value => value.IsStatic),
+                .SelectMany(type => type.OwnMembersNamed(name))
+                .Where(static member => member is { IsPublic: true, IsStatic: true })
+                .Select(static member => member.Symbol)
+                .OfType<MetadataValueMember>(),
         ];
         return values.FindAll(static value => value.Obstacle is null) is { Count: > 0 } usable ? usable : values;
     }
@@ -322,18 +308,23 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// <inheritdoc/>
     public bool DeclaresMember(NamedType type, string name, UseSite site)
         => type.Type is DeclaredTypeSymbol declared
-            ? DeclaresOwnMember(declared, name, site, unknown)
-                || declared is not InterfaceSymbol && types.FindOwnNestedType(type, name, site.Scope) is not null
+            ? OwnMembersOf(declared, name).Any(member => member.Kind == OwnMemberKind.Failed || IsVisible(member, site))
             : FindMember(type, name, site) is { IsUsable: true };
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> itself declares a property or method <paramref name="name"/> that the code at
-    /// <paramref name="site"/> can use, or may, because one of that name is among the <paramref name="unknown"/> ones.
+    /// Gets what <paramref name="type"/> itself declares under <paramref name="name"/>: what failed, then the nested type and the other members.
     /// </summary>
-    public static bool DeclaresOwnMember(DeclaredTypeSymbol type, string name, UseSite site, UnknownMembers unknown)
-        => unknown.HasFailed(type, name)
-            || type.FindProperty(name) is { } property && IsVisible(property.Visibility, type, site)
-            || type.FindMethods(name).Any(method => !type.IsMethodOfAny(method) && IsVisible(method, site));
+    private IEnumerable<OwnMember> OwnMembersOf(DeclaredTypeSymbol type, string name)
+    {
+        // Whether an interface may have a type of the name is known only for it and those that it extends together.
+        var nested = type is InterfaceSymbol ? null : types.BodyOf(type).LookupLocalType(name);
+        if (unknown.HasFailed(type, name) || nested == TypeSymbol.Error)
+            yield return new OwnMember(type, name, OwnMemberKind.Failed, IsStatic: false, Visibility.Public, Visibility.Public.Keyword);
+        if (nested is DeclaredTypeSymbol declared)
+            yield return new OwnMember(type, name, OwnMemberKind.NestedType, IsStatic: true, declared.Visibility, declared.Visibility.Keyword, declared);
+        foreach (var member in type.OwnMembersNamed(name))
+            yield return member;
+    }
 
     /// <summary>
     /// Gets whether the innermost member <paramref name="name"/> of <paramref name="owner"/>, a result of
@@ -342,7 +333,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     private bool HasMethod(NamedType owner, string name, UseSite site)
         => owner.Type is DeclaredTypeSymbol declared
             ? declared.FindProperty(name) is null && declared.FindMethods(name).Any(method => IsVisible(method, site))
-            : FindMember(owner, name, site) is { Member: null };
+            : FindMember(owner, name, site) is { IsUsable: true, Member.Kind: OwnMemberKind.Method };
 
     /// <summary>
     /// Gets whether <paramref name="type"/> has a member <paramref name="name"/> that the code at
@@ -369,9 +360,9 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             if (!declared.FindMethods(name).Any())
                 return HasVisibleMember(type, name, site);
         }
-        else if (FindMember(owner, name, site) is { Member: { IsStatic: false } member } found)
+        else if (FindMember(owner, name, site) is { IsUsable: var isUsable, Member: { IsStatic: false, Kind: var kind } } && !(isUsable && kind == OwnMemberKind.Method))
         {
-            return found.IsUsable && member.Kind == MetadataMemberKind.PropertyOrField;
+            return isUsable && kind == OwnMemberKind.PropertyOrField;
         }
 
         return MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !method.IsStatic));
@@ -387,7 +378,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         var owner = FindOwner(type, name, site);
         var hasValue = owner.Type is DeclaredTypeSymbol declared
             ? declared.FindProperty(name) is not null
-            : FindMember(owner, name, site) is { Member.Kind: MetadataMemberKind.PropertyOrField };
+            : FindMember(owner, name, site) is { Member.Kind: OwnMemberKind.PropertyOrField };
         return !hasValue && MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !method.IsStatic));
     }
 
@@ -421,19 +412,10 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         if (type.Type is not DeclaredTypeSymbol declared)
             return FindMember(type, name, site) is { IsUsable: false } found ? [found.AsHidden()] : [];
 
-        var (property, methods) = (declared.FindProperty(name), declared.FindMethods(name));
-        if (declared is InterfaceSymbol && FindHiddenAround(declared, site.Scope) is { } around)
-        {
-            return (property is null ? methods : methods.Prepend<MemberSymbol>(property))
-                .Select(member => new HiddenMember(declared, around.Visibility.Keyword, member));
-        }
-
-        if (types.BodyOf(declared).LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, site.Scope))
-            return [new HiddenMember(declared, nested.Visibility.Keyword, nested)];
-        if (property is not null && !IsVisible(property, site))
-            return [new HiddenMember(declared, property.Visibility.Keyword, property)];
-
-        return methods.Where(method => !IsVisible(method, site)).Select(method => new HiddenMember(declared, method.Visibility.Keyword, method));
+        var around = declared is InterfaceSymbol ? FindHiddenAround(declared, site.Scope) : null;
+        return OwnMembersOf(declared, name)
+            .Where(member => member.Kind != OwnMemberKind.Failed && !IsVisible(member, site))
+            .Select(member => new HiddenMember(declared, around?.Visibility.Keyword ?? member.VisibilityKeyword, member.Symbol));
     }
 
     /// <summary>
@@ -442,7 +424,9 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// </summary>
     public IEnumerable<HiddenMember> FindHiddenInInterfaces(DeclaredTypeSymbol type, string name, UseSite site)
         => type.AllInterfaces.Select(NamedTypeOf)
-            .Where(extended => type is InterfaceSymbol || extended.Type is DeclaredTypeSymbol || FindMember(extended, name, site) is { Member.IsStatic: false })
+            // The program is not told about an interface of a library that it cannot use.
+            .Where(extended => extended.Definition is not { } library
+                || IsVisible(library, site.Scope) && (type is InterfaceSymbol || FindMember(extended, name, site) is { Member.IsStatic: false }))
             .SelectMany(extended => FindHiddenMembers(extended, name, site));
 
     /// <summary>
@@ -450,7 +434,9 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// on a type of the program that has no other one of the name, or returns <see langword="null"/>. Another receiver would not help.
     /// </summary>
     private MissingMember? FindInaccessibleOfAny(string name, Scope scope)
-        => FindMember(NamedTypeOf(core.Object), name) is { IsUsable: false } found ? new MissingMember.Inaccessible(found.AsHidden(), new UseSite(scope, Receiver: null)) : null;
+        => core.Object.OwnMembersNamed(name).FirstOrDefault() is { IsPublic: false } member
+            ? new MissingMember.Inaccessible(new FoundMember(member, IsUsable: false).AsHidden(), new UseSite(scope, Receiver: null))
+            : null;
 
     /// <summary>
     /// Finds the .NET member <paramref name="name"/> that <paramref name="type"/> inherits and that no program can use yet (see
@@ -515,20 +501,20 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             return nested.Type == TypeSymbol.Error ? new MemberLookup.Unknown() : new MemberLookup.Missing(new MissingMember.OfOtherKind(IsStatic: true));
         }
 
-        if (FindMember(owner, memberName, site) is { Declaring: var declaring, Member: { } found } usage)
+        if (FindMember(owner, memberName, site) is { Member: { DeclaringType: var declaring } found } usage && !(usage.IsUsable && found.Kind == OwnMemberKind.Method))
         {
             MissingMember? reason = found.Kind switch
             {
                 _ when !usage.IsUsable => new MissingMember.Inaccessible(usage.AsHidden(), site),
-                MetadataMemberKind.Event => new MissingMember.Unusable(declaring, found.Name, MemberObstacle.Events),
-                MetadataMemberKind.GenericNestedType => new MissingMember.Unusable(declaring, found.Name, MemberObstacle.GenericTypes),
-                MetadataMemberKind.NestedType => new MissingMember.OfOtherKind(IsStatic: true),
+                OwnMemberKind.Event => new MissingMember.Unusable(declaring, found.Name, MemberObstacle.Events),
+                OwnMemberKind.GenericNestedType => new MissingMember.Unusable(declaring, found.Name, MemberObstacle.GenericTypes),
+                OwnMemberKind.NestedType => new MissingMember.OfOtherKind(IsStatic: true),
                 _ => null,
             };
             if (reason is not null)
                 return new MemberLookup.Missing(reason);
 
-            var member = FindUsableMember(declaring, found.Name, type.IsSuper);
+            var member = UsableDeclarationOf((ValueMemberSymbol)found.Symbol!, type.IsSuper);
             if (member.Obstacle is { } obstacle)
                 return new MemberLookup.Missing(new MissingMember.Unusable(declaring, member.Name, obstacle));
 
@@ -581,7 +567,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     {
         for (var declared = property; declared is { HasSetter: true }; declared = declared.Overridden as PropertySymbol)
         {
-            if (IsVisible(declared.SetterVisibility, declared.DeclaringType, site))
+            if (IsSetterVisible(declared, site))
                 return declared;
         }
 
@@ -638,7 +624,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
                 return types.MembersOf(declared).LookupLocalValueCandidates(name).FirstOrDefault(member => member switch
                 {
                     FunctionSymbol method => !declared.IsMethodOfAny(method) && IsVisible(method, site),
-                    PropertySymbol property => IsVisible(property.Visibility, declared, site),
+                    PropertySymbol property => IsVisible(property, site),
                     _ => true,
                 });
             }
@@ -646,8 +632,9 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             return FindMember(declaring, name, site) switch
             {
                 // They are used on 'self', which is an object of the class, as 'super' is.
-                { Member: null } => MethodsOf(declaring with { IsSuper = true }, name, isStatic: false, scope).SelectMany(static level => level).FirstOrDefault(),
-                { IsUsable: true, Declaring: var dotNet, Member.Kind: MetadataMemberKind.PropertyOrField } => FindUsableMember(dotNet, name),
+                { IsUsable: true, Member.Kind: OwnMemberKind.Method }
+                    => MethodsOf(declaring with { IsSuper = true }, name, isStatic: false, scope).SelectMany(static level => level).FirstOrDefault(),
+                { IsUsable: true, Member.Symbol: ValueMemberSymbol value } => UsableDeclarationOf(value),
                 _ => null,
             };
         }
@@ -734,8 +721,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             {
                 yield return leftOut;
             }
-            else if (FindMember(declaring, name, new UseSite(types.MembersOf(type), type)) is { Declaring: var owner, Member.Kind: MetadataMemberKind.PropertyOrField }
-                && owner.FindValueMember(name) is MetadataProperty { IsVisibleToDerivedTypes: true } dotNet)
+            else if (FindMember(declaring, name, new UseSite(types.MembersOf(type), type)) is { Member.Symbol: MetadataProperty { IsVisibleToDerivedTypes: true } dotNet })
             {
                 yield return dotNet;
                 yield break;

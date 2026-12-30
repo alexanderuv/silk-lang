@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 
@@ -11,48 +10,41 @@ namespace Silk.Compiler.Binding;
 internal static class VisibilityRules
 {
     /// <summary>
-    /// Gets whether the code in <paramref name="scope"/> can use a declaration of the program, apart from what a
-    /// subclass can use of a base class. The program is one file, so it can use every top-level declaration.
+    /// Gets whether the code in <paramref name="scope"/> can use a declaration, apart from what a subclass can use of a base class. The
+    /// program is one file, so it can use every top-level declaration.
     /// </summary>
     /// <param name="visibility">The visibility of the declaration.</param>
     /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
     /// <param name="scope">The scope of the code.</param>
-    public static bool IsVisibleWithoutInheritance(Visibility visibility, DeclaredTypeSymbol? declaringType, Scope scope)
+    public static bool IsVisibleWithoutInheritance(Visibility visibility, NamedTypeSymbol? declaringType, Scope scope)
     {
         // A class can list an interface that is less visible than itself, whose members are no more visible.
-        if (declaringType is InterfaceSymbol && FindHiddenAround(declaringType, scope) is not null)
-            return false;
-        return declaringType is null || visibility is Visibility.Public or Visibility.Internal || scope.IsIn(declaringType);
+        var isHidden = declaringType switch
+        {
+            InterfaceSymbol declared => FindHiddenAround(declared, scope) is not null,
+            MetadataTypeSymbol { IsInterface: true } library => !IsVisible(library, scope),
+            _ => false,
+        };
+        return !isHidden && (declaringType is null || visibility is Visibility.Public or Visibility.Internal || declaringType is DeclaredTypeSymbol type && scope.IsIn(type));
     }
 
     /// <summary>
-    /// Gets whether the code at <paramref name="site"/> can use a member of the program that is not a constructor: it is
-    /// visible there, or it is a <c>protected</c> one that the code can use as that of a subclass.
+    /// Gets whether the code at <paramref name="site"/> can use a member that is not a constructor: it is visible there, or it is a
+    /// <c>protected</c> one that the code can use as that of a subclass.
     /// </summary>
     /// <param name="visibility">The visibility of the member.</param>
     /// <param name="declaringType">The type that declares it, or <see langword="null"/> at the top level.</param>
     /// <param name="site">The use.</param>
-    public static bool IsVisible(Visibility visibility, DeclaredTypeSymbol? declaringType, UseSite site)
+    private static bool IsVisible(Visibility visibility, NamedTypeSymbol? declaringType, UseSite site)
         => IsVisibleWithoutInheritance(visibility, declaringType, site.Scope)
             || visibility == Visibility.Protected && declaringType is not null && IsUsableInSubclass(declaringType, site);
 
-    /// <summary>Gets whether the code at <paramref name="site"/> can use <paramref name="method"/>, one of the program.</summary>
-    public static bool IsVisible(FunctionSymbol method, UseSite site) => IsVisible(method.Visibility, method.EnclosingType, site);
+    /// <summary>Gets whether the code at <paramref name="site"/> can use <paramref name="member"/>.</summary>
+    public static bool IsVisible(MemberSymbol member, UseSite site) => IsVisible(member.Visibility, member.ContainingType, site.ForMember(member.IsStatic));
 
-    /// <summary>Gets whether the code at <paramref name="site"/> can use <paramref name="property"/>, one of the program.</summary>
-    public static bool IsVisible(PropertySymbol property, UseSite site) => IsVisible(property.Visibility, property.DeclaringType, site);
-
-    /// <summary>
-    /// Gets whether the code at <paramref name="site"/> can use <paramref name="member"/>, one of an interface of the program or of .NET.
-    /// </summary>
-    public static bool IsVisible(MemberSymbol member, UseSite site) => member switch
-    {
-        MethodSymbol method => IsVisible(method, site),
-        PropertySymbol property => IsVisible(property, site),
-        // Those of .NET interfaces are all public, but a class can list a 'protected' one that is nested in it.
-        { ContainingType: MetadataTypeSymbol library } => IsVisible(library, site.Scope),
-        _ => throw new UnreachableException($"'{member.Name}' is a member of an interface."),
-    };
+    /// <inheritdoc cref="IsVisible(MemberSymbol, UseSite)"/>
+    public static bool IsVisible(OwnMember member, UseSite site)
+        => member.Visibility is { } visibility && IsVisible(visibility, member.DeclaringType, site.ForMember(member.IsStatic));
 
     /// <summary>
     /// Gets whether the code in <paramref name="scope"/> can create an object with <paramref name="constructor"/>. A
@@ -79,16 +71,13 @@ internal static class VisibilityRules
     /// Gets whether the code at <paramref name="site"/> can use <paramref name="accessor"/> of a .NET property, which is
     /// <see langword="null"/> if no program can.
     /// </summary>
-    public static bool IsAccessorVisible(FunctionSymbol? accessor, UseSite site)
-        => accessor is { ContainingType: { } declaring } && (accessor.Visibility == Visibility.Public || IsUsableInSubclass(declaring, site));
+    public static bool IsAccessorVisible(FunctionSymbol? accessor, UseSite site) => accessor is not null && IsVisible(accessor, site);
 
     /// <summary>
     /// Gets whether the code at <paramref name="site"/> can use the setter of <paramref name="property"/>, which has one.
     /// </summary>
     public static bool IsSetterVisible(ValueMemberSymbol property, UseSite site)
-        => property is PropertySymbol { DeclaringType: var type }
-            ? IsVisible(property.SetterVisibility, type, site)
-            : IsAccessorVisible(property.SetMethod, site);
+        => IsVisible(property.SetterVisibility, property.ContainingType, site.ForMember(property.IsStatic));
 
     /// <summary>
     /// Gets whether the code at <paramref name="site"/> is in a subclass of <paramref name="declaring"/> and can use

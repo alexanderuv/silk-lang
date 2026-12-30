@@ -266,7 +266,8 @@ internal sealed partial class InheritedMembers
             : closest;
 
         bool CanHaveIt(NamedTypeSymbol inherited)
-            => ((inherited is MetadataTypeSymbol dotNet ? dotNet.DeclaresInstanceMember(name) && IsVisible(dotNet, site.Scope) : MembersOfTypes.DeclaresOwnMember((InterfaceSymbol)inherited, name, site, unknown))
+            => (inherited.OwnMembersNamed(name).Any(member => !member.IsStatic && VisibilityRules.IsVisible(member, site))
+                    || inherited is InterfaceSymbol declared && unknown.HasFailed(declared, name)
                     || isSuper && inherited.FindProperty(name) is { } property && IsNamedOnSuper(property, site))
                 && (!inherited.PublicMembers.Any(member => member.Name == name)
                     || members.Exists(member => member.Owner == inherited));
@@ -701,7 +702,7 @@ internal sealed partial class InheritedMembers
         bool Hides(MetadataTypeSymbol hiding) => member is FunctionSymbol
             ? hiding.Methods.Any(method => method.IsNamed(member.Name) && method.IsStatic && MemberSignatures.AreSameMember(method, member))
             : hiding.Methods.Any(method => method.IsNamed(member.Name) && method.Implemented.Count == 0)
-                || hiding.FindOtherMember(member.Name) is { IsPublic: true } and ({ IsStatic: true } or { Kind: MetadataMemberKind.Event });
+                || hiding.FindOtherMember(member.Name) is { IsPublic: true } and ({ IsStatic: true } or { Kind: OwnMemberKind.Event });
     }
 
     /// <summary>

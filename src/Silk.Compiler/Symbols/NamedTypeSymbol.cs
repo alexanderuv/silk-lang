@@ -72,6 +72,12 @@ internal abstract class NamedTypeSymbol : TypeSymbol
     public abstract IEnumerable<string> NamesOfMembers { get; }
 
     /// <summary>
+    /// Gets what the type itself declares under a name, also if no code can use it. The nested types of one of the program are not there,
+    /// because what their names mean is up to its scope.
+    /// </summary>
+    public abstract IEnumerable<OwnMember> OwnMembersNamed(string name);
+
+    /// <summary>
     /// Gets the explicit implementations of interface members, the methods first. They are no members of the type: only
     /// a call through the interface runs them.
     /// </summary>

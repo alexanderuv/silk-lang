@@ -165,9 +165,11 @@ internal sealed class MetadataMethod : MetadataFunction
 
     public override bool CanBeOverridden => IsVirtual && !IsFinal && !IsStatic;
 
+    public bool IsFinalizer => this is { Name: "Finalize", Parameters: [], IsVirtual: true };
+
     public override string? ReasonNotToOverride => this switch
     {
-        { Name: "Finalize", Parameters: [], IsVirtual: true } => "Silk does not support finalizers",
+        { IsFinalizer: true } => "Silk does not support finalizers",
         { IsVirtual: true, IsFinal: false } => DeclarationObstacle,
         // Silk marks only overrides as final in a class that can be extended. In metadata, one that only implements a
         // member of an interface is no override.

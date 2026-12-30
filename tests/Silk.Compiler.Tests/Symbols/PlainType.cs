@@ -25,6 +25,8 @@ internal sealed class PlainType(string @namespace, string name, int arity = 0) :
 
     public override IEnumerable<string> NamesOfMembers => [];
 
+    public override IEnumerable<OwnMember> OwnMembersNamed(string name) => [];
+
     public override IEnumerable<MemberSymbol> ExplicitMembers => [];
 
     public override IEnumerable<NamedTypeSymbol> AllInterfaces => [];
