@@ -110,6 +110,7 @@ public sealed class DotNetInterfaceNameTests
         func UseNested(nested: INestedScore, o: O) { nested.Points; o.Points }
         interface P : IStaticEventScore
         func UseEvent(event: IStaticEventScore, p: P) { event.Points; p.Points; IStaticEventScore.Points; P.Points }
+        class Q : IStaticEventScore { func T() { Q.Points } }
         """,
         "SILK2084 1:41: 'IMethodScore.Points' is a method and must be called",
         "SILK2129 2:40: 'Points' would hide the inherited method 'IMethodScore.Points'",
@@ -128,7 +129,26 @@ public sealed class DotNetInterfaceNameTests
         "SILK2068 13:55: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler",
         "SILK2068 13:65: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler",
         "SILK2068 13:91: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler",
-        "SILK2068 13:101: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler");
+        "SILK2068 13:101: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler",
+        "SILK2067 14:44: 'Q.Points' is not static; use it through a value of type 'Q'");
+
+    /// <summary>The property that can be used is meant, in whichever order the interfaces are listed.</summary>
+    [Theory]
+    [InlineData("IScore, IPointerScore")]
+    [InlineData("IPointerScore, IScore")]
+    public void PropertyBesideOneThatNoProgramCanUse_IsUsed(string interfaces) => AssertDiagnostics(
+        WithLibrary,
+        $"interface I : {interfaces} {{ func T() {{ Print(Points) }} }}\nfunc Use(i: I) {{ Print(i.Points); i.Points = 1 }}\nfunc Main() {{ }}",
+        "SILK2085 2:37: Cannot assign to 'IScore.Points' because it has no setter");
+
+    /// <summary>A setter is for one of the two, so the use is ambiguous, in whichever order the interfaces are listed.</summary>
+    [Theory]
+    [InlineData("Settable, IPointerScore")]
+    [InlineData("IPointerScore, Settable")]
+    public void PropertyWithASetterBesideOneThatNoProgramCanUse_IsAmbiguous(string interfaces) => AssertDiagnostics(
+        WithLibrary,
+        $"interface Settable {{ var Points: Int }}\ninterface I : {interfaces}\nfunc Use(i: I) {{ i.Points }}\nfunc Main() {{ }}",
+        "SILK2227 3:20: 'Points' is ambiguous between 'Settable.Points' and 'IPointerScore.Points'; convert the value to one of these interfaces first");
 
     [Fact]
     public Task MethodThatHidesAProperty_IsUsed() => AssertRunsAsync(

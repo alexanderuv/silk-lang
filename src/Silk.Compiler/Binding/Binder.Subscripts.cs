@@ -89,6 +89,9 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckCanIndex(BoundExpression present, IndexExpression syntax, BindingContext context)
     {
+        if (_members.MayMeanUnknownIndexer(present.Type))
+            return;
+
         // Without an indexer to choose, the arguments are not bound.
         if (!HasIndexer(present, context.Scope))
             _ = ResolveSubscriptOf(present, syntax, context);
@@ -165,9 +168,11 @@ internal sealed partial class Binder
                 : null;
         }
 
-        // A subscript of the program may be meant, and has been reported.
-        if (receiver.Type is DeclaredTypeSymbol declared && (declared.HasUnknownSupertypes || _types.SelfAndSupertypesOf(declared).Any(DeclaresSubscript)))
+        if (_members.MayMeanUnknownIndexer(receiver.Type))
+        {
+            CheckHaveValues(BindArgumentsOfFailed(syntax.Arguments, context));
             return null;
+        }
 
         var (type, site, candidates) = IndexersOf(receiver, context.Scope);
 
@@ -181,33 +186,20 @@ internal sealed partial class Binder
             if (BindArguments(list, first.Candidates with { OnOtherTypes = others }, context) is not { Function: MetadataIndexer indexer, Arguments: var arguments } chosen)
                 return null;
 
-            // One that several interfaces declare takes null only if each of them does, as a property does.
             var used = chosen.Receiver ?? first.Receiver;
             var target = new IndexerTarget(indexer, OnObject(indexer, used), [.. arguments]);
-            return target.Type is NullableTypeSymbol { IsValueType: false, UnderlyingType: var withoutNull }
-                && usable.Find(indexers => indexers.Receiver == used).Candidates.InterfaceMembers
-                    .Any(other => other is MetadataIndexer { Property: { HasSetter: true, AssignedType: not NullableTypeSymbol } } && MemberSignatures.AreSame(other, indexer))
-                    ? target with { Type = withoutNull }
-                    : target;
+            var declarations = usable.Find(indexers => indexers.Receiver == used).Candidates.InterfaceMembers.OfType<MetadataIndexer>().Where(other => MemberSignatures.AreSame(other, indexer));
+            return target with { Type = AssignedTypeOf(target.Type, declarations.Select(static other => other.Property)) };
         }
 
-        // The indexer may be one of a base type that the references do not have.
         if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(list, candidates.Unusable);
-        else if (FindHiddenIndexer(type, site) is { } hidden)
-            _diagnostics.Add(InaccessibleError(list.Name, MetadataIndexer.SilkName, hidden, site));
-        else if (type.Definition is { LookupLevels.Missing: { } missing } definition)
-            ReportObstacle(list.Name, definition, MetadataIndexer.SilkName, missing);
-        else if (type.Definition is not { } dotNetType || !ReportSettledIndexer(dotNetType, receiver, list.Name, context))
+        else if (_members.FindReasonNotToIndex(type, site) is { } reason)
+            _diagnostics.Add(MissingMemberError(reason, new MemberUse(type with { Receiver = receiver }, MetadataIndexer.SilkName, list.Name, IsStatic: false, context)));
+        else
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> declares a subscript. It has been reported.
-    /// </summary>
-    private static bool DeclaresSubscript(DeclaredTypeSymbol type)
-        => type.Declaration.Members.Any(static member => member is SubscriptDeclaration);
 
     /// <summary>
     /// Gets the indexers that the code in <paramref name="scope"/> can mean by a subscript of <paramref name="value"/>, and the type that
@@ -218,21 +210,6 @@ internal sealed partial class Binder
         // A class of the program has the indexers of the .NET class that it extends.
         var type = MetadataTypeSymbol.PartOf(value.Type) is { } dotNet ? NamedTypeOf(dotNet) : NamedTypeOf(value.Type);
         var site = UseSite.Of(value, scope);
-        return (type, site, SplitCandidates(type
-            .FindMembers(declaring => (IsUsableInSubclass(declaring, site) ? declaring.Indexers.Concat(declaring.ProtectedIndexers) : declaring.Indexers)
-                .Where(indexer => !_inherited.IsOnlyInInterfaceOfLibrary(type.Definition, indexer)))
-            .Select(static level => level.AsEnumerable())));
+        return (type, site, SplitCandidates(_members.IndexersOf(type, site)));
     }
-
-    /// <summary>
-    /// Finds the indexer of <paramref name="type"/>, which has none that the code at <paramref name="site"/> can use, for an
-    /// error, or returns <see langword="null"/> if there is none.
-    /// </summary>
-    private static HiddenMember? FindHiddenIndexer(NamedType type, UseSite site)
-        => ClosestToUsable(
-            type.Levels
-                .SelectMany(static level => level)
-                .Select(static declaring => declaring.FindHiddenIndexerVisibility() is { } visibility ? new HiddenMember(declaring.SilkType, visibility, Member: null) : null)
-                .OfType<HiddenMember>(),
-            site);
 }

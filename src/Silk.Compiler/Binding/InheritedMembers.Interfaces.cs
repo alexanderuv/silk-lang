@@ -278,36 +278,7 @@ internal sealed partial class InheritedMembers
 
         bool SaysMoreThan(ValueMemberSymbol property, ValueMemberSymbol other)
             => isSuper && property.IsAbstract != other.IsAbstract ? other.IsAbstract
-                : comparison.HasMoreAccessorsOrMoreSpecificType(property, other);
-    }
-
-    /// <summary>
-    /// Gets whether a use in <paramref name="type"/> can mean each of <paramref name="first"/> and <paramref name="second"/>,
-    /// two inherited interface members with the same name and parameters, because neither has the type, or the accessors, for
-    /// both. Those that have been reported are not ambiguous.
-    /// </summary>
-    private bool IsAmbiguous(NamedTypeSymbol type, MemberSymbol first, MemberSymbol second)
-        => !unknown.IsInConflict(type, first) && (comparison.HaveAmbiguousTypes(first, second) || HaveNoAccessorInCommon(first, second));
-
-    /// <summary>
-    /// Finds <paramref name="property"/>, used in <paramref name="type"/>, unless that inherits it from an interface and another one
-    /// from a second interface, and the use can mean each. It is unknown which is meant if the two have been reported, as members that
-    /// <paramref name="type"/> cannot inherit together, or if the type may inherit one that settles it (see
-    /// <see cref="UnknownMembers.IsUnchecked"/>).
-    /// </summary>
-    public MemberLookup UnlessAmbiguous(NamedTypeSymbol type, ValueMemberSymbol property, UseSite site)
-    {
-        if (unknown.IsInConflict(type, property))
-            return new MemberLookup.Unknown();
-        if (property.ContainingType is not { IsInterface: true }
-            || EffectiveMembersOf(type, property.Name, isSuper: false, site).FirstOrDefault(other => other is ValueMemberSymbol && IsAmbiguous(type, property, other)) is not { } other)
-        {
-            return new MemberLookup.Found(property);
-        }
-
-        return type is DeclaredTypeSymbol declared && unknown.IsUnchecked(declared, property.Name)
-            ? new MemberLookup.Unknown()
-            : new MemberLookup.Ambiguous([property, other]);
+                : IsPreferred(property, other);
     }
 
     /// <summary>

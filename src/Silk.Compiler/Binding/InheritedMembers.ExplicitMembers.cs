@@ -251,8 +251,8 @@ internal sealed partial class InheritedMembers
     /// <paramref name="member"/>, one of it or an interface that it extends, because it is implemented for that interface only,
     /// as <see cref="IsOnlyInInterface"/> does for a type of the program.
     /// </summary>
-    public bool IsOnlyInInterfaceOfLibrary(MetadataTypeSymbol? type, MemberSymbol member)
-        => type is { IsInterface: true } && (FindExplicitInLibrary(type, member) is not null || FindBodyBesideAnother(type, member) is not null);
+    private bool IsOnlyInInterfaceOfLibrary(MetadataTypeSymbol type, MemberSymbol member)
+        => type.IsInterface && (FindExplicitInLibrary(type, member) is not null || FindBodyBesideAnother(type, member) is not null);
 
     /// <summary>
     /// Gets whether a use of <paramref name="property"/>, one that <paramref name="type"/> declares or inherits, does not mean
@@ -265,27 +265,23 @@ internal sealed partial class InheritedMembers
             && property is MetadataProperty used
             && used.DeclaringType.FindProperty(used.Name) == used
             && (FindPropertiesInInterfaces(type, used.Name) is not { Count: > 0 } remaining
-                || remaining.Aggregate((closest, other) => IsPreferredInLibrary(other, closest) ? other : closest) != used);
+                || remaining.Aggregate((closest, other) => IsPreferred(other, closest) ? other : closest) != used);
 
     /// <summary>
-    /// Gets whether a use on a value of an interface of another assembly means <paramref name="property"/> rather than
-    /// <paramref name="other"/>, a property of the same name: only that one can be read, or else it says more.
+    /// Gets whether a use means <paramref name="property"/>, one of an interface, rather than <paramref name="other"/>, a property of the
+    /// same name in another interface: only the first has a type that Silk supports, or else it says more.
     /// </summary>
-    private bool IsPreferredInLibrary(ValueMemberSymbol property, ValueMemberSymbol other)
-        => CanBeRead(property) == CanBeRead(other) ? comparison.HasMoreAccessorsOrMoreSpecificType(property, other) : CanBeRead(property);
+    private bool IsPreferred(ValueMemberSymbol property, ValueMemberSymbol other)
+        => HasSupportedType(property) == HasSupportedType(other) ? comparison.HasMoreAccessorsOrMoreSpecificType(property, other) : HasSupportedType(property);
 
-    /// <summary>
-    /// Gets whether a program can read <paramref name="property"/>, one of an interface of another assembly: Silk supports its
-    /// type.
-    /// </summary>
-    private static bool CanBeRead(ValueMemberSymbol property) => property.Obstacle is null;
+    private static bool HasSupportedType(ValueMemberSymbol property) => property.Obstacle is null;
 
     /// <summary>
     /// Finds the properties <paramref name="name"/> that a use on a value of <paramref name="type"/>, an interface of another
     /// assembly, can mean: those of it and the interfaces that it extends that no other one overrides or hides, as a <c>new</c>
     /// method of C# does too, and that none implements explicitly.
     /// </summary>
-    public List<ValueMemberSymbol> FindPropertiesInInterfaces(MetadataTypeSymbol type, string name)
+    private List<ValueMemberSymbol> FindPropertiesInInterfaces(MetadataTypeSymbol type, string name)
         =>
         [
             .. WithoutOverridden(type.ExtendedInterfaces.Prepend(type).Select(other => other.FindProperty(name)).OfType<MemberSymbol>())
@@ -293,26 +289,6 @@ internal sealed partial class InheritedMembers
                     && !type.ExtendedInterfaces.Prepend(type).Any(other => other.ExtendedInterfaces.Contains(member.ContainingType) && other.MethodsNamed(name).Any(method => !IsOnlyInInterfaceOfLibrary(type, method))))
                 .Cast<ValueMemberSymbol>(),
         ];
-
-    /// <summary>
-    /// Finds <paramref name="property"/>, used on a value of <paramref name="type"/>, an interface of another assembly, unless the use can
-    /// also mean a property of another interface, as <see cref="UnlessAmbiguous(NamedTypeSymbol, ValueMemberSymbol, UseSite)"/> does for a type of the program.
-    /// </summary>
-    private MemberLookup UnlessAmbiguousInLibrary(MetadataTypeSymbol type, ValueMemberSymbol property)
-    {
-        return FindPropertiesInInterfaces(type, property.Name).Find(other => other != property && IsAmbiguousWith(other)) is { } other
-            ? new MemberLookup.Ambiguous([property, other])
-            : new MemberLookup.Found(property);
-
-        // With a setter, the types must be the same, and 'String?' is not 'String'. A type that Silk does not support yet cannot
-        // be compared. It is certainly another one, but without a setter the property that can be used is taken.
-        bool IsAmbiguousWith(ValueMemberSymbol other)
-        {
-            var hasSetter = property.HasSetter || other.HasSetter;
-            return other.Obstacle is not null ? hasSetter
-                : comparison.HaveAmbiguousTypes(property, other) || HaveNoAccessorInCommon(property, other);
-        }
-    }
 
     /// <summary>
     /// Gets whether the closest base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>,
@@ -507,21 +483,38 @@ internal sealed partial class InheritedMembers
     /// </summary>
     private MemberLookup? LookUpExplicitInLibrary(MetadataTypeSymbol type, string name, bool isCall)
     {
+        var named = type.AllInterfaces
+            .SelectMany(static inherited => inherited.PublicMembers)
+            .Where(member => member.Name == name)
+            .OrderByDescending(member => member is FunctionSymbol == isCall);
+        return MemberLookup.MissingIf(FindOnlyInInterfacesOfLibrary(type, named));
+    }
+
+    /// <summary>
+    /// Finds the indexers that <paramref name="type"/>, if it is an interface of another assembly, has only through the interfaces that it
+    /// extends, or returns <see langword="null"/> if there are none.
+    /// </summary>
+    public MissingMember.OnlyInInterfaces? FindIndexersOnlyInInterfaces(MetadataTypeSymbol type)
+        => FindOnlyInInterfacesOfLibrary(type, type.AllInterfaces.SelectMany(static inherited => inherited.Indexers));
+
+    /// <summary>
+    /// Finds those of <paramref name="members"/>, which are members of the interfaces that <paramref name="type"/> extends, that its values
+    /// don't have (see <see cref="IsOnlyInInterfaceOfLibrary"/>), or returns <see langword="null"/> if there are none.
+    /// </summary>
+    private MissingMember.OnlyInInterfaces? FindOnlyInInterfacesOfLibrary(MetadataTypeSymbol type, IEnumerable<MemberSymbol> members)
+    {
         if (!type.IsInterface)
             return null;
 
         ImmutableArray<MemberOfInterface> found =
         [
-            .. type.AllInterfaces
-                .SelectMany(static inherited => inherited.PublicMembers)
-                .Where(member => member.Name == name)
-                .OrderByDescending(member => member is FunctionSymbol == isCall)
+            .. members
                 .Select(member => FindExplicitInLibrary(type, member) is { } implementation ? OfExplicit(implementation, member, type)
                     : FindBodyBesideAnother(type, member) is { } settling ? OfSettled(settling, member)
                     : null)
                 .OfType<MemberOfInterface>(),
         ];
-        return found.IsEmpty ? null : new MemberLookup.Missing(new MissingMember.OnlyInInterfaces(found));
+        return found.IsEmpty ? null : new MissingMember.OnlyInInterfaces(found);
     }
 
     /// <summary>
@@ -546,6 +539,6 @@ internal sealed partial class InheritedMembers
             Implementation = implementation,
         };
 
-    public static MemberOfInterface OfSettled(NamedTypeSymbol settling, MemberSymbol member)
+    private static MemberOfInterface OfSettled(NamedTypeSymbol settling, MemberSymbol member)
         => new(member, member.ContainingType!, settling);
 }

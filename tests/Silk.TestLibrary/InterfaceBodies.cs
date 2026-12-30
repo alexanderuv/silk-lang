@@ -279,6 +279,13 @@ public interface INamedCabinet : ICabinet
     string this[string name] => $"named {name}";
 }
 
+/// <summary>An interface that extends one with bodies for two indexers, and has one that others cannot use.</summary>
+public interface ILockedCabinet : ICabinet
+{
+    /// <summary>Gets what has a name.</summary>
+    protected string this[string name] => $"locked {name}";
+}
+
 /// <summary>An interface that implements an indexer beside no other like it.</summary>
 public interface IRack : IBin
 {

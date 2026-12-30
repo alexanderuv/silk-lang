@@ -60,7 +60,7 @@ internal sealed partial class InheritedMembers
     /// implement it (see <see cref="FindSettlingInterface"/>).
     /// </summary>
     /// <returns>The interface, the first if there are several, or <see langword="null"/> if there is none.</returns>
-    public NamedTypeSymbol? FindBodyBesideAnother(NamedTypeSymbol type, MemberSymbol member)
+    private NamedTypeSymbol? FindBodyBesideAnother(NamedTypeSymbol type, MemberSymbol member)
     {
         NamedTypeSymbol? settling = null;
         foreach (var slot in member.Slots)

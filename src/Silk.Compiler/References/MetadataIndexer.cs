@@ -40,6 +40,8 @@ internal sealed class MetadataIndexer : MetadataFunction
 
     public override string MemberName => SilkName;
 
+    public override Visibility Visibility => Property.Visibility;
+
     public override string? DeclarationObstacle => Property.DeclarationObstacle;
 
     public override bool IsOverride => _accessor.IsOverride;

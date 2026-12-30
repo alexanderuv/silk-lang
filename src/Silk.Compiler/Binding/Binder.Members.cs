@@ -427,8 +427,12 @@ internal sealed partial class Binder
 
         // Where the name before the dot is also a value, an instance method may be meant.
         mayMeanUnknown |= _unknownMembers.MayCall(type, callee.Name, isStatic && typeOrValue is null);
+        var count = _diagnostics.Count;
         if (CheckCandidates(syntax, callee, type, isStatic, context, isCandidate, isTypeOrValue: typeOrValue is not null, mayMeanUnknown) is not var (candidates, methods))
+        {
+            BindArgumentsOfUnknown(count, syntax.Arguments, context);
             return new BoundErrorExpression(syntax);
+        }
 
         var onOtherTypes = receiver is null ? [] : MethodsOnOtherTypes(receiver, callee, methods, context.Scope, ref mayMeanUnknown);
         return BindCallOfCandidates(
