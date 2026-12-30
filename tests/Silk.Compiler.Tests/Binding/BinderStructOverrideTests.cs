@@ -33,7 +33,7 @@ public sealed class BinderStructOverrideTests
     [InlineData("override func GetHashCode(): Long = 1L", "SILK2126 2:30: 'GetHashCode' returns 'Long', but 'Any.GetHashCode' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("override func ToString(): Any = \"\"", "SILK2126 2:27: 'ToString' returns 'Any', but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("override func ToString() = Get()", "SILK2126 2:15: 'ToString' returns 'Int', but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
-    [InlineData("override func ToString() { }", "SILK2197 2:15: 'ToString' has no return type, but 'Any.ToString' returns 'String'; add the return type ': String'")]
+    [InlineData("override func ToString() { }", "SILK2126 2:15: 'ToString' has no return type, but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("override mutating func ToString(): String = \"\"", "SILK2127 2:10: 'ToString' cannot be 'mutating', because it is also called on values that may not change")]
     [InlineData("mutating override func GetHashCode(): Int { A = 1; return A }", "SILK2127 2:1: 'GetHashCode' cannot be 'mutating', because it is also called on values that may not change")]
     [InlineData("override func Equals(other: Any): Bool = true", "SILK2376 2:29: Parameter 'other' must accept null like that of 'Any.Equals'")]

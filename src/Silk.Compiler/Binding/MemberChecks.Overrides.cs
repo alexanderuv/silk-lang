@@ -386,12 +386,8 @@ internal sealed partial class MemberChecks
                 other.ReasonNotToOverride is null ? 0 : 1));
         if (closest is not null)
         {
-            var signature = SignatureInItsType(method);
-            var owner = OwnerNameOf(closest, type);
-            if (HasSilkSignature(closest))
-                HeldErrorsOf(method).Report(DiagnosticDescriptors.Binder.OverridesNoSignature, span, NotesAt(closest, type), signature, owner, SignatureInItsType(closest));
-            else
-                HeldErrorsOf(method).Report(DiagnosticDescriptors.Binder.OverridesOtherParameters, span, signature, owner, method.Name);
+            var declared = HasSilkSignature(closest) ? $"'{SignatureInItsType(closest)}'" : $"'{method.Name}' with other parameters";
+            HeldErrorsOf(method).Report(DiagnosticDescriptors.Binder.OverridesNoSignature, span, NotesAt(closest, type), SignatureInItsType(method), OwnerNameOf(closest, type), declared);
         }
         else
         {
@@ -554,35 +550,28 @@ internal sealed partial class MemberChecks
             return false;
         }
 
-        // The annotation helps only where it makes the value of the body or initializer fit. A body in braces needs one in any case.
         var withoutReturnType = member is FunctionSymbol { LacksReturnType: true } declared ? declared : null;
         if (withoutReturnType is not null)
             _overridesWithoutReturnType.Add(withoutReturnType);
 
-        var property = member as PropertySymbol;
-        var syntax = member is FunctionSymbol function ? function.Declaration?.ReturnType : property?.TypeSyntax;
+        var syntax = member is FunctionSymbol function ? function.Declaration?.ReturnType : (member as PropertySymbol)?.TypeSyntax;
         if ((syntax?.Span ?? member.DeclaredAt) is not { } span)
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
 
         var (expected, owner) = (memberTypes.TypeOf(overridden), NamedOwnerOf(overridden));
         var names = new TypeNames([actual, expected, owner]);
-        var notes = NotesAt(overridden.DeclaredAt, names.Of(owner), overridden.Name);
-        if (member.HasSetter || overridden.HasSetter)
-        {
-            diagnostics.Report(DiagnosticDescriptors.Binder.OverridePropertyTypeMismatch, span, notes, overridden.Name, InCode(types, expected, types.BodyOf(type)), names.Of(owner));
-            return false;
-        }
-
-        if ((withoutReturnType is not null || context.CanValueBe(member, expected)) && FindInCode(types, expected, types.BodyOf(type)) is { } written)
-        {
-            var found = withoutReturnType is not null ? "has no return type" : $"returns the inferred type '{names.Of(actual)}'";
-            var lacking = property is null ? "return type" : "type";
-            diagnostics.Report(DiagnosticDescriptors.Binder.OverrideNeedsType, span, notes, overridden.Name, found, names.Of(owner), names.Of(expected), lacking, written);
-            return false;
-        }
-
+        var rule = member.HasSetter || overridden.HasSetter
+            ? "a property with a setter has the same type"
+            : "an override returns the same type or a reference type that is a subtype of it";
         diagnostics.Report(
-            DiagnosticDescriptors.Binder.OverrideReturnTypeMismatch, span, notes, overridden.Name, names.Of(actual), names.Of(owner), names.Of(expected));
+            DiagnosticDescriptors.Binder.OverrideTypeMismatch,
+            span,
+            NotesAt(overridden.DeclaredAt, names.Of(owner), overridden.Name),
+            overridden.Name,
+            withoutReturnType is not null ? "has no return type" : $"returns '{names.Of(actual)}'",
+            names.Of(owner),
+            names.Of(expected),
+            rule);
         return false;
     }
 

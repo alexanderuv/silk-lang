@@ -110,7 +110,7 @@ public sealed class MemberFitTests
     [InlineData("class D : A(), IUnmarkedPlayer", "SILK2225 2:16: 'D' cannot inherit both 'A.Track' and 'IUnmarkedPlayer.Track' because no return type fits both")]
     [InlineData(
         "class D : IUnmarkedPlayer { override var Track: String = \"d\"; override func Play() = \"d\" }",
-        "SILK2210 2:49: Property 'Track' must have type 'String?' like 'IUnmarkedPlayer.Track', because it has a setter")]
+        "SILK2126 2:49: 'Track' returns 'String', but 'IUnmarkedPlayer.Track' returns 'String?'; a property with a setter has the same type")]
     public void Var_DoesNotImplementAPropertyThatSaysNothingAboutNull(string declaration, string error) => AssertDiagnostics(
         TestReferences.WithLibrary,
         $$"""{{"import System\n"}}{{declaration}}{{"\n"}}open class A { var Track: String = "a"; func Play() = "a" }{{"\n"}}func Main() { }""",
@@ -238,7 +238,7 @@ public sealed class MemberFitTests
         class D : B(), J { override var Slot: String = "d" }
         func Main() { }
         """,
-        "SILK2210 7:50: Property 'Slot' must have type 'String?' like 'IGappedTextSlot.Slot', because it has a setter");
+        "SILK2126 7:50: 'Slot' returns 'String', but 'IGappedTextSlot.Slot' returns 'String?'; a property with a setter has the same type");
 
     private static void AssertRuns(string source, string output, CompilationOptions options) => AssertRunsAsync(source, output, options).GetAwaiter().GetResult();
 

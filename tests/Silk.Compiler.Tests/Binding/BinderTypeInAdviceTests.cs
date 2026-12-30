@@ -21,9 +21,6 @@ public sealed class BinderTypeInAdviceTests
         "class Outer { open class Inner }\nclass C : Outer.Inner() { init() : super() { } }",
         "SILK2240 2:11: 'C' calls its base constructor with ': super(...)'; list 'Outer.Inner' without parentheses")]
     [InlineData(
-        "class Outer { interface I }; struct S : Outer.I; open class A { open func F(): Outer.I = S() }\nclass C : A() { override func F() = S() }",
-        "SILK2197 2:31: 'F' returns the inferred type 'S', but 'A.F' returns 'I'; add the return type ': Outer.I'\n1:75: 'A.F' is declared here")]
-    [InlineData(
         "class Outer { interface I { func F(); func G() { F() } } }; struct S : Outer.I { var n = 0; override mutating func F() { n = 1 } }; func H() { var s = S()\ns.G() }",
         "SILK2285 2:3: Calling the default 'I.G' would change a copy of 'S', because its 'F' is 'mutating'; convert it to 'Outer.I' first and use that value\n1:116: 'S.F' is declared here")]
     [InlineData(
@@ -42,7 +39,6 @@ public sealed class BinderTypeInAdviceTests
     [InlineData("class Outer { open class Inner }; class C : Outer.Inner()")]
     [InlineData("class Outer { open class `object` }; class C : Outer.`object`()")]
     [InlineData("class Outer { open class Inner }; class C : Outer.Inner { init() : super() { } }")]
-    [InlineData("class Outer { interface I }; struct S : Outer.I; open class A { open func F(): Outer.I = S() }; class C : A() { override func F(): Outer.I = S() }")]
     [InlineData("class Outer { interface I { func F(); func G() { F() } } }; struct S : Outer.I { var n = 0; override mutating func F() { n = 1 } }; func H() { var s = S(); let i: Outer.I = s; i.G() }")]
     [InlineData("class Outer { interface I { func F() }; class C : I { override func I.F() { } } }; func G(c: Outer.C) { (c as Outer.I).F() }")]
     public void CodeThatAMessageAsksFor_HasNoErrors(string source)

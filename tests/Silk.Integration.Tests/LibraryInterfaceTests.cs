@@ -1750,8 +1750,8 @@ public sealed class LibraryInterfaceTests
         AssertDiagnostics(
             library.Options,
             "open class C : Leaves() { open func F(): String = \"f\"; open func G(): Any = 1 }; func Main() { }",
-            "SILK2223 1:37: 'F' must be marked 'override' instead of 'open' because it implements 'M.F'",
-            "SILK2223 1:66: 'G' must be marked 'override' instead of 'open' because it implements 'M.G'");
+            "SILK2122 1:37: 'F' must be marked 'override' instead of 'open' because it overrides 'M.F'",
+            "SILK2122 1:66: 'G' must be marked 'override' instead of 'open' because it overrides 'M.G'");
     }
 
     /// <summary>

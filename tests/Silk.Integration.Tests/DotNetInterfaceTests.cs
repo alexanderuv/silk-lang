@@ -441,11 +441,11 @@ public sealed class DotNetInterfaceTests
             func Main() { Hermit().Greeting }
             """,
             "SILK2198 2:7: 'A' does not implement 'IGauge.Raise(Int, String): Int' and 'IGauge.Unit: String'",
-            "SILK2223 2:24: 'Level' must be marked 'override' because it implements 'IGauge.Level'",
+            "SILK2122 2:24: 'Level' must be marked 'override' because it overrides 'IGauge.Level'",
             "SILK2198 3:8: 'B' does not implement 'IDisposable.Dispose()'",
             "SILK2198 5:7: 'D' does not implement 'IDisposable.Dispose()'",
             "SILK2198 7:7: 'F' does not implement 'IGreeter.Greeting: String'",
-            "SILK2223 9:30: 'Dispose' must be marked 'override' because it implements 'IDisposable.Dispose'",
+            "SILK2122 9:30: 'Dispose' must be marked 'override' because it overrides 'IDisposable.Dispose'",
             "SILK2065 10:24: The type 'Hermit' has no member named 'Greeting'");
 
     /// <summary>
@@ -1164,8 +1164,8 @@ public sealed class DotNetInterfaceTests
             class C : S, ILoudGreeter { override let Target: String = "c"; let Greeting = Undefined }
             func Main() { Print(A().Greeting + B().Greeting) }
             """,
-            "SILK2223 10:68: 'Greeting' must be marked 'override' because it implements 'IGreeter.Greeting'",
-            "SILK2223 11:57: 'Greeting' must be marked 'override' because it implements 'IGreeter.Greeting'",
+            "SILK2122 10:68: 'Greeting' must be marked 'override' because it overrides 'IGreeter.Greeting'",
+            "SILK2122 11:57: 'Greeting' must be marked 'override' because it overrides 'IGreeter.Greeting'",
             "SILK2001 12:79: The name 'Undefined' does not exist in the current context");
 
     /// <summary>
@@ -2021,7 +2021,7 @@ public sealed class DotNetInterfaceTests
             "SILK2198 7:12: 'E' does not implement 'Sized.Area(): Int' and 'Sized.Width: Int'",
             "SILK2198 9:7: 'G' does not implement 'Sized.Name: String' and 'Sized.Width: Int'",
             "SILK2198 10:7: 'H' does not implement 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2223 10:26: 'Area' must be marked 'override' because it implements 'Sized.Area'",
+            "SILK2122 10:26: 'Area' must be marked 'override' because it overrides 'Sized.Area'",
             "SILK2198 11:7: 'I' does not implement 'Both.Own()', 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
             "SILK2198 12:7: 'J' does not implement 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
             "SILK2198 14:7: 'L' does not implement 'Sized.Width: Int'",

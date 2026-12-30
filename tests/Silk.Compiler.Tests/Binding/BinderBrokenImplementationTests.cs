@@ -306,7 +306,7 @@ public sealed class BinderBrokenImplementationTests
             class E : P() { func T() = super.Run(); func U() = self.Run(); func V(): String = Run() }
             func Main() { P().Run() }
             """,
-            "SILK2223 3:30: 'Run' must be marked 'override' instead of 'open' because it implements 'I.Run'\n1:20: 'I.Run' is declared here");
+            "SILK2122 3:30: 'Run' must be marked 'override' instead of 'open' because it overrides 'I.Run'\n1:20: 'I.Run' is declared here");
 
     /// <summary>
     /// With another type, the method is apart from the explicit one, so a wrong call of it is reported.
