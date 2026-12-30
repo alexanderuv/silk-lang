@@ -552,7 +552,7 @@ internal sealed partial class Binder
     /// a reference type that a test narrows to the struct, and a member can replace it there. Otherwise, returns
     /// <see langword="null"/>: nothing replaces a struct in a variable or property that cannot change.
     /// </summary>
-    private static StructSymbol? FindReplaceableStruct(ValueSymbol property, BoundExpression owner)
+    private static StructSymbol? FindReplaceableStruct(MemberSymbol property, BoundExpression owner)
         => property is PropertySymbol { DeclaringType: StructSymbol type } && !WithoutAssertion(owner).Type.IsValueType && type.CanBeReplacedInObject ? type : null;
 
     /// <summary>

@@ -19,7 +19,7 @@ internal sealed partial class Binder
     /// <see cref="CastKind.InPlace"/>). A member that the struct only inherits, such as a default of an interface, always runs on an
     /// object, so it runs on this one, as one of the type that declares it. Otherwise it is the receiver itself.
     /// </summary>
-    private BoundExpression OnObject(ValueSymbol member, BoundExpression receiver)
+    private BoundExpression OnObject(MemberSymbol member, BoundExpression receiver)
     {
         if (receiver is not { Syntax: { } syntax, Type: NamedTypeSymbol { IsValueType: true } type } || !IsOfObject(member, type, receiver))
             return receiver;
@@ -35,7 +35,7 @@ internal sealed partial class Binder
     /// <see cref="OnObject"/> for it: the other types may have only the getter, or only the setter.
     /// </summary>
     [return: NotNullIfNotNull(nameof(receiver))]
-    private BoundExpression? OnObjectToSet(ValueSymbol property, BoundExpression? receiver, bool isRead)
+    private BoundExpression? OnObjectToSet(MemberSymbol property, BoundExpression? receiver, bool isRead)
     {
         var value = receiver is BoundCastExpression { Kind: CastKind.InPlace, Operand: BoundConversionExpression { Operand: var copied } } ? copied : receiver;
         return value is { Type: NamedTypeSymbol { IsValueType: true } type } && IsOfObject(property, type, value, isRead, isAssigned: true) ? InPlace(value, type) : value;
@@ -50,7 +50,7 @@ internal sealed partial class Binder
     /// So does one that the struct inherits. Of a property, that is asked of the getter if it <paramref name="isRead"/>, and of the
     /// setter if it <paramref name="isAssigned"/>.
     /// </summary>
-    private bool IsOfObject(ValueSymbol member, NamedTypeSymbol type, BoundExpression value, bool isRead = true, bool isAssigned = false)
+    private bool IsOfObject(MemberSymbol member, NamedTypeSymbol type, BoundExpression value, bool isRead = true, bool isAssigned = false)
     {
         var types = TypesOfObject(value);
         if (types.IsEmpty)
@@ -74,7 +74,7 @@ internal sealed partial class Binder
         return _inherited.ImplementedIn(type, member).Any(implemented
             => implemented.ContainingType is { } declaring && types.Any(other => DerivesFrom(other, declaring)) && UsedOf(implemented).All(static used => used is not null));
 
-        IEnumerable<FunctionSymbol?> UsedOf(ValueSymbol used)
+        IEnumerable<FunctionSymbol?> UsedOf(MemberSymbol used)
         {
             if (PropertyOf(used) is not ValueMemberSymbol property)
                 return [(FunctionSymbol)used];
@@ -88,7 +88,7 @@ internal sealed partial class Binder
     /// Gets the methods and accessors of members with the name of <paramref name="member"/> that the interfaces among
     /// <paramref name="types"/>, and those that they extend, have.
     /// </summary>
-    private IEnumerable<MetadataMethod> SlotsLike(ValueSymbol member, ImmutableArray<TypeSymbol> types)
+    private IEnumerable<MetadataMethod> SlotsLike(MemberSymbol member, ImmutableArray<TypeSymbol> types)
         => types.OfType<NamedTypeSymbol>()
             .Where(static other => other.IsInterface)
             .SelectMany(static other => other.AllInterfaces.Prepend(other))

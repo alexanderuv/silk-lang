@@ -99,7 +99,7 @@ internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? Expe
     /// takes the type of the interface member instead, which is not known if its own type is still to be inferred.
     /// </summary>
     /// <param name="member">The function or property.</param>
-    public static ExpressionUse Inferring(ValueSymbol member)
+    public static ExpressionUse Inferring(MemberSymbol member)
         => member is MethodSymbol { ExplicitName: not null } or PropertySymbol { ExplicitName: not null } ? Expecting(TypeSymbol.Error) : Value;
 
     /// <summary>

@@ -23,7 +23,7 @@ internal sealed partial class MemberChecks
     /// <param name="overridden">What it overrides.</param>
     /// <param name="type">Its interface.</param>
     /// <returns>Whether nothing is reported.</returns>
-    private bool BindOverrideInInterface(ValueSymbol member, ImmutableArray<ValueSymbol> overridden, InterfaceSymbol type)
+    private bool BindOverrideInInterface(MemberSymbol member, ImmutableArray<MemberSymbol> overridden, InterfaceSymbol type)
     {
         // One without 'override', which is an error, is linked too, so that nothing more is reported about the two.
         var (isOverride, span, modifiers) = member is PropertySymbol property
@@ -58,7 +58,7 @@ internal sealed partial class MemberChecks
     /// <param name="type">Its type.</param>
     /// <param name="implemented">What it implements.</param>
     /// <param name="compared">The method of the base class that it overrides, or <see langword="null"/>.</param>
-    public void Implement(MethodSymbol method, DeclaredTypeSymbol type, IEnumerable<ValueSymbol> implemented, FunctionSymbol? compared)
+    public void Implement(MethodSymbol method, DeclaredTypeSymbol type, IEnumerable<MemberSymbol> implemented, FunctionSymbol? compared)
     {
         ImmutableArray<FunctionSymbol> methods = [.. implemented.Cast<FunctionSymbol>()];
         method.Implement(methods, [.. DefaultsOf(type, methods, compared).Distinct()]);
@@ -244,7 +244,7 @@ internal sealed partial class MemberChecks
         CheckInheritedExplicitMembers(type);
         CheckBodiesOfDotNet(type);
         CheckUnmatchedByDotNet(type);
-        HashSet<ValueSymbol> ofBaseClass = [.. type.InterfacesOfBaseClass.SelectMany(PublicMembersOf)];
+        HashSet<MemberSymbol> ofBaseClass = [.. type.InterfacesOfBaseClass.SelectMany(PublicMembersOf)];
 
         // One that a base class or an interface implements explicitly conflicts with no other. If the type implements it again,
         // only the type of that member is wrong.
@@ -254,7 +254,7 @@ internal sealed partial class MemberChecks
             .ThenByDescending(member => type.HasDotNetInterface(member.ContainingType));
         foreach (var named in inherited.GroupBy(static member => member.Name).Where(named => !unknown.MayMeanFailed(type, named.Key)))
         {
-            List<ValueSymbol> remaining = [.. named];
+            List<MemberSymbol> remaining = [.. named];
             while (remaining is [var first, ..])
             {
                 var same = remaining.FindAll(other => MemberSignatures.AreSameMember(first, other));
@@ -365,7 +365,7 @@ internal sealed partial class MemberChecks
     /// name and parameters, if it must override them, also where no program can, or cannot inherit them together.
     /// An interface may inherit those that no one member can override, and the uses of its members say which one is meant.
     /// </summary>
-    private void CheckInheritedTogether(DeclaredTypeSymbol type, List<ValueSymbol> members)
+    private void CheckInheritedTogether(DeclaredTypeSymbol type, List<MemberSymbol> members)
     {
         if (members.Count < 2)
             return;
@@ -405,7 +405,7 @@ internal sealed partial class MemberChecks
     /// Reports that <paramref name="type"/> inherits <paramref name="member"/>, one of an interface, with both
     /// <paramref name="first"/> and <paramref name="second"/>, which two of its interfaces declare, and must override it.
     /// </summary>
-    private void ReportSeveralImplementations(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol first, ValueSymbol second)
+    private void ReportSeveralImplementations(DeclaredTypeSymbol type, MemberSymbol member, MemberSymbol first, MemberSymbol second)
     {
         if (unknown.IsUnchecked(type, member.Name))
             return;
@@ -430,7 +430,7 @@ internal sealed partial class MemberChecks
     /// need one member with two types.
     /// </summary>
     /// <returns>The advice with what comes before it, or an empty string if the type cannot use the interface that it would name.</returns>
-    private string AdviceToChooseOne(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol other)
+    private string AdviceToChooseOne(DeclaredTypeSymbol type, MemberSymbol member, MemberSymbol other)
     {
         var isTaken = inheritedMembers.HasMemberLike(type, member)
             || (member is FunctionSymbol ? type.FindProperty(member.Name) is not null : type.Methods.Any(own => own.Name == member.Name))
@@ -445,14 +445,14 @@ internal sealed partial class MemberChecks
         return AdviceToImplementExplicitly(type, declared, "it") is { } advice ? $"; {advice}" : "";
 
         // An interface that only overrides a member does not declare it.
-        static IEnumerable<ValueSymbol> DeclaredFor(ValueSymbol inherited) => ImplementedBy(inherited).Any() ? ImplementedBy(inherited).SelectMany(DeclaredFor) : [inherited];
+        static IEnumerable<MemberSymbol> DeclaredFor(MemberSymbol inherited) => ImplementedBy(inherited).Any() ? ImplementedBy(inherited).SelectMany(DeclaredFor) : [inherited];
     }
 
     /// <summary>
     /// Gets whether <paramref name="type"/> declares a member that would implement <paramref name="member"/>, one of an
     /// interface, but is not marked <c>override</c>. That is reported, and says all that is left to do.
     /// </summary>
-    private bool OnlyLacksOverride(DeclaredTypeSymbol type, ValueSymbol member)
+    private bool OnlyLacksOverride(DeclaredTypeSymbol type, MemberSymbol member)
         => inheritedMembers.MembersLike(type, member).FirstOrDefault() is { } own && own.ContainingType == type && inheritedMembers.LacksOverride(own, member);
 
     /// <summary>

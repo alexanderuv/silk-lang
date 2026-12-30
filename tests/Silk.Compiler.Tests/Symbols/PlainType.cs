@@ -21,11 +21,11 @@ internal sealed class PlainType(string @namespace, string name, int arity = 0) :
 
     public override bool IsReadOnly => false;
 
-    public override IEnumerable<ValueSymbol> InstanceMembers => [];
+    public override IEnumerable<MemberSymbol> InstanceMembers => [];
 
     public override IEnumerable<string> NamesOfMembers => [];
 
-    public override IEnumerable<ValueSymbol> ExplicitMembers => [];
+    public override IEnumerable<MemberSymbol> ExplicitMembers => [];
 
     public override IEnumerable<NamedTypeSymbol> AllInterfaces => [];
 

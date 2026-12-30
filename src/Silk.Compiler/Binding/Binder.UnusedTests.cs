@@ -71,7 +71,7 @@ internal sealed partial class Binder
             // Only code in the accessors uses the field of a property that has some of its own.
             case BoundFieldExpression { Field: BackingFieldSymbol { Property: var property } field, Receiver: var owner }:
                 return MemberOf(owner, property.HasCustomAccessor ? field : property, WhyNotStable(property), isKnown: IsStable(property));
-            case BoundFieldExpression { Field: ValueSymbol field, Receiver: var owner }:
+            case BoundFieldExpression { Field: MemberSymbol field, Receiver: var owner }:
                 return MemberOf(owner, field, $"'{field.Name}' is declared in another assembly");
             case BoundCallExpression { Property: { } property, Arguments: [], Receiver: var owner }:
                 return MemberOf(owner, property, $"'{property.Name}' is declared in another assembly");
@@ -94,7 +94,7 @@ internal sealed partial class Binder
             => FindChangeableValue(access, context) is not var (value, reason) ? null
                 : (WithoutSmartCast(access).Type is NullableTypeSymbol ? value : new(ValueKind.Nullable, value), reason);
 
-        (ChangeableValue, string?)? MemberOf(BoundExpression? owner, ValueSymbol member, string? reason, bool isKnown = false)
+        (ChangeableValue, string?)? MemberOf(BoundExpression? owner, MemberSymbol member, string? reason, bool isKnown = false)
         {
             if (reason is null && !isKnown)
                 return null;

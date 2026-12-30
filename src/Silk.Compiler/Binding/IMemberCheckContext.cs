@@ -23,5 +23,5 @@ internal interface IMemberCheckContext
     /// Gets whether the value from which the type of <paramref name="member"/> is inferred, if there is one and it is bound, converts
     /// implicitly to <paramref name="type"/>.
     /// </summary>
-    bool CanValueBe(ValueSymbol member, TypeSymbol type);
+    bool CanValueBe(MemberSymbol member, TypeSymbol type);
 }

@@ -45,7 +45,7 @@ internal static class VisibilityRules
     /// <summary>
     /// Gets whether the code at <paramref name="site"/> can use <paramref name="member"/>, one of an interface of the program or of .NET.
     /// </summary>
-    public static bool IsVisible(ValueSymbol member, UseSite site) => member switch
+    public static bool IsVisible(MemberSymbol member, UseSite site) => member switch
     {
         MethodSymbol method => IsVisible(method, site),
         PropertySymbol property => IsVisible(property, site),

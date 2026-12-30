@@ -74,9 +74,9 @@ internal sealed partial class Binder
     /// <returns>The <see cref="LeftOutMember.Replaced"/> methods of the new member.</returns>
     private static ImmutableArray<ReplacedMethod> Replace(
         ClassSymbol type,
-        ValueSymbol added,
+        MemberSymbol added,
         LeftOutMember? known,
-        ValueSymbol? overridden,
+        MemberSymbol? overridden,
         List<LeftOutMember> members,
         List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges)
     {
@@ -135,7 +135,7 @@ internal sealed partial class Binder
     /// Finds the <see cref="LeftOutMember.Replaced"/> methods of <paramref name="member"/>, one that a Silk compiler added to
     /// <paramref name="dotNet"/> or a class that this extends.
     /// </summary>
-    private static ImmutableArray<ReplacedMethod> ReplacedInLibrary(MetadataTypeSymbol dotNet, ValueSymbol member)
+    private static ImmutableArray<ReplacedMethod> ReplacedInLibrary(MetadataTypeSymbol dotNet, MemberSymbol member)
         =>
         [
             .. MethodsOf(member).OfType<MetadataMethod>()
@@ -147,7 +147,7 @@ internal sealed partial class Binder
     /// Finds the <see cref="LeftOutMember.Earlier"/> methods of <paramref name="member"/>, one that a Silk compiler added to
     /// <paramref name="dotNet"/> or a class that this extends.
     /// </summary>
-    private static ImmutableArray<FunctionSymbol> EarlierInLibrary(MetadataTypeSymbol dotNet, ValueSymbol member)
+    private static ImmutableArray<FunctionSymbol> EarlierInLibrary(MetadataTypeSymbol dotNet, MemberSymbol member)
         => [.. MethodsOf(member).OfType<MetadataMethod>().SelectMany(method => dotNet.WithOverridden(method).Skip(1))];
 
     /// <summary>A method or accessor that a base class declares, and that an abstract one takes the place of.</summary>

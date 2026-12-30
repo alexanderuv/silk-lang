@@ -86,7 +86,7 @@ internal sealed partial class InheritedMembers
             return (around, null, Type);
         }
 
-        List<ValueSymbol> ofInterfaces = [.. InheritedFromInterfaces(type, name).Where(inherited => !IsHiddenInDotNet(type, inherited))];
+        List<MemberSymbol> ofInterfaces = [.. InheritedFromInterfaces(type, name).Where(inherited => !IsHiddenInDotNet(type, inherited))];
         var ofInterface = ofInterfaces.Find(inherited => IsHiddenInInterface(inherited, member)) ?? WithoutOverridden(ofInterfaces).Find(IsLikeButForNull);
         return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property");
 
@@ -94,7 +94,7 @@ internal sealed partial class InheritedMembers
             => member is not FunctionSymbol method || MemberSignatures.HaveSameParameters(inherited, method, LookupLevels.Of(type));
 
         // A class or struct that lacks an implementation of an abstract one is reported for that.
-        bool IsLikeButForNull(ValueSymbol inherited)
+        bool IsLikeButForNull(MemberSymbol inherited)
             => member is FunctionSymbol method
                 && inherited is FunctionSymbol other
                 && (type is InterfaceSymbol || !IsAbstractIn(type, other))
@@ -106,7 +106,7 @@ internal sealed partial class InheritedMembers
     /// name. An interface declares no nested types. A member of the kind of the inherited one implements it instead, or must be marked
     /// <c>override</c> to do so.
     /// </summary>
-    public bool IsHiddenInInterface(ValueSymbol inherited, Symbol member)
+    public bool IsHiddenInInterface(MemberSymbol inherited, Symbol member)
         => member is TypeSymbol || inherited is FunctionSymbol != member is FunctionSymbol;
 
     /// <summary>

@@ -92,7 +92,7 @@ internal abstract class NamedTypeSymbol : TypeSymbol
     /// Gets the methods, and then the properties, that the type itself declares and that are used on its objects. Of a type of
     /// a library, they are the public ones. The <see cref="ExplicitMembers"/> are not among them.
     /// </summary>
-    public abstract IEnumerable<ValueSymbol> InstanceMembers { get; }
+    public abstract IEnumerable<MemberSymbol> InstanceMembers { get; }
 
     /// <summary>
     /// Gets the names of the properties, fields, methods and nested types that the type itself declares, in any order, also of those that
@@ -104,7 +104,7 @@ internal abstract class NamedTypeSymbol : TypeSymbol
     /// Gets the methods and properties of the type that implement those of an interface explicitly, the methods first. They
     /// are no members of the type: only a call through the interface runs them. No program can name those of another language.
     /// </summary>
-    public abstract IEnumerable<ValueSymbol> ExplicitMembers { get; }
+    public abstract IEnumerable<MemberSymbol> ExplicitMembers { get; }
 
     /// <summary>
     /// Gets every interface that the values of the type also have and whose members they inherit, each once.

@@ -27,7 +27,7 @@ internal sealed partial class Binder
     /// Gets the error that the use at <paramref name="span"/> can mean each of <paramref name="first"/> and
     /// <paramref name="second"/>, members of two interfaces that a type extends. The code is in <paramref name="scope"/>.
     /// </summary>
-    private Diagnostic AmbiguousMemberError(ValueSymbol first, ValueSymbol second, TextSpan span, Scope scope)
+    private Diagnostic AmbiguousMemberError(MemberSymbol first, MemberSymbol second, TextSpan span, Scope scope)
     {
         var (one, other) = (InCode(_types, OwnerOf(first), scope), InCode(_types, OwnerOf(second), scope));
         return new(
@@ -54,7 +54,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="use"/>, which names <paramref name="member"/> at <paramref name="span"/>, a property or indexer, assigns it or something
     /// in a struct that it holds, or calls a <c>mutating</c> method on that. A method of .NET runs on a copy anyway.
     /// </summary>
-    private bool ChangesProperty(ValueSymbol member, TextSpan span, EnclosingUse? use)
+    private bool ChangesProperty(MemberSymbol member, TextSpan span, EnclosingUse? use)
     {
         if (use?.Part is not { } used)
             return false;

@@ -79,9 +79,9 @@ internal sealed partial class MemberChecks
         else
         {
             // An 'override' is meant to implement the member itself.
-            if (hidden is ValueSymbol { ContainingType.IsInterface: true } && !(member is ValueSymbol own && IsMarkedOverride(own)))
+            if (hidden is MemberSymbol { ContainingType.IsInterface: true } && !(member is MemberSymbol own && IsMarkedOverride(own)))
             {
-                ValueSymbol[] all = [.. inheritedMembers.InheritedFromInterfaces(type, name).Where(inherited => inheritedMembers.IsHiddenInInterface(inherited, member))];
+                MemberSymbol[] all = [.. inheritedMembers.InheritedFromInterfaces(type, name).Where(inherited => inheritedMembers.IsHiddenInInterface(inherited, member))];
                 notes = [.. notes, .. NotesOnExplicitMembers(type, all, all.Length + 1, span)];
             }
 
@@ -127,13 +127,13 @@ internal sealed partial class MemberChecks
         foreach (var (member, (type, span)) in _membersBesideInferred)
         {
             // An override of nothing has failed for that only, and is no longer one if it hides the inherited member.
-            var isOverrideOfNothing = member is ValueSymbol value && _overridesOfNothing.ContainsKey(value);
-            if (!isOverrideOfNothing && unknown.IsUnchecked(type, member.Name) || !ReportHidingMember(type, member, span))
+            var overrideOfNothing = member is MemberSymbol own && _overridesOfNothing.ContainsKey(own) ? own : null;
+            if (overrideOfNothing is null && unknown.IsUnchecked(type, member.Name) || !ReportHidingMember(type, member, span))
                 continue;
 
             unknown.Add(type, member.Name);
-            if (isOverrideOfNothing)
-                _overridesOfNothing.Remove((ValueSymbol)member);
+            if (overrideOfNothing is not null)
+                _overridesOfNothing.Remove(overrideOfNothing);
         }
     }
 }

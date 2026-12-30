@@ -181,7 +181,7 @@ internal sealed partial class MemberChecks
     /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, has no setter though
     /// <paramref name="overridden"/>, which it overrides or implements, has one. Only a <c>var</c> can have one.
     /// </summary>
-    private void ReportMissingSetter(ValueSymbol member, ValueSymbol overridden, DeclaredTypeSymbol type)
+    private void ReportMissingSetter(MemberSymbol member, MemberSymbol overridden, DeclaredTypeSymbol type)
     {
         var (missing, given) = member is PropertySymbol { IsMutable: false } ? ("be declared with 'var'", "a setter") : ("have a setter", "one");
         Diagnostics.Report(

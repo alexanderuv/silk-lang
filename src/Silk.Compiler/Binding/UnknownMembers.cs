@@ -28,7 +28,7 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
 
     // One of the interface members that cannot be inherited together, by the type that inherits them and has been reported.
     // It stands for all those with its name and parameters.
-    private readonly Dictionary<DeclaredTypeSymbol, List<ValueSymbol>> _conflicting = [];
+    private readonly Dictionary<DeclaredTypeSymbol, List<MemberSymbol>> _conflicting = [];
 
     // The same for the members of .NET interfaces that no program can name, by the interface that declares each and its name.
     private readonly HashSet<(DeclaredTypeSymbol Type, MetadataTypeSymbol Declaring, string Name)> _conflictingUnnamed = [];
@@ -55,9 +55,9 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
 
     /// <summary>
     /// Adds that <paramref name="type"/> has been reported for inheriting several members like <paramref name="member"/>,
-    /// one of an interface, so that which of them it has is not known (see <see cref="IsInConflict(NamedTypeSymbol, ValueSymbol)"/>).
+    /// one of an interface, so that which of them it has is not known (see <see cref="IsInConflict(NamedTypeSymbol, MemberSymbol)"/>).
     /// </summary>
-    public void AddConflict(DeclaredTypeSymbol type, ValueSymbol member)
+    public void AddConflict(DeclaredTypeSymbol type, MemberSymbol member)
     {
         if (!_conflicting.TryGetValue(type, out var conflicting))
             _conflicting.Add(type, conflicting = []);
@@ -76,7 +76,7 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
     /// Gets whether <paramref name="member"/> is one of an interface, and <paramref name="type"/> or one that it inherits from has been
     /// reported for inheriting several with its name and parameters: no member can implement them all, or the type must override them.
     /// </summary>
-    public bool IsInConflict(NamedTypeSymbol type, ValueSymbol member)
+    public bool IsInConflict(NamedTypeSymbol type, MemberSymbol member)
         => _conflicting.Count > 0
             && type is DeclaredTypeSymbol declared
             && member.ContainingType is { IsInterface: true }

@@ -355,7 +355,7 @@ internal sealed class PropertyCopies
 
         bool HasExplicitOfTheName(NamedTypeSymbol declaring) => declaring.ExplicitMembers.Any(IsExplicitOfTheName);
 
-        bool IsExplicitOfTheName(ValueSymbol own) => own is ValueMemberSymbol { ExplicitName.Member: var member } && member == property.Name;
+        bool IsExplicitOfTheName(MemberSymbol own) => own is ValueMemberSymbol { ExplicitName.Member: var member } && member == property.Name;
     }
 
     private static bool IsPublic(BoundCallExpression read)

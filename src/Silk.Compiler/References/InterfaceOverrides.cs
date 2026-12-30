@@ -12,7 +12,7 @@ namespace Silk.Compiler.References;
 /// <param name="Properties">The properties that override others.</param>
 /// <param name="ExplicitMembers">The methods and properties that implement others explicitly.</param>
 internal sealed record InterfaceOverrides(
-    ImmutableArray<MetadataMethod> Methods, ImmutableArray<MetadataProperty> Properties, ImmutableArray<ValueSymbol> ExplicitMembers)
+    ImmutableArray<MetadataMethod> Methods, ImmutableArray<MetadataProperty> Properties, ImmutableArray<MemberSymbol> ExplicitMembers)
 {
     private const string GetterPrefix = "get_";
     private const string SetterPrefix = "set_";
@@ -35,15 +35,15 @@ internal sealed record InterfaceOverrides(
     /// </summary>
     /// <param name="type">The class or struct.</param>
     /// <param name="declared">Every method that it declares in metadata, whatever its visibility is.</param>
-    public static ImmutableArray<ValueSymbol> FindExplicitInClass(MetadataTypeSymbol type, ImmutableArray<MetadataMethod> declared)
+    public static ImmutableArray<MemberSymbol> FindExplicitInClass(MetadataTypeSymbol type, ImmutableArray<MetadataMethod> declared)
     {
         ImmutableArray<MetadataMethod> named = [.. declared.Where(static method => method.IsProtected && method.Name.Contains('.', StringComparison.Ordinal) && !method.IsConstructor)];
         if (named.IsEmpty)
             return [];
 
         ImmutableArray<MetadataMethod> bodies = [.. declared.Where(IsBody)];
-        ImmutableArray<ValueSymbol> inherited = [.. type.AllInterfaces.Cast<MetadataTypeSymbol>().SelectMany(static listed => listed.InstanceMembers)];
-        var explicitMembers = ImmutableArray.CreateBuilder<ValueSymbol>();
+        ImmutableArray<MemberSymbol> inherited = [.. type.AllInterfaces.Cast<MetadataTypeSymbol>().SelectMany(static listed => listed.InstanceMembers)];
+        var explicitMembers = ImmutableArray.CreateBuilder<MemberSymbol>();
         foreach (var target in inherited)
         {
             var prefix = $"{target.ContainingType!.FullName}.";
@@ -69,12 +69,12 @@ internal sealed record InterfaceOverrides(
         if (bodies.IsEmpty)
             return None;
 
-        ImmutableArray<ValueSymbol> inherited = [.. type.ExtendedInterfaces.SelectMany(static extended => extended.InstanceMembers)];
+        ImmutableArray<MemberSymbol> inherited = [.. type.ExtendedInterfaces.SelectMany(static extended => extended.InstanceMembers)];
         HashSet<MetadataMethod> slots = [.. type.ExplicitImplementations.Select(static own => own.Overridden)];
 
         // The name of an explicit implementation has the interface in it. .NET gives a body for each member that belongs
         // together with the one that it names, and all others are for the overrides.
-        var explicitMembers = ImmutableArray.CreateBuilder<ValueSymbol>();
+        var explicitMembers = ImmutableArray.CreateBuilder<MemberSymbol>();
         foreach (var target in inherited)
         {
             if (FindBodies(target, bodies, $"{target.ContainingType!.FullName}.") is not { IsEmpty: false } own)
@@ -87,10 +87,10 @@ internal sealed record InterfaceOverrides(
 
         var methods = ImmutableArray.CreateBuilder<MetadataMethod>();
         var properties = ImmutableArray.CreateBuilder<MetadataProperty>();
-        List<ValueSymbol> remaining = [.. inherited.Where(member => MemberQuestions.SlotsInLibraryOf(member).Any(slots.Contains))];
+        List<MemberSymbol> remaining = [.. inherited.Where(member => MemberQuestions.SlotsInLibraryOf(member).Any(slots.Contains))];
         while (remaining is [var first, ..])
         {
-            ImmutableArray<ValueSymbol> overridden = [.. remaining.Where(other => IsLike(other, first))];
+            ImmutableArray<MemberSymbol> overridden = [.. remaining.Where(other => IsLike(other, first))];
             remaining.RemoveAll(overridden.Contains);
             if (FindBodies(first, bodies, "") is not { IsEmpty: false } own)
                 continue;
@@ -114,13 +114,13 @@ internal sealed record InterfaceOverrides(
         MetadataMethod? FindAdded(string accessor) => declared.FirstOrDefault(method => method.IsSpecialName && method.Name == accessor);
     }
 
-    private static ExplicitName ExplicitNameFor(ValueSymbol target) => new(target.ContainingType!.Name, target.ContainingType.FullName, target.Name);
+    private static ExplicitName ExplicitNameFor(MemberSymbol target) => new(target.ContainingType!.Name, target.ContainingType.FullName, target.Name);
 
     /// <summary>
     /// Finds the methods with the bodies of the override of <paramref name="member"/>, whose names start with
     /// <paramref name="prefix"/> and end with <paramref name="suffix"/>.
     /// </summary>
-    private static Bodies FindBodies(ValueSymbol member, ImmutableArray<MetadataMethod> bodies, string prefix, string suffix = MethodSymbol.ForwarderSuffix)
+    private static Bodies FindBodies(MemberSymbol member, ImmutableArray<MetadataMethod> bodies, string prefix, string suffix = MethodSymbol.ForwarderSuffix)
     {
         return member is MetadataMethod method
             ? new Bodies(bodies.FirstOrDefault(body => IsNamed(body, method.Name) && MemberSignatures.HaveSameParameters(body, method)), null, null)
@@ -136,7 +136,7 @@ internal sealed record InterfaceOverrides(
     /// Creates the member of <paramref name="type"/> that overrides or implements <paramref name="implemented"/>, of which
     /// <paramref name="first"/> is one.
     /// </summary>
-    private static ValueSymbol Create(MetadataTypeSymbol type, ValueSymbol first, ImmutableArray<ValueSymbol> implemented, Bodies own, ExplicitName? explicitName)
+    private static MemberSymbol Create(MetadataTypeSymbol type, MemberSymbol first, ImmutableArray<MemberSymbol> implemented, Bodies own, ExplicitName? explicitName)
     {
         if (own.Method is { } method)
         {
@@ -165,7 +165,7 @@ internal sealed record InterfaceOverrides(
         }
     }
 
-    private static bool IsLike(ValueSymbol member, ValueSymbol other)
+    private static bool IsLike(MemberSymbol member, MemberSymbol other)
         => member.Name == other.Name
             && (member, other) switch
             {

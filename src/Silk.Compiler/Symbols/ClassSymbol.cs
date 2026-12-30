@@ -190,7 +190,7 @@ internal sealed class ClassSymbol(
     /// it leaves to its subclasses and that one of another assembly can override. They are no members
     /// of the class in the program. The binder sets them once the type of every member is known.
     /// </summary>
-    public ImmutableArray<ValueSymbol> LeftOutMembers { get; set; } = [];
+    public ImmutableArray<MemberSymbol> LeftOutMembers { get; set; } = [];
 
     /// <summary>
     /// Gets what the <see cref="LeftOutMembers"/> of the class and its base classes need besides them, each with what it runs:
@@ -224,7 +224,7 @@ internal sealed class ClassSymbol(
     public override IEnumerable<NamedTypeSymbol> ReimplementedInterfaces
         => OwnInterfaces
             .Concat(Methods.Concat(ExplicitMethods).SelectMany(static method => method.Implemented)
-                .Concat<ValueSymbol>(AllProperties.SelectMany(static property => property.Implemented))
+                .Concat<MemberSymbol>(AllProperties.SelectMany(static property => property.Implemented))
                 .Select(static member => member.ContainingType)
                 .OfType<NamedTypeSymbol>()
                 .Where(type => type.IsInterface && CanUse(type)))

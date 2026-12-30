@@ -32,16 +32,16 @@ internal sealed partial class MemberChecks
     // known only once every base class and interface has its methods.
     private readonly Dictionary<DeclaredTypeSymbol, List<MethodSymbol>> _methodsToAdd = [];
     // The methods and properties whose types are inferred, each with the member it overrides.
-    private readonly Dictionary<ValueSymbol, ValueSymbol> _overrides = [];
+    private readonly Dictionary<MemberSymbol, MemberSymbol> _overrides = [];
     // The members that override or implement one whose own type is inferred, and those further down that override or implement
     // them, base types first. Each has the member of the base class that it is compared with, if there is one. The types are
     // compared as soon as all of them are known (see InferOverriddenTypes).
-    private readonly OrderedDictionary<ValueSymbol, ValueSymbol?> _overridesOfInferred = [];
+    private readonly OrderedDictionary<MemberSymbol, MemberSymbol?> _overridesOfInferred = [];
     // Those of them that have been compared.
-    private readonly HashSet<ValueSymbol> _checkedOverridesOfInferred = [];
+    private readonly HashSet<MemberSymbol> _checkedOverridesOfInferred = [];
     // The members marked 'override' that override nothing, with the errors that say so. These are reported only once it is known
     // which of the members their class could use to implement what it leaves out. The error for that then replaces them.
-    private readonly OrderedDictionary<ValueSymbol, DiagnosticBag> _overridesOfNothing = [];
+    private readonly OrderedDictionary<MemberSymbol, DiagnosticBag> _overridesOfNothing = [];
 
     /// <summary>
     /// Gets the classes that have been reported because they leave out a member.
@@ -104,7 +104,7 @@ internal sealed partial class MemberChecks
                 CheckHashCode(current);
                 types.DeclareMethodsOfAny(current);
 
-                void Check(ValueSymbol member, Func<bool> check)
+                void Check(MemberSymbol member, Func<bool> check)
                 {
                     if (!CheckAgainstInherited(current, member, check))
                         failed.Add(member.Name);
@@ -160,7 +160,7 @@ internal sealed partial class MemberChecks
             overridden = null;
 
         // One that inherits another visibility from its base class implements nothing.
-        ImmutableArray<ValueSymbol> toImplement = overridden is null or { Visibility: Visibility.Public } ? FindMembersToImplement(method, type, overridden) : [];
+        ImmutableArray<MemberSymbol> toImplement = overridden is null or { Visibility: Visibility.Public } ? FindMembersToImplement(method, type, overridden) : [];
         // An 'Equals(Any)' is no implementation, because every class has an 'Equals(Any?)'.
         if (overridden is null && method.IsOverride && core.HasSignatureOfAny(method))
             toImplement = [];
@@ -288,7 +288,7 @@ internal sealed partial class MemberChecks
     /// instead of leaving them to <paramref name="overridden"/>, what it overrides or implements.
     /// </summary>
     /// <returns>Whether it declares any.</returns>
-    private bool ReportDefaultValues(FunctionDeclaration declaration, ValueSymbol overridden, DeclaredTypeSymbol type)
+    private bool ReportDefaultValues(FunctionDeclaration declaration, MemberSymbol overridden, DeclaredTypeSymbol type)
     {
         var hasDefaults = false;
         foreach (var parameter in declaration.Parameters)
@@ -320,7 +320,7 @@ internal sealed partial class MemberChecks
 
         return [new(span, $"to implement '{OwnerNameOf(member, type)}.{member.Name}', write 'override func {TokenSpelling.InCode($"{@interface}.{member.Name}")}(...)'")];
 
-        bool CanImplement(ValueSymbol other)
+        bool CanImplement(MemberSymbol other)
             => type.Interfaces.Any(listed => core.IsSubtype(listed, OwnerOf(other))) && !type.ExplicitMembers.Any(own => ImplementedBy(own).Contains(other));
     }
 
@@ -387,7 +387,7 @@ internal sealed partial class MemberChecks
     /// <paramref name="span"/>, overrides nothing, because the type inherits only another kind of member of the name,
     /// only one that it cannot use, or none at all.
     /// </summary>
-    private void ReportNothingToOverride(ValueSymbol member, DeclaredTypeSymbol type, TextSpan span)
+    private void ReportNothingToOverride(MemberSymbol member, DeclaredTypeSymbol type, TextSpan span)
     {
         // A .NET event cannot be overridden yet, by any kind of member.
         if (inheritedMembers.FindMemberHiddenBy(type, member) is { Kind: EventKindName, Declaring: var declaring })
@@ -434,7 +434,7 @@ internal sealed partial class MemberChecks
     /// Gets the errors for <paramref name="member"/>, which is marked <c>override</c> and overrides nothing, to report later
     /// (see <see cref="_overridesOfNothing"/>).
     /// </summary>
-    private DiagnosticBag HeldErrorsOf(ValueSymbol member)
+    private DiagnosticBag HeldErrorsOf(MemberSymbol member)
     {
         if (!_overridesOfNothing.TryGetValue(member, out var errors))
             _overridesOfNothing.Add(member, errors = []);
@@ -446,7 +446,7 @@ internal sealed partial class MemberChecks
     /// <paramref name="type"/>, give it is <paramref name="expected"/>, that of <paramref name="overridden"/>, or reports
     /// that it is not. Several modifiers, and <c>protected</c> in a struct, have been reported.
     /// </summary>
-    private bool CheckOverrideVisibility(IReadOnlyList<Modifier> modifiers, ValueSymbol overridden, Visibility expected, DeclaredTypeSymbol type)
+    private bool CheckOverrideVisibility(IReadOnlyList<Modifier> modifiers, MemberSymbol overridden, Visibility expected, DeclaredTypeSymbol type)
     {
         if (Visibility.FindModifier(modifiers, type) is not { } modifier || modifier.Kind.Visibility == expected)
             return true;
@@ -467,7 +467,7 @@ internal sealed partial class MemberChecks
     /// checked where the class inherits members that no type fits, which has been reported.
     /// </summary>
     /// <returns>Whether nothing is reported now.</returns>
-    private bool CheckOverrideTypeOnceKnown(ValueSymbol member, ValueSymbol overridden)
+    private bool CheckOverrideTypeOnceKnown(MemberSymbol member, MemberSymbol overridden)
     {
         // No type fits the member and those of the interfaces, so the one that is chosen cannot be right.
         if (member.ContainingType is DeclaredTypeSymbol type && ImplementedBy(member).Any(implemented => unknown.IsInConflict(type, implemented)))
@@ -487,13 +487,13 @@ internal sealed partial class MemberChecks
     /// Gets whether the type of <paramref name="overridden"/> is inferred, or that of a member which it overrides or implements, so
     /// that whether it fits is not known at first.
     /// </summary>
-    private bool IsCheckedOnceInferred(ValueSymbol overridden) => IsTypeInferred(overridden) || _overridesOfInferred.ContainsKey(overridden);
+    private bool IsCheckedOnceInferred(MemberSymbol overridden) => IsTypeInferred(overridden) || _overridesOfInferred.ContainsKey(overridden);
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, just inferred for <paramref name="member"/>, fits what the member
     /// overrides, or reports to <paramref name="diagnostics"/> that it does not. It counts as fitting while the type of the overridden member is not known.
     /// </summary>
-    public bool FitsOverridden(ValueSymbol member, TypeSymbol type, DiagnosticBag diagnostics)
+    public bool FitsOverridden(MemberSymbol member, TypeSymbol type, DiagnosticBag diagnostics)
         => (!_overrides.TryGetValue(member, out var overridden)
                 || !TryCheckOverridesUpTo(overridden)
                 || CheckOverrideType(member, type, overridden, diagnostics))
@@ -506,7 +506,7 @@ internal sealed partial class MemberChecks
     /// same type fits. If the name <see cref="UnknownMembers.IsUnchecked"/>, nothing is reported, but the name fails all the same, so that the
     /// uses of the member report nothing either.
     /// </summary>
-    private bool CheckOverrideType(ValueSymbol member, TypeSymbol actual, ValueSymbol overridden, DiagnosticBag diagnostics)
+    private bool CheckOverrideType(MemberSymbol member, TypeSymbol actual, MemberSymbol overridden, DiagnosticBag diagnostics)
     {
         if (member.ContainingType is not DeclaredTypeSymbol type)
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
@@ -587,9 +587,9 @@ internal sealed partial class MemberChecks
     /// until now, and before that the types of those in its base classes, so that it is known which of them fit.
     /// </summary>
     /// <returns>Whether every type that this needs is known.</returns>
-    private bool TryCheckOverridesUpTo(ValueSymbol member)
+    private bool TryCheckOverridesUpTo(MemberSymbol member)
     {
-        Stack<(ValueSymbol Member, ValueSymbol? Overridden)> pending = [];
+        Stack<(MemberSymbol Member, MemberSymbol? Overridden)> pending = [];
         for (var current = member; current is not null;)
         {
             if (!IsTypeKnown(current) || !ImplementedBy(current).All(IsTypeKnown))
@@ -625,15 +625,15 @@ internal sealed partial class MemberChecks
 
         var ofInterfaces = FindMissingInterfaceMembers(type);
         // Those that a member of the type would implement if the type listed an interface, with that member and the interface.
-        Dictionary<ValueSymbol, (ValueSymbol Own, string Interface)> unlisted = [];
+        Dictionary<MemberSymbol, (MemberSymbol Own, string Interface)> unlisted = [];
         foreach (var member in ofInterfaces)
         {
             if (FindImplementationIfListed(type, member) is { } own)
                 unlisted.Add(member, (own, FindInterfaceToList(type, member, ofInterfaces)!));
         }
 
-        HashSet<ValueSymbol> overridden = [.. MembersOverriddenBy(type)];
-        Stack<IEnumerable<ValueSymbol>> missing = [];
+        HashSet<MemberSymbol> overridden = [.. MembersOverriddenBy(type)];
+        Stack<IEnumerable<MemberSymbol>> missing = [];
         var outermost = type as ClassSymbol;
         for (var current = type.BaseClass; current is { IsAbstract: true }; current = current.BaseClass)
         {
@@ -651,13 +651,13 @@ internal sealed partial class MemberChecks
                     overridden.Add(next);
             }
 
-            var ofDotNet = dotNet.AbstractMembers.Select(static member => member.Symbol).OfType<ValueSymbol>();
+            var ofDotNet = dotNet.AbstractMembers.Select(static member => member.Symbol).OfType<MemberSymbol>();
             // What overrides the member that a library's class adds for an interface also overrides the one that this replaces.
             missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !unknown.MayMeanFailed(type, member.Name) && inheritedMembers.LacksDotNetMember(type, member)
                 && (IsLeftOut(member) || !overridden.Any(other => IsLeftOut(other) && MemberSignatures.AreLike(other, member))))]);
         }
 
-        ValueSymbol[] symbols =
+        MemberSymbol[] symbols =
         [
             .. missing.SelectMany(static level => level),
             .. FindMissingLikeLeftOut(type).Where(member => !unknown.MayMeanFailed(type, member.Name)),
@@ -666,8 +666,8 @@ internal sealed partial class MemberChecks
         foreach (var together in symbols.ToLookup(member => unlisted.GetValueOrDefault(member).Interface))
             ReportNotImplemented(type, [.. together], together.Key, [.. unlisted.Where(other => together.Contains(other.Key)).Select(static other => other.Value.Own).Distinct()]);
 
-        static IEnumerable<ValueSymbol> MembersOverriddenBy(DeclaredTypeSymbol declaring)
-            => declaring.Methods.Concat<ValueSymbol>(declaring.Properties).Select(OverriddenBy).OfType<ValueSymbol>();
+        static IEnumerable<MemberSymbol> MembersOverriddenBy(DeclaredTypeSymbol declaring)
+            => declaring.Methods.Concat<MemberSymbol>(declaring.Properties).Select(OverriddenBy).OfType<MemberSymbol>();
     }
 
     /// <summary>
@@ -675,14 +675,14 @@ internal sealed partial class MemberChecks
     /// not <see langword="null"/>, that <paramref name="implementing"/>, members of the type, would do so if it listed that
     /// interface. That these override nothing is not reported apart then.
     /// </summary>
-    private void ReportNotImplemented(DeclaredTypeSymbol type, ValueSymbol[] missing, string? toList, ValueSymbol[] implementing)
+    private void ReportNotImplemented(DeclaredTypeSymbol type, MemberSymbol[] missing, string? toList, MemberSymbol[] implementing)
         => ReportNotImplemented(type, missing, type.Declaration.Name.Span, notes: null, toList, implementing);
 
     /// <summary>
     /// Reports at <paramref name="reported"/> what the other overload does, with <paramref name="notes"/> if there are any, and otherwise
     /// with those that say why null keeps an inherited member from implementing one of <paramref name="missing"/>.
     /// </summary>
-    private void ReportNotImplemented(DeclaredTypeSymbol type, ValueSymbol[] missing, TextSpan reported, ImmutableArray<DiagnosticNote>? notes, string? toList, ValueSymbol[] implementing)
+    private void ReportNotImplemented(DeclaredTypeSymbol type, MemberSymbol[] missing, TextSpan reported, ImmutableArray<DiagnosticNote>? notes, string? toList, MemberSymbol[] implementing)
     {
         foreach (var member in missing)
             unknown.AddUndecided(type, member.Name);
@@ -708,7 +708,7 @@ internal sealed partial class MemberChecks
             _overridesOfNothing.Remove(member);
 
         // A member of .NET would implement this one, but a member of Silk overrides one of the two.
-        DiagnosticNote? NoteOnNull(ValueSymbol member)
+        DiagnosticNote? NoteOnNull(MemberSymbol member)
         {
             foreach (var slot in member.ContainingType is { IsInterface: true } ? SlotsInLibraryOf(member) : [])
             {
@@ -741,7 +741,7 @@ internal sealed partial class MemberChecks
             return null;
         }
 
-        string SignatureOf(ValueSymbol member)
+        string SignatureOf(MemberSymbol member)
             => $"{names.Of(OwnerOf(member))}.{member.Name}{(member is FunctionSymbol method ? ParameterTypes(method, names) : "")}";
 
         static string Enumerate(IEnumerable<string> parts)
@@ -756,7 +756,7 @@ internal sealed partial class MemberChecks
     /// <paramref name="missing"/>, one of an interface, but for a <c>?</c> in the types of its parameters or in its own type: what that member
     /// takes or returns instead.
     /// </summary>
-    private DiagnosticNote? NoteOnUnlike(DeclaredTypeSymbol type, ValueSymbol missing)
+    private DiagnosticNote? NoteOnUnlike(DeclaredTypeSymbol type, MemberSymbol missing)
     {
         if (missing.ContainingType is not { IsInterface: true })
             return null;
@@ -769,7 +769,7 @@ internal sealed partial class MemberChecks
 
         var inherited = method is null
             ? membersOfTypes.InheritedPropertiesOf(type, missing.Name)
-            : inheritedMembers.InheritedMethodsOf(type, missing.Name).Where(own => MemberSignatures.AreAlikeButForNull(own, method)).AsEnumerable<ValueSymbol>();
+            : inheritedMembers.InheritedMethodsOf(type, missing.Name).Where(own => MemberSignatures.AreAlikeButForNull(own, method)).AsEnumerable<MemberSymbol>();
         if ((declared ?? FindUnlike(inherited)) is not { } found
             || HasSetter(missing) && !HasSetter(found))
         {
@@ -792,15 +792,15 @@ internal sealed partial class MemberChecks
             differences.Add($"{(method is null ? "is of type" : "returns")} '{names.Of(actual)}'");
         return differences is [] ? null : new(span, $"'{names.Of(OwnerOf(found))}.{found.Name}' {string.Join(" and ", differences)}");
 
-        ValueSymbol? FindUnlike(IEnumerable<ValueSymbol> members)
+        MemberSymbol? FindUnlike(IEnumerable<MemberSymbol> members)
             => members.FirstOrDefault(member => IsPublicInstanceMember(member) && !IsAbstract(member) && memberTypes.TypeOf(member).NonNullable.WithoutNulls == memberTypes.TypeOf(missing).NonNullable.WithoutNulls);
     }
 
     /// <summary>
     /// Gets the abstract members of <paramref name="type"/>, which its subtypes must supply, in source order.
     /// </summary>
-    private static IEnumerable<ValueSymbol> AbstractMembersOf(ClassSymbol type)
-        => type.Methods.Concat<ValueSymbol>(type.Properties)
+    private static IEnumerable<MemberSymbol> AbstractMembersOf(ClassSymbol type)
+        => type.Methods.Concat<MemberSymbol>(type.Properties)
             .Where(static member => VisibilityOf(member) != Visibility.Private && IsAbstract(member))
             .OrderBy(static member => DeclaredAtOf(member)?.Start);
 
@@ -891,7 +891,7 @@ internal sealed partial class MemberChecks
     /// implements and reports what is wrong with that. Where the name <see cref="UnknownMembers.IsUnchecked"/>, nothing is reported.
     /// </summary>
     /// <returns>Whether nothing is wrong. If something is, the caller calls <see cref="UnknownMembers.Add"/>.</returns>
-    private bool CheckAgainstInherited(DeclaredTypeSymbol type, ValueSymbol member, Func<bool> check)
+    private bool CheckAgainstInherited(DeclaredTypeSymbol type, MemberSymbol member, Func<bool> check)
     {
         if (unknown.IsUnchecked(type, member.SimpleName))
         {

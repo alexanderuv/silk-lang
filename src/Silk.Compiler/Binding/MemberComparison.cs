@@ -16,26 +16,26 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     /// <summary>
     /// Finds what keeps <paramref name="member"/> from fitting <paramref name="other"/>, one that it overrides or may implement.
     /// </summary>
-    public Misfits MisfitsOf(ValueSymbol member, ValueSymbol other) => MisfitsOf(member, memberTypes.TypeOf(member), other);
+    public Misfits MisfitsOf(MemberSymbol member, MemberSymbol other) => MisfitsOf(member, memberTypes.TypeOf(member), other);
 
     /// <summary>
     /// Finds what keeps <paramref name="member"/> from fitting <paramref name="other"/> with <paramref name="type"/>, which may only just
     /// have been inferred for it.
     /// </summary>
-    public Misfits MisfitsOf(ValueSymbol member, TypeSymbol type, ValueSymbol other)
+    public Misfits MisfitsOf(MemberSymbol member, TypeSymbol type, MemberSymbol other)
         => MemberFit.Find(member, type, other, memberTypes.TypeOf(other), IsSubtypeForOverride);
 
     /// <summary>
     /// Gets whether nothing but <paramref name="ignored"/> keeps <paramref name="member"/> from fitting
     /// <paramref name="implemented"/>. An error in the type of either has been reported, or will be once every body is bound.
     /// </summary>
-    public bool Fits(ValueSymbol member, ValueSymbol implemented, Misfits ignored)
+    public bool Fits(MemberSymbol member, MemberSymbol implemented, Misfits ignored)
         => (MisfitsOf(member, implemented) & ~(ignored | Misfits.Unknown)) == Misfits.None;
 
     /// <summary>
     /// Gets whether <paramref name="member"/> has a more specific type than <paramref name="other"/>, as far as both are known.
     /// </summary>
-    public bool HasMoreSpecificType(ValueSymbol member, ValueSymbol other)
+    public bool HasMoreSpecificType(MemberSymbol member, MemberSymbol other)
         => IsTypeKnown(member) && IsTypeKnown(other) && memberTypes.TypeOf(member) != memberTypes.TypeOf(other)
             && (core.IsSubtypeWithNull(memberTypes.TypeOf(member), memberTypes.TypeOf(other)) || DifferByBoxing(member, other));
 
@@ -43,7 +43,7 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     /// Gets whether only <paramref name="member"/> can have the more specific type of it and <paramref name="other"/>, because
     /// of a header that has been reported (see <see cref="ProgramTypes.MayDeriveFrom"/>). Its uses then report nothing about the supertypes that are not known.
     /// </summary>
-    private bool MayHaveMoreSpecificType(ValueSymbol member, ValueSymbol other)
+    private bool MayHaveMoreSpecificType(MemberSymbol member, MemberSymbol other)
         => IsTypeKnown(member)
             && IsTypeKnown(other)
             && types.MayDeriveFrom(memberTypes.TypeOf(member), memberTypes.TypeOf(other))
@@ -54,7 +54,7 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     /// property of the same name, or a method or indexer that also has the same parameters: it has the accessors of the other
     /// and one more, or the same ones and a type that is more specific, or may be (see <see cref="MayHaveMoreSpecificType"/>).
     /// </summary>
-    public bool HasMoreAccessorsOrMoreSpecificType(ValueSymbol member, ValueSymbol other)
+    public bool HasMoreAccessorsOrMoreSpecificType(MemberSymbol member, MemberSymbol other)
         => HasAccessorsOf(member, other)
             && (!HasAccessorsOf(other, member) || HasMoreSpecificType(member, other) || MayHaveMoreSpecificType(member, other));
 
@@ -62,20 +62,20 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     /// Gets whether a class can implement both <paramref name="member"/> and <paramref name="other"/> with a member that has the
     /// type and the accessors of the first.
     /// </summary>
-    public bool SaysAtLeast(ValueSymbol member, ValueSymbol other)
+    public bool SaysAtLeast(MemberSymbol member, MemberSymbol other)
         => HasAccessorsOf(member, other) && (memberTypes.TypeOf(member) == memberTypes.TypeOf(other) || !HasSetter(member) && !HasSetter(other) && IsSubtypeForOverride(memberTypes.TypeOf(member), memberTypes.TypeOf(other)));
 
     /// <summary>
     /// Gets whether <paramref name="member"/> and <paramref name="other"/> have the same type and accessors.
     /// </summary>
-    public bool SaysTheSame(ValueSymbol member, ValueSymbol other)
+    public bool SaysTheSame(MemberSymbol member, MemberSymbol other)
         => memberTypes.TypeOf(member) == memberTypes.TypeOf(other) && HasAccessorsOf(member, other) && HasAccessorsOf(other, member);
 
     /// <summary>
     /// Gets whether there is a type that a member can have which implements or overrides both <paramref name="first"/> and
     /// <paramref name="second"/>: that of one of them, or of an object that has both types.
     /// </summary>
-    public bool CanHaveOneImplementation(ValueSymbol first, ValueSymbol second)
+    public bool CanHaveOneImplementation(MemberSymbol first, MemberSymbol second)
     {
         var (type, other) = (memberTypes.TypeOf(first), memberTypes.TypeOf(second));
         if (type == other || type == TypeSymbol.Error || other == TypeSymbol.Error)
@@ -102,7 +102,7 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     /// Gets whether the type of neither of <paramref name="first"/> and <paramref name="second"/>, two interface members with
     /// the same name and parameters, fits both.
     /// </summary>
-    public bool HaveAmbiguousTypes(ValueSymbol first, ValueSymbol second)
+    public bool HaveAmbiguousTypes(MemberSymbol first, MemberSymbol second)
     {
         var (one, other) = (memberTypes.TypeOf(first), memberTypes.TypeOf(second));
         if (one == TypeSymbol.Error || other == TypeSymbol.Error || DifferByBoxing(first, second) || DifferByBoxing(second, first))
@@ -119,7 +119,7 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     /// type of the first converts to that of the second only by boxing. One member could then implement both,
     /// which is not yet supported.
     /// </summary>
-    public bool DifferByBoxing(ValueSymbol specific, ValueSymbol general)
+    public bool DifferByBoxing(MemberSymbol specific, MemberSymbol general)
         => specific.ContainingType is { IsInterface: true }
             && general.ContainingType is { IsInterface: true }
             && !HasSetter(general)
@@ -132,7 +132,7 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     /// interface, because only one of their types is nullable, so that no property has the type of both. If both have a
     /// setter, that is only so for two of .NET: a property of the program is told which member it does not implement.
     /// </summary>
-    public bool DifferByNullWithSetter(ValueSymbol found, ValueSymbol member)
+    public bool DifferByNullWithSetter(MemberSymbol found, MemberSymbol member)
         => !HasSetter(member) ? MisfitsOf(found, member).HasFlag(Misfits.SetterNull)
             : IsFromLibrary(found)
                 && HasSetter(found)

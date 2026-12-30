@@ -64,7 +64,7 @@ internal static class VisibilityChecks
     private static bool HasUnknownVisibility(PropertySymbol property)
         => Visibility.IsUnknown(property.Modifiers, property.DeclaringType);
 
-    private static bool IsUncheckedOverride(UnknownMembers unknown, ValueSymbol member) => member.ContainingType is DeclaredTypeSymbol type && unknown.IsUnchecked(type, member.SimpleName);
+    private static bool IsUncheckedOverride(UnknownMembers unknown, MemberSymbol member) => member.ContainingType is DeclaredTypeSymbol type && unknown.IsUnchecked(type, member.SimpleName);
 
     /// <summary>
     /// Checks that <paramref name="shown"/>, a type that a declaration shows, is visible everywhere the

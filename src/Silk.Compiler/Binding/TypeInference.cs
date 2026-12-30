@@ -14,12 +14,12 @@ namespace Silk.Compiler.Binding;
 /// </remarks>
 internal sealed class TypeInference : IMemberTypes
 {
-    private readonly Dictionary<ValueSymbol, Inference> _inferences = [];
+    private readonly Dictionary<MemberSymbol, Inference> _inferences = [];
 
     private readonly StronglyConnectedComponents<Inference> _components = new();
 
     // Those that are on a cycle.
-    private readonly List<ValueSymbol> _onCycles = [];
+    private readonly List<MemberSymbol> _onCycles = [];
 
     // The uses, bound while inferring a type, of functions and properties whose types are inferred, by where they are.
     private readonly Dictionary<TextSpan, InferenceUse> _uses = [];
@@ -32,7 +32,7 @@ internal sealed class TypeInference : IMemberTypes
     /// <summary>
     /// Gets the function or property whose type is being inferred, the innermost one, or <see langword="null"/>.
     /// </summary>
-    public ValueSymbol? Current => _current?.Symbol;
+    public MemberSymbol? Current => _current?.Symbol;
 
     /// <summary>
     /// Lets types be inferred from now on, because every declaration of the program is known.
@@ -40,10 +40,10 @@ internal sealed class TypeInference : IMemberTypes
     public void Allow() => CanInfer = true;
 
     /// <inheritdoc/>
-    public TypeSymbol TypeOf(ValueSymbol member) => MemberQuestions.TypeOf(member);
+    public TypeSymbol TypeOf(MemberSymbol member) => MemberQuestions.TypeOf(member);
 
     /// <inheritdoc/>
-    public bool CanCompare(IEnumerable<ValueSymbol> members) => CanInfer && Current is null || members.All(MemberQuestions.IsTypeKnown);
+    public bool CanCompare(IEnumerable<MemberSymbol> members) => CanInfer && Current is null || members.All(MemberQuestions.IsTypeKnown);
 
     /// <summary>
     /// Infers the type of <paramref name="symbol"/> for a read of it, and completes <paramref name="type"/>: with the error type on a cycle.
@@ -57,7 +57,7 @@ internal sealed class TypeInference : IMemberTypes
     /// </param>
     /// <param name="bind">Binds the body or initializer that gives the type.</param>
     /// <param name="typeOf">Gets the type from what <paramref name="bind"/> returned, if that has not shown a cycle.</param>
-    public void Infer<T>(ValueSymbol symbol, InferredType type, bool isTrial, Func<T> bind, Func<T, TypeSymbol> typeOf)
+    public void Infer<T>(MemberSymbol symbol, InferredType type, bool isTrial, Func<T> bind, Func<T, TypeSymbol> typeOf)
     {
         if (_inferences.TryGetValue(symbol, out var open))
         {
@@ -100,7 +100,7 @@ internal sealed class TypeInference : IMemberTypes
     /// Whether the use is bound again. That can choose another symbol, which then counts. It can also choose none, because the types that the
     /// trial inferred show an error. What the trial used still explains a cycle then.
     /// </param>
-    public void AddUse(TextSpan span, ValueSymbol used, bool isInDefault, bool isTrial)
+    public void AddUse(TextSpan span, MemberSymbol used, bool isInDefault, bool isTrial)
     {
         if (_current is not { Symbol: var user })
             return;
@@ -121,7 +121,7 @@ internal sealed class TypeInference : IMemberTypes
     /// mean. That can be one of an interface, whose type decides which of the members of a .NET base class that hide each other implements it,
     /// or whether it says more than a member that a class of a library leaves to its subclasses.
     /// </returns>
-    public IEnumerable<(ValueSymbol Symbol, InferenceUse? Use)> FindCycles()
+    public IEnumerable<(MemberSymbol Symbol, InferenceUse? Use)> FindCycles()
     {
         var usesByUser = _uses.Values.ToLookup(static use => use.User);
         return _onCycles.Select(symbol => (symbol, usesByUser[symbol]
@@ -133,10 +133,10 @@ internal sealed class TypeInference : IMemberTypes
     /// Gets whether <paramref name="target"/> is <paramref name="start"/> or is used by
     /// it, directly or through other uses in <paramref name="usesByUser"/>.
     /// </summary>
-    private static bool Reaches(ValueSymbol start, ValueSymbol target, ILookup<ValueSymbol, InferenceUse> usesByUser)
+    private static bool Reaches(MemberSymbol start, MemberSymbol target, ILookup<MemberSymbol, InferenceUse> usesByUser)
     {
-        HashSet<ValueSymbol> seen = [start];
-        Stack<ValueSymbol> pending = new([start]);
+        HashSet<MemberSymbol> seen = [start];
+        Stack<MemberSymbol> pending = new([start]);
         while (pending.TryPop(out var symbol))
         {
             if (symbol == target)
@@ -155,9 +155,9 @@ internal sealed class TypeInference : IMemberTypes
     /// <summary>
     /// The inference of <paramref name="type"/>, that of <paramref name="symbol"/>.
     /// </summary>
-    private sealed class Inference(ValueSymbol symbol, InferredType type)
+    private sealed class Inference(MemberSymbol symbol, InferredType type)
     {
-        public ValueSymbol Symbol { get; } = symbol;
+        public MemberSymbol Symbol { get; } = symbol;
 
         public InferredType Type { get; } = type;
 
@@ -174,4 +174,4 @@ internal sealed class TypeInference : IMemberTypes
 /// <param name="Used">The function that is called, or the property.</param>
 /// <param name="Span">Where the call, or the name of the property, is.</param>
 /// <param name="IsInDefault">Whether the use is in one of the default values of a function.</param>
-internal sealed record InferenceUse(ValueSymbol User, ValueSymbol Used, TextSpan Span, bool IsInDefault);
+internal sealed record InferenceUse(MemberSymbol User, MemberSymbol Used, TextSpan Span, bool IsInDefault);

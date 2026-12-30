@@ -337,7 +337,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     }
 
     /// <inheritdoc/>
-    public override IEnumerable<ValueSymbol> InstanceMembers => _methods.Concat<ValueSymbol>(Properties);
+    public override IEnumerable<MemberSymbol> InstanceMembers => _methods.Concat<MemberSymbol>(Properties);
 
     /// <inheritdoc/>
     public override IEnumerable<string> NamesOfMembers
@@ -346,7 +346,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
             .Concat(Declaration.Members.OfType<TypeDeclaration>().Select(static nested => nested.Name.Value).OfType<string>());
 
     /// <inheritdoc/>
-    public override IEnumerable<ValueSymbol> ExplicitMembers => _explicitMethods.Concat<ValueSymbol>(_explicitProperties);
+    public override IEnumerable<MemberSymbol> ExplicitMembers => _explicitMethods.Concat<MemberSymbol>(_explicitProperties);
 
     /// <summary>
     /// Gets the <see cref="ExplicitMembers"/> that are methods, in source order.
@@ -362,7 +362,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Adds <paramref name="member"/>, a method or property, to the <see cref="ExplicitMembers"/>.
     /// </summary>
-    public void AddExplicitMember(ValueSymbol member)
+    public void AddExplicitMember(MemberSymbol member)
     {
         if (member is MethodSymbol method)
             _explicitMethods.Add(method);

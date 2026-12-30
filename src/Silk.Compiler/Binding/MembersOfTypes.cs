@@ -429,7 +429,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         var (property, methods) = (declared.FindProperty(name), declared.FindMethods(name));
         if (declared is InterfaceSymbol && FindHiddenAround(declared, site.Scope) is { } around)
         {
-            return (property is null ? methods : methods.Prepend<ValueSymbol>(property))
+            return (property is null ? methods : methods.Prepend<MemberSymbol>(property))
                 .Select(member => new HiddenMember(declared, around.Visibility.Keyword, member));
         }
 
@@ -694,7 +694,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     private bool Declares(DeclaredTypeSymbol type, string name, bool isUsedOn, UseSite site)
         => !unknown.HasFailed(type, name)
             && (types.BodyOf(type).LookupLocalType(name) is DeclaredTypeSymbol nested && (isUsedOn || IsVisible(nested, site.Scope))
-                || types.MembersOf(type).LookupLocalValueCandidates(name).Any(member => isUsedOn
+                || types.MembersOf(type).LookupLocalValueCandidates(name).OfType<MemberSymbol>().Any(member => isUsedOn
                     || IsVisible(member, site) && !(type is InterfaceSymbol && member is PropertySymbol { IsOverride: true } or MethodSymbol { IsOverride: true })));
 
     private NamedType NamedTypeOf(TypeSymbol type) => NamedType.Of(type, core);

@@ -63,7 +63,7 @@ internal static class MemberFit
     /// <param name="isSubtype">
     /// Gets whether a value of the first type is one of the second without being converted. The two are never the same.
     /// </param>
-    public static Misfits Find(ValueSymbol member, TypeSymbol type, ValueSymbol other, TypeSymbol expected, Func<TypeSymbol, TypeSymbol, bool> isSubtype)
+    public static Misfits Find(MemberSymbol member, TypeSymbol type, MemberSymbol other, TypeSymbol expected, Func<TypeSymbol, TypeSymbol, bool> isSubtype)
         => FindInAccessors(member, other) | FindInTypes(member, type, other, expected, isSubtype) | FindInNulls(member, type, other, expected);
 
     /// <summary>
@@ -71,13 +71,13 @@ internal static class MemberFit
     /// of <paramref name="other"/>. <c>Nothing</c> counts only as itself, except where a .NET class has the interface already: for
     /// .NET, it is only an attribute on <c>void</c>.
     /// </summary>
-    public static (TypeSymbol Actual, TypeSymbol Expected) DotNetTypesOf(ValueSymbol member, TypeSymbol type, ValueSymbol other, TypeSymbol expected)
+    public static (TypeSymbol Actual, TypeSymbol Expected) DotNetTypesOf(MemberSymbol member, TypeSymbol type, MemberSymbol other, TypeSymbol expected)
         => (type == TypeSymbol.Nothing || expected == TypeSymbol.Nothing)
                 && !(member.ContainingType is MetadataTypeSymbol @class && @class.HasSupertype(other.ContainingType))
             ? (type, expected)
             : (type.DotNetType, expected.DotNetType);
 
-    private static Misfits FindInAccessors(ValueSymbol member, ValueSymbol other)
+    private static Misfits FindInAccessors(MemberSymbol member, MemberSymbol other)
     {
         if ((member, other) is not (ValueMemberSymbol property, ValueMemberSymbol expected))
             return Misfits.None;
@@ -93,7 +93,7 @@ internal static class MemberFit
             : misfits;
     }
 
-    private static Misfits FindInTypes(ValueSymbol member, TypeSymbol type, ValueSymbol other, TypeSymbol expected, Func<TypeSymbol, TypeSymbol, bool> isSubtype)
+    private static Misfits FindInTypes(MemberSymbol member, TypeSymbol type, MemberSymbol other, TypeSymbol expected, Func<TypeSymbol, TypeSymbol, bool> isSubtype)
     {
         var (inDotNet, expectedInDotNet) = DotNetTypesOf(member, type, other, expected);
         if (inDotNet == expectedInDotNet)
@@ -115,7 +115,7 @@ internal static class MemberFit
         static bool IsUnknown(TypeSymbol compared) => compared == TypeSymbol.Error || compared == SignatureType.Unrepresentable;
     }
 
-    private static Misfits FindInNulls(ValueSymbol member, TypeSymbol type, ValueSymbol other, TypeSymbol expected)
+    private static Misfits FindInNulls(MemberSymbol member, TypeSymbol type, MemberSymbol other, TypeSymbol expected)
     {
         if (expected == TypeSymbol.Error)
             return Misfits.None;

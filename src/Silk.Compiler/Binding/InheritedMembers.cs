@@ -46,14 +46,14 @@ internal sealed partial class InheritedMembers(ProgramTypes types, UnknownMember
     /// <param name="name">The name.</param>
     /// <param name="isThroughType">Whether they are used through the type itself.</param>
     /// <param name="isOverridden">Gets whether the class of the program overrides a member, which is then not used, and whose type is not needed.</param>
-    public IEnumerable<ValueSymbol> LeftOutMembersOf(NamedType type, string name, bool isThroughType, Func<ValueSymbol, bool>? isOverridden = null)
+    public IEnumerable<MemberSymbol> LeftOutMembersOf(NamedType type, string name, bool isThroughType, Func<MemberSymbol, bool>? isOverridden = null)
         => isThroughType ? AllLeftOutMembersOf(type, name) : LeftOutMembersOf(type, name, isOverridden);
 
     /// <summary>
     /// Gets whether a use of <paramref name="member"/> on a value of <paramref name="type"/>, if that is an interface of another assembly,
     /// does not mean it, because another one of its interfaces has a member instead or implements it explicitly.
     /// </summary>
-    public bool IsReplaced(MetadataTypeSymbol type, ValueSymbol member)
+    public bool IsReplaced(MetadataTypeSymbol type, MemberSymbol member)
         => member is ValueMemberSymbol value ? IsReplacedInInterfaces(type, value) || IsHiddenInDotNet(type, value) : IsOnlyInInterfaceOfLibrary(type, member);
 
     /// <summary>

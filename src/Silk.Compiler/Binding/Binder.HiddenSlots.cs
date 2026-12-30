@@ -121,7 +121,7 @@ internal sealed partial class Binder
         return isNew ? slot with { Run = [implementation] } : inherited;
 
         // A setter that a property adds overrides nothing itself.
-        static bool OverridesLibrary(ValueSymbol member)
+        static bool OverridesLibrary(MemberSymbol member)
         {
             while (OverriddenBy(member) is { } overridden)
                 member = overridden;
@@ -185,7 +185,7 @@ internal sealed partial class Binder
     /// What .NET runs for it: the method that it finds, and if this is a bridge, the one that it calls, and so on. There is none
     /// if no class has any.
     /// </param>
-    private sealed record HiddenSlot(ValueSymbol Member, MetadataMethod Method, ImmutableArray<FunctionSymbol> Run)
+    private sealed record HiddenSlot(MemberSymbol Member, MetadataMethod Method, ImmutableArray<FunctionSymbol> Run)
     {
         /// <summary>Gets the method that has the body, or <see langword="null"/> if it is the one of an interface.</summary>
         public FunctionSymbol? Running => Run is [.., var last] ? last : null;

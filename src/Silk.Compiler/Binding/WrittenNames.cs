@@ -87,7 +87,7 @@ internal static class WrittenNames
     /// Gets the parameters of <paramref name="member"/>, a method, or the type of a property, as code in the body of
     /// <paramref name="type"/>, one of <paramref name="types"/>, declares them.
     /// </summary>
-    public static string ParametersOrTypeInCode(ProgramTypes types, ValueSymbol member, DeclaredTypeSymbol type)
+    public static string ParametersOrTypeInCode(ProgramTypes types, MemberSymbol member, DeclaredTypeSymbol type)
     {
         var scope = types.BodyOf(type);
         return member is FunctionSymbol method

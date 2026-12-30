@@ -8,10 +8,10 @@ namespace Silk.Compiler.Binding;
 /// <param name="Member">The member of the interface.</param>
 /// <param name="Interface">The interface that it is used through.</param>
 /// <param name="ImplementedIn">The type that implements it, or the interface that gives it a body.</param>
-internal sealed record MemberOfInterface(ValueSymbol Member, NamedTypeSymbol Interface, NamedTypeSymbol ImplementedIn)
+internal sealed record MemberOfInterface(MemberSymbol Member, NamedTypeSymbol Interface, NamedTypeSymbol ImplementedIn)
 {
     /// <summary>Gets the member that implements it explicitly, or <see langword="null"/> if that is one that no program can name.</summary>
-    public ValueSymbol? Implementation { get; init; }
+    public MemberSymbol? Implementation { get; init; }
 
     /// <summary>Gets whether a .NET interface settles a conflict with another member like it by giving it a body.</summary>
     public bool IsSettled => Implementation is null && ImplementedIn.IsInterface;

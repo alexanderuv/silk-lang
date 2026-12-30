@@ -18,12 +18,12 @@ internal sealed partial class MemberChecks
 {
     // The explicit implementations that each type declares, in source order, with the interface before their names. What they
     // implement is known only once every interface has its members.
-    private readonly Dictionary<DeclaredTypeSymbol, List<(ValueSymbol Member, NamedTypeSymbol Interface)>> _explicitMembersToAdd = [];
+    private readonly Dictionary<DeclaredTypeSymbol, List<(MemberSymbol Member, NamedTypeSymbol Interface)>> _explicitMembersToAdd = [];
     // The members that are like one which a base class or an interface implements explicitly, which their type can implement
     // again and which they do not implement, with that type. The types of both tell whether that is right.
-    private readonly List<(ValueSymbol Member, DeclaredTypeSymbol Type)> _membersBesideExplicit = [];
+    private readonly List<(MemberSymbol Member, DeclaredTypeSymbol Type)> _membersBesideExplicit = [];
 
-    public void AddExplicitMember(DeclaredTypeSymbol type, ValueSymbol member, ExplicitTarget target)
+    public void AddExplicitMember(DeclaredTypeSymbol type, MemberSymbol member, ExplicitTarget target)
     {
         if (target.Interface is not { } @interface)
             return;
@@ -55,11 +55,11 @@ internal sealed partial class MemberChecks
     /// <paramref name="interface"/> that it is for, or reports what is wrong with it.
     /// </summary>
     /// <returns>Whether nothing is reported.</returns>
-    private bool BindExplicitMember(ValueSymbol member, NamedTypeSymbol @interface, DeclaredTypeSymbol type)
+    private bool BindExplicitMember(MemberSymbol member, NamedTypeSymbol @interface, DeclaredTypeSymbol type)
     {
         var name = member.ExplicitName!;
         var span = DeclaredAtOf(member)!.Value;
-        ValueSymbol[] named = [.. PublicMembersOf(@interface).Where(other => other.Name == name.Member)];
+        MemberSymbol[] named = [.. PublicMembersOf(@interface).Where(other => other.Name == name.Member)];
         if (Array.Find(named, other => MemberSignatures.AreSameMember(other, member)) is not { } target)
         {
             if (@interface.FindObstacleToImplement(name.Member, (member as FunctionSymbol)?.Parameters.Count) is { } reason)
@@ -68,7 +68,7 @@ internal sealed partial class MemberChecks
             }
             else
             {
-                ValueSymbol[] similar = named.Length > 0 ? named : [.. @interface.AllInterfaces.SelectMany(PublicMembersOf).Where(other => other.Name == name.Member)];
+                MemberSymbol[] similar = named.Length > 0 ? named : [.. @interface.AllInterfaces.SelectMany(PublicMembersOf).Where(other => other.Name == name.Member)];
                 // Of several overloads, one with as many parameters is meant, if there is only one.
                 var meant = similar.Length > 1 && member is FunctionSymbol { Parameters.Count: var count }
                     ? Array.FindAll(similar, other => other is FunctionSymbol method && method.Parameters.Count == count)
@@ -133,14 +133,14 @@ internal sealed partial class MemberChecks
     /// <paramref name="parameters"/> has them.
     /// </summary>
     /// <returns>The advice, or <see langword="null"/> if the type cannot use the interface.</returns>
-    private string? AdviceToImplementExplicitly(DeclaredTypeSymbol type, ValueSymbol member, string name, string parameters = "")
+    private string? AdviceToImplementExplicitly(DeclaredTypeSymbol type, MemberSymbol member, string name, string parameters = "")
         => FindExplicitDeclaration(type, member, parameters) is var (list, code) ? $"{list}implement {name} explicitly, as '{code}'" : null;
 
     /// <summary>
     /// Finds how <paramref name="type"/> declares an explicit implementation of <paramref name="member"/>, and the advice to list its
     /// interface before that, if it must. The other parameter and the result are those of <see cref="AdviceToImplementExplicitly"/>.
     /// </summary>
-    private (string List, string Code)? FindExplicitDeclaration(DeclaredTypeSymbol type, ValueSymbol member, string parameters)
+    private (string List, string Code)? FindExplicitDeclaration(DeclaredTypeSymbol type, MemberSymbol member, string parameters)
     {
         if (FindNameIn(types, member.ContainingType!, types.BodyOf(type)) is not { } @interface)
             return null;
@@ -165,7 +165,7 @@ internal sealed partial class MemberChecks
     /// not fit, or several for the member and others that .NET cannot implement apart from it, at least one of them explicit. It
     /// must also do so if a base class that is not from Silk implements what the member overrides, and that does not fit.
     /// </summary>
-    private bool InheritsWrongImplementation(DeclaredTypeSymbol type, ValueSymbol member)
+    private bool InheritsWrongImplementation(DeclaredTypeSymbol type, MemberSymbol member)
         => HasExplicitMember(type, member.Name)
             && inheritedMembers.FindClassImplementations(type, FindSharedMembers(member, type), includesInherited: true) switch
             {
@@ -182,7 +182,7 @@ internal sealed partial class MemberChecks
     /// the closest base class that is not from Silk runs one that does not fit for an interface of its own, or classes
     /// of Silk implement members apart that <paramref name="member"/> joins.
     /// </summary>
-    private bool KeepsWrongImplementationOfDotNet(DeclaredTypeSymbol type, ValueSymbol member)
+    private bool KeepsWrongImplementationOfDotNet(DeclaredTypeSymbol type, MemberSymbol member)
     {
         if (type is not ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet })
             return false;
@@ -213,14 +213,14 @@ internal sealed partial class MemberChecks
         if (isApart || isNull)
             return true;
 
-        ImmutableArray<ValueSymbol> fitting =
+        ImmutableArray<MemberSymbol> fitting =
         [
             .. inheritedMembers.MembersLike(type, member).Where(own => !IsBelowDotNet(type, own) && IsPublicInstanceMember(own) && inheritedMembers.CanImplement(own, member)),
         ];
         // One that differs in null fits only as a 'T' of a generic class, which is reported as such unless another member hides it.
         return slots.Any(slot => !(slot.DiffersInNull ? fitting.Take(1) : fitting).Any(own => IsRunFor(slot.Method, own)));
 
-        bool IsRunFor(MetadataMethod slot, ValueSymbol own)
+        bool IsRunFor(MetadataMethod slot, MemberSymbol own)
             => MethodsToMatch(member, own)
                 .Where(pair => pair.Member.CalledThrough.Contains(slot))
                 .Any(pair => dotNet.Runs(pair.Implementation, slot));
@@ -237,10 +237,10 @@ internal sealed partial class MemberChecks
     /// <param name="type">Its type.</param>
     /// <param name="overridden">The member of a base class that it overrides, if there is one.</param>
     /// <param name="canBeAssigned">Whether it can implement a member with a setter.</param>
-    private ImmutableArray<ValueSymbol> FindMembersToImplement(
-        ValueSymbol member, DeclaredTypeSymbol type, ValueSymbol? overridden = null, bool canBeAssigned = true)
+    private ImmutableArray<MemberSymbol> FindMembersToImplement(
+        MemberSymbol member, DeclaredTypeSymbol type, MemberSymbol? overridden = null, bool canBeAssigned = true)
     {
-        ImmutableArray<ValueSymbol> inherited = [.. inheritedMembers.InterfaceMembersLike(member, type).Where(other => canBeAssigned || !HasSetter(other))];
+        ImmutableArray<MemberSymbol> inherited = [.. inheritedMembers.InterfaceMembersLike(member, type).Where(other => canBeAssigned || !HasSetter(other))];
         var again = inheritedMembers.FindMembersToImplementAgain(member, type);
         if (again.IsEmpty)
             return inherited;
@@ -265,7 +265,7 @@ internal sealed partial class MemberChecks
                 .OrderBy(other => type.AllInterfaces.TakeWhile(declaring => declaring != other.ContainingType).Count()),
         ];
 
-        bool MayImplement(ValueSymbol hidden)
+        bool MayImplement(MemberSymbol hidden)
             => hidden.DeclarationObstacle is null
                 && (canBeAssigned || !HasSetter(hidden))
                 && (!IsTypeKnown(hidden)
@@ -295,7 +295,7 @@ internal sealed partial class MemberChecks
     /// overrides nothing because the interface member of the name is implemented explicitly.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportOverrideOfExplicit(ValueSymbol member, DeclaredTypeSymbol type, TextSpan span)
+    private bool ReportOverrideOfExplicit(MemberSymbol member, DeclaredTypeSymbol type, TextSpan span)
     {
         var found = type.AllInterfaces
             .SelectMany(PublicMembersOf)
@@ -317,7 +317,7 @@ internal sealed partial class MemberChecks
     /// error for that says what is left to do once the interface is listed.
     /// </summary>
     /// <returns>The member, or <see langword="null"/> if there is none or if listing an interface would not be enough.</returns>
-    private ValueSymbol? FindImplementationIfListed(DeclaredTypeSymbol type, ValueSymbol missing)
+    private MemberSymbol? FindImplementationIfListed(DeclaredTypeSymbol type, MemberSymbol missing)
     {
         if (missing.ContainingType is not { IsInterface: true })
             return null;
@@ -340,7 +340,7 @@ internal sealed partial class MemberChecks
     /// by its name in the header. It is the same for all members that .NET cannot implement apart from that one, and if possible
     /// it declares one of <paramref name="missing"/>, all that the type leaves out.
     /// </summary>
-    private string? FindInterfaceToList(DeclaredTypeSymbol type, ValueSymbol member, List<ValueSymbol> missing)
+    private string? FindInterfaceToList(DeclaredTypeSymbol type, MemberSymbol member, List<MemberSymbol> missing)
     {
         var shared = FindSharedMembersWithBase(member, type);
         var header = types.BodyScopeOf(type.DeclaringType);
@@ -380,7 +380,7 @@ internal sealed partial class MemberChecks
     /// Gets a note at <paramref name="span"/> that says how <paramref name="type"/> can have <paramref name="members"/>, of interfaces, beside
     /// what they are in conflict with, <paramref name="count"/> members in all, or none if the type cannot implement them explicitly.
     /// </summary>
-    private ImmutableArray<DiagnosticNote> NotesOnExplicitMembers(DeclaredTypeSymbol type, IReadOnlyList<ValueSymbol> members, int count, TextSpan span)
+    private ImmutableArray<DiagnosticNote> NotesOnExplicitMembers(DeclaredTypeSymbol type, IReadOnlyList<MemberSymbol> members, int count, TextSpan span)
     {
         // In an interface, an explicit implementation would be a default for a member that has none.
         if (members.Any(member => member.DeclarationObstacle is not null || type is InterfaceSymbol && IsAbstract(member)))

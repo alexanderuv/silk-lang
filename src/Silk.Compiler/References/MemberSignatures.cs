@@ -30,7 +30,7 @@ internal static class MemberSignatures
     /// two properties, or two methods or indexers with the same parameters. A member is always the same as itself, also a method
     /// that <see cref="AreSame"/> says is like no other: one with a parameter of unknown type, or a generic one of .NET.
     /// </summary>
-    public static bool AreSameMember(ValueSymbol first, ValueSymbol second)
+    public static bool AreSameMember(MemberSymbol first, MemberSymbol second)
         => first == second
             || (first is FunctionSymbol method ? second is FunctionSymbol other && AreSame(method, other) : second is not FunctionSymbol);
 
@@ -38,7 +38,7 @@ internal static class MemberSignatures
     /// Gets whether <paramref name="member"/> and <paramref name="other"/> have the same name, and are two properties or two
     /// methods with the same parameters.
     /// </summary>
-    public static bool AreLike(ValueSymbol member, ValueSymbol other) => member.Name == other.Name && AreSameMember(member, other);
+    public static bool AreLike(MemberSymbol member, MemberSymbol other) => member.Name == other.Name && AreSameMember(member, other);
 
     /// <summary>
     /// Gets whether a member looks like the other one of the same name, although it can be another one: they have the

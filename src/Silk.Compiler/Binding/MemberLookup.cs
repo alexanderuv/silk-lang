@@ -32,7 +32,7 @@ internal abstract record MemberLookup
 
     /// <summary>The name means several members, and nothing decides between them.</summary>
     /// <param name="Members">They are, at least two.</param>
-    public sealed record Ambiguous(ImmutableArray<ValueSymbol> Members) : MemberLookup;
+    public sealed record Ambiguous(ImmutableArray<MemberSymbol> Members) : MemberLookup;
 
     /// <summary>An error elsewhere, which has been reported, hides what the name means.</summary>
     public sealed record Unknown : MemberLookup;
