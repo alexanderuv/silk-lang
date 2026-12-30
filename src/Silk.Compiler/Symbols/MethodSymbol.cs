@@ -187,7 +187,7 @@ internal sealed class MethodSymbol(
     /// the class leaves to its subclasses (see <see cref="ClassSymbol.LeftOutMembers"/>).
     /// </summary>
     public static MethodSymbol CreateLeftOut(ClassSymbol declaringType, FunctionSymbol member)
-        => new(declaringType, member.Name, CopyParameters(member), member.ReturnType, isAbstract: true, isOverride: true) { ReturnTypeSource = member };
+        => new(declaringType, member.Name, CopyParameters(member), member.ReturnType, isAbstract: true, isOverride: true) { TypeSource = member };
 
     /// <summary>
     /// Creates one of the <see cref="DeclaredTypeSymbol.Forwarders"/>, which calls <paramref name="implementation"/>, an
@@ -201,7 +201,7 @@ internal sealed class MethodSymbol(
             implementation.ReturnType)
         {
             IsForwarder = true,
-            ReturnTypeSource = implementation,
+            TypeSource = implementation,
         };
 
     private MethodSymbol(DeclaredTypeSymbol declaringType, string name, FunctionSymbol member, bool isAbstract, bool isMutating, FunctionSymbol? typeSource = null)
@@ -215,7 +215,7 @@ internal sealed class MethodSymbol(
             isMutating: isMutating)
     {
         _implementedByBridge = member;
-        ReturnTypeSource = typeSource ?? member;
+        TypeSource = typeSource ?? member;
     }
 
     private static ParameterSymbol[] CopyParameters(FunctionSymbol function)

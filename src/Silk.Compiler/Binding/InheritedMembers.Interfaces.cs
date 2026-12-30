@@ -200,7 +200,7 @@ internal sealed partial class InheritedMembers
         // An inferred type is not known before everything is declared that the body can use. It counts as the same until then,
         // and 'CheckMembersBesideInferred' asks again. A type with an error, which has been reported, always counts as the same.
         bool HasMoreSpecificTypeThanOverridden()
-            => (memberTypes.CanInfer || IsTypeKnown(member))
+            => (memberTypes.CanInfer || member.IsTypeKnown)
                 && MethodsOf(member).Any(method => memberTypes.TypeOf(method) != TypeSymbol.Error && method.CalledThrough.Any(slot => memberTypes.TypeOf(slot) != memberTypes.TypeOf(method)));
 
         bool IsUnrelated(MemberSymbol own) => IsUnrelatedInDotNet(type, member, own);

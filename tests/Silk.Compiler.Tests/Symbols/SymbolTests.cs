@@ -166,11 +166,11 @@ public sealed class SymbolTests
         var function = Inferred((_, type) => returnType = type);
 
         Assert.Same(TypeSymbol.Error, function.ReturnType);
-        Assert.False(function.IsReturnTypeKnown);
+        Assert.False(function.IsTypeKnown);
 
         returnType!.Complete(TypeSymbol.String);
         Assert.Same(TypeSymbol.String, function.ReturnType);
-        Assert.True(function.IsReturnTypeKnown);
+        Assert.True(function.IsTypeKnown);
     }
 
     [Fact]

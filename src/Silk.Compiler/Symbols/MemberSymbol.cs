@@ -35,8 +35,36 @@ internal abstract class MemberSymbol : ValueSymbol
     /// <summary>Gets the name without the interface before it.</summary>
     public string SimpleName => ExplicitName?.Member ?? Name;
 
-    /// <summary>Gets the type of the value that the member has or returns.</summary>
-    public abstract TypeSymbol Type { get; }
+    /// <summary>Gets the type of the value that the member has or returns. The first read of one that is not written infers it.</summary>
+    public TypeSymbol Type => TypeSource?.Type ?? InferredType?.Type ?? WrittenType ?? throw new UnreachableException($"'{Name}' has no type.");
+
+    /// <summary>Gets the type that the member was created with, or <see langword="null"/> if it has it from elsewhere.</summary>
+    protected virtual TypeSymbol? WrittenType => null;
+
+    /// <summary>Gets the type if it is inferred, or <see langword="null"/>.</summary>
+    protected InferredType? InferredType { get; set; }
+
+    /// <summary>
+    /// Gets the member whose type this one has: the one that it implements explicitly without saying another type, or the one that
+    /// it is generated for.
+    /// </summary>
+    protected MemberSymbol? TypeSource { get; set; }
+
+    /// <summary>Gets whether the type is inferred, because the program does not write it.</summary>
+    public bool IsTypeInferred => TypeSource is null && InferredType is not null;
+
+    /// <summary>Gets whether a read of <see cref="Type"/> infers nothing.</summary>
+    public bool IsTypeKnown => TypeSource?.IsTypeKnown ?? InferredType?.IsKnown ?? true;
+
+    /// <summary>
+    /// Gives the member the type of <paramref name="implemented"/>, which it implements explicitly, if its own would be inferred. Its
+    /// value is then checked against it.
+    /// </summary>
+    public void TakeTypeOf(MemberSymbol implemented)
+    {
+        if (IsTypeInferred)
+            TypeSource = implemented;
+    }
 
     /// <summary>
     /// Gets whether the member says that its value is never a null reference (see <see cref="TypeSymbol.IsNeverNullReference"/>), so

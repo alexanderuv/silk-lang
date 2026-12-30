@@ -36,7 +36,7 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     /// Gets whether <paramref name="member"/> has a more specific type than <paramref name="other"/>, as far as both are known.
     /// </summary>
     public bool HasMoreSpecificType(MemberSymbol member, MemberSymbol other)
-        => IsTypeKnown(member) && IsTypeKnown(other) && memberTypes.TypeOf(member) != memberTypes.TypeOf(other)
+        => member.IsTypeKnown && other.IsTypeKnown && memberTypes.TypeOf(member) != memberTypes.TypeOf(other)
             && (core.IsSubtypeWithNull(memberTypes.TypeOf(member), memberTypes.TypeOf(other)) || DifferByBoxing(member, other));
 
     /// <summary>
@@ -44,8 +44,8 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     /// of a header that has been reported (see <see cref="ProgramTypes.MayDeriveFrom"/>). Its uses then report nothing about the supertypes that are not known.
     /// </summary>
     private bool MayHaveMoreSpecificType(MemberSymbol member, MemberSymbol other)
-        => IsTypeKnown(member)
-            && IsTypeKnown(other)
+        => member.IsTypeKnown
+            && other.IsTypeKnown
             && types.MayDeriveFrom(memberTypes.TypeOf(member), memberTypes.TypeOf(other))
             && !types.MayDeriveFrom(memberTypes.TypeOf(other), memberTypes.TypeOf(member));
 

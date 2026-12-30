@@ -51,7 +51,7 @@ internal sealed partial class MemberChecks
     {
         if (inheritedMembers.FindMemberHiddenBy(type, member) is not var (declaring, hidden, kind))
         {
-            if (!memberTypes.CanInfer && inheritedMembers.InterfaceMembersOf(type, member.Name).Any(inherited => !IsTypeKnown(inherited) && inheritedMembers.IsHiddenInInterface(inherited, member) && inheritedMembers.IsApartInDotNet(type, inherited)))
+            if (!memberTypes.CanInfer && inheritedMembers.InterfaceMembersOf(type, member.Name).Any(inherited => !inherited.IsTypeKnown && inheritedMembers.IsHiddenInInterface(inherited, member) && inheritedMembers.IsApartInDotNet(type, inherited)))
                 _membersBesideInferred.TryAdd(member, (type, span));
             return false;
         }

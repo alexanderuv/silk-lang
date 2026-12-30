@@ -220,7 +220,7 @@ internal sealed partial class MemberChecks
             var own = types.MembersOf(type).LookupLocalValueCandidates(first.Name).OfType<MemberSymbol>().FirstOrDefault(member => MemberSignatures.AreSameMember(member, first));
             MemberSymbol[] toImplement = type.InterfacesOfBaseClass.Contains(first.ContainingType) ? [second]
                 : own is null ? [first, second]
-                : IsTypeInferred(own) ? []
+                : own.IsTypeInferred ? []
                 : inheritedMembers.CanImplement(own, first) ? [second]
                 : inheritedMembers.CanImplement(own, second) ? [first]
                 : [];
@@ -451,7 +451,7 @@ internal sealed partial class MemberChecks
     /// inferred, which only happens later (see <see cref="CheckInheritedDefaults()"/>), or no member of the program can
     /// implement it.
     /// </summary>
-    private static bool IsNotComparable(MemberSymbol member) => IsTypeInferred(member) || member.DeclarationObstacle is not null;
+    private static bool IsNotComparable(MemberSymbol member) => member.IsTypeInferred || member.DeclarationObstacle is not null;
 
     /// <summary>
     /// Reports each of <paramref name="missing"/>, the interface members that <paramref name="type"/> does not implement, for
@@ -550,7 +550,7 @@ internal sealed partial class MemberChecks
     /// not visible enough: those are mistakes in an override, and no reason to give the member another name.
     /// </summary>
     private bool MayHaveTypeOf(MemberSymbol member, MemberSymbol inherited)
-        => !IsTypeKnown(member) || !IsTypeKnown(inherited) || (comparison.MisfitsOf(member, inherited) & (Misfits.Type | Misfits.SetterType)) == Misfits.None;
+        => !member.IsTypeKnown || !inherited.IsTypeKnown || (comparison.MisfitsOf(member, inherited) & (Misfits.Type | Misfits.SetterType)) == Misfits.None;
 
     /// <summary>
     /// Checks that <paramref name="member"/>, a method or property of the class or struct <paramref name="type"/> that
@@ -581,7 +581,7 @@ internal sealed partial class MemberChecks
 
         if (member.Implemented.Any(IsCheckedOnceInferred))
             _overridesOfInferred.TryAdd(member, null);
-        if (IsTypeKnown(member))
+        if (member.IsTypeKnown)
             return _overridesOfInferred.ContainsKey(member) || FitsImplemented(member, memberTypes.TypeOf(member), Diagnostics);
 
         _inferredImplementations.Add(member);

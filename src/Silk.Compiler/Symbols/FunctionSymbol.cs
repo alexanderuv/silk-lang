@@ -184,45 +184,11 @@ internal class FunctionSymbol(
     /// </summary>
     public bool HasMoreSpecificReturnType => Overridden is { } overridden && overridden.ReturnType.DotNetType != ReturnType.DotNetType;
 
-    // The return type if it is inferred, instead of the one that the constructor was given.
-    private InferredType? _inferredReturnType;
-
-    /// <summary>
-    /// Gets the function whose return type this one has: the interface method that it implements explicitly, if it does not say
-    /// another type, or the one that a generated method is made for. Otherwise it is <see langword="null"/>.
-    /// </summary>
-    protected FunctionSymbol? ReturnTypeSource { get; set; }
-
-    /// <summary>
-    /// Gets the return type of this function. For a function whose return type is
-    /// inferred (<see cref="IsReturnTypeInferred"/>), the first read infers it by binding
-    /// the body (see <see cref="InferredType"/>).
-    /// </summary>
-    public TypeSymbol ReturnType => ReturnTypeSource?.ReturnType ?? _inferredReturnType?.Type ?? returnType;
+    /// <summary>Gets the type of the value that the function returns.</summary>
+    public TypeSymbol ReturnType => Type;
 
     /// <inheritdoc/>
-    public sealed override TypeSymbol Type => ReturnType;
-
-    /// <summary>
-    /// Gets whether the return type is inferred from an expression body because the
-    /// declaration has no return type annotation.
-    /// </summary>
-    public bool IsReturnTypeInferred => ReturnTypeSource is null && _inferredReturnType is not null;
-
-    /// <summary>
-    /// Gets whether <see cref="ReturnType"/> can be read without inferring it: it is written, or has been inferred.
-    /// </summary>
-    public bool IsReturnTypeKnown => ReturnTypeSource?.IsReturnTypeKnown ?? _inferredReturnType?.IsKnown ?? true;
-
-    /// <summary>
-    /// Gives this function, which implements <paramref name="implemented"/> explicitly, the return type of that one if its own
-    /// would be inferred. The body is then checked against it.
-    /// </summary>
-    public void TakeReturnTypeOf(FunctionSymbol implemented)
-    {
-        if (IsReturnTypeInferred)
-            ReturnTypeSource = implemented;
-    }
+    protected override TypeSymbol WrittenType => returnType;
 
     /// <summary>
     /// Creates a function whose return type is inferred from its expression body on the
@@ -245,7 +211,7 @@ internal class FunctionSymbol(
         var function = declaringType is null
             ? new FunctionSymbol(name, parameters, TypeSymbol.Error, intrinsic: null, declaration)
             : new MethodSymbol(declaringType, name, parameters, TypeSymbol.Error, declaration, explicitName: explicitName);
-        function._inferredReturnType = new InferredType(type => inferReturnType(function, type));
+        function.InferredType = new InferredType(type => inferReturnType(function, type));
         return function;
     }
 

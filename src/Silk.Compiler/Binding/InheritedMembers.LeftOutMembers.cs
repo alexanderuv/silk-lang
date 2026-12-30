@@ -133,7 +133,7 @@ internal sealed partial class InheritedMembers
             ? leftOut.Where(member => HasInterfacesOf(inheriting, member)
                 ? !inheriting.AllInterfaces.Where(inheriting.CanUse).SelectMany(PublicMembersOf).Where(other => MemberSignatures.AreLike(other, member))
                     // Another type may be being inferred from this use. It is not needed if one that is known says enough.
-                    .OrderByDescending(IsTypeKnown)
+                    .OrderByDescending(static own => own.IsTypeKnown)
                     .Any(other => comparison.SaysAtLeast(other, member) || SlotsOf(other).Intersect(SlotsFor(member)).Any() && IsOnlyInInterface(inheriting, other))
                 : !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => MemberSignatures.AreLike(other, member)
                     && comparison.SaysAtLeast(other, member)

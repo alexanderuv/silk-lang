@@ -17,10 +17,6 @@ namespace Silk.Compiler.Symbols;
 /// </summary>
 internal sealed class PropertySymbol : ValueMemberSymbol
 {
-    private readonly TypeSymbol? _type;
-    private readonly InferredType? _inferredType;
-    // The interface property that has the type, if this one implements it explicitly and does not say another, or is generated for it.
-    private ValueMemberSymbol? _typeSource;
     private readonly BackingFieldSymbol? _backingField;
     // What the modifiers of the setter say, or null for a setter without any.
     private readonly Visibility? _declaredSetterVisibility;
@@ -35,7 +31,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public PropertySymbol(DeclaredTypeSymbol declaringType, PrimaryConstructorParameter parameter, TypeSymbol type)
         : this(declaringType, parameter.Name, parameter.Modifiers, new PropertyShape(IsMutable: parameter.IsVar, HasSetter: parameter.IsVar, HasBackingField: true))
     {
-        _type = type;
+        WrittenType = type;
         TypeSyntax = parameter.Type;
     }
 
@@ -49,7 +45,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <param name="explicitName">The name of a property that implements one of an interface explicitly, or <see langword="null"/>.</param>
     public PropertySymbol(DeclaredTypeSymbol? declaringType, PropertyDeclaration declaration, PropertyShape shape, TypeSymbol type, ExplicitName? explicitName = null)
         : this(declaringType, declaration, shape, explicitName)
-        => _type = type;
+        => WrittenType = type;
 
     /// <summary>
     /// Creates a property that the body of <paramref name="declaringType"/> or the top level declares,
@@ -67,7 +63,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         Action<PropertySymbol, InferredType> inferType,
         ExplicitName? explicitName = null)
         : this(declaringType, declaration, shape, explicitName)
-        => _inferredType = new InferredType(type => inferType(this, type));
+        => InferredType = new InferredType(type => inferType(this, type));
 
     private PropertySymbol(DeclaredTypeSymbol? declaringType, PropertyDeclaration declaration, PropertyShape shape, ExplicitName? explicitName)
         : this(declaringType, declaration.Name, declaration.Modifiers, shape, explicitName)
@@ -107,7 +103,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         HasSetter = member.HasSetter;
         Modifiers = [];
         IsLeftOut = true;
-        _typeSource = member;
+        TypeSource = member;
     }
 
     /// <summary>Gets the type that declares the property, or <see langword="null"/> for one at the top level.</summary>
@@ -141,24 +137,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public string MetadataName => MetadataNameOf("");
 
     /// <inheritdoc/>
-    /// <remarks>The first read of a type that is not written infers it (see <see cref="InferredType"/>).</remarks>
-    public override TypeSymbol Type => _typeSource?.Type ?? _inferredType?.Type ?? _type ?? throw new UnreachableException($"Property '{Name}' has no type.");
-
-    /// <summary>Gets whether the type is inferred from the initializer, because the program does not write it.</summary>
-    public bool IsTypeInferred => _typeSource is null && _inferredType is not null;
-
-    /// <summary>Gets whether a read of <see cref="Type"/> infers nothing.</summary>
-    public bool IsTypeKnown => _typeSource is not null ? _typeSource is not PropertySymbol { IsTypeKnown: false } : _inferredType?.IsKnown ?? true;
-
-    /// <summary>
-    /// Gives this property, which implements <paramref name="implemented"/> explicitly, the type of that one if its own would
-    /// be inferred. The initializer is then checked against it.
-    /// </summary>
-    public void TakeTypeOf(ValueMemberSymbol implemented)
-    {
-        if (IsTypeInferred)
-            _typeSource = implemented;
-    }
+    protected override TypeSymbol? WrittenType { get; }
 
     /// <inheritdoc/>
     /// <remarks>Only a property at the top level is static.</remarks>
@@ -323,17 +302,20 @@ internal readonly record struct PropertyShape(bool IsMutable, bool HasSetter, bo
 /// program writes use it as <c>field</c>. Code in the body of a struct uses the properties without
 /// custom accessors through it, so that a struct in one is used in place.
 /// </summary>
-/// <param name="property">The property.</param>
-internal sealed class BackingFieldSymbol(PropertySymbol property) : ValueMemberSymbol, IFieldSymbol
+internal sealed class BackingFieldSymbol : ValueMemberSymbol, IFieldSymbol
 {
+    /// <summary>Creates the field of <paramref name="property"/>, which has the type of that.</summary>
+    public BackingFieldSymbol(PropertySymbol property)
+    {
+        Property = property;
+        TypeSource = property;
+    }
+
     /// <summary>Gets the property whose value the field holds.</summary>
-    public PropertySymbol Property { get; } = property;
+    public PropertySymbol Property { get; }
 
     /// <summary>Gets the name of the field in .NET.</summary>
     public override string Name => $"<{Property.MetadataName}>k__BackingField";
-
-    /// <inheritdoc/>
-    public override TypeSymbol Type => Property.Type;
 
     /// <inheritdoc/>
     public override bool IsStatic => Property.IsStatic;

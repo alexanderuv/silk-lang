@@ -96,11 +96,11 @@ internal sealed partial class MemberChecks
         if (!isValid)
             Diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitMemberMissingOverride, span, NotesAt(target, type), name.Name);
 
+        member.TakeTypeOf(target);
         var implemented = FindSharedMembers(target, type);
         if (member is PropertySymbol property)
         {
             property.Implement([.. implemented.Cast<ValueMemberSymbol>()]);
-            property.TakeTypeOf((ValueMemberSymbol)target);
             if (property is { TypeSyntax: null, DeclaringType: StructSymbol } && ((ValueMemberSymbol)target).Type is ArrayTypeSymbol)
             {
                 // Two of them would be compared by reference.
@@ -119,7 +119,6 @@ internal sealed partial class MemberChecks
         {
             var method = (MethodSymbol)member;
             Implement(method, type, implemented, compared: null);
-            method.TakeReturnTypeOf((FunctionSymbol)target);
             isValid &= !ReportDefaultValues(DeclarationOf(method), target, type);
         }
 
@@ -268,8 +267,8 @@ internal sealed partial class MemberChecks
         bool MayImplement(MemberSymbol hidden)
             => hidden.DeclarationObstacle is null
                 && (canBeAssigned || !HasSetter(hidden))
-                && (!IsTypeKnown(hidden)
-                    || (IsTypeKnown(member) ? inheritedMembers.FitsAsDeclared(member, hidden) : others.All(other => !IsTypeKnown(other) || comparison.CanHaveOneImplementation(other, hidden))));
+                && (!hidden.IsTypeKnown
+                    || (member.IsTypeKnown ? inheritedMembers.FitsAsDeclared(member, hidden) : others.All(other => !other.IsTypeKnown || comparison.CanHaveOneImplementation(other, hidden))));
     }
 
     /// <summary>

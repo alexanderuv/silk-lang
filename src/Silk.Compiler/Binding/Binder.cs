@@ -454,7 +454,7 @@ internal sealed partial class Binder : IMemberCheckContext
     private BoundFunction GetOrBindFunction(FunctionSymbol symbol)
     {
         // Inferring the return type, if no caller has yet, binds the body, unless that nested too deeply.
-        if (symbol.IsReturnTypeInferred)
+        if (symbol.IsTypeInferred)
             _ = _inference.TypeOf(symbol);
         return _boundFunctions.GetValueOrDefault(symbol) ?? BindBody(DeclarationOf(symbol), () => BindFunction(symbol, out _)).Bound;
     }
@@ -611,7 +611,7 @@ internal sealed partial class Binder : IMemberCheckContext
         // A body in braces has no such value.
         var value = member switch
         {
-            FunctionSymbol { IsReturnTypeInferred: true } method => _boundFunctions.GetValueOrDefault(method) is { } inferred ? ReturnedValueOf(inferred) : null,
+            FunctionSymbol { IsTypeInferred: true } method => _boundFunctions.GetValueOrDefault(method) is { } inferred ? ReturnedValueOf(inferred) : null,
             PropertySymbol { IsTypeInferred: true } initialized => _boundInitializers.GetValueOrDefault(initialized),
             _ => null,
         };
@@ -684,12 +684,12 @@ internal sealed partial class Binder : IMemberCheckContext
         if (syntax is ExpressionFunctionBody exprBody)
         {
             // An inferred return type is the body's own type.
-            var use = symbol.IsReturnTypeInferred ? ExpressionUse.Inferring(symbol) : ExpressionUse.Expecting(symbol.ReturnType);
+            var use = symbol.IsTypeInferred ? ExpressionUse.Inferring(symbol) : ExpressionUse.Expecting(symbol.ReturnType);
             var expression = BindExpression(exprBody.Expression, context, use);
             bodyType = expression.Type;
 
             // One of type 'Unit' completes, which flow analysis reports for a function that returns 'Nothing'.
-            if (!symbol.IsReturnTypeInferred && !(symbol.ReturnType == TypeSymbol.Nothing && expression.Type == TypeSymbol.Unit))
+            if (!symbol.IsTypeInferred && !(symbol.ReturnType == TypeSymbol.Nothing && expression.Type == TypeSymbol.Unit))
                 expression = BindConversion(expression, symbol.ReturnType);
 
             // `func F() = expr` is `func F() { return expr }`, or `{ expr }` when the
@@ -824,7 +824,7 @@ internal sealed partial class Binder : IMemberCheckContext
 
         // The return type of `func F() = ...` comes from its body, so a return in
         // that body has no type to convert its value to.
-        if (function.IsReturnTypeInferred)
+        if (function.IsTypeInferred)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, syntax.Span, function.DisplayName);
             return new BoundErrorExpression(syntax);
@@ -1751,9 +1751,9 @@ internal sealed partial class Binder : IMemberCheckContext
 
         // The call's type is the callee's return type, so a callee that depends on its
         // caller's inferred return type is a cycle even when the call fails below.
-        if (list.Syntax is CallExpression call && function.IsReturnTypeInferred)
+        if (list.Syntax is CallExpression call && function.IsTypeInferred)
             AddUseOfInferred(call.Span, function, context);
-        if (function.ReturnType == TypeSymbol.Error && function.IsReturnTypeInferred)
+        if (function.ReturnType == TypeSymbol.Error && function.IsTypeInferred)
             _unknownUses.AddOfInferred(list.Syntax.Span.Start, NameSpanOf(function).Start);
 
         var defaults = resolution.Defaults;
