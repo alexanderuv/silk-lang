@@ -9,6 +9,7 @@ using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.UnusableMembers;
 using static Silk.Compiler.Binding.VisibilityRules;
+using static Silk.Compiler.Symbols.NullableTypeSymbol;
 
 namespace Silk.Compiler.Binding;
 
@@ -123,13 +124,13 @@ internal sealed partial class Binder
                 // This is reported once for the type.
                 break;
             case ListedType.NotFound { Name: var name, Lookup: var lookup }:
-                ReportTypeName(lookup, name, name.FindNames()!, scope);
+                _writtenTypes.ReportNotFound(_diagnostics, lookup, name, name.FindNames()!, scope);
                 break;
             case ListedType.NoName:
                 _ = BindType(syntax, scope);
                 break;
             case ListedType.Nullable { Syntax: var nullable, Types: var types }:
-                if (UseElementType(nullable, types) is var element && element != TypeSymbol.Error)
+                if (_writtenTypes.UseElementType(_diagnostics, nullable, types) is var element && element != TypeSymbol.Error)
                     ReportNotExtendable(syntax, MadeNullable(element).Name, "no type can extend or implement a nullable type");
                 break;
             case ListedType.NoInterface { Type: var named }:
@@ -159,7 +160,7 @@ internal sealed partial class Binder
         }
 
         // What the type itself tells is reported with the call of its constructor, or as an interface.
-        void ReportNoticesOfOuter(ImmutableArray<NamedType> types) => ReportUsageNotices(types, syntax.FindNames()!, types.Length - 1);
+        void ReportNoticesOfOuter(ImmutableArray<NamedType> types) => WrittenTypes.ReportUsageNotices(_diagnostics, types, syntax.FindNames()!, types.Length - 1);
 
         void ReportNotExtendable(TypeSyntax at, string written, string reason)
             => _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, at.Span, written, reason);

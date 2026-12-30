@@ -9,12 +9,12 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
-using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.SimilarNameNotes;
 using static Silk.Compiler.Binding.VisibilityChecks;
 using static Silk.Compiler.Symbols.MemberQuestions;
+using static Silk.Compiler.Symbols.NullableTypeSymbol;
 
 namespace Silk.Compiler.Binding;
 
@@ -64,6 +64,13 @@ internal sealed partial class Binder : IMemberCheckContext
     private MembersOfTypes _members
     {
         get => field ?? throw new UnreachableException("Members are not looked up before the types are declared.");
+        set;
+    }
+
+    // Finds the types that the program writes, set with the types.
+    private WrittenTypes _writtenTypes
+    {
+        get => field ?? throw new UnreachableException("Types are not looked up before they are declared.");
         set;
     }
 
@@ -146,6 +153,7 @@ internal sealed partial class Binder : IMemberCheckContext
         _comparison = new MemberComparison(_types, _inference, _core);
         _inherited = new InheritedMembers(_types, _unknownMembers, _inference, _comparison, _core);
         _members = new MembersOfTypes(_types, _unknownMembers, _inherited, _core, _topLevelScope);
+        _writtenTypes = new WrittenTypes(_types, _members, _unknownUses, _core);
         _checks = new MemberChecks(this, _programDiagnostics, _source, _types, _unknownMembers, _inherited, _members, _inference, _comparison, _core);
         DeclareMembersNamedLikeTypes();
         _types.Resolve(unit.Imports, _members);
@@ -365,7 +373,7 @@ internal sealed partial class Binder : IMemberCheckContext
         }
         else
         {
-            var returnType = BindReturnType(declaration.ReturnType, scope);
+            var returnType = _writtenTypes.BindReturnType(_diagnostics, declaration.ReturnType, scope);
             function = declaringType is null
                 ? new FunctionSymbol(name, parameters, returnType, declaration: declaration)
                 : new MethodSymbol(declaringType, name, parameters, returnType, declaration, explicitName: explicitName);
@@ -421,72 +429,11 @@ internal sealed partial class Binder : IMemberCheckContext
 
         return new ParameterSymbol(
             name,
-            BindParameterOrVariableType(typeSyntax, name, scope, DiagnosticDescriptors.Binder.UnitParameter),
+            _writtenTypes.BindParameterOrVariableType(_diagnostics, typeSyntax, name, scope, DiagnosticDescriptors.Binder.UnitParameter),
             ordinal,
             hasDefault,
             isVararg: varargModifier is not null,
             referenceKind: refModifier is not null ? ReferenceKind.Ref : ReferenceKind.None);
-    }
-
-    /// <summary>
-    /// Binds the type annotation of a parameter or variable. Reports <c>Unit</c> as
-    /// <paramref name="unitDescriptor"/>, because it is emitted as <c>void</c>, which .NET allows
-    /// only as a return type. The symbol then takes <see cref="TypeSymbol.Error"/>, so neither the
-    /// values given to it nor its uses report a further error caused by it. Other errors, such as
-    /// a wrong argument count in a call, are still reported.
-    /// </summary>
-    private TypeSymbol BindParameterOrVariableType(Syntax.Nodes.Types.TypeSyntax? typeSyntax, string name, Scope scope, DiagnosticDescriptor unitDescriptor)
-    {
-        var type = BindType(typeSyntax, scope);
-        // A missing annotation binds to Error, never Unit.
-        if (typeSyntax is null || type != TypeSymbol.Unit)
-            return type;
-
-        _diagnostics.Report(unitDescriptor, typeSyntax.Span, name);
-        return TypeSymbol.Error;
-    }
-
-    /// <summary>
-    /// Binds the return type of a function, the only place where <c>Nothing</c> can be written. Without one it is <c>Unit</c>.
-    /// </summary>
-    private TypeSymbol BindReturnType(Syntax.Nodes.Types.TypeSyntax? typeSyntax, Scope scope)
-    {
-        if (typeSyntax is null)
-            return TypeSymbol.Unit;
-
-        var syntax = typeSyntax.WithoutParentheses();
-        if (syntax.FindNames() is not { } names)
-            return BindType(syntax, scope);
-
-        var types = FindNamedTypes(syntax, names, scope);
-        return types is [.., { Type: var type }] && type == TypeSymbol.Nothing ? type : UseNamedType(syntax, names, types);
-    }
-
-    /// <summary>
-    /// Binds a type annotation written in <paramref name="scope"/>. Returns <see cref="TypeSymbol.Error"/> only after
-    /// a diagnostic has been reported (here or, for missing/malformed syntax, by the parser),
-    /// so later checks can silently skip error-typed operands without hiding problems.
-    /// </summary>
-    private TypeSymbol BindType(Syntax.Nodes.Types.TypeSyntax? typeSyntax, Scope scope)
-    {
-        switch (typeSyntax)
-        {
-            case null:
-                return TypeSymbol.Error;
-
-            case not null when typeSyntax.FindNames() is { } names:
-                return BindTypeName(typeSyntax, names, scope);
-
-            case NullableTypeSyntax nullable:
-                return BindNullableType(nullable, scope);
-
-            case ParenthesizedTypeSyntax:
-                return BindType(typeSyntax.WithoutParentheses(), scope);
-
-            default:
-                ReportUnsupported(typeSyntax.Span, typeSyntax.DescriptionAtStart);
-                return TypeSymbol.Error;
-        }
     }
 
     /// <summary>
@@ -948,7 +895,7 @@ internal sealed partial class Binder : IMemberCheckContext
             ReportUnsupported(accessors.Span, "A local variable with accessors");
 
         var declaredType = syntax.Type is not null
-            ? BindParameterOrVariableType(syntax.Type, name, context.Scope, DiagnosticDescriptors.Binder.UnitVariable)
+            ? _writtenTypes.BindParameterOrVariableType(_diagnostics, syntax.Type, name, context.Scope, DiagnosticDescriptors.Binder.UnitVariable)
             : null;
 
         BoundExpression? boundInitializer = null;
@@ -1527,7 +1474,7 @@ internal sealed partial class Binder : IMemberCheckContext
             // The name may be that of an object that has been reported, unless a function further in has it.
             case FunctionSymbol when _types.LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level } erroneous
                 && LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level.CompareTo(level) >= 0):
-                _ = GetOnlyType(erroneous, nameSpan, context.Scope, context);
+                _ = _writtenTypes.GetOnlyType(_diagnostics, erroneous, nameSpan, context.Scope, HiddenNamesAt(context));
                 return new BoundErrorExpression(syntax);
             case FunctionSymbol method when method.IsMethod:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
@@ -1614,7 +1561,7 @@ internal sealed partial class Binder : IMemberCheckContext
 
         if (lookup is { } types && (named is MemberLookup.Missing || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
         {
-            return GetOnlyType(types, nameSpan, context.Scope, context) is { } type
+            return _writtenTypes.GetOnlyType(_diagnostics, types, nameSpan, context.Scope, HiddenNamesAt(context)) is { } type
                 ? BindConstructorCall(syntax, nameSpan, type, context)
                 : BindCallOfFailed(syntax, context);
         }
@@ -1819,7 +1766,7 @@ internal sealed partial class Binder : IMemberCheckContext
         candidates = resolution.On?.Candidates ?? candidates;
         if (candidates.UnresolvedType is { } types && RefersToAType(resolution, types))
         {
-            _ = GetOnlyType(types, name, context.Scope, context);
+            _ = _writtenTypes.GetOnlyType(_diagnostics, types, name, context.Scope, HiddenNamesAt(context));
             return null;
         }
 
@@ -2168,9 +2115,7 @@ internal sealed partial class Binder : IMemberCheckContext
     }
 
     private void ReportUnsupported(Text.TextSpan span, string what)
-    {
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, span, what);
-    }
+        => _diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, span, what);
 }
 
 /// <summary>

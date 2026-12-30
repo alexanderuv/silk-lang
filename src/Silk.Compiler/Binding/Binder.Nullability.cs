@@ -5,8 +5,8 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
-using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Symbols.NullableTypeSymbol;
 
 namespace Silk.Compiler.Binding;
 
@@ -25,41 +25,6 @@ internal sealed partial class Binder
 
     // Those of variables that are assigned a value that may be null.
     private readonly HashSet<ImmutableArray<TextSpan>> _operatorsMeantForNull = [];
-
-    /// <summary>
-    /// Binds <c>T?</c>, which is <c>T</c> if that is nullable already.
-    /// </summary>
-    private TypeSymbol BindNullableType(NullableTypeSyntax syntax, Scope scope)
-    {
-        var type = BindElementType(syntax, scope);
-        return type == TypeSymbol.Error || type is NullableTypeSymbol ? type : new NullableTypeSymbol(type);
-    }
-
-    /// <summary>
-    /// Binds the <c>T</c> of <c>T?</c>, or reports that it cannot be made nullable, as <c>Unit</c> and <c>Nothing</c>.
-    /// </summary>
-    private TypeSymbol BindElementType(NullableTypeSyntax syntax, Scope scope)
-    {
-        var element = syntax.ElementType.WithoutParentheses();
-        if (element.FindNames() is not { } names)
-            return BindType(element, scope);
-
-        return UseElementType(syntax, FindNamedTypes(element, names, scope));
-    }
-
-    /// <summary>
-    /// Gets the <c>T</c> of <c>T?</c>, the last of <paramref name="types"/>, a result of <see cref="FindNamedTypes"/>. Reports why it cannot
-    /// be made nullable, or what it tells a program that uses it.
-    /// </summary>
-    private TypeSymbol UseElementType(NullableTypeSyntax syntax, ImmutableArray<NamedType> types)
-    {
-        var element = syntax.ElementType.WithoutParentheses();
-        if (types is not [.., { Type: var named }] || named != TypeSymbol.Unit && named != TypeSymbol.Nothing)
-            return UseNamedType(element, element.FindNames()!, types);
-
-        _diagnostics.Report(DiagnosticDescriptors.Binder.TypeCannotBeNullable, syntax.Span, named.Name);
-        return TypeSymbol.Error;
-    }
 
     /// <summary>
     /// Gets the notes of an error about <paramref name="value"/>, whose type the error calls <paramref name="type"/>, where

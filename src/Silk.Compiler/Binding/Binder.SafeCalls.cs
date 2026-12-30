@@ -4,6 +4,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using static Silk.Compiler.Symbols.NullableTypeSymbol;
 
 namespace Silk.Compiler.Binding;
 

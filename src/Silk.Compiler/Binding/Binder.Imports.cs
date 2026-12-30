@@ -2,10 +2,7 @@ using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax;
-using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.UnusableMembers;
-using static Silk.Compiler.Binding.WrittenNames;
 
 namespace Silk.Compiler.Binding;
 
@@ -36,7 +33,9 @@ internal sealed partial class Binder
                     _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceAlias, token.Span, import.Name.FullName);
                     break;
                 case FailedImport.Ambiguous { Index: var index, Nested: var nested, Other: var other }:
-                    ReportAmbiguousNestedType(nested, other, import.Name.Parts[index].Span, _topLevelScope, isImport: true);
+                    // An import takes only the full name.
+                    _diagnostics.Add(AmbiguousStaticError(
+                        nested.Definition!.Name, import.Name.Parts[index].Span, nested.Definition.DeclaringType!, other, static type => type.FullName));
                     break;
                 case FailedImport.NotFound notFound:
                     ReportImportNotFound(notFound);
@@ -103,34 +102,7 @@ internal sealed partial class Binder
         }
 
         var (span, name) = (parts[known].Span, names[known]);
-        var notes = type is null ? NotesOnSimilarIn(string.Join('.', names[..known]), span, name) : [];
+        var notes = type is null ? _writtenTypes.NotesOnSimilarIn(_diagnostics, string.Join('.', names[..known]), span, name) : [];
         _diagnostics.Report(DiagnosticDescriptors.Binder.ImportNotFound, span, notes, import.Name.FullName, string.Join('.', names[..(known + 1)]));
-    }
-
-    /// <summary>
-    /// Gets the one type that <paramref name="lookup"/> found, or
-    /// <see langword="null"/> after reporting at <paramref name="span"/> that it is ambiguous.
-    /// The result of an import that failed is <see langword="null"/> too.
-    /// </summary>
-    /// <param name="lookup">What the name refers to.</param>
-    /// <param name="span">Where the name is.</param>
-    /// <param name="scope">The scope that it is written in.</param>
-    /// <param name="expression">The context of the expression that it is in, or <see langword="null"/> where only a type can be meant.</param>
-    private NamedType? GetOnlyType(TypeLookup lookup, TextSpan span, Scope scope, BindingContext? expression = null)
-    {
-        if (lookup.IsAmbiguous)
-        {
-            var canWriteFullName = lookup.Types[..2].All(type => LeadsTo(_types, type.FullName.Split('.'), type.Type, scope, HiddenNamesAt(expression)));
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.AmbiguousTypeName,
-                span,
-                lookup.Name,
-                TokenSpelling.InCode(lookup.Types[0].FullName),
-                TokenSpelling.InCode(lookup.Types[1].FullName),
-                canWriteFullName ? "; write the full name" : "");
-            return null;
-        }
-
-        return lookup.IsErroneous ? null : lookup.Types[0];
     }
 }

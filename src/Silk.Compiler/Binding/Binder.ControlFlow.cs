@@ -9,6 +9,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.SimilarNameNotes;
+using static Silk.Compiler.Symbols.NullableTypeSymbol;
 
 namespace Silk.Compiler.Binding;
 
@@ -272,12 +273,6 @@ internal sealed partial class Binder
     }
 
     private static bool MayBeNull(IReadOnlyList<FlexibleValue> values) => values.Any(static v => v.Type is NullableTypeSymbol);
-
-    /// <summary>
-    /// Gets <c>T?</c> for the type <c>T</c>, or <paramref name="type"/> itself if it is nullable or has no values.
-    /// </summary>
-    private static TypeSymbol MadeNullable(TypeSymbol type)
-        => type is NullableTypeSymbol || !type.HasValue ? type : new NullableTypeSymbol(type);
 
     /// <summary>
     /// Finds two types to name in the error about <paramref name="values"/> that have no common

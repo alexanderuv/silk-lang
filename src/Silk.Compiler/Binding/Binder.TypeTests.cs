@@ -5,6 +5,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Symbols.NullableTypeSymbol;
 
 namespace Silk.Compiler.Binding;
 
@@ -36,7 +37,7 @@ internal sealed partial class Binder
         var isNegated = bang is not null;
         var operatorSpan = TextSpan.FromBounds((bang ?? isKeyword).Span.Start, isKeyword.Span.End);
         var hasValue = CheckHasOwnType(value);
-        var type = BindTestedType(typeSyntax, isNegated ? "!is" : "is", context.Scope);
+        var type = _writtenTypes.BindTestedType(_diagnostics, typeSyntax, isNegated ? "!is" : "is", context.Scope);
         if (!hasValue || value.Type == TypeSymbol.Error)
         {
             RecordTypeTest(syntax, value, isNegated, typeSyntax, TypeSymbol.Error, context);
@@ -80,7 +81,7 @@ internal sealed partial class Binder
 
         // Only 'as T?' gives null a type.
         var hasValue = syntax.IsSafe ? CheckHasOwnType(value) : CheckHasValue(value);
-        var type = BindTestedType(syntax.Type, @operator, context.Scope);
+        var type = _writtenTypes.BindTestedType(_diagnostics, syntax.Type, @operator, context.Scope);
         var operatorSpan = syntax.AsKeyword.Span;
         if (!hasValue || value.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
@@ -150,37 +151,6 @@ internal sealed partial class Binder
     /// </summary>
     private static BoundExpression ToObject(BoundExpression value)
         => value.Type.IsValueType ? new BoundConversionExpression(value, TypeSymbol.Any) : value;
-
-    /// <summary>
-    /// Binds the type after <paramref name="operator"/>, which is <c>is</c>, <c>!is</c>, <c>as</c> or <c>as?</c>. It must be
-    /// one that has values.
-    /// </summary>
-    /// <param name="syntax">The type.</param>
-    /// <param name="operator">The operator.</param>
-    /// <param name="scope">The scope that the type is written in.</param>
-    /// <param name="nullable">The <c>T?</c> whose <c>T</c> is <paramref name="syntax"/>, or <see langword="null"/>.</param>
-    private TypeSymbol BindTestedType(TypeSyntax syntax, string @operator, Scope scope, NullableTypeSyntax? nullable = null)
-    {
-        syntax = syntax.WithoutParentheses();
-        if (syntax is NullableTypeSyntax inner)
-            return MadeNullable(BindTestedType(inner.ElementType, @operator, scope, inner));
-
-        if (syntax.FindNames() is not { } names)
-            return BindType(syntax, scope);
-
-        var types = FindNamedTypes(syntax, names, scope, @operator);
-        if (types is [.., var type] && type.IsWithoutValues)
-        {
-            // 'Unit' and 'Nothing' cannot be nullable anywhere.
-            if (nullable is not null && (type.Type == TypeSymbol.Unit || type.Type == TypeSymbol.Nothing))
-                _diagnostics.Report(DiagnosticDescriptors.Binder.TypeCannotBeNullable, nullable.Span, type.Type.Name);
-            else
-                _diagnostics.Report(DiagnosticDescriptors.Binder.TestedTypeHasNoValues, syntax.Span, type.Name, @operator);
-            return TypeSymbol.Error;
-        }
-
-        return UseNamedType(syntax, names, types);
-    }
 
     /// <summary>
     /// Checks for each type of <paramref name="value"/> what <see cref="CheckMayBe(BoundExpression, TypeSymbol, TypeSymbol, TextSpan)"/> does.
