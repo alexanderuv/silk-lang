@@ -70,11 +70,14 @@ internal sealed class BoundCallExpression(
     public bool IsSuperCall => Receiver is BoundSelfExpression { SuperType: not null };
 
     /// <summary>
-    /// Gets the property that the call reads, or <see langword="null"/> if it is not a call of a
-    /// getter. Assigning a member of the struct it returns depends on whether the property can be
-    /// assigned.
+    /// Gets the .NET property that the call reads, or <see langword="null"/> if it reads none.
     /// </summary>
     public MetadataProperty? Property { get; init; }
+
+    /// <summary>
+    /// Gets the property that the call reads, one of the program or of .NET, or <see langword="null"/> if it reads none.
+    /// </summary>
+    public ValueMemberSymbol? ReadProperty => Function is AccessorSymbol { Property: var declared } ? declared : Property;
 
     /// <summary>
     /// Gets the interface method that declares the default values of <see cref="Function"/>, if that is a member of a base

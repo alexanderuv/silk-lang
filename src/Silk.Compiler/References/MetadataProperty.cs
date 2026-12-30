@@ -90,6 +90,15 @@ internal sealed class MetadataProperty : MetadataValueMember
     public override Visibility SetterVisibility => SetMethod?.Visibility ?? Visibility.Private;
 
     /// <inheritdoc/>
+    public override string? SetterKeyword => Setter?.Visibility;
+
+    /// <inheritdoc/>
+    public override string? ReasonNotToAssign => ReasonWithoutSetter;
+
+    /// <inheritdoc/>
+    public override bool IsInitOnly => Setter?.Method is { IsInitOnly: true };
+
+    /// <inheritdoc/>
     public override bool IsAbstract => Getter?.Method is { IsAbstract: true } || Setter?.Method is { IsAbstract: true };
 
     /// <inheritdoc/>

@@ -119,7 +119,7 @@ internal static class Places
         BoundExpression? changed = value;
         while (changed is { Type.IsValueType: true })
         {
-            if (changed is BoundCallExpression read && (read.Function is AccessorSymbol || read.Property is not null))
+            if (changed is BoundCallExpression { ReadProperty: not null } read)
             {
                 yield return read;
                 changed = read.Receiver is { } owner && SetterOf(read) is { } setter && ChangesOwner(setter, owner.Type) ? owner : null;
@@ -145,8 +145,7 @@ internal static class Places
     /// Gets the setter of the property that <paramref name="read"/> reads, or <see langword="null"/>
     /// if it reads none that can be assigned.
     /// </summary>
-    public static FunctionSymbol? SetterOf(BoundCallExpression read)
-        => read.Function is AccessorSymbol { Property: var property } ? property.Setter : read.Property?.Setter?.Method;
+    public static FunctionSymbol? SetterOf(BoundCallExpression read) => read.ReadProperty?.SetMethod;
 
     /// <summary>
     /// Stores the place that <paramref name="copy"/> is read from, through one property or more, as

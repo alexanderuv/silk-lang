@@ -313,15 +313,18 @@ public sealed class ProtectedMemberTests
                     square.Sides()
                     square.Scale = 3
                 }
+                func Use(tile: Tile) { tile.Scale = 3 }
             }
             class Around { class Oval : Shape() { func Use(shape: Shape) { shape.Sides() } } }
+            class Tile : Square() { override var Scale: Int = 3 }
             func Main() { }
             """;
         string[] errors =
         [
             "SILK2255 5:16: 'Shape.Sides' is protected; in 'Circle' it needs a receiver of type 'Circle'",
             "SILK2085 6:16: Cannot assign to 'Square.Scale' because its setter is protected; in 'Circle' it needs a receiver of type 'Circle'",
-            "SILK2255 9:70: 'Shape.Sides' is protected; in 'Oval' it needs a receiver of type 'Oval'",
+            "SILK2085 8:33: Cannot assign to 'Tile.Scale' because its setter is protected; in 'Circle' it needs a receiver of type 'Circle'",
+            "SILK2255 10:70: 'Shape.Sides' is protected; in 'Oval' it needs a receiver of type 'Oval'",
         ];
         using var library = new SilkLibrary("Shapes", $"namespace Shapes\n{Shapes.Replace("open class", "public open class", StringComparison.Ordinal)}\nfunc Main() {{ }}");
 

@@ -212,6 +212,9 @@ internal sealed class PropertySymbol : ValueMemberSymbol
             : Visibility;
 
     /// <inheritdoc/>
+    public override string? ReasonNotToAssign => ReasonWithoutSetter;
+
+    /// <inheritdoc/>
     public override bool IsMarkedOverride => DeclaringType is not null && Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override);
 
     /// <summary>

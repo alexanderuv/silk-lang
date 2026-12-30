@@ -26,7 +26,7 @@ public sealed class BinderDesignTests
 {
     private const int PlacesThatRemoveErrors = 5;
     private const int PlacesThatSwapCollectedErrors = 0;
-    private const int PlacesThatAskForMetadata = 150;
+    private const int PlacesThatAskForMetadata = 148;
     private const int FieldsOfBinder = 30;
     private const int QuestionsAboutInheritedMembers = 105;
 

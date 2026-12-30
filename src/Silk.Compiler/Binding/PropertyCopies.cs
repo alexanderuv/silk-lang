@@ -442,12 +442,8 @@ internal sealed class PropertyCopies
     /// <summary>
     /// Gets the property that <paramref name="read"/> reads, one of the program or of .NET.
     /// </summary>
-    private static ValueMemberSymbol PropertyOf(BoundCallExpression read) => read switch
-    {
-        { Function: AccessorSymbol { Property: var declared } } => declared,
-        { Property: { } dotNet } => dotNet,
-        _ => throw new UnreachableException($"'{read.Function.Name}' reads no property."),
-    };
+    private static ValueMemberSymbol PropertyOf(BoundCallExpression read)
+        => read.ReadProperty ?? throw new UnreachableException($"'{read.Function.Name}' reads no property.");
 
     /// <summary>
     /// Gets the properties that <paramref name="property"/> leads to and that override nothing: itself or the first one that

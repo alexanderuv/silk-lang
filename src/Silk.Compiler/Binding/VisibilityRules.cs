@@ -76,10 +76,19 @@ internal static class VisibilityRules
         => scope.EnclosingType is { } enclosing ? enclosing.CanUse(type) : type.IsPublicType;
 
     /// <summary>
-    /// Gets whether the code at <paramref name="site"/> can use <paramref name="accessor"/> of a .NET property.
+    /// Gets whether the code at <paramref name="site"/> can use <paramref name="accessor"/> of a .NET property, which is
+    /// <see langword="null"/> if no program can.
     /// </summary>
-    public static bool IsVisible(MetadataAccessor accessor, UseSite site)
-        => accessor.Method is { } method && (!method.IsProtected || IsUsableInSubclass(method.DeclaringType, site));
+    public static bool IsAccessorVisible(FunctionSymbol? accessor, UseSite site)
+        => accessor is { ContainingType: { } declaring } && (accessor.Visibility == Visibility.Public || IsUsableInSubclass(declaring, site));
+
+    /// <summary>
+    /// Gets whether the code at <paramref name="site"/> can use the setter of <paramref name="property"/>, which has one.
+    /// </summary>
+    public static bool IsSetterVisible(ValueMemberSymbol property, UseSite site)
+        => property is PropertySymbol { DeclaringType: var type }
+            ? IsVisible(property.SetterVisibility, type, site)
+            : IsAccessorVisible(property.SetMethod, site);
 
     /// <summary>
     /// Gets whether the code at <paramref name="site"/> is in a subclass of <paramref name="declaring"/> and can use
