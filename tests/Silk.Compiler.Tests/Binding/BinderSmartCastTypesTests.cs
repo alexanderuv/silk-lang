@@ -51,7 +51,7 @@ public sealed class BinderSmartCastTypesTests
     [InlineData("if v is Shape? && v is Named? { v?.Area(); v?.Size(); v?.Side = 2; v!!.Side; v.Area() }")]
     [InlineData("if v is Shape? && v is Named? { let s: Shape = v ?? circle; let n: Named = v ?? named; let x = v ?? circle; x.Side }")]
     [InlineData("if named is Square { named.Tag() + named.Tag(1) }; if shape is Named { shape.Side + shape.Size() }")]
-    [InlineData("if tile is Named { tile.Tag() + tile.Side }")]
+    [InlineData("if tile is Named { tile.Size() + tile.Side }")]
     [InlineData("if v is Loud && v is Named { let b: String = v.Name; let x: Int = Pick(v) }; if v is Named && v is Shape { let d: Bool = v.Name; let y: String = Pick(v) }")]
     [InlineData("if v is Named? && v is Shape? { let e: String = Pick(v ?? circle); let d: String = Pick(v!!) }")]
     [InlineData("shape as Named; let d: Bool = shape.Name; let y: String = Pick(shape); shape.Tag(); let n: Named = shape; let s = shape; s.Area()")]
@@ -61,6 +61,27 @@ public sealed class BinderSmartCastTypesTests
     [InlineData("if v is Tile? { when v { null -> 0; else -> v.Side } }; if v is Shape? && v is Named? { when v!! { circle -> 1; named -> 2; else -> v.Area() + v.Size() } }")]
     [InlineData("when named { is Shape -> named.Area() + named.Tag(); !is Loud -> named.Size(); else -> named.Size() + named.Size(1) }")]
     public void NullableValueWithSeveralTypes_IsUsedAsEachOfThem(string statements) => AssertErrorsIn(statements);
+
+    /// <summary>
+    /// A type that the declared type has anyway is not proved, so a member that is implemented only for an interface still needs a cast.
+    /// </summary>
+    [Theory]
+    [InlineData("File", "(x as Log).Write(); ")]
+    [InlineData("File", "x as Log?; ")]
+    [InlineData("File", "if x is Log { ", " }")]
+    [InlineData("File", "when x { is Log -> ", "; else -> { } }")]
+    [InlineData("File?", "x as Log; ")]
+    [InlineData("File?", "if x is Log { ", " }")]
+    public void TypeThatAValueHasAnyway_IsNotProved(string type, string before, string after = "")
+        => AssertErrorsBesideWarnings(
+            $$"""
+            interface Log { func Write() }
+            class File : Log { override func Log.Write() { } }
+            func Use(x: {{type}}) {
+            {{before}}x.Write(){{after}} }
+            func Main() { }
+            """,
+            $"SILK2315 4:{before.Length + 3}: 'File' implements 'Log.Write' only for 'Log'; convert it to 'Log' first\n2:38: 'File.Log.Write' is declared here");
 
     /// <summary>
     /// The first of its types chooses before a nullable type is compared with a supertype, so <c>Any</c>, which takes that one,
@@ -141,6 +162,15 @@ public sealed class BinderSmartCastTypesTests
     public void MemberThatATypeMayInheritFromAnUnknownOne_IsNoSecondError(string condition) => AssertErrors(
         $"interface Broken : Nope {{ }}; interface Named {{ func Tag(): Int }}\nfunc F(v: Any) {{ if {condition} {{ v.Tag(\"s\"); v.Nope; v.Nope() }} }}\nfunc Main() {{ }}",
         "SILK2014 1:20: The type 'Nope' could not be found");
+
+    /// <summary>
+    /// A subtype is proved also for a value whose declared type has a supertype that is not known.
+    /// </summary>
+    [Fact]
+    public void SubtypeOfATypeWithAnUnknownSupertype_IsProved() => AssertErrors(
+        "open class Broken : Nope; class Known : Broken() { func Only(): Int = 1 }\nfunc F(x: Broken) { if x is Known { let s: String = x.Only() } }\nfunc Main() { }",
+        "SILK2014 1:21: The type 'Nope' could not be found",
+        "SILK2009 2:53: Cannot convert type 'Int' to 'String'\n2:53: use a template to convert it");
 
     /// <summary>
     /// The value has its other types also where a test names the one it is declared with again, which is only a warning.
