@@ -28,7 +28,9 @@ internal sealed class ConstructorDelegation(
     public override string Description => "constructor delegation";
 }
 
-/// <summary>A base type without constructor arguments, which may be a class: <c>Shape</c>, or <c>Comparable by field</c>.</summary>
+/// <summary>
+/// A base type without constructor arguments, which may be a class: <c>Shape</c>, or <c>Comparable by field</c>.
+/// </summary>
 internal sealed class InterfaceDelegation(
     TypeSyntax type,
     Token? byKeyword,
