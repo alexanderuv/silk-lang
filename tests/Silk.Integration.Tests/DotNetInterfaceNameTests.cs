@@ -106,6 +106,10 @@ public sealed class DotNetInterfaceNameTests
         func Main() { K.Points; IStaticMethodScore.Points; IMixedScores.Points }
         interface N : ILateScore
         func UseLate(late: ILateScore, n: N) { late.Points; n.Points }
+        interface O : INestedScore
+        func UseNested(nested: INestedScore, o: O) { nested.Points; o.Points }
+        interface P : IStaticEventScore
+        func UseEvent(event: IStaticEventScore, p: P) { event.Points; p.Points; IStaticEventScore.Points; P.Points }
         """,
         "SILK2084 1:41: 'IMethodScore.Points' is a method and must be called",
         "SILK2129 2:40: 'Points' would hide the inherited method 'IMethodScore.Points'",
@@ -118,7 +122,13 @@ public sealed class DotNetInterfaceNameTests
         "SILK2084 7:44: 'IStaticMethodScore.Points' is a method and must be called",
         "SILK2084 7:65: 'IStaticMethodScore.Points' is a method and must be called",
         "SILK2072 9:45: 'ILateScore.Points' is static; use it through the type 'ILateScore'",
-        "SILK2072 9:55: 'N.Points' is static; use it through the type 'N'");
+        "SILK2072 9:55: 'N.Points' is static; use it through the type 'N'",
+        "SILK2072 11:53: 'INestedScore.Points' is static; use it through the type 'INestedScore'",
+        "SILK2072 11:63: 'O.Points' is static; use it through the type 'O'",
+        "SILK2068 13:55: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler",
+        "SILK2068 13:65: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler",
+        "SILK2068 13:91: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler",
+        "SILK2068 13:101: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler");
 
     [Fact]
     public Task MethodThatHidesAProperty_IsUsed() => AssertRunsAsync(

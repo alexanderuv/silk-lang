@@ -217,11 +217,17 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         => method is MethodSymbol { Overridden: { } overridden } && !overridden.IsLeftOut || method is MethodSymbol { IsOverrideInInterface: true };
 
     /// <summary>
-    /// Gets the static members <paramref name="name"/> that <paramref name="type"/>, an interface of the program that does not declare the
-    /// name itself, has from .NET interfaces.
+    /// Gets the static members <paramref name="name"/>, nested types included, that <paramref name="type"/>, an interface of the program that
+    /// does not declare the name itself, has from .NET interfaces.
     /// </summary>
-    private static IEnumerable<MemberSymbol> StaticMembersOfInterfaces(InterfaceSymbol type, string name, Scope scope)
-        => [.. StaticValuesOf(type.AllInterfaces, name, scope), .. StaticMethodsOfInterfaces(type, name, scope)];
+    private static IEnumerable<OwnMember> StaticMembersOfInterfaces(InterfaceSymbol type, string name, Scope scope)
+        =>
+        [
+            .. StaticValuesOf(type.AllInterfaces, name, scope).Concat<MemberSymbol>(StaticMethodsOfInterfaces(type, name, scope)).Select(static member => OwnMember.Of(member)),
+            .. ProgramTypes.InterfacesWith(type.AllInterfaces, name, scope)
+                .SelectMany(declaring => declaring.OwnMembersNamed(name))
+                .Where(static member => member is { IsPublic: true, IsStatic: true, Kind: OwnMemberKind.Event or OwnMemberKind.NestedType or OwnMemberKind.GenericNestedType }),
+        ];
 
     /// <summary>
     /// Gets the static properties, fields and constants <paramref name="name"/> of <paramref name="interfaces"/> that the code
@@ -294,8 +300,8 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         if (inherited.FindInterfaceWith(type, name, site) is { } declaring && FindDeclared(NamedTypeOf(declaring), name, site) is { } ofObject)
             members.Add(ofObject);
         if (type.Type is InterfaceSymbol extending)
-            members.AddRange(StaticMembersOfInterfaces(extending, name, site.Scope).Select(static member => OwnMember.Of(member)));
-        return ChooseOfInterfaces(members, site);
+            members.AddRange(StaticMembersOfInterfaces(extending, name, site.Scope));
+        return ChooseOfInterfaces(members, site) is { IsNestedType: false } member ? member : null;
     }
 
     /// <summary>
