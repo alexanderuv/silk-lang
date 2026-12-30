@@ -286,7 +286,7 @@ internal sealed partial class MemberChecks
 
         // For a class that lists the interface, .NET takes a public method before an explicit one of its base class.
         bool IsRun(MemberSymbol slot, MemberSymbol overridden, FunctionSymbol called, FunctionSymbol inherited)
-            => dotNet.Runs(inherited, called)
+            => dotNet.RunsOverrideOf(inherited, called)
                 || type.ReimplementedInterfaces.Contains(slot.ContainingType)
                 || type.BaseClass is ClassSymbol baseClass && baseClass.AllInterfaces.Contains(slot.ContainingType) && runningMembers.Find(baseClass, slot).Symbol == overridden;
     }

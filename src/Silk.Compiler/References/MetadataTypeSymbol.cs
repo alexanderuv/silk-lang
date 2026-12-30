@@ -645,13 +645,18 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// of it, for <paramref name="slot"/>, one of an interface that it <see cref="Implements"/>, and not one that it declares
     /// explicitly, unless that one only calls the public one. It runs nothing of the program.
     /// </summary>
-    public bool Runs(FunctionSymbol implementation, FunctionSymbol slot)
+    public bool Runs(FunctionSymbol implementation, FunctionSymbol slot) => FindRun(implementation, slot) is not null;
+
+    /// <summary>Gets whether this class <see cref="Runs"/> <paramref name="implementation"/>, and in a subclass what overrides it.</summary>
+    public bool RunsOverrideOf(FunctionSymbol implementation, FunctionSymbol slot) => FindRun(implementation, slot) is { IsVirtual: true };
+
+    private (MetadataMethod Method, bool IsVirtual)? FindRun(FunctionSymbol implementation, FunctionSymbol slot)
     {
         return (implementation, slot) is (MetadataMethod own, MetadataMethod method)
             && FindPublicRunFor(method) is { } run
-            && (IsRun(own) || IsRun(FindClosest(own)));
+            && (AreSame(own, run.Method) || AreSame(FindClosest(own), run.Method)) ? run : null;
 
-        bool IsRun(MetadataMethod other) => other.DeclaringType == run.DeclaringType && other.Handle == run.Handle;
+        static bool AreSame(MetadataMethod first, MetadataMethod second) => first.DeclaringType == second.DeclaringType && first.Handle == second.Handle;
     }
 
     /// <summary>
@@ -705,21 +710,28 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Finds the public method or accessor that <see cref="FindRunFor"/> ends with for <paramref name="method"/>, or that this only
-    /// calls without <c>callvirt</c>: one that is not virtual, or the one of a base class.
+    /// calls, also through others that are not public.
     /// </summary>
-    /// <returns>The closest override of it, or <see langword="null"/> if an explicit implementation does not only call one.</returns>
-    public MetadataMethod? FindPublicRunFor(MetadataMethod method)
+    /// <returns>
+    /// The method that runs, and whether an override of it in a subclass would run instead. It is <see langword="null"/> if none is public.
+    /// </returns>
+    public (MetadataMethod Method, bool IsVirtual)? FindPublicRunFor(MetadataMethod method)
     {
         if (FindRunFor(method) is not [.., var last])
             return null;
 
-        var run = FindClosest(last);
-        if (run.Visibility == Visibility.Public)
-            return run;
+        var (run, isVirtual) = (FindClosest(last), true);
+        // Methods can call one another without end.
+        HashSet<MetadataMethod> passed = [];
+        while (run.Visibility != Visibility.Public)
+        {
+            if (!passed.Add(run) || FindOnlyCalled(run) is not ({ IsStatic: false, DeclaringType.IsInterface: false } called, var isCalledVirtually))
+                return null;
 
-        return FindOnlyCalled(run) is ({ Visibility: Visibility.Public, IsStatic: false, DeclaringType.IsInterface: false } called, var isVirtual)
-            ? isVirtual ? FindClosest(called) : called
-            : null;
+            (run, isVirtual) = (isCalledVirtually ? FindClosest(called) : called, isCalledVirtually);
+        }
+
+        return (run, isVirtual);
     }
 
     /// <summary>

@@ -147,6 +147,14 @@ public class ChoirSong : ISong
     protected virtual object ReadPart() => Read();
 }
 
+/// <summary>Calls the protected methods of its base class, and none that overrides them.</summary>
+public class LoyalSong : ChoirSong, ISong
+{
+    string ISong.Sing() => base.SingPart()!;
+
+    object ISong.Read() => base.ReadPart();
+}
+
 /// <summary>Calls the public methods no more.</summary>
 public class SoloSong : ChoirSong
 {
@@ -155,6 +163,16 @@ public class SoloSong : ChoirSong
 
     /// <inheritdoc/>
     protected override object ReadPart() => "SoloSong.ReadPart";
+}
+
+/// <summary>Implements a method with two that call each other and never end.</summary>
+public class EndlessSong : ChoirSong
+{
+    /// <inheritdoc/>
+    protected override object ReadPart() => Repeat();
+
+    /// <summary>Reads a part again.</summary>
+    protected virtual object Repeat() => ReadPart();
 }
 
 /// <summary>Never returns null from the property that the added method of <see cref="Failure"/> would call, and says so.</summary>

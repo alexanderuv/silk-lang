@@ -298,6 +298,7 @@ public sealed class KeptDotNetImplementationTests
     /// </summary>
     [Theory]
     [InlineData("class C : ChoirSong(), J", "J", "ChoirSong.Sing ChoirSong.Read ChoirSong.Read")]
+    [InlineData("class C : LoyalSong(), J", "J", "ChoirSong.Sing ChoirSong.Read ChoirSong.Read")]
     [InlineData("class C : SoloSong() { override func Sing(): String? = null }", "ISong", "SoloSong.SingPart SoloSong.ReadPart SoloSong.ReadPart")]
     public Task PublicMethodBehindAProtectedOne_Runs(string program, string reading, string output) => AssertRunsAsync(
         $$"""
@@ -316,7 +317,10 @@ public sealed class KeptDotNetImplementationTests
     /// </summary>
     [Theory]
     [InlineData("class C : ChoirSong() { override func Sing(): String? = null }", "SILK2126 4:47: 'Sing' returns 'String?', but 'ISong.Sing' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("class C : LoyalSong() { override func Sing(): String? = null }", "SILK2126 4:47: 'Sing' returns 'String?', but 'ISong.Sing' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("class C : SoloSong(), J", "SILK2198 4:7: 'C' does not implement 'J.Read(): Any'")]
+    [InlineData("class C : EndlessSong(), J", "SILK2198 4:7: 'C' does not implement 'J.Read(): Any'")]
+    [InlineData("interface K : IFiler { override func File(name: String?, number: Int): String }\nclass C : LoyalFiler(), K", "SILK2198 5:7: 'C' does not implement 'K.File(String?, Int): String'")]
     public void PublicMethodBehindAProtectedOne_MustFit(string program, string error) => AssertDiagnostics(
         TestReferences.WithLibrary,
         $$"""
