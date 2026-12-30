@@ -94,14 +94,11 @@ public sealed class BinderComparisonTests
     }
 
     [Fact]
-    public void LogicalAndOnInts_ReportsUndefinedOperator()
-    {
-        AssertSingleError("""
-            func Main() {
-                let x = 1 && 2
-            }
-            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 2, 15);
-    }
+    public void LogicalAndOnInts_ReportsEachOperand()
+        => AssertErrors(
+            "func Main() { let x = 1 && 2 }",
+            "SILK2029 1:23: A condition must be of type 'Bool', not 'Int'",
+            "SILK2029 1:28: A condition must be of type 'Bool', not 'Int'");
 
     [Theory]
     [InlineData("===")]

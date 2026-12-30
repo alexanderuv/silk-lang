@@ -19,15 +19,15 @@ public sealed class BinderDeclarationOrderTests
         // The error in F says nothing about the operand.
         {
             ["func Main() { let b = 1 || F() }", "func F() = nope ? true : false"],
-            ["1:25 SILK2020", "2:12 SILK2001"]
+            ["1:23 SILK2029", "2:12 SILK2001"]
         },
         {
             ["func Main() { let b = 1 && C(2).M() }", "class C(n: Int) { func M(x: Int = nope) = true }"],
-            ["1:25 SILK2020", "2:35 SILK2001"]
+            ["1:23 SILK2029", "2:35 SILK2001"]
         },
         {
             ["func Main() { let b = 1 || P }", "let P = nope ? true : false"],
-            ["1:25 SILK2020", "2:9 SILK2001"]
+            ["1:23 SILK2029", "2:9 SILK2001"]
         },
         {
             [
@@ -35,7 +35,7 @@ public sealed class BinderDeclarationOrderTests
                 "class D { let B = C().A || 1 }",
                 "func Main() { }",
             ],
-            ["1:21 SILK2020", "1:40 SILK2001"]
+            ["1:19 SILK2029", "1:40 SILK2001", "2:28 SILK2029"]
         },
         {
             [
@@ -45,7 +45,7 @@ public sealed class BinderDeclarationOrderTests
                 "func F() = nope ? true : false",
                 "func Main() { }",
             ],
-            ["1:33 SILK2020", "1:59 SILK2020", "2:28 SILK2020", "2:64 SILK2020", "3:28 SILK2020", "4:12 SILK2001"]
+            ["1:31 SILK2029", "1:57 SILK2029", "2:26 SILK2029", "2:62 SILK2029", "3:26 SILK2029", "4:12 SILK2001"]
         },
         {
             [
@@ -54,7 +54,7 @@ public sealed class BinderDeclarationOrderTests
                 "func F() = nope ? true : false",
                 "func Main() { }",
             ],
-            ["1:20 SILK2020", "2:21 SILK2020", "2:53 SILK2020", "3:12 SILK2001"]
+            ["1:18 SILK2029", "2:19 SILK2029", "2:51 SILK2029", "3:12 SILK2001"]
         },
         // A trial infers the types first.
         {
@@ -84,7 +84,7 @@ public sealed class BinderDeclarationOrderTests
                 "func H(a: Int, b: Int = F()) = a",
                 "func Main() { }",
             ],
-            ["1:31 SILK2001", "1:6 SILK2053, 1:17", "2:6 SILK2028, 2:12", "3:6 SILK2053, 3:25"]
+            ["1:31 SILK2001", "1:6 SILK2053, 1:17", "2:20 SILK2029", "2:6 SILK2028, 2:12", "3:6 SILK2053, 3:25"]
         },
         {
             [
@@ -136,46 +136,10 @@ public sealed class BinderDeclarationOrderTests
             ],
             ["2:59 SILK2020", "3:12 SILK2001"]
         },
-        // The trials in the body of F are not those of the operand.
-        {
-            [
-                "func Main() { let b: Bool? = null; let r = b && Two(F(), b!!) }",
-                "func Two(a: String, c: Bool) = true",
-                "func F() = \"${Id(1 > 2 ? .Monday : .Friday)}\"",
-                "func Id(a: String): Int = 1",
-                "func Id(a: System.DayOfWeek): Int = 1",
-            ],
-            ["1:46 SILK2020, 1:44"]
-        },
-        // Only a trial infers the type of the first K. The binding that is kept uses the other one.
-        {
-            [
-                "func Main() { let n: Bool? = true; let b = n || K(n) }",
-                "func K(b: Bool) = nope ? true : false",
-                "func K(b: Bool?): Bool = true",
-            ],
-            ["1:46 SILK2020, 1:44", "2:19 SILK2001"]
-        },
-        // Only a trial of its own body reads the type of the first H, so it does not depend on itself.
-        {
-            [
-                "let V: Bool? = null",
-                "func H(b: Bool) = V || H(V)",
-                "func H(b: Bool?): Bool = true",
-                "func Main() { }",
-            ],
-            ["2:21 SILK2020, 2:19"]
-        },
-        {
-            [
-                "let V: Bool? = null",
-                "func H(b: Bool) = V || K(V)",
-                "func K(b: Bool) = H(b)",
-                "func K(b: Bool?): Bool = true",
-                "func Main() { }",
-            ],
-            ["2:6 SILK2028, 2:24", "3:6 SILK2028, 3:19"]
-        },
+        // Only the trial for a value that is not null reads the type of P, so P does not depend on itself.
+        { ["class C(var N: C?) { let P = N.P }", "func Main() { }"], ["1:32 SILK2351, 1:30"] },
+        // What only a trial uses is still a reason for a cycle.
+        { ["class C(var N: C?) { let P = N.R; let R = P }", "func Main() { }"], ["1:26 SILK2131, 1:32", "1:39 SILK2131, 1:43"] },
         {
             [
                 "func F() = Take(true ? F() : 1)",

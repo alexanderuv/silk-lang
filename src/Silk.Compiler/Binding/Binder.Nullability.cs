@@ -203,14 +203,16 @@ internal sealed partial class Binder
     private bool IsOnSeveralLines(Expression syntax) => _source.GetText(syntax.Span).AsSpan().ContainsAny('\r', '\n');
 
     /// <summary>
-    /// Gets a note at <paramref name="value"/>, which is used as a <c>Bool</c>, if it <see cref="IsUsedAsNullTest"/>: how to test that
-    /// there is a value, or that there is none if it <paramref name="isTestForNull"/>. One of several lines is too long to show.
+    /// Gets a note at <paramref name="value"/>, which is used as a <c>Bool</c>, if it may be null and is no <c>Bool</c> if it is not: how to
+    /// test that there is a value, or that there is none if it <paramref name="isTestForNull"/>.
     /// </summary>
-    private ImmutableArray<DiagnosticNote> NotesOnNullTest(BoundExpression value, bool isTestForNull = false)
-        => IsUsedAsNullTest(value) ? NotesOnNullTest((Expression)value.Syntax!, isTestForNull) : [];
+    private ImmutableArray<DiagnosticNote> NotesOnNullTest(BoundExpression value, bool isTestForNull)
+        => value.Type is NullableTypeSymbol && value.Type != TypeSymbol.Null && AsEachType(value).All(static typed => typed.Type.NonNullable != TypeSymbol.Bool)
+            ? NotesOnNullTest((Expression)value.Syntax!, isTestForNull) : [];
 
     /// <summary>
     /// Gets the note of <see cref="NotesOnNullTest(BoundExpression, bool)"/> at <paramref name="tested"/>, a value that is meant to be tested.
+    /// One of several lines is too long to show.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnNullTest(Expression tested, bool isTestForNull)
     {
@@ -363,14 +365,6 @@ internal sealed partial class Binder
         foreach (var warning in warnings)
             diagnostics.Add(warning.WithArgument(1, "only makes the type nullable"));
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="value"/>, which is used as a <c>Bool</c>, is meant as a test for null: it may be null, and is no
-    /// <c>Bool</c> if it is not. One whose type is not known has been tested before.
-    /// </summary>
-    private bool IsUsedAsNullTest(BoundExpression value)
-        => value.Type is NullableTypeSymbol && value.Type != TypeSymbol.Null && !_body.UnknownReads.Contains(value)
-            && AsEachType(value).All(static typed => typed.Type.NonNullable != TypeSymbol.Bool);
 
     /// <summary>
     /// Gets the notes that say what the declaration of <paramref name="value"/>, which may be null, has to do with that: why a check

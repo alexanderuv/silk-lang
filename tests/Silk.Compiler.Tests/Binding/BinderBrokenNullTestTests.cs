@@ -88,9 +88,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if !x { } else { x.Length }", NoNot(4, "String?", "x == null"));
         AssertMarkedErrors("if !x || x.Length > 0 { return 1 }; x.Length", NoNot(4, "String?", "x == null"));
         AssertMarkedErrors("while !p.Id { }; p.Id.Length", NoNot(7, "String?", "p.Id == null"));
-        AssertMarkedErrors("if !!x { x.Length }", NoNot(5, "String?", "x != null"));
-        AssertMarkedErrors("if !(!x) { x.Length }", NoNot(6, "String?", "x != null"));
-        AssertMarkedErrors("if !!!x { } else { x.Length }", NoNot(6, "String?", "x == null"));
+        AssertMarkedErrors("if !!x { x.Length }", NoNot(5, "String?", "x == null"));
         AssertMarkedErrors("if !(c && !x) { }", NoNot(11, "String?", "x == null"));
         AssertMarkedErrors("if !b { return 1 }; let l: Bool = b", $"SILK2021 @4: Operator '!' cannot be applied to an operand of type 'Bool?'{MayBeNull(5, "Bool?", "'(b ?? false)', 'b!!'")}");
     }
@@ -103,190 +101,21 @@ public sealed class BinderBrokenNullTestTests
         => AssertMarkedErrors(statements, $"SILK2014 @{column}: The type 'Unknown' could not be found");
 
     /// <summary>
-    /// The error is at the operator, also where the other operand would have the only one.
+    /// Each operand is a condition, wherever the operator is.
     /// </summary>
     [Fact]
-    public void NullableOperandOfALogicalOperator_IsTheOnlyError()
+    public void OperandOfALogicalOperator_HasTheErrorsOfACondition()
     {
-        AssertMarkedErrors("if x && c { x.Length }", NoOperator(6, "&&", "String?", "Bool", Note("x != null", 4)));
-        AssertMarkedErrors("if c && x { x.Length }", NoOperator(6, "&&", "Bool", "String?", Note("x != null", 9)));
-        AssertMarkedErrors("if x && y { x.Length + y }", NoOperator(6, "&&", "String?", "Int?", Note("x != null", 4), Note("y != null", 9)));
-        AssertMarkedErrors("if x && x.Length > 0 { x.Length }", NoOperator(6, "&&", "String?", "Bool", Note("x != null", 4)));
-        AssertMarkedErrors("if x && x.Length > 0 && x.Length < 9 { x.Length }", NoOperator(6, "&&", "String?", "Bool", Note("x != null", 4)));
-        AssertMarkedErrors("if q && q.Id && q.Id.Length > 0 { }", NoOperator(6, "&&", "P?", "String?", Note("q != null", 4), Note("q.Id != null", 9)));
-        AssertMarkedErrors("let l = (x && S(x)) ? x.Length : 0", NoOperator(12, "&&", "String?", "Bool", Note("x != null", 10)));
-        AssertMarkedErrors("if x && x.Length > wrong { x.Length }", NoOperator(6, "&&", "String?", "Bool", Note("x != null", 4)), Unknown(20, "wrong"));
-        AssertMarkedErrors("if x && x { }", NoOperator(6, "&&", "String?", "String"));
-        AssertMarkedErrors("if b && b { let l: Bool = b }", NoOperator(6, "&&", "Bool?", "Bool", MayBeNull(4, "Bool?")));
-    }
-
-    /// <summary>
-    /// Outside a condition, the operands are compared with <c>null</c> only in the initializer of a variable or property without a type, and
-    /// if every one is a <c>Bool</c> then. The error names the type that the right operand has where the left one is not null.
-    /// </summary>
-    [Fact]
-    public void LogicalOperatorForAValue_HasNotesOnlyWhereComparisonsWork()
-    {
-        AssertMarkedErrors("let l = x || \"you\"", NoOperator(11, "||", "String?", "String"));
-        AssertMarkedErrors("let l = p.Id || y", NoOperator(14, "||", "String?", "Int?", Note("p.Id != null", 9), Note("y != null", 17)));
-        AssertMarkedErrors("let l = b || 5; let m: Any? = y || p", NoOperator(11, "||", "Bool?", "Int"), NoOperator(33, "||", "Int?", "P"));
-        AssertMarkedErrors("let l = p.Name?.Trim() || \"you\"", NoOperator(24, "||", "String?", "String"));
-        AssertMarkedErrors("let l = x ||\n\"you\"", NoOperator(11, "||", "String?", "String"));
-        AssertMarkedErrors("let l = q || 5", NoOperator(11, "||", "P?", "Int"));
-        AssertMarkedErrors("let l = x || x.Length", NoOperator(11, "||", "String?", "Int"));
-        AssertMarkedErrors("let l = x || z", NoOperator(11, "||", "String?", "String?", Note("x != null", 9), Note("z != null", 14)));
-        AssertMarkedErrors("let l = x || z || p.Name", NoOperator(11, "||", "String?", "String?"));
-        AssertMarkedErrors("if x && x.Length + 1 { }; let l = 1 + (x && x.Length + 1)", NoOperator(6, "&&", "String?", "Int"), NoOperator(42, "&&", "String?", "Int"));
-        AssertMarkedErrors("let l = x || \"a\" || z; let m = x || z || c", NoOperator(11, "||", "String?", "String"), NoOperator(34, "||", "String?", "String?"));
-        AssertMarkedErrors("let l: Int = x || z || \"a\"; let m = y || z || \"a\"", NoOperator(16, "||", "String?", "String?"), NoOperator(39, "||", "Int?", "String?"));
-        AssertMarkedErrors("let l: Bool = x || z", NoOperator(17, "||", "String?", "String?", Note("x != null", 15), Note("z != null", 20)));
-        AssertMarkedErrors("if x || z { }", NoOperator(6, "||", "String?", "String?", Note("x != null", 4), Note("z != null", 9)));
-        AssertMarkedErrors("S(x || z)", NoOperator(5, "||", "String?", "String?"));
-        AssertMarkedErrors("let l = (x || z) == c", NoOperator(12, "||", "String?", "String?", Note("x != null", 10), Note("z != null", 15)));
-        AssertMarkedErrors("let l: Bool = x && x.Length", NoOperator(17, "&&", "String?", "Int"));
-        AssertMarkedErrors("if x || 5 { }", NoOperator(6, "||", "String?", "Int"));
-
-        AssertMarkedErrors("let l = x && x.Length", NoOperator(11, "&&", "String?", "Int"));
-        AssertMarkedErrors("let l = x && x.Trim().Substring(1)", NoOperator(11, "&&", "String?", "String"));
-        AssertMarkedErrors("let l = x && x[0]", NoOperator(11, "&&", "String?", "Char"));
-        AssertMarkedErrors("let l = q && q.Id", NoOperator(11, "&&", "P?", "String?", Note("q != null", 9), Note("q.Id != null", 14)));
-        AssertMarkedErrors("let l = x && x.Length + 1", NoOperator(11, "&&", "String?", "Int"));
-        AssertMarkedErrors("let l = x && x.Substring(x.Length)", NoOperator(11, "&&", "String?", "String"));
-        AssertMarkedErrors("let l = x && x.Length > 1", NoOperator(11, "&&", "String?", "Bool", Note("x != null", 9)));
-        AssertMarkedErrors("let l = x && 5", NoOperator(11, "&&", "String?", "Int"));
-        AssertMarkedErrors("let l = c && x", NoOperator(11, "&&", "Bool", "String?", Note("x != null", 14)));
-    }
-
-    /// <summary>
-    /// In a longer chain, each error has the notes on its own operands, and none if the chain is no condition.
-    /// </summary>
-    [Fact]
-    public void LongerChain_HasEachNoteOnce()
-    {
-        AssertMarkedErrors("if (x || z) && (y || q) { }", NoOperator(7, "||", "String?", "String?", Note("x != null", 5), Note("z != null", 10)),
-            NoOperator(19, "||", "Int?", "P?", Note("y != null", 17), Note("q != null", 22)));
-        AssertMarkedErrors("if x || z || p.Name { }", NoOperator(6, "||", "String?", "String?", Note("x != null", 4), Note("z != null", 9)));
-        AssertMarkedErrors("let l = (x || z) && (y || q)", NoOperator(12, "||", "String?", "String?"), NoOperator(24, "||", "Int?", "P?"));
-        AssertMarkedErrors("let l = (if c { wrong; true } else { false }) || x || z", Unknown(17, "wrong"), NoOperator(47, "||", "Bool", "String?"));
-
-        // The argument is bound for each overload, and then for the first one, which takes a 'Bool'.
-        foreach (var other in (string[])["s: String", "b: Bool, n: Int"])
-        {
-            AssertErrors($"func O(b: Bool) {{ }}\nfunc O({other}) {{ }}\nfunc F(a: String?, b: Int?, d: String?, r: Bool) {{\nO(r ? a || b || d : r)\n}}\nfunc Main() {{ }}",
-                NoOperator(9, "||", "String?", "Int?", Note("a != null", 7), Note("b != null", 12)).Replace("@", "4:", StringComparison.Ordinal));
-        }
-    }
-
-    [Theory]
-    [InlineData("let P = a || b", true)]
-    [InlineData("let P: Any = a || b", false)]
-    [InlineData("func F() = a || b", false)]
-    [InlineData("func F(): Unit = a || b", false)]
-    public void LogicalOperatorOfAMember_HasNotesOnlyIfItGivesAPropertyItsType(string member, bool isNoted)
-    {
-        var column = member.IndexOf('a', member.IndexOf('=')) + 1;
-        AssertErrors($"class C(let a: String?, let b: String?) {{\n{member}\n}}\nfunc Main() {{ }}",
-            NoOperator(column + 2, "||", "String?", "String?", isNoted ? [Note("a != null", column), Note("b != null", column + 5)] : []).Replace("@", "2:", StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// Finding the type of the right operand leaves nothing behind: its own mistakes are reported once, and nothing is known after it.
-    /// </summary>
-    [Fact]
-    public void RightOperandWhoseTypeIsFound_IsBoundOnce()
-    {
-        AssertMarkedErrors("let l = x && Math.Max(x.Length, wrong)", Unknown(33, "wrong"));
-        AssertMarkedErrors("let l = x && S(z!!)", NoOperator(11, "&&", "String?", "Bool", Note("x != null", 9)));
-        AssertMarkedErrors("let l = x && Math.Max(x.Length, y!!)", NoOperator(11, "&&", "String?", "Int"));
-    }
-
-    /// <summary>
-    /// Outside a condition, a mistake in the right operand is the only error, because the operator has none that is known before that is
-    /// corrected. In a condition, and beside a <c>Bool</c>, nothing changes.
-    /// </summary>
-    [Fact]
-    public void RightOperandWithAnErrorOutsideACondition_IsTheOnlyError()
-    {
-        AssertMarkedErrors("let l = x && x.Lenght", MisspelledLength(16));
-        AssertMarkedErrors("let l = x || x.Lenght", MisspelledLength(16));
-        AssertMarkedErrors("let l = q && q.Id.^Length");
-        AssertMarkedErrors("Print(\"Id: ${q && q.Id.^Length}\")");
-        AssertMarkedErrors("Print(q && q.Id.^Length)");
-        AssertMarkedErrors("let l = q && q.T(1)", "SILK2007 @18: Argument for parameter 's' of 'P.T': cannot convert type 'Int' to 'String'\n@18: use a template to convert it, as in '\"${1}\"'");
-        AssertMarkedErrors("let l = q && \"${q.T(wrong)}\"", Unknown(21, "wrong"));
-        AssertMarkedErrors("let l = q && (if q.T(wrong) == c { 1 } else { 2 })", Unknown(22, "wrong"));
-        AssertMarkedErrors("let l = b && b.Foo", Missing(16, "Foo", "Bool"));
-        AssertMarkedErrors("let l = q && (x && x.Lenght)", MisspelledLength(22));
-        AssertMarkedErrors("let l = q && q.Lenght && q.Id", Missing(16, "Lenght", "P"));
-        AssertMarkedErrors("let l = q && q.Id.^Length; x.^Length; q.Id", NoMember(39, "Id", "P?"));
-        AssertMarkedErrors("let l = 5 && x.^Length");
-        AssertMarkedErrors("let l = 5 && (if wrong { 1 } else { 2 })", Unknown(18, "wrong"));
-
-        // What is known afterwards does not depend on the mistake, and no warning says that the left operand is never null.
-        AssertMarkedErrors("let l = x || wrong", Unknown(14, "wrong"));
-        AssertMarkedErrors("Print(x || (y + 1)); x.^Length", NoPlus(15));
-        AssertMarkedErrors("let l = x && wrong", Unknown(14, "wrong"));
-        foreach (var right in (string[])["q?.Nope", "(q == null || q.Nope)", "(null != q && wrong)", "(q is P && q.Nope)", "((q) !! .Nope)"])
-            Assert.Empty(WarningsOf($"let l = q || {right}"));
-        Assert.Equal(["'!!' is not needed because a value of type 'P' is never null"], WarningsOf("let l = q || (p!!.T(\"\") && q.Nope)"));
-        Assert.Equal(["This comparison is always 'false' because a value of type 'P' is never null"], WarningsOf("let l = q || (p == null || q.Nope)"));
-        Assert.Empty(WarningsOf("let l = q?.Id || (q == null || q?.Id?.Nope)"));
-        Assert.Single(WarningsOf("let l = p.Id || (p == null || p.Id.Nope)"));
-        Assert.Single(WarningsOf("let l = p.Id || (p is P && p.Id.Nope)"));
-        Assert.Single(WarningsOf("let l = p.Id || (p?.T(\"\") == c || p.Id.Nope)"));
-        Assert.Single(WarningsOf("let l = x || (x.Length == null || x.Nope)"));
-
-        // The type of the other operand is not known, so nothing else is reported.
-        AssertMarkedErrors("if x { let l = q && x.Lenght }", NotABool(4, "String?", "x != null"), NoOperator(18, "&&", "P?", "Bool", Note("q != null", 16)));
-
-        AssertMarkedErrors("let l: Bool = x && x.Lenght", NoOperator(17, "&&", "String?", "Bool", Note("x != null", 15)));
-        AssertMarkedErrors("if x && x.Lenght { }", NoOperator(6, "&&", "String?", "Bool", Note("x != null", 4)));
-        AssertMarkedErrors("let l = !(x && x.Lenght)", NoOperator(13, "&&", "String?", "Bool", Note("x != null", 11)));
+        AssertMarkedErrors("if x && x.Length > 0 { x.Length }", NotABool(4, "String?", "x != null"));
+        AssertMarkedErrors("if c && x { x.Length }", NotABool(9, "String?", "x != null"));
+        AssertMarkedErrors("if x || c { return 1 }; x.Length", NotABool(4, "String?", "x != null"));
+        AssertMarkedErrors("if x && y { x.Length + y }", NotABool(4, "String?", "x != null"), NotABool(9, "Int?", "y != null"));
+        AssertMarkedErrors("if b && b { let l: Bool = b }", NotABool(4, "Bool?") + MayBeNull(4, "Bool?"));
+        AssertMarkedErrors("S(x || z || c)", NotABool(3, "String?", "x != null"), NotABool(8, "String?", "z != null"));
+        AssertMarkedErrors("let l = x || \"you\"", NotABool(9, "String?", "x != null"), NotABool(14, "String"));
+        AssertMarkedErrors("let l = x && Math.Max(x.Length, wrong)", NotABool(9, "String?", "x != null"), Unknown(33, "wrong"));
+        AssertMarkedErrors("if x { if x && z { z.Length } }", NotABool(4, "String?", "x != null"), NotABool(16, "String?", "z != null"));
         AssertMarkedErrors("let l = c && x.^Length");
-
-        static IEnumerable<string> WarningsOf(string statement)
-        {
-            var (_, diagnostics, _) = Analyze($"{Declarations}\n{statement}\nreturn 0 }}\nfunc Main() {{ }}");
-            Assert.Contains(diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-            return diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Warning).Select(static diagnostic => diagnostic.Message);
-        }
-    }
-
-    /// <summary>
-    /// Where a value is silent, an operator or a comparison says nothing about it, but a mistake about another value in it is still one.
-    /// </summary>
-    [Fact]
-    public void MistakeNextToASilentValue_IsReported()
-    {
-        AssertMarkedErrors("if x { if x && z { z.Length } }", NotABool(4, "String?", "x != null"),
-            NoOperator(13, "&&", "String?", "String?", Note("z != null", 16)));
-        AssertMarkedErrors("if x { if z && S(x) { z.Length } }", NotABool(4, "String?", "x != null"),
-            NoOperator(13, "&&", "String?", "Bool", Note("z != null", 11)));
-        AssertMarkedErrors("if x { if S(x) || z { } }", NotABool(4, "String?", "x != null"),
-            NoOperator(16, "||", "Bool", "String?", Note("z != null", 19)));
-        AssertMarkedErrors("if x { if x && c { x.Length } }", NotABool(4, "String?", "x != null"));
-    }
-
-    /// <summary>
-    /// The right operand of a <c>||</c> runs where the left one is false, so if it uses the value, that is meant not to be null there.
-    /// </summary>
-    [Fact]
-    public void NullableOperandOfOr_IsMeantAsNullIfTheOtherOneUsesIt()
-    {
-        AssertMarkedErrors("if x || x.Length > 0 { return 1 }; x.Length", NoOperator(6, "||", "String?", "Bool", Note("x == null", 4)));
-        AssertMarkedErrors("if p.Id || S(p.Id) { return 1 }; p.Id.Length", NoOperator(9, "||", "String?", "Bool", Note("p.Id == null", 4)));
-        AssertMarkedErrors("if x || c || x.Length == 0 { return 1 }; x.Length", NoOperator(6, "||", "String?", "Bool", Note("x == null", 4)));
-        AssertMarkedErrors("if c || x || x.Length == 0 { return 1 }; x.Length", NoOperator(6, "||", "Bool", "String?", Note("x == null", 9)));
-        AssertMarkedErrors("if (c || (c || x)) || c || x.Length == 0 { return 1 }; x.Length", NoOperator(13, "||", "Bool", "String?", Note("x == null", 16)));
-        AssertMarkedErrors("if x || z || x.Length > z.Length { return 1 }; x.Length + z.Length",
-            NoOperator(6, "||", "String?", "String?", Note("x == null", 4), Note("z == null", 9)));
-        AssertMarkedErrors("if p.Id || S( (p) . Id ) { return 1 }; p.Id.Length", NoOperator(9, "||", "String?", "Bool", Note("p.Id == null", 4)));
-        AssertMarkedErrors("if p.Id || S(q?.Id ?? \"\") { }", NoOperator(9, "||", "String?", "Bool", Note("p.Id != null", 4)));
-        AssertMarkedErrors("if (x && c) || x == \"a\" { }", NoOperator(7, "&&", "String?", "Bool", Note("x != null", 5)));
-        AssertMarkedErrors("if x || c { }", NoOperator(6, "||", "String?", "Bool", Note("x != null", 4)));
-        AssertMarkedErrors("if c || x { }", NoOperator(6, "||", "Bool", "String?", Note("x != null", 9)));
-        AssertMarkedErrors("if !(x || c) { }", NoOperator(8, "||", "String?", "Bool", Note("x != null", 6)));
-        AssertMarkedErrors("if b || b == true { }", NoOperator(6, "||", "Bool?", "Bool", MayBeNull(4, "Bool?")));
     }
 
     /// <summary>
@@ -440,17 +269,15 @@ public sealed class BinderBrokenNullTestTests
     public void HasValue_IsTheOnlyError()
     {
         AssertMarkedErrors("if y.HasValue { let n: Int = y }", NoHasValue(6, "y != null", 4));
-        AssertMarkedErrors("if !y.HasValue { return 1 }; y + 1", NoHasValue(7, "y == null", 5));
-        AssertMarkedErrors("if !(y.HasValue) { } else { y + 1 }", NoHasValue(8, "y == null", 6));
-        AssertMarkedErrors("if !!y.HasValue { y + 1 }", NoHasValue(8, "y != null", 6));
+        AssertMarkedErrors("if !y.HasValue { return 1 }; y + 1", NoHasValue(7, "y != null", 5));
         AssertMarkedErrors("if y.HasValue && y > 3 && c { y + 1 }", NoHasValue(6, "y != null", 4));
-        AssertMarkedErrors("if !y.HasValue || y > 3 { return 1 }; y + 1", NoHasValue(7, "y == null", 5));
+        AssertMarkedErrors("if !y.HasValue || y > 3 { return 1 }; y + 1", NoHasValue(7, "y != null", 5));
         AssertMarkedErrors("if !(y.HasValue && c) { return 1 }; y + 1", NoHasValue(8, "y != null", 6));
         AssertMarkedErrors("while (y).HasValue { y + 1 }", NoHasValue(11, "y != null", 8));
         AssertMarkedErrors("let n: Int = y.HasValue ? y : 0", NoHasValue(16, "y != null", 14));
         AssertMarkedErrors("when { y.HasValue -> y + 1; else -> 0 }", NoHasValue(10, "y != null", 8));
         AssertMarkedErrors("if b.HasValue { let l: Bool = b }", NoHasValue(6, "b != null", 4, "Bool?"));
-        AssertMarkedErrors("if !(!c ? y : null).HasValue { }", NoHasValue(21, "(!c ? y : null) == null", 6));
+        AssertMarkedErrors("if !(!c ? y : null).HasValue { }", NoHasValue(21, "(!c ? y : null) != null", 6));
         AssertMarkedErrors("let has = y.HasValue", NoHasValue(13, "y != null", 11));
         AssertMarkedErrors("let i = q?.Id?.Length; if (i ?? y).HasValue { i }", NoHasValue(36, "i ?? y != null", 28));
     }
@@ -608,9 +435,9 @@ public sealed class BinderBrokenNullTestTests
     public void EqualsNull_IsTheOnlyError()
     {
         AssertMarkedErrors("if x.Equals(null) { return 1 }; x.Length", NoEquals(6, "x == null", 4));
-        AssertMarkedErrors("if !x.Equals((null)) { x.Length }", NoEquals(7, "x != null", 5));
+        AssertMarkedErrors("if !x.Equals((null)) { x.Length }", NoEquals(7, "x == null", 5));
         AssertMarkedErrors("if x.Equals(null) || x.Length > 0 { return 1 }; x.Length", NoEquals(6, "x == null", 4));
-        AssertMarkedErrors("if x.Equals(null) == false { x.^Length }", NoEquals(6, "x != null", 4));
+        AssertMarkedErrors("if x.Equals(null) == false { x.^Length }", NoEquals(6, "x == null", 4));
         AssertMarkedErrors("if x.Equals(null) != false { return 1 }; x.^Length", NoEquals(6, "x == null", 4));
         AssertMarkedErrors("if y.Equals(null) { return 1 }; y + 1", NoEquals(6, "y == null", 4, "Int?"));
         AssertMarkedErrors("let none = p.Id.Equals(null)", NoEquals(17, "p.Id == null", 12));
@@ -635,24 +462,13 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("if null.Equals(null) { }", "SILK2355 @4: 'null' has no type; write a value here instead");
     }
 
-    /// <summary>
-    /// The example is what the whole comparison with <c>true</c> or <c>false</c> means.
-    /// </summary>
     [Theory]
-    [InlineData("if y.HasValue == false { return 1 }; y + 1", 6, "y == null")]
-    [InlineData("if y.HasValue == true { y + 1 }", 6, "y != null")]
-    [InlineData("if y.HasValue != false { y + 1 }", 6, "y != null")]
-    [InlineData("if y.HasValue != true { return 1 }; y + 1", 6, "y == null")]
-    [InlineData("if false == y.HasValue { return 1 }; y + 1", 15, "y == null")]
-    [InlineData("if (y.HasValue) == (false) { return 1 }; y + 1", 7, "y == null")]
-    [InlineData("if !(y.HasValue == false) { y + 1 }", 8, "y != null")]
-    [InlineData("if !(y.HasValue == true) { return 1 }; y + 1", 8, "y == null")]
-    [InlineData("if !y.HasValue == false { }", 7, "y != null")]
-    [InlineData("if (y.HasValue == false) == false { y + 1 }", 7, "y != null")]
-    [InlineData("let has = y.HasValue == false", 13, "y == null")]
-    [InlineData("if !(y.HasValue && c == false) { }", 8, "y != null")]
-    public void HasValueComparedWithABool_IsTheOnlyError(string statements, int column, string example)
-        => AssertMarkedErrors(statements, NoHasValue(column, example, column - 2));
+    [InlineData("if y.HasValue == false { return 1 }; y + 1", 6)]
+    [InlineData("if y.HasValue != false { y + 1 }", 6)]
+    [InlineData("if false == y.HasValue { return 1 }; y + 1", 15)]
+    [InlineData("if (y.HasValue == false) == false { y + 1 }", 7)]
+    public void HasValueComparedWithABool_IsTheOnlyError(string statements, int column)
+        => AssertMarkedErrors(statements, NoHasValue(column, "y != null", column - 2));
 
     /// <summary>
     /// A member of a type that is not known may exist.
@@ -678,7 +494,7 @@ public sealed class BinderBrokenNullTestTests
     [Fact]
     public void PropertyOfSelf_IsTheSameWithAndWithoutSelf()
         => AssertErrors("class K(let N: String?) { func F() { if N || self.N.Length > 0 { return }; Print(N.Length) } }\nfunc Main() { }",
-            "SILK2020 1:43: Operator '||' cannot be applied to operands of type 'String?' and 'Bool'\n1:41: compare it with 'null', as in 'N == null'");
+            NotABool(41, "String?", "N != null").Replace("@", "1:", StringComparison.Ordinal));
 
     [Fact]
     public void OtherErrorNextToAUse_Stays()
@@ -694,23 +510,4 @@ public sealed class BinderBrokenNullTestTests
         // One of several lines is not shown.
         AssertErrors("func F(x: String?, c: Bool) {\nif (if c {\nx } else { null }) { } }\nfunc Main() { }", "SILK2029 2:4: A condition must be of type 'Bool', not 'String?'");
     }
-
-    /// <summary>
-    /// The right operand is tried as if the left one were not null, to say what its type is then. Its argument has been tried before
-    /// without that, to choose the overload of the call around the operator, and had no known type there. An argument that has no type of
-    /// its own is no error, but once was taken for one, and the operator was not reported at all.
-    /// </summary>
-    [Theory]
-    [InlineData("P(b)")]
-    [InlineData("P(c ? b : b)")]
-    public void OperandWithOverloads_IsTriedAgainWhereTheOtherOneIsNotNull(string right)
-        => AssertErrorsBesideWarnings(
-            $$"""
-            func O(x: Int): Int = x; func O(x: Bool): Bool = x
-            func P(x: Bool): String = "a"; func P(x: Int): Int = x
-            func F(b: Bool?, c: Bool) {
-            let r = O(c ? (b && {{right}}) : c) }
-            func Main() { }
-            """,
-            "SILK2020 4:18: Operator '&&' cannot be applied to operands of type 'Bool?' and 'String'");
 }

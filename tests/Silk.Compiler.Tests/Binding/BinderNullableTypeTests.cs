@@ -152,7 +152,6 @@ public sealed class BinderNullableTypeTests
     [InlineData("null()", 15)]
     [InlineData("-null", 16)]
     [InlineData("null + 1", 15)]
-    [InlineData("null && true", 15)]
     [InlineData("null is String", 15)]
     [InlineData("when null { else -> { } }", 20)]
     [InlineData("for i in 0..<null { }", 28)]

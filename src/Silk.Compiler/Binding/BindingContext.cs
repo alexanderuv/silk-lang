@@ -56,18 +56,6 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public Expression? Incremented { get; init; }
 
     /// <summary>
-    /// Gets the operand of the closest <c>!</c>, or comparison with <c>true</c> or <c>false</c>, around this position, if an odd number of
-    /// them in a row, without those that leave it as it is, such as <c>== true</c>, negates it.
-    /// </summary>
-    public Expression? Negated { get; init; }
-
-    /// <summary>
-    /// Gets the innermost expression before this position that may be null and that no test rules that out for, but that is taken for not
-    /// null here to see which errors are left then, or <see langword="null"/> if there is none. So arguments may be bound differently here.
-    /// </summary>
-    public Expression? AssumedPresent { get; init; }
-
-    /// <summary>
     /// Gets the innermost <c>try</c> with a <c>finally</c> that has this position in its <c>try</c> or a <c>catch</c> block, so that a jump
     /// out of that runs the <c>finally</c>, or <see langword="null"/> if there is none.
     /// </summary>
@@ -249,9 +237,4 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// Creates the context of a <c>finally</c> block.
     /// </summary>
     public BindingContext InFinally() => this with { LoopsAroundFinally = Loops, IsInCatch = false };
-
-    /// <summary>
-    /// Creates the context of an operand that has <paramref name="negated"/> as its <see cref="Negated"/>.
-    /// </summary>
-    public BindingContext InNegation(Expression? negated) => negated == Negated ? this : this with { Negated = negated };
 }
