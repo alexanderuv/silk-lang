@@ -1,15 +1,10 @@
 namespace Silk.Compiler.Lexer;
 
-/// <summary>
-/// All possible token types in the Silk language.
-/// </summary>
 internal enum TokenKind
 {
-    // Special
     Invalid,
     EndOfFile,
 
-    // Literals
     Identifier,
     IntegerLiteral,
     LongLiteral,
@@ -19,7 +14,6 @@ internal enum TokenKind
     StringLiteral,
     RawStringLiteral,
 
-    // String interpolation
     StringStart,
     StringContent,
     StringEnd,
@@ -27,7 +21,6 @@ internal enum TokenKind
     InterpolationStart,
     InterpolationEnd,
 
-    // Keywords, about which Keywords has the facts
     AbstractKeyword,
     AsKeyword,
     BreakKeyword,
@@ -87,7 +80,6 @@ internal enum TokenKind
     ItKeyword,
     VarargKeyword,
 
-    // Single-character operators
     Plus,           // +
     Minus,          // -
     Star,           // *
@@ -108,7 +100,6 @@ internal enum TokenKind
     Tilde,          // ~
     Caret,          // ^
 
-    // Punctuation
     OpenParen,      // (
     CloseParen,     // )
     OpenBrace,      // {

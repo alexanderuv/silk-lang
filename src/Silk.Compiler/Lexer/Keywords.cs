@@ -2,9 +2,6 @@ using System.Collections.Frozen;
 
 namespace Silk.Compiler.Lexer;
 
-/// <summary>
-/// The keywords of the language: how each is written, whether it is also a name, and what it starts.
-/// </summary>
 internal static class Keywords
 {
     [Flags]
@@ -21,10 +18,8 @@ internal static class Keywords
         /// <summary>Starts a member in the body of a type, after any modifiers.</summary>
         Member = 4,
 
-        /// <summary>Starts a loop.</summary>
         Loop = 8,
 
-        /// <summary>Starts an expression.</summary>
         Expression = 16,
     }
 
@@ -99,49 +94,30 @@ internal static class Keywords
     /// </summary>
     private static readonly Keyword?[] ByKind = IndexByKind();
 
-    /// <summary>
-    /// Gets the kind of the keyword that is written <paramref name="text"/>, or <see langword="null"/> if none is.
-    /// </summary>
     public static TokenKind? KindOf(string text) => ByText.GetValueOrDefault(text)?.Kind;
 
-    /// <summary>
-    /// Gets how the keyword <paramref name="kind"/> is written, or <see langword="null"/> if it is no keyword.
-    /// </summary>
     public static string? TextOf(TokenKind kind) => ByKind[(int)kind]?.Text;
 
-    /// <summary>
-    /// Gets whether <paramref name="kind"/> is a hard keyword, which is a name only in backticks.
-    /// </summary>
+    /// <summary>Gets whether this is a hard keyword, which is a name only in backticks.</summary>
     public static bool IsHard(TokenKind kind) => ByKind[(int)kind] is { } keyword && IsHard(keyword);
 
-    /// <summary>
-    /// Gets whether <paramref name="text"/> is a hard keyword, which is a name only in backticks.
-    /// </summary>
+    /// <summary>Gets whether this is a hard keyword, which is a name only in backticks.</summary>
     public static bool IsHard(string text) => ByText.TryGetValue(text, out var keyword) && IsHard(keyword);
 
-    /// <summary>
-    /// Gets whether <paramref name="kind"/> is a soft keyword, which is an ordinary name outside its own context.
-    /// </summary>
+    /// <summary>Gets whether this is a soft keyword, which is an ordinary name outside its own context.</summary>
     public static bool IsSoft(TokenKind kind) => Has(kind, Facts.Soft);
 
     /// <summary>
-    /// Gets whether <paramref name="kind"/> starts a declaration at the top level or in a block, after any modifiers.
+    /// Gets whether the keyword starts a declaration at the top level or in a block, after any modifiers.
     /// </summary>
     public static bool StartsDeclaration(TokenKind kind) => Has(kind, Facts.Declaration);
 
-    /// <summary>
-    /// Gets whether <paramref name="kind"/> starts a member in the body of a type, after any modifiers.
-    /// </summary>
+    /// <summary>Gets whether the keyword starts a member in the body of a type, after any modifiers.</summary>
     public static bool StartsMember(TokenKind kind) => Has(kind, Facts.Member);
 
-    /// <summary>
-    /// Gets whether <paramref name="kind"/> starts a loop, which is a statement and no expression.
-    /// </summary>
     public static bool StartsLoop(TokenKind kind) => Has(kind, Facts.Loop);
 
-    /// <summary>
-    /// Gets whether <paramref name="kind"/> is a keyword that starts an expression. No soft one is, because it is a name there.
-    /// </summary>
+    /// <summary>Gets whether the keyword starts an expression. No soft one does, because it is a name there.</summary>
     public static bool StartsExpression(TokenKind kind) => Has(kind, Facts.Expression);
 
     private static Keyword?[] IndexByKind()
