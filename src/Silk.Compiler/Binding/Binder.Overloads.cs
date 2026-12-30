@@ -64,26 +64,9 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the arguments of a call, in source order, and chooses the overload it refers
-    /// to. Without a flexible argument, each argument has one type whatever the
-    /// overload, so the arguments are bound first. A flexible one is a conditional, a <c>??</c> or a member of
-    /// the expected type, <c>.Monday</c>. It is bound against the type of the parameter it fills,
-    /// so the branches of a conditional unify to it and its literals adapt to it, except that of
-    /// <c>Print</c>, which takes its own type (see <see cref="ArgumentUses"/>). With a single
-    /// candidate, whose parameters have only the names of one declaration (see
-    /// <see cref="SameMethodDeclarations"/>), that parameter is known before the arguments are bound. Otherwise the overload is
-    /// chosen from trial bindings whose diagnostics are discarded, a flexible argument being tested
-    /// against each candidate by a trial against its parameter's type, and then every argument is
-    /// bound against the chosen overload. A call ambiguous between several overloads binds its
-    /// arguments against the first of them, which they all fit, so that only the ambiguity is
-    /// reported. A member of the expected type fits by its name alone, so nothing is expected of it there.
+    /// Binds the arguments of a call, in source order, and chooses the overload that it refers to. A flexible argument is bound
+    /// against the type of the parameter that it fills, so the choice comes first and uses trials.
     /// </summary>
-    /// <param name="arguments">The arguments.</param>
-    /// <param name="candidates">
-    /// The candidates. The .NET methods that no program can use only explain why no candidate
-    /// accepts the arguments.
-    /// </param>
-    /// <param name="context">The context at the call.</param>
     private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverload(
         SeparatedList<Argument> arguments,
         Candidates candidates,
@@ -92,9 +75,7 @@ internal sealed partial class Binder
         if (!arguments.Any(IsFlexible))
         {
             List<BoundExpression> boundFirst = BindInOrder(arguments, context, (argument, _, afterOthers) => BindArgument(argument, ExpressionUse.Value, afterOthers));
-            return (boundFirst, ResolveOnEachType(candidates, onType => ResolveOverload(
-                onType, arguments, boundFirst, [.. boundFirst.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
-                (i, type) => CanConvert(boundFirst[i], type), static _ => false)));
+            return (boundFirst, ResolveOnEachType(candidates, [.. arguments.Zip(boundFirst, SettledArgument)]));
         }
 
         // A name with a single candidate refers to it whatever the arguments, unless it is also
@@ -122,18 +103,18 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Chooses with <paramref name="resolve"/> among <paramref name="candidates"/>, or, if none of them accepts the arguments,
-    /// among the first of <see cref="Candidates.OnOtherTypes"/> of which one does.
+    /// Chooses among <paramref name="candidates"/>. If none accepts <paramref name="arguments"/>, tries those of each of
+    /// <see cref="Candidates.OnOtherTypes"/> in turn.
     /// </summary>
-    private static OverloadResolution ResolveOnEachType(Candidates candidates, Func<Candidates, OverloadResolution> resolve)
+    private OverloadResolution ResolveOnEachType(Candidates candidates, IReadOnlyList<CallArgument> arguments)
     {
-        var resolution = resolve(candidates);
+        var resolution = ResolveOverload(candidates, arguments);
         if (IsAccepted(resolution))
             return resolution;
 
         foreach (var other in candidates.OnOtherTypes)
         {
-            if (resolve(other.Candidates) is var onOther && IsAccepted(onOther))
+            if (ResolveOverload(other.Candidates, arguments) is var onOther && IsAccepted(onOther))
                 return onOther with { On = other };
         }
 
@@ -167,35 +148,29 @@ internal sealed partial class Binder
     /// </summary>
     private OverloadResolution ResolveOverloadByTrials(SeparatedList<Argument> arguments, Candidates candidates, BindingContext context)
     {
-        var resolution = ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context, keepsOperands: true));
-        return IsAccepted(resolution) ? resolution : ResolveOnEachType(candidates, onType => ResolveOverloadByTrials(arguments, onType, context, keepsOperands: false));
+        var resolution = Resolve(keepsOperands: true);
+        return IsAccepted(resolution) ? resolution : Resolve(keepsOperands: false);
+
+        OverloadResolution Resolve(bool keepsOperands)
+            => ResolveOnEachType(candidates, BindInOrder(arguments, context, (argument, _, afterOthers) => ArgumentInTrial(argument, keepsOperands, afterOthers)));
     }
 
     /// <summary>
-    /// Chooses among several candidates by trial bindings of the arguments: each
-    /// argument's own type, and, for a flexible argument, whether it, or each of its branches, converts
-    /// to each candidate's parameter type when bound against it. If <paramref name="keepsOperands"/>, no
-    /// operand of a <c>??</c> becomes text.
+    /// Gets <paramref name="argument"/>, bound with its own type in a trial. If <paramref name="keepsOperands"/>, no operand of a
+    /// <c>??</c> becomes text.
     /// </summary>
-    private OverloadResolution ResolveOverloadByTrials(
-        SeparatedList<Argument> arguments,
-        Candidates candidates,
-        BindingContext context,
-        bool keepsOperands)
+    private CallArgument ArgumentInTrial(Argument argument, bool keepsOperands, BindingContext context)
     {
-        List<BindingContext> contexts = [];
-        var ownTypeTrials = BindInOrder(arguments, context, (argument, _, afterOthers) =>
+        var isFlexible = IsFlexible(argument);
+        var (value, bound) = BindInTrial(argument, ExpressionUse.Value with { KeepsOperands = keepsOperands && isFlexible }, context).Value;
+        return new(argument, bound, [.. ValueTypes(value)], type => isFlexible ? ConvertsInTrial(argument, type, keepsOperands, context) : CanConvert(bound, type))
         {
-            contexts.Add(afterOthers);
-            return BindInTrial(argument, ExpressionUse.Value with { KeepsOperands = keepsOperands && IsFlexible(argument) }, afterOthers).Value;
-        });
-        List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(static trial => trial.Bound)];
-
-        return ResolveOverload(
-            candidates, arguments, boundWithOwnTypes, [.. ownTypeTrials.Select(static trial => (IReadOnlyList<TypeSymbol>)[.. ValueTypes(trial.Value)])],
-            (i, type) => IsFlexible(arguments[i]) ? ConvertsInTrial(arguments[i], type, keepsOperands, contexts[i]) : CanConvert(boundWithOwnTypes[i], type),
-            argument => HasNoTypeOfItsOwn(ownTypeTrials[argument].Value));
+            IsUntyped = HasNoTypeOfItsOwn(value),
+        };
     }
+
+    /// <summary>Gets <paramref name="argument"/>, whose <paramref name="value"/> has the same type for every overload.</summary>
+    private CallArgument SettledArgument(Argument argument, BoundExpression value) => new(argument, value, [value.Type], type => CanConvert(value, type));
 
     /// <summary>
     /// Gets whether <paramref name="argument"/>, a flexible one in <paramref name="context"/>, converts to <paramref name="type"/>. Bound
@@ -321,63 +296,26 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Chooses the overload a call refers to. Levels are tried innermost first, and the
-    /// call takes the first that has an applicable candidate: one whose parameters the
-    /// arguments fill, by arity and argument names, and whose parameter types each
-    /// argument converts to implicitly, or, if it is marked with <c>&amp;</c>, matches exactly.
-    /// An erroneous argument fits a parameter of any type. Its <c>&amp;</c>, or the absence of it, must fit too, unless
-    /// that leaves no level with an applicable candidate. Among that level's applicable candidates, the call refers to the
-    /// one more specific than every other (see <see cref="IsMoreSpecific"/>). Those of an interface come
-    /// after those of the interfaces that extend it (see <see cref="WithoutExtended"/>).
-    /// When several are equally specific, those that fill no parameter from a default are
-    /// preferred, and then those that take arguments by value and not through an <c>in</c> or
-    /// <c>ref readonly</c> parameter. When that leaves several, the choice is made again, and a <c>T?</c>
-    /// then also counts as more specific than a supertype of <c>T</c>. The call refers to the only one left,
-    /// or is ambiguous between those left, whatever outer levels hold.
+    /// Chooses the overload that a call refers to: the most specific candidate that accepts <paramref name="arguments"/>, from the
+    /// innermost level that has one. If there is none, the result names the function that the error is about, if it is about one.
     /// </summary>
-    /// <remarks>
-    /// When no level has an applicable candidate, a name with a single candidate selects
-    /// it, and so does a call that fits exactly one candidate by arity and names, so the
-    /// call reports its argument problems against that function. A tie that an erroneous
-    /// argument, or an unsupported parameter modifier, may cause is not
-    /// broken by defaults; it fails as following from that error. The call is instead about
-    /// an unusable method when one would accept the arguments, or when only unusable
-    /// methods fit it by arity and names, or when the name has no candidate at all.
-    /// </remarks>
-    /// <param name="candidates">The candidates, and the .NET methods of the name that no program can use.</param>
-    /// <param name="arguments">The call's arguments.</param>
-    /// <param name="boundArguments">The arguments bound with their own types.</param>
-    /// <param name="valueTypes">The types of the values that each argument can give (see <see cref="ValueTypes"/>).</param>
-    /// <param name="argumentConvertsTo">Gets whether an argument, by index, converts implicitly to a type.</param>
-    /// <param name="hasNoTypeOfItsOwn">
-    /// Gets whether an argument, by index, has no type of its own though it has no error either (see
-    /// <see cref="HasNoTypeOfItsOwn(FlexibleValue)"/>).
-    /// </param>
-    private OverloadResolution ResolveOverload(
-        Candidates candidates,
-        SeparatedList<Argument> arguments,
-        IReadOnlyList<BoundExpression> boundArguments,
-        IReadOnlyList<IReadOnlyList<TypeSymbol>> valueTypes,
-        Func<int, TypeSymbol, bool> argumentConvertsTo,
-        Func<int, bool> hasNoTypeOfItsOwn)
+    private OverloadResolution ResolveOverload(Candidates candidates, IReadOnlyList<CallArgument> arguments)
     {
         var indices = Enumerable.Range(0, arguments.Count);
 
-        bool IsErroneous(int argument) => boundArguments[argument].Type == TypeSymbol.Error && !hasNoTypeOfItsOwn(argument);
-
         // An argument marked with '&' fits only a 'ref' or 'out' parameter, and any other argument only the others.
-        bool FitsByMarker(Fit fit, int argument) => arguments[argument].Ampersand is not null == fit.ParameterFor(argument).TakesVariable;
+        bool FitsByMarker(Fit fit, int argument) => arguments[argument].IsReference == fit.ParameterFor(argument).TakesVariable;
 
-        // An erroneous argument fits all parameters alike.
+        // Whether an erroneous argument has the right '&' for its parameter doesn't count here.
         bool Accepts(Fit fit, int argument)
         {
             if (!FitsByMarker(fit, argument))
-                return IsErroneous(argument);
+                return arguments[argument].IsErroneous;
 
             var parameter = fit.ParameterFor(argument);
             return parameter.TakesVariable
-                ? FindMismatch(boundArguments[argument], parameter) is null
-                : argumentConvertsTo(argument, ArgumentType(fit.Function, parameter));
+                ? FindMismatch(arguments[argument].Value, parameter) is null
+                : arguments[argument].ConvertsTo(ArgumentType(fit.Function, parameter));
         }
 
         bool AcceptsAll(Fit fit) => indices.All(argument => Accepts(fit, argument));
@@ -386,7 +324,7 @@ internal sealed partial class Binder
         bool AcceptsAllByMarker(Fit fit) => indices.All(argument => FitsByMarker(fit, argument) && Accepts(fit, argument));
 
         var (levels, unusable) = candidates;
-        var names = ArgumentNames(arguments);
+        var names = ArgumentNames(arguments.Select(static argument => argument.Syntax));
         List<List<Fit>> fittingByLevel =
         [
             .. levels.Select(level => level
@@ -414,15 +352,15 @@ internal sealed partial class Binder
         }
 
         var innermostApplicable = InnermostApplicable(AcceptsAllByMarker);
-        var ignoresMarkers = innermostApplicable is null && indices.Any(IsErroneous);
+        var ignoresMarkers = innermostApplicable is null && arguments.Any(static argument => argument.IsErroneous);
         if (ignoresMarkers)
             innermostApplicable = InnermostApplicable(AcceptsAll);
         if (innermostApplicable is { } applicable)
         {
             // That a 'T?' is closer than a supertype of 'T' decides only a call that is ambiguous without it.
-            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates);
+            var chosen = ChooseMostSpecific(applicable, arguments, candidates);
             if (chosen is { Function: null, FollowsFromErrors: false })
-                chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates, comparesUnderlyingTypes: true);
+                chosen = ChooseMostSpecific(applicable, arguments, candidates, comparesUnderlyingTypes: true);
 
             // No valid argument with these markers fits any of the candidates, so none makes the call ambiguous between them.
             if (ignoresMarkers && chosen.Function is null)
@@ -432,7 +370,7 @@ internal sealed partial class Binder
             return chosen with
             {
                 DependsOnUnknownTypes = fittingByLevel.Sum(static fits => fits.Count) > 1
-                    && DependsOnUnknownTypes(applicable, chosen, valueTypes),
+                    && DependsOnUnknownTypes(applicable, chosen, arguments),
             };
         }
 
@@ -448,7 +386,7 @@ internal sealed partial class Binder
             return new(null, [], Unusable: hider.Obstacle is null ? null : hider, Hider: hider);
         var unusableFitting = FittingByArityAndNames(unusable, names);
         var unusableAccepting = unusableFitting
-            .Where(fit => indices.All(i => Accepts(fit, i) || IsArrayForParams(fit, i, boundArguments[i])))
+            .Where(fit => indices.All(i => Accepts(fit, i) || IsArrayForParams(fit, i, arguments[i].Value)))
             .ToList();
         if ((unusableAccepting.Count > 0 || fitting.Count > 0 ? unusableAccepting : unusableFitting) is { Count: > 0 } blocked)
         {
@@ -465,14 +403,13 @@ internal sealed partial class Binder
 
         return fitting.Count == 1
             ? OverloadResolution.Of(fitting[0]) with { IsApplicable = false }
-            : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(
-                fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)))
+            : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(fitting, arguments, Accepts))
             {
                 NotesOnUnannotated =
                 [
                     .. indices
                         .Where(argument => fitting.Exists(fit => !Accepts(fit, argument) && indices.All(i => Accepts(fit, i) || WouldAccept(fit, i))))
-                        .SelectMany(argument => NotesOnUnannotated(boundArguments[argument]))
+                        .SelectMany(argument => NotesOnUnannotated(arguments[argument].Value))
                         .Distinct(),
                 ],
             };
@@ -480,11 +417,12 @@ internal sealed partial class Binder
         // Gets whether a candidate would take an argument if the .NET member that it comes from said that nothing is null.
         bool WouldAccept(Fit fit, int argument)
         {
-            if (!FitsByMarker(fit, argument) || NotesOnUnannotated(boundArguments[argument]).IsEmpty)
+            var value = arguments[argument].Value;
+            if (!FitsByMarker(fit, argument) || NotesOnUnannotated(value).IsEmpty)
                 return false;
 
             var parameter = fit.ParameterFor(argument);
-            return AsEachType(boundArguments[argument]).Select(static typed => typed.Type.NonNullable.WithoutNulls)
+            return AsEachType(value).Select(static typed => typed.Type.NonNullable.WithoutNulls)
                 .Any(type => parameter.TakesVariable ? IsExactType(type, parameter.Type) : IsImplicitConversion(type, ArgumentType(fit.Function, parameter)));
         }
     }
@@ -593,16 +531,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Chooses among <paramref name="applicable"/>, the candidates of one level that accept the arguments (see
-    /// <see cref="ResolveOverload"/>). If <paramref name="comparesUnderlyingTypes"/>, a <c>T?</c> also counts as more specific than
-    /// a supertype of <c>T</c> (see <see cref="IsMoreSpecific"/>).
+    /// Chooses among <paramref name="applicable"/>, the candidates of one level that accept the arguments. If
+    /// <paramref name="comparesUnderlyingTypes"/>, a <c>T?</c> also counts as more specific than a supertype of <c>T</c>.
     /// </summary>
     private OverloadResolution ChooseMostSpecific(
-        List<Fit> applicable,
-        IReadOnlyList<BoundExpression> boundArguments,
-        Func<int, bool> hasNoTypeOfItsOwn,
-        Candidates candidates,
-        bool comparesUnderlyingTypes = false)
+        List<Fit> applicable, IReadOnlyList<CallArgument> arguments, Candidates candidates, bool comparesUnderlyingTypes = false)
     {
         // The candidates no other is more specific than. Only one of these can be the one the call refers to.
         var unbeaten = applicable.FindAll(fit => !applicable.Exists(other => IsCloser(other, fit)));
@@ -621,7 +554,7 @@ internal sealed partial class Binder
 
         // A tie an earlier error may cause is left unbroken: fixing that error could make
         // any of the tied candidates, with or without defaults, the right one.
-        if (IsAmbiguityFromErrors(best, boundArguments, hasNoTypeOfItsOwn))
+        if (IsAmbiguityFromErrors(best, arguments))
             return new(null, [.. best.Select(static fit => fit.Function)], FollowsFromErrors: true);
 
         // On a tie, the candidates that fill no parameter from a default win.
@@ -629,7 +562,7 @@ internal sealed partial class Binder
             best = best.FindAll(static fit => !fit.FillsFromADefault);
 
         // Of those left, one that takes a value wins over one that takes a reference to a variable.
-        best = best.FindAll(fit => !best.Exists(other => unbeaten.Contains(other) && TakesMoreByValue(other, fit, boundArguments.Count)));
+        best = best.FindAll(fit => !best.Exists(other => unbeaten.Contains(other) && TakesMoreByValue(other, fit, arguments.Count)));
 
         if (best.Count == 1)
             return OverloadResolution.Of(best[0]);
@@ -651,7 +584,7 @@ internal sealed partial class Binder
             functions = DeclarationsBy(static fit => fit.NamedBy);
         return new(null, functions, NamedBy: best[0].NamedBy);
 
-        bool IsCloser(Fit first, Fit second) => IsMoreSpecific(first, second, boundArguments, hasNoTypeOfItsOwn, candidates, comparesUnderlyingTypes);
+        bool IsCloser(Fit first, Fit second) => IsMoreSpecific(first, second, arguments, candidates, comparesUnderlyingTypes);
 
         // Where each candidate is less specific than another, some are so in a circle. Leaves out those that are only below one.
         List<Fit> WithoutLeastSpecific(List<Fit> fits)
@@ -664,17 +597,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether the choice among <paramref name="applicable"/> relies on supertypes of a class, struct or
-    /// interface that have been reported and are not known: one of them takes a value as such a supertype, and
-    /// the one that <paramref name="chosen"/> refers to does not take the value's own type.
+    /// Gets whether the choice among <paramref name="applicable"/> relies on supertypes that are not known: one of them takes a value
+    /// as such a supertype, and the <paramref name="chosen"/> one does not take the value's own type.
     /// </summary>
-    /// <param name="applicable">The candidates of one level that accept the arguments.</param>
-    /// <param name="chosen">The one that was chosen, if the call is not ambiguous.</param>
-    /// <param name="valueTypes">The types of the values that each argument can give (see <see cref="ValueTypes"/>).</param>
-    private bool DependsOnUnknownTypes(List<Fit> applicable, OverloadResolution chosen, IReadOnlyList<IReadOnlyList<TypeSymbol>> valueTypes)
+    private bool DependsOnUnknownTypes(List<Fit> applicable, OverloadResolution chosen, IReadOnlyList<CallArgument> arguments)
     {
         var chosenFit = applicable.Where(fit => fit.Function == chosen.Function && fit.NamedBy == chosen.NamedBy).Cast<Fit?>().FirstOrDefault();
-        return valueTypes.Index().Any(argument => argument.Item.Any(type =>
+        return arguments.Index().Any(argument => argument.Item.ValueTypes.Any(type =>
             chosenFit?.ParameterTypeFor(argument.Index) != type
                 && applicable.Exists(fit => _types.MayDeriveFrom(type, fit.ParameterTypeFor(argument.Index)))));
     }
@@ -815,19 +744,13 @@ internal sealed partial class Binder
             ?? throw new UnreachableException("There is an unusable function.");
 
     /// <summary>
-    /// Gets whether a call no overload accepts fails only because of arguments reported
-    /// on their own: some candidate that fits by arity and names accepts every other
-    /// argument. An argument without a value is reported as having none, and a
-    /// conditional without a type of its own, bound with no overload chosen, as having
-    /// incompatible branches.
+    /// Gets whether a call that no overload accepts fails only because of arguments that have an error of their own: one without a
+    /// value, or a conditional whose branches do not unify.
     /// </summary>
-    private static bool AreArgumentsReportedOnTheirOwnAllThatFail(
-        List<Fit> fitting,
-        IReadOnlyList<BoundExpression> arguments,
-        Func<Fit, int, bool> accepts,
-        Func<int, bool> hasIncompatibleBranches)
+    private static bool AreArgumentsReportedOnTheirOwnAllThatFail(List<Fit> fitting, IReadOnlyList<CallArgument> arguments, Func<Fit, int, bool> accepts)
     {
-        bool IsReportedOnItsOwn(int i) => arguments[i].Type == TypeSymbol.Unit || hasIncompatibleBranches(i);
+        bool IsReportedOnItsOwn(int i)
+            => arguments[i] is var argument && (argument.Value.Type == TypeSymbol.Unit || argument.IsUntyped && !EndsInImplicitMember(argument.Syntax.Expression));
 
         var indices = Enumerable.Range(0, arguments.Count);
         return indices.Any(IsReportedOnItsOwn)
@@ -835,18 +758,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether an ambiguity between <paramref name="tied"/> may follow from an error
-    /// already reported: some argument failed to bind, and the tied candidates' parameter
-    /// types there differ. Fixing that error could then make it match one of them exactly. An
-    /// argument without a type of its own is not an error: it fits each tied candidate.
-    /// A tie between candidates whose <c>vararg</c> parameters differ also counts as
-    /// following from an error: that modifier is reported as not yet supported, and could
-    /// decide the call.
+    /// Gets whether an ambiguity between <paramref name="tied"/> may follow from an error that has been reported: that of an argument
+    /// for which they have different types, or that <c>vararg</c> is not yet supported.
     /// </summary>
-    private static bool IsAmbiguityFromErrors(List<Fit> tied, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn)
+    private static bool IsAmbiguityFromErrors(List<Fit> tied, IReadOnlyList<CallArgument> arguments)
         => tied.Skip(1).Any(fit => !HaveSameVarargParameters(tied[0].Function, fit.Function))
         || Enumerable.Range(0, arguments.Count).Any(i =>
-            arguments[i].Type == TypeSymbol.Error && !hasNoTypeOfItsOwn(i) && tied.Exists(fit => fit.ParameterTypeFor(i) != tied[0].ParameterTypeFor(i)));
+            arguments[i].IsErroneous && tied.Exists(fit => fit.ParameterTypeFor(i) != tied[0].ParameterTypeFor(i)));
 
     /// <summary>
     /// Gets whether two functions have the same <c>vararg</c> parameters: the same types at the
@@ -863,36 +781,20 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="first"/> is more specific than <paramref name="second"/>
-    /// for these arguments, parameter by parameter. No argument may fit its parameter in <paramref name="second"/> better than in
-    /// <paramref name="first"/>, and at least one must fit better in <paramref name="first"/>.
+    /// Gets whether <paramref name="first"/> is more specific than <paramref name="second"/>: at least one argument fits its parameter
+    /// better there, and none fits it worse.
     /// </summary>
-    /// <param name="first">The candidate that may be more specific.</param>
-    /// <param name="second">The candidate it is compared with.</param>
-    /// <param name="arguments">The arguments bound with their own types.</param>
-    /// <param name="hasNoTypeOfItsOwn">Gets whether an argument, by index, has no type of its own though it has no error either.</param>
-    /// <param name="candidates">The candidates of the call.</param>
-    /// <param name="comparesUnderlyingTypes">
-    /// Whether an argument that fits neither parameter better otherwise fits one of type <c>T?</c> better than one whose type is a
-    /// supertype of <c>T</c>, to which <c>T?</c> does not convert.
-    /// </param>
-    private bool IsMoreSpecific(
-        Fit first,
-        Fit second,
-        IReadOnlyList<BoundExpression> arguments,
-        Func<int, bool> hasNoTypeOfItsOwn,
-        Candidates candidates,
-        bool comparesUnderlyingTypes)
+    /// <param name="comparesUnderlyingTypes">Whether <c>T?</c> also fits better than a supertype of <c>T</c>.</param>
+    private bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<CallArgument> arguments, Candidates candidates, bool comparesUnderlyingTypes)
     {
         var better = false;
         for (var i = 0; i < arguments.Count; i++)
         {
-            var type = hasNoTypeOfItsOwn(i) ? null : WithoutElementNullability(arguments[i].Type);
-
-            // An erroneous argument fits all parameters alike.
-            if (type == TypeSymbol.Error)
+            if (arguments[i].IsErroneous)
                 continue;
 
+            var value = arguments[i].Value;
+            var type = arguments[i].IsUntyped ? null : WithoutElementNullability(value.Type);
             var (firstType, secondType) = (TypeToCompare(first, i, type), TypeToCompare(second, i, type));
             if (FitsBetter(type, secondType, firstType))
                 return false;
@@ -901,7 +803,7 @@ internal sealed partial class Binder
             better |= fitsBetter;
 
             // Of two types that a smart-cast value has, neither of which converts to the other, the first in their order counts.
-            var (firstRank, secondRank) = (RankOf(arguments[i], firstType), RankOf(arguments[i], secondType));
+            var (firstRank, secondRank) = (RankOf(value, firstType), RankOf(value, secondType));
             if (firstRank != secondRank && !IsImplicitConversion(firstType, secondType) && !IsImplicitConversion(secondType, firstType))
             {
                 if (secondRank < firstRank)
@@ -1054,11 +956,8 @@ internal sealed partial class Binder
             $"Candidate: {(candidate.CallKind == CallKind.Intrinsic ? "built-in " : "")}{SignatureWithNames(candidate, typeNames)}"))];
     }
 
-    /// <summary>
-    /// For each argument in source order, its name, or <see langword="null"/> for a
-    /// positional argument.
-    /// </summary>
-    private static string?[] ArgumentNames(SeparatedList<Argument> arguments)
+    /// <summary>Gets the name of each argument, or <see langword="null"/> for a positional one.</summary>
+    private static string?[] ArgumentNames(IEnumerable<Argument> arguments)
         => [.. arguments.Select(static argument => argument.Name?.Value as string)];
 
     /// <summary>
