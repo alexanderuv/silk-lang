@@ -186,7 +186,8 @@ internal sealed partial class Binder : IMemberCheckContext
         {
             switch (declaration)
             {
-                case TypeDeclaration or PropertyDeclaration:
+                case PropertyDeclaration:
+                case TypeDeclaration type when TypeDeclarations.IsSupported(type):
                     break;
                 case FunctionDeclaration funcDecl:
                     BindFunctionDeclaration(funcDecl, type: null);

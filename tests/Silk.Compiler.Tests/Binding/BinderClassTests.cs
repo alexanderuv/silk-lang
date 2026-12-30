@@ -123,6 +123,15 @@ public sealed class BinderClassTests
             """,
             $"SILK2015 2:1: {description} is not yet supported by the compiler");
 
+    /// <summary>The rest of the header is not reported, even though an object can't have it.</summary>
+    [Theory]
+    [InlineData("object O<T>(let x: Int) where T : Any { }", "SILK2015 1:1: A top-level object declaration is not yet supported by the compiler")]
+    [InlineData("struct S { object O(let x: Int) { } }", "SILK2110 1:19: A struct cannot contain the type 'O'; only classes can have nested types")]
+    [InlineData("class C { object O<T>(let x: Int) { } }", "SILK2015 1:11: A nested object is not yet supported by the compiler")]
+    [InlineData("func F() { object O\n(let x: Int) }", "SILK2015 1:12: A local object declaration is not yet supported by the compiler")]
+    public void ObjectWithAHeaderLikeAClass_IsReportedOnce(string declaration, string error)
+        => AssertErrors($"{declaration}\nfunc Main() {{ }}", error);
+
     [Fact]
     public void SubscriptOfTheBody_IsNotReportedAtItsUses()
         => AssertErrors(
