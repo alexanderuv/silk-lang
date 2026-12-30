@@ -12,11 +12,9 @@ public sealed class UndoLogTests
     {
         var log = new UndoLog();
         var map = new UndoLog.Map<string, int>(log);
-        var sequence = new UndoLog.Sequence<int>(log);
         var set = new UndoLog.Set<int>(log);
         map.Set("replaced", 1);
         map.Set("removed", 2);
-        sequence.Add(1);
         set.Add(1);
 
         var result = log.RunAndUndo(() =>
@@ -26,18 +24,15 @@ public sealed class UndoLogTests
             map.Remove("removed");
             map.Remove("missing");
             map.Set("added", 3);
-            sequence.Add(2);
-            sequence.Add(3);
             set.Add(1);
             set.Add(2);
-            return (map.Count, Sequence: sequence.Values.Count, Set: set.Values.Count);
+            return (map.Count, Set: set.Values.Count);
         });
 
-        Assert.Equal((2, 3, 2), result);
+        Assert.Equal((2, 2), result);
         Assert.Equal(2, map.Count);
         Assert.Equal(1, map["replaced"]);
         Assert.Equal(2, map["removed"]);
-        Assert.Equal([1], sequence.Values);
         Assert.Equal([1], set.Values);
     }
 

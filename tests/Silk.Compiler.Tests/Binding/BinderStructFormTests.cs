@@ -290,7 +290,7 @@ public sealed class BinderStructFormTests
         => AssertErrors(
             $"import System; import System.ComponentModel\nstruct S : INotifyPropertyChanged\n{first}\n{second}\nfunc Main() {{\nlet s: String = F({arguments}) }}",
             "SILK2226 2:12: 'S' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet",
-            $"SILK2009 6:17: Cannot convert type 'Int' to 'String'\n6:17: use a template to convert it, as in '\"${{F({arguments})}}\"'");
+            "SILK2009 6:17: Cannot convert type 'Int' to 'String'\n6:17: use a template to convert it");
 
     [Theory]
     [InlineData("S.Inner.Deep")]

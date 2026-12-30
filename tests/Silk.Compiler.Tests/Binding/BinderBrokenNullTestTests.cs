@@ -160,7 +160,7 @@ public sealed class BinderBrokenNullTestTests
 
         // What is made of the value has the same mistakes.
         AssertAfterTest("let l = x; l.Lenght", MisspelledLength(14));
-        AssertAfterTest("var l = x; l = 3; l.Lenght", "SILK2009 @16: Cannot convert type 'Int' to 'String?'\n@16: use a template to convert it, as in '\"${3}\"'", MisspelledLength(21));
+        AssertAfterTest("var l = x; l = 3; l.Lenght", "SILK2009 @16: Cannot convert type 'Int' to 'String?'\n@16: use a template to convert it", MisspelledLength(21));
         AssertMarkedErrors("let l = wrong == null ? \"\" : x; l.Lenght", Unknown(9, "wrong"), MisspelledLength(35));
         AssertMarkedErrors("if x == null && wrong { return 1 }; x.Lenght", Unknown(17, "wrong"), MisspelledLength(39));
         AssertAfterTest("let l = x!!; l.Lenght", MisspelledLength(16));
@@ -292,7 +292,7 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("let n = y.HasValue ? y.Value : 0", NoHasValue(11, 9), NoValueNeeded(24));
         AssertMarkedErrors("if y.HasValue { } else { y.Value }", NoHasValue(6, 4), NoValue(28, 26));
         AssertMarkedErrors("if y.HasValue { if !y.HasValue { } }", NoHasValue(6, 4), Missing(23, "HasValue"));
-        AssertMarkedErrors("if y.HasValue { S(y) }", NoHasValue(6, 4), "SILK2007 @19: Argument for parameter 's' of 'S': cannot convert type 'Int' to 'String'\n@19: use a template to convert it, as in '\"${y}\"'");
+        AssertMarkedErrors("if y.HasValue { S(y) }", NoHasValue(6, 4), "SILK2007 @19: Argument for parameter 's' of 'S': cannot convert type 'Int' to 'String'\n@19: use a template to convert it");
     }
 
     /// <summary>

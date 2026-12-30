@@ -2604,7 +2604,7 @@ public sealed class CompilationTests
         {
             "errors/dotnet-references.silk",
             [
-                $"{Binder.ArgumentNeedsReference.Id} 8:23: Parameter 'result' of 'Int.TryParse' is passed by reference; write '&' before the argument",
+                $"{Binder.ArgumentNeedsReference.Id} 8:23: Parameter 'result' of 'Int.TryParse' is passed by reference; pass a variable with '&'",
                 $"{Binder.ArgumentIsNotAReference.Id} 9:11: Parameter 'value' of 'Print' is not passed by reference; remove '&'",
                 $"{Binder.ArgumentIsNotAReference.Id} 10:11: Parameter 'n' of 'Twice' is not passed by reference; remove '&'",
                 $"{Binder.ReferenceNeedsVariable.Id} 13:24: '&' needs a variable, and a property is not one",
@@ -3025,7 +3025,7 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedIdentifier.Id} 38:16: The name 'missing' does not exist in the current context",
                 $"{Binder.UnneededNullOperator.Id} 39:17: '?[' is not needed because a value of type 'String' is never null",
                 $"{Binder.UndefinedBinaryOperator.Id} 40:14: Operator '+=' cannot be applied to operands of type 'Int' and 'String'",
-                $"{Binder.IncrementOfSafeCall.Id} 41:13: '++' cannot be applied to a safe call; write 'a?.Level += 1'",
+                $"{Binder.IncrementOfSafeCall.Id} 41:13: '++' cannot be applied to a safe call; use '+= 1'",
                 $"{Binder.CannotChangeNullable.Id} 42:14: Cannot change 'c' in place because its type 'Counter?' is nullable; copy its value to a 'var' with '!!', change the copy and assign it back",
                 $"{Binder.UnneededNullOperator.Id} 43:17: '?.' is not needed because a value of type 'String' is never null",
                 $"{Binder.ReferenceNeedsVariable.Id} 44:24: '&' needs a variable, and a safe call is not one",
@@ -3037,7 +3037,7 @@ public sealed class CompilationTests
                 $"{Binder.CannotChangeNullable.Id} 55:5: Cannot change 'c' in place because its type 'Counter?' is nullable; copy its value to a 'var' with '!!', change the copy and assign it back",
                 $"{Binder.CannotChangeNullable.Id} 56:5: Cannot change 'box?.Item' in place because its type 'Counter?' is nullable; copy its value to a 'var' with '!!', change the copy and assign it back",
                 $"{Binder.CannotChangeNullable.Id} 57:5: Cannot change 'box?.Item' in place because its type 'Counter?' is nullable; copy its value to a 'var' with '!!', change the copy and assign it back",
-                $"{Binder.IncrementOfSafeCall.Id} 60:5: '--' cannot be applied to a safe call; write 'box?.Level -= 1'",
+                $"{Binder.IncrementOfSafeCall.Id} 60:5: '--' cannot be applied to a safe call; use '-= 1'",
                 $"{Binder.IncrementOfSafeCall.Id} 61:15: '++' cannot be applied to a safe call; check for null first",
                 $"{Binder.MemberOfNullable.Id} 65:7: Cannot use 'ToString' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
                 $"{Binder.MemberOfNullable.Id} 66:7: Cannot use 'Equals' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",

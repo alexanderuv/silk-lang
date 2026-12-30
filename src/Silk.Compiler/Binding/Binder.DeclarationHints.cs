@@ -22,44 +22,27 @@ internal sealed partial class Binder
     private readonly List<(PropertySymbol Used, PropertySymbol Initialized, Diagnostic Error)> _earlyUses = [];
 
     /// <summary>
-    /// Binds <paramref name="value"/>, or nothing, as what <paramref name="function"/>, which <see cref="FunctionSymbol.LacksReturnType"/>, returns. In an
-    /// override that has been reported for that, any value is right.
+    /// Binds <paramref name="value"/> as what <paramref name="function"/>, which <see cref="FunctionSymbol.LacksReturnType"/>, returns, and
+    /// adds a note to the error of that: which return type to add. There is none if a method that it overrides or implements returns nothing.
+    /// In an override that has been reported for the missing type, any value is right.
     /// </summary>
-    private BoundExpression? BindReturnWithoutType(BoundExpression? value, FunctionSymbol function)
+    private BoundExpression BindReturnWithoutType(BoundExpression value, FunctionSymbol function)
     {
         if (_checks.IsReportedWithoutReturnType(function))
-            return value?.Syntax is { } syntax ? new BoundErrorExpression(syntax) : value;
+            return new BoundErrorExpression(value.Syntax!);
 
         var count = _diagnostics.Count;
-        var converted = value is null ? null : BindConversion(value, function.ReturnType);
-        _body.RecordReturnWithoutType(value, _diagnostics.Count > count ? _diagnostics.Last() : null);
-        return converted;
-    }
-
-    /// <summary>
-    /// Adds a note to the first error about a value that <paramref name="function"/>, whose body is bound, returns without a return type: which
-    /// one to add. There is none if no type fits every <c>return</c>, or if a method that it overrides or implements returns nothing.
-    /// </summary>
-    private void NoteMissingReturnType(FunctionSymbol function)
-    {
-        var returns = _body.ReturnsWithoutType;
-        if (returns.FirstOrDefault(static returned => returned.Error is not null).Error is not { } error
-            || returns.Any(static returned => returned.Value is null || returned.Value.Type == TypeSymbol.Unit)
-            || function is { IsMarkedOverride: true } or { Implemented.Count: > 0 })
+        var converted = BindConversion(value, function.ReturnType);
+        if (_diagnostics.HasErrorsAfter(count)
+            && value.Type != TypeSymbol.Null
+            && function is { IsMarkedOverride: false, Implemented.Count: 0 }
+            && (function is not { Name: EntryPointName, EnclosingType: null } || value.Type == TypeSymbol.Int)
+            && FindInCode(_types, value.Type, _types.BodyScopeOf(function.EnclosingType)) is { } written)
         {
-            return;
+            _diagnostics.AddNoteToErrorAfter(count, new(function.GetDeclaration().Name.Span, $"'{function.DisplayName}' has no return type; add ': {written}'"));
         }
 
-        List<BoundExpression> values = [.. returns.Select(static returned => returned.Value!)];
-        var type = values.Select(static value => value.Type).Where(static type => type.HasValue && type != TypeSymbol.Null && type != TypeSymbol.Error)
-            .FirstOrDefault(type => values.TrueForAll(value => value.Type == TypeSymbol.Null || CanConvert(value, type)));
-        if (type is not null && values.Exists(static value => value.Type == TypeSymbol.Null))
-            type = MadeNullable(type);
-        if (type is null || function is { Name: EntryPointName, EnclosingType: null } && type != TypeSymbol.Int)
-            return;
-
-        if (FindInCode(_types, type, _types.BodyScopeOf(function.EnclosingType)) is { } written)
-            _diagnostics.AddNote(error, new(function.GetDeclaration().Name.Span, $"'{function.DisplayName}' has no return type; add ': {written}'"));
+        return converted;
     }
 
     /// <summary>
@@ -138,16 +121,4 @@ internal sealed partial class Binder
             return found is [var only] ? only : null;
         }
     }
-
-    /// <summary>
-    /// Gets the advice for <paramref name="overload"/>, which has the parameter types of <paramref name="previous"/>, as the end of the error:
-    /// an <c>init</c> block, if it is a constructor whose body can be one beside the primary constructor.
-    /// </summary>
-    private static string AdviceOnDuplicate(FunctionSymbol overload, FunctionSymbol previous)
-        => overload is ConstructorSymbol { Syntax: { Call: null, Body: var body } }
-            && previous is ConstructorSymbol { Syntax: null }
-            && overload.Parameters.Select(static parameter => parameter.Name).SequenceEqual(previous.Parameters.Select(static parameter => parameter.Name))
-            && !body.Contains(static node => node is ReturnExpression)
-                ? "; for code that always runs, write 'init { ... }'"
-                : "";
 }

@@ -98,9 +98,9 @@ internal sealed partial class Binder
         if (from.IsNumeric && to.IsNumeric && from != to)
         {
             // Where a cast throws for null, so does '!!'.
-            var access = value.Type is not NullableTypeSymbol ? "" : syntax.IsSafe || type is NullableTypeSymbol ? "?." : "!!.";
+            var access = syntax.IsSafe || type is NullableTypeSymbol ? "?." : "!!.";
             var advice = LiteralFits(value, to)
-                ? $"; use '{AppliedTo(WithoutParentheses(syntax.Expression), $"{access}{NumericConversion.NameFor(to)}()")}' to convert '{from.Name}' to '{to.Name}'"
+                ? $"; {HowToConvert(value, to, access)} to convert '{from.Name}' to '{to.Name}'"
                 : "";
             _diagnostics.Report(DiagnosticDescriptors.Binder.CastBetweenNumbers, operatorSpan, @operator, advice);
             return new BoundErrorExpression(syntax);

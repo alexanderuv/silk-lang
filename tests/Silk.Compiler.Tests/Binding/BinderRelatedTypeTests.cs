@@ -341,5 +341,5 @@ public sealed class BinderRelatedTypeTests
         """,
         "SILK2014 5:14: The type 'Missing' could not be found",
         "SILK2014 5:53: The type 'Gone' could not be found",
-        $"SILK2009 3:56: Cannot convert type 'Int' to 'String'\n3:56: use a template to convert it, as in '\"${{{call}}}\"'");
+        "SILK2009 3:56: Cannot convert type 'Int' to 'String'\n3:56: use a template to convert it");
 }

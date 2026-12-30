@@ -102,11 +102,7 @@ internal sealed partial class Binder
     {
         if (!IsTypeKeyword(syntax.Name))
             return "; write the type before the '.'";
-        if (syntax.Name != "init" || call is null)
-            return "";
-
-        var arguments = TextOf(TextSpan.FromBounds(syntax.Span.End, call.Span.End));
-        return $"; write the type instead{(arguments.Length <= MaxLengthInExample && !IsOnSeveralLines(call) ? $", as in 'C{arguments}'" : "")}";
+        return syntax.Name == "init" && call is not null ? "; write the type instead" : "";
     }
 
     /// <summary>

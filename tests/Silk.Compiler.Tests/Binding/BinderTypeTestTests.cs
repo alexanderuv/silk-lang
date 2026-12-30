@@ -108,12 +108,19 @@ public sealed class BinderTypeTestTests
         => Assert.Equal([$"Error SILK2275 {position}: A value of type '{from}' can never be a '{to}'"], Diagnose(test));
 
     [Theory]
-    [InlineData("n is Long", "ToLong()")]
-    [InlineData("o is Long", "?.ToLong()")]
-    public void TestOfANumberForAnotherOne_IsToldToConvert(string test, string conversion)
+    [InlineData("n is Long", "use 'ToLong()'")]
+    [InlineData("o is Long", "use '?.ToLong()'")]
+    [InlineData("n * n is Long", "put it in parentheses and use 'ToLong()'")]
+    public void TestOfANumberForAnotherOne_IsToldToConvert(string test, string advice)
         => AssertErrors(
             $"func F(n: Int, o: Int?) {{\n{test} }}\nfunc Main() {{ }}",
-            $"SILK2275 2:3: A value of type 'Int' can never be a 'Long'\n2:1: use '{conversion}' to convert it instead of testing it");
+            $"SILK2275 2:{test.IndexOf("is", StringComparison.Ordinal) + 1}: A value of type 'Int' can never be a 'Long'\n2:1: {advice} to convert it instead of testing it");
+
+    [Fact]
+    public void CastOfANegatedNumber_IsToldToConvertItInParentheses()
+        => AssertErrors(
+            "func F(n: Int) {\n-n as Long }\nfunc Main() { }",
+            "SILK2277 2:4: 'as' does not convert numbers; put it in parentheses and use 'ToLong()' to convert 'Int' to 'Long'");
 
     [Theory]
     [InlineData("dog is Animal", "3:5", "true")]
@@ -335,7 +342,7 @@ public sealed class BinderTypeTestTests
     [Fact]
     public void CastOfALiteral_IsNoLiteral()
         => Assert.Equal(
-            ["Error SILK2026 3:15: Cannot implicitly convert type 'Int' to 'Int8' because the conversion could lose data; use '(5 as Int).ToInt8()' to convert it"],
+            ["Error SILK2026 3:15: Cannot implicitly convert type 'Int' to 'Int8' because the conversion could lose data; use 'ToInt8()' to convert it"],
             Diagnose("let a: Int8 = 5 as Int"));
 
     [Fact]

@@ -591,7 +591,6 @@ internal sealed partial class Binder : IMemberCheckContext
             ? null
             : BindFunctionBodyStatements(declaration, declaration.Body, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out bodyType);
 
-        NoteMissingReturnType(symbol);
         return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults, ConstantsOf(defaults))
         {
             // The return type of one with an expression as its body may still be being inferred.
@@ -841,8 +840,6 @@ internal sealed partial class Binder : IMemberCheckContext
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, syntax.Span, function.DisplayName, function.ReturnType.Name);
             }
 
-            if (function.LacksReturnType)
-                BindReturnWithoutType(null, function);
             return new BoundReturnExpression(syntax, null);
         }
 
@@ -864,14 +861,12 @@ internal sealed partial class Binder : IMemberCheckContext
             : null;
 
         BoundExpression? boundInitializer = null;
-        BoundExpression? initialNumber = null;
         TypeSymbol type;
 
         if (syntax.Initializer is not null)
         {
             var use = declaredType is null ? ExpressionUse.Value : ExpressionUse.Expecting(declaredType);
             boundInitializer = BindExpression(syntax.Initializer, context, use);
-            initialNumber = isMutable && boundInitializer.Type.IsNumeric ? boundInitializer : null;
 
             if (declaredType is not null)
             {
@@ -910,9 +905,6 @@ internal sealed partial class Binder : IMemberCheckContext
         {
             NoteOnNull = !isMutable && declaredType is null && boundInitializer is not null ? NotesOnUnannotated(boundInitializer).FirstOrDefault() : null,
         };
-
-        if (initialNumber is not null)
-            _body.RecordInitialNumber(variable, initialNumber);
 
         if (!TryDeclareLocal(syntax.Name, variable, context))
         {
@@ -1234,8 +1226,7 @@ internal sealed partial class Binder : IMemberCheckContext
         }
         else if (whyNoCommonType is not null)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.OperandsRequireExplicitConversion, operatorSpan,
-                spelling, left.Type.Name, right.Type.Name, whyNoCommonType, AdviceOnOperands(syntax, left, right));
+            _diagnostics.Report(DiagnosticDescriptors.Binder.OperandsRequireExplicitConversion, operatorSpan, spelling, left.Type.Name, right.Type.Name, whyNoCommonType, AdviceOnOperands(syntax));
         }
         else
         {
@@ -1901,7 +1892,7 @@ internal sealed partial class Binder : IMemberCheckContext
         var name = namedBy.Parameters[parameter.Ordinal].Name;
         if (parameter.TakesVariable && argument.Type != TypeSymbol.Error)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentNeedsReference, argument.Syntax!.Span, name, namedBy.DisplayName, AdviceOnReference(syntax, parameter, context));
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentNeedsReference, argument.Syntax!.Span, name, namedBy.DisplayName);
             return new BoundErrorExpression(argument.Syntax);
         }
 

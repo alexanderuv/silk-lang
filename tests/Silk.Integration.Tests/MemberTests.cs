@@ -482,7 +482,7 @@ public sealed class MemberTests
     [InlineData("Traced().Narrow = 1.5", "SILK2026 2:19: Cannot implicitly convert type 'Double' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it")]
     [InlineData("Traced().Narrow = 256", "SILK2012 2:19: Integer literal '256' is out of range for type 'UInt8'")]
     [InlineData("Fields.Total = \"a\"", "SILK2009 2:16: Cannot convert type 'String' to 'Long'")]
-    [InlineData("Traced().Narrow += 1", "SILK2026 2:1: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; convert the result explicitly")]
+    [InlineData("Traced().Narrow += 1", "SILK2026 2:1: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use '=' and convert the result explicitly")]
     [InlineData("let b: Byte = Int.MaxValue", "SILK2026 2:15: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it")]
     [InlineData("Traced().Narrow = Constants.Int32", "SILK2026 2:19: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it")]
     [InlineData("DayOfWeek.Friday + 1", "SILK2020 2:18: Operator '+' cannot be applied to operands of type 'DayOfWeek' and 'Int'")]

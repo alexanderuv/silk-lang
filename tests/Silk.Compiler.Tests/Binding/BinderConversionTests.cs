@@ -211,9 +211,11 @@ public sealed class BinderConversionTests
     [InlineData("let c: Char = \"a\"", "SILK2009 1:32: Cannot convert type 'String' to 'Char'\n1:32: write 'a' with single quotes")]
     [InlineData("let c: Char = \"'\"", "SILK2009 1:32: Cannot convert type 'String' to 'Char'\n1:32: write '\\'' with single quotes")]
     [InlineData("let c: Char = \"\\\\\"", "SILK2009 1:32: Cannot convert type 'String' to 'Char'\n1:32: write '\\\\' with single quotes")]
-    [InlineData("let d: System.Decimal = 1.5", "SILK2009 1:42: Cannot convert type 'Double' to 'Decimal'\n1:42: use 'Decimal(1.5)' to convert it")]
+    [InlineData("let d: System.Decimal = 1.5", "SILK2009 1:42: Cannot convert type 'Double' to 'Decimal'\n1:42: use 'Decimal(...)' to convert it")]
+    [InlineData("let n: Int = 2 * 1.5", "SILK2026 1:31: Cannot implicitly convert type 'Double' to 'Int' because the conversion could lose data; put it in parentheses and use 'ToInt()' to convert it")]
+    [InlineData("let i = 5; let n: Int8 = -i", "SILK2026 1:43: Cannot implicitly convert type 'Int' to 'Int8' because the conversion could lose data; put it in parentheses and use 'ToInt8()' to convert it")]
     [InlineData("let n: Int? = a", "SILK2009 1:32: Cannot convert type 'Any' to 'Int?'\n1:32: use 'as Int?' to convert it")]
-    [InlineData("var n: Long = 0; Int.TryParse(\"1\", &n)", "SILK2094 1:54: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Long'\n1:54: declare 'n' as 'Int'")]
+    [InlineData("var n: Long = 0; Int.TryParse(\"1\", &n)", "SILK2094 1:54: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Long'")]
     public void ValueOfAnotherType_SaysHowToConvertIt(string statement, string error)
         => AssertErrors($"func F(a: Any) {{ {statement} }}\nfunc Main() {{ }}", error);
 

@@ -114,15 +114,11 @@ internal sealed partial class Binder
         if (operators is [] || operands.FindAll(static operand => WithoutParentheses(operand) is RangeExpression) is not [RangeExpression range])
             return false;
 
-        // The operands before the range belong to its lower bound, and those after it to its upper one.
         var index = operands.IndexOf(range);
-        var lower = TextOf(TextSpan.FromBounds(syntax.Span.Start, range.Start.Span.End));
-        var upper = TextOf(TextSpan.FromBounds(range.End.Span.Start, syntax.Span.End));
-        var bounds = $"{(index > 0 ? $"({lower})" : lower)}{(range.IsInclusive ? "..." : "..<")}{(index < operators.Count ? $"({upper})" : upper)}";
-        var (descriptor, reported) = index < operators.Count
-            ? (DiagnosticDescriptors.Binder.CoalescingAfterRange, operators[index])
-            : (DiagnosticDescriptors.Binder.CoalescingBeforeRange, operators[^1]);
-        _diagnostics.Report(descriptor, reported.Span, TextOf(range), bounds);
+        if (index < operators.Count)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CoalescingAfterRange, operators[index].Span);
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CoalescingBeforeRange, operators[^1].Span);
         return true;
     }
 
