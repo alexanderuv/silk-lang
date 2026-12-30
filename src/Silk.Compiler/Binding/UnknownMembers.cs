@@ -38,7 +38,7 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
     private List<(NamedType Type, string Name, TextSpan Span)>? _earlyUsesOnSuper = [];
 
     /// <summary>
-    /// Adds the member <paramref name="name"/> of <paramref name="type"/>, which has been reported, here or by the parser, so that the uses
+    /// Adds the member <paramref name="name"/> of <paramref name="type"/>, which has an error, found here or by the parser, so that the uses
     /// of the name report nothing more, and neither do the checks of the type and its subtypes (see <see cref="IsUnchecked"/>).
     /// </summary>
     public void Add(DeclaredTypeSymbol type, string name)

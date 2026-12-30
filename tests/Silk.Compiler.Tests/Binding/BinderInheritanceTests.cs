@@ -72,6 +72,28 @@ public sealed class BinderInheritanceTests
     }
 
     /// <summary>
+    /// An <c>open</c> member of a class that cannot be extended is not known, also where only the member that the class leaves out is
+    /// reported, so nothing is reported about its uses.
+    /// </summary>
+    [Theory]
+    [InlineData("class R : A() { open func G(n: Int) { } }", "R().G(\"\")")]
+    [InlineData("class R : A() { open let G: Int = 1 }", "let g: String = R().G")]
+    [InlineData("class R(open let G: Int) : A()", "let g: String = R(1).G")]
+    public void OpenMemberOfAClassThatLeavesOutAMember_IsNotKnown(string types, string use)
+        => AssertErrors(
+            $"{types}\nabstract class A {{ abstract func F() }}\nfunc Main() {{ {use} }}",
+            "SILK2198 1:7: 'R' does not implement 'A.F()'");
+
+    /// <summary>
+    /// A class that cannot be extended is no base class, so it is not compared with the visibility of the class that lists it.
+    /// </summary>
+    [Fact]
+    public void FinalClassThatIsLessVisible_IsReportedOnlyBecauseItCannotBeExtended()
+        => AssertErrors(
+            "class A\npublic class B : A()\nfunc Main() { }",
+            "SILK2186 2:18: Class 'A' is final and cannot be extended; declare it 'open' to allow subclasses");
+
+    /// <summary>
     /// A class below one that leaves out a member may leave it out as well, also where that one can be extended.
     /// </summary>
     [Fact]

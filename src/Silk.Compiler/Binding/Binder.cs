@@ -186,7 +186,7 @@ internal sealed partial class Binder : IMemberCheckContext
             _checks.CheckOverridesUnlikeInterfaces(type);
         }
 
-        ForgetErrorsOfClassesMeantToBeAbstract();
+        CheckFinalClasses();
         ForgetErrorsOfUndecidedMembers();
         _checks.InferOverridesOfWritten();
 

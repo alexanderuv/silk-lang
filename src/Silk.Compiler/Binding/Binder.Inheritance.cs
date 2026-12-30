@@ -18,8 +18,8 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The errors at the subclasses and the 'open' members of each class because it cannot be extended.
-    private readonly Dictionary<ClassSymbol, List<Diagnostic>> _errorsOfFinalClasses = [];
+    // The names of the 'open' members of each class that cannot be extended, with where their 'open' is.
+    private readonly Dictionary<ClassSymbol, List<(string Name, TextSpan Open)>> _openMembersOfFinalClasses = [];
 
     /// <summary>
     /// Reports what is wrong with the base classes and the interfaces of the types of the program, before any member is declared.
@@ -31,54 +31,52 @@ internal sealed partial class Binder
         foreach (var (type, listed) in _types.Cycles)
             _diagnostics.Report(DiagnosticDescriptors.Binder.BaseTypeCycle, listed.Span, type.Name);
 
-        foreach (var type in _types.InOrder.OfType<ClassSymbol>())
-        {
-            // To make a final class of a cycle 'open' would not help.
-            if (_types.ListedBaseClassOf(type) is { MayBeExtended: false } listed && !_types.IsOnCycleOfClasses(type))
-                ReportFinalClassExtended(type, listed);
-        }
-
         foreach (var type in _types.InOrder)
             CheckSupertypesAreVisible(type);
         foreach (var type in _types.InOrder)
             _checks.CheckRequiredDotNetMembers(type);
     }
 
-    private void ReportFinalClassExtended(ClassSymbol type, ClassSymbol listed)
-        => AddErrorOfFinalClass(listed, _diagnostics.Report(
-            DiagnosticDescriptors.Binder.FinalClassExtended, _types.WhereListed(type, listed).Span, NamedTypeOf(listed).Name, ModifierAdvice.InsteadOnClass(listed, ModifierKind.Open)));
-
-    private void AddErrorOfFinalClass(ClassSymbol type, Diagnostic error)
-    {
-        if (!_errorsOfFinalClasses.TryGetValue(type, out var errors))
-            _errorsOfFinalClasses.Add(type, errors = []);
-        errors.Add(error);
-    }
-
     /// <summary>
-    /// Takes back that a class cannot be extended, at its subclasses and at its <c>open</c> members, if it leaves out a member:
-    /// it may be meant to be <c>abstract</c>. So may each class below it, which has not been checked for what it leaves out. A
-    /// class that is marked <c>final</c> is not meant to be <c>abstract</c>.
+    /// Reports the subclasses and the <c>open</c> members of classes that cannot be extended. Those of a class that
+    /// <see cref="MayBeMeantToBeAbstract"/> are not reported, which is known only once the members of all types are checked.
     /// </summary>
-    private void ForgetErrorsOfClassesMeantToBeAbstract()
+    private void CheckFinalClasses()
     {
-        HashSet<ClassSymbol> found = [.. _checks.ClassesThatLeaveOutMembers];
-        Queue<ClassSymbol> pending = new(found);
-        HashSet<Diagnostic> forgotten = [];
-        while (pending.TryDequeue(out var type))
+        foreach (var type in _types.InOrder.OfType<ClassSymbol>())
         {
-            if (type.IsMarkedFinal)
-                continue;
-
-            forgotten.UnionWith(_errorsOfFinalClasses.GetValueOrDefault(type, []));
-            foreach (var subclass in _types.InOrder.OfType<ClassSymbol>())
+            // To make a final class of a cycle 'open' would not help.
+            if (_types.ListedBaseClassOf(type) is { MayBeExtended: false } listed && !_types.IsOnCycleOfClasses(type) && !MayBeMeantToBeAbstract(listed))
             {
-                if (_types.ListedBaseClassOf(subclass) == type && found.Add(subclass))
-                    pending.Enqueue(subclass);
+                _diagnostics.Report(
+                    DiagnosticDescriptors.Binder.FinalClassExtended, _types.WhereListed(type, listed).Span, NamedTypeOf(listed).Name, ModifierAdvice.InsteadOnClass(listed, ModifierKind.Open));
             }
         }
 
-        _programDiagnostics.Remove(forgotten);
+        foreach (var (type, members) in _openMembersOfFinalClasses.Where(entry => !MayBeMeantToBeAbstract(entry.Key)))
+        {
+            var advice = type.IsMarkedFinal ? $"'open'{ModifierAdvice.InsteadOnClass(type, ModifierKind.Open)}" : "'open' or 'abstract'";
+            foreach (var (name, open) in members)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.OpenMemberOfFinalClass, open, name, type.Name, advice);
+        }
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> may be meant to be <c>abstract</c>: it leaves out a member, or a class above it does and
+    /// may be meant to be, so that <paramref name="type"/> has not been checked for what it leaves out. A class that is marked
+    /// <c>final</c> is not meant to be <c>abstract</c>.
+    /// </summary>
+    private bool MayBeMeantToBeAbstract(ClassSymbol type)
+    {
+        // The classes above it can be a cycle.
+        HashSet<ClassSymbol> seen = [];
+        for (var current = type; current is { IsMarkedFinal: false } && seen.Add(current); current = _types.ListedBaseClassOf(current))
+        {
+            if (_checks.ClassesThatLeaveOutMembers.Contains(current))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
