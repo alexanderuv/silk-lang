@@ -12,7 +12,7 @@ using static Silk.Compiler.Binding.WrittenNames;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The errors about using a member that a type has only through an interface, or that several interfaces have.
+/// The errors about using a member that a type has only through an interface, that several interfaces have, or that changes a copy.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -37,12 +37,46 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Checks that <paramref name="member"/>, used at <paramref name="name"/>, loses no change if it is a default interface member and
+    /// <paramref name="receiver"/> is a struct. It would run on a copy, so it must not call a <c>mutating</c> member.
+    /// </summary>
+    private bool CheckDefaultOnStruct(MemberSymbol member, BoundExpression? receiver, TextSpan name, BindingContext context)
+    {
+        if (receiver?.Type is not NamedTypeSymbol { IsValueType: true } type || member.ContainingType is not { IsInterface: true } named)
+            return true;
+
+        // On 'super' the member itself runs, because a struct sees every interface that it lists. An abstract one is no default,
+        // which is reported where its accessors or the method are checked.
+        var isOnSuper = receiver is BoundSelfExpression { SuperType: not null };
+        if (isOnSuper && member.IsAbstract)
+            return true;
+
+        var throughInterface = _running.FindDefaultOn(type, member);
+        if ((isOnSuper ? named : throughInterface?.Declaring) is not { } declaring || _running.FindChangeFrom(type, declaring) is not { } mutating)
+            return true;
+
+        // For a default that 'super' reaches, a call through the interface may run a member of the struct or of another interface.
+        var isSameThroughInterface = throughInterface?.Declaring == declaring;
+        var names = new TypeNames([named, type]);
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.DefaultChangesCopy,
+            name,
+            NotesAt(mutating.DeclaredAt, names.Of(type), mutating.Name),
+            names.Of(named),
+            member.Name,
+            names.Of(type),
+            mutating.Name,
+            isSameThroughInterface ? AdviceToUseThrough([named], receiver, changesStruct: true, context) : "");
+        return false;
+    }
+
+    /// <summary>
     /// Gets whether the use of <paramref name="member"/> at <paramref name="span"/> in <paramref name="context"/>, on a value of
     /// <paramref name="type"/>, may change the value if that is a struct.
     /// </summary>
     private bool ChangesStruct(NamedTypeSymbol type, MemberOfInterface member, TextSpan span, BindingContext context) => member switch
     {
-        { DefaultIn: { } declaring } => FindChangeFrom(type, declaring) is not null,
+        { DefaultIn: { } declaring } => _running.FindChangeFrom(type, declaring) is not null,
         { Implementation: ValueMemberSymbol { SetMethod.IsMutating: true } implementation } => ChangesProperty(implementation, span, context.Use),
         _ => member.Implementation is FunctionSymbol { IsMutating: true },
     };
