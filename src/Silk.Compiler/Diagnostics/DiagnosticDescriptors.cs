@@ -1607,12 +1607,6 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' cannot be made nullable",
             severity: DiagnosticSeverity.Error);
 
-        public static readonly DiagnosticDescriptor SafeCallNeedsValue = new(
-            id: "SILK2357",
-            title: "Safe call without a value",
-            messageFormat: "'{0}' needs a value on its left, but '{1}' is a {2}",
-            severity: DiagnosticSeverity.Error);
-
         public static readonly DiagnosticDescriptor EqualsWithoutHashCode = new(
             id: "SILK2358",
             title: "Equals overridden without GetHashCode",

@@ -24,7 +24,7 @@ namespace Silk.Compiler.Tests.Design;
 /// </remarks>
 public sealed class BinderDesignTests
 {
-    private const int PlacesThatRemoveErrors = 2;
+    private const int PlacesThatRemoveErrors = 1;
     private const int PlacesThatSwapCollectedErrors = 0;
     private const int PlacesThatAskForMetadata = 139;
     private const int FieldsOfBinder = 27;
