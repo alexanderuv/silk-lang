@@ -368,7 +368,10 @@ internal static class OperatorTable
             or BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual
             or BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals;
 
-    private static bool IsIncrement(UnaryOperatorKind kind)
+    /// <summary>
+    /// Gets whether <paramref name="kind"/> is <c>++</c> or <c>--</c>, before or after its operand.
+    /// </summary>
+    public static bool IsIncrement(UnaryOperatorKind kind)
         => kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement
             or UnaryOperatorKind.PrefixDecrement or UnaryOperatorKind.PostfixDecrement;
 

@@ -23,13 +23,6 @@ internal sealed partial class Binder
 {
     private BoundStatement BindAssignmentStatement(AssignmentStatement syntax, BindingContext context)
     {
-        var statement = BindAssignment(syntax, context);
-        RecordChange(syntax, syntax.Target, context);
-        return statement;
-    }
-
-    private BoundStatement BindAssignment(AssignmentStatement syntax, BindingContext context)
-    {
         var assignment = AssignmentOperatorTable.ByKind[syntax.Kind];
         var target = BindAssignmentTarget(syntax.Target, SpanOf(syntax.OperatorTokens), context, isRead: assignment.Compound is not null);
         var valueContext = AfterTarget(syntax.Target, context);

@@ -12,16 +12,12 @@ internal sealed class SmartCasts
     /// <summary>
     /// Where nothing has been tested.
     /// </summary>
-    public static readonly SmartCasts None = new(ImmutableDictionary<StableValue, ImmutableArray<ProvedType>>.Empty, [], ImmutableDictionary<ChangeableValue, UnusedTests>.Empty, literalsAgainst: 0);
+    public static readonly SmartCasts None = new(ImmutableDictionary<StableValue, ImmutableArray<ProvedType>>.Empty, [], literalsAgainst: 0);
 
     private readonly ImmutableDictionary<StableValue, ImmutableArray<ProvedType>> _types;
 
-    private SmartCasts(
-        ImmutableDictionary<StableValue, ImmutableArray<ProvedType>> types,
-        ImmutableHashSet<string> unknownNames,
-        ImmutableDictionary<ChangeableValue, UnusedTests> unusedTests,
-        int literalsAgainst)
-        => (_types, UnknownNames, UnusedTests, LiteralsAgainst) = (types, unknownNames, unusedTests, literalsAgainst);
+    private SmartCasts(ImmutableDictionary<StableValue, ImmutableArray<ProvedType>> types, ImmutableHashSet<string> unknownNames, int literalsAgainst)
+        => (_types, UnknownNames, LiteralsAgainst) = (types, unknownNames, literalsAgainst);
 
     /// <summary>
     /// Gets the values about which something is proved.
@@ -32,11 +28,6 @@ internal sealed class SmartCasts
     /// Gets the names of values that code with an error may have tested, so that their types are not known.
     /// </summary>
     public ImmutableHashSet<string> UnknownNames { get; }
-
-    /// <summary>
-    /// Gets the tests of values to which smart casts do not apply. They prove nothing, but an error can say so.
-    /// </summary>
-    public ImmutableDictionary<ChangeableValue, UnusedTests> UnusedTests { get; }
 
     /// <summary>
     /// Gets how many <c>true</c> and <c>false</c> on the way here would need the other value: the program never gets here if there is one.
@@ -55,7 +46,7 @@ internal sealed class SmartCasts
     /// is proved for it if there are no others.
     /// </summary>
     public SmartCasts With(StableValue value, ImmutableArray<ProvedType> types)
-        => new(types.Length > 1 ? _types.SetItem(value, types) : _types.Remove(value), UnknownNames, UnusedTests, LiteralsAgainst);
+        => new(types.Length > 1 ? _types.SetItem(value, types) : _types.Remove(value), UnknownNames, LiteralsAgainst);
 
     /// <summary>
     /// Returns these smart casts without what is proved for <paramref name="value"/>.
@@ -66,24 +57,12 @@ internal sealed class SmartCasts
     /// Returns these smart casts with <paramref name="names"/> among the <see cref="UnknownNames"/>.
     /// </summary>
     public SmartCasts WithUnknown(IEnumerable<string> names)
-        => UnknownNames.Union(names) is var all && all == UnknownNames ? this : new(_types, all, UnusedTests, LiteralsAgainst);
-
-    /// <summary>
-    /// Returns these smart casts with <paramref name="test"/> of <paramref name="value"/>, which is declared with <paramref name="declared"/>.
-    /// </summary>
-    public SmartCasts With(ChangeableValue value, TypeSymbol declared, UnusedTest test)
-        => WithUnusedTests(UnusedTests.SetItem(value, (UnusedTests.GetValueOrDefault(value) ?? new(declared, [])).With(test)));
-
-    /// <summary>
-    /// Returns these smart casts with <paramref name="tests"/> as the <see cref="UnusedTests"/>.
-    /// </summary>
-    public SmartCasts WithUnusedTests(ImmutableDictionary<ChangeableValue, UnusedTests> tests)
-        => tests == UnusedTests ? this : new(_types, UnknownNames, tests, LiteralsAgainst);
+        => UnknownNames.Union(names) is var all && all == UnknownNames ? this : new(_types, all, LiteralsAgainst);
 
     /// <summary>
     /// Returns these smart casts with <paramref name="count"/> as the <see cref="LiteralsAgainst"/>.
     /// </summary>
-    public SmartCasts WithLiteralsAgainst(int count) => count == LiteralsAgainst ? this : new(_types, UnknownNames, UnusedTests, count);
+    public SmartCasts WithLiteralsAgainst(int count) => count == LiteralsAgainst ? this : new(_types, UnknownNames, count);
 }
 
 /// <summary>

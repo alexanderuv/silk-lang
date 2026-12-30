@@ -61,11 +61,7 @@ internal sealed partial class Binder
                 _body.End();
                 var value = meaning is null or NamedType or NamespaceMeaning ? null : ReadMemberAfterDot(member, meaning, context);
                 RecordEnd(member, meaning is null ? TypeSymbol.Error : value?.Type ?? TypeSymbol.Unit, context);
-                if (value is null)
-                    return meaning;
-
-                RecordRead(member, value, context);
-                return AsMeaning(value);
+                return value is null ? meaning : AsMeaning(value);
 
             case SuperExpression super:
                 return AsMeaning(BindSuperExpression(super, context, isMemberUsed: true));
@@ -170,7 +166,6 @@ internal sealed partial class Binder
     {
         var value = BindName(syntax, context);
         RecordUnknown(syntax, value.Type, context);
-        RecordRead(syntax, value, context);
         return AsMeaning(value);
     }
 

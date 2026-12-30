@@ -91,19 +91,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets what <see cref="Then"/> does for <paramref name="end"/>, one of those of the left operand, and the right operand
-    /// <paramref name="code"/>, which ends in <paramref name="next"/> and was bound after all of them: tests of what it changes say nothing.
-    /// </summary>
-    private PathEnd ThenOperand(PathEnd end, SyntaxNode code, PathEnd next, BindingContext context)
-        => Then(end with { SmartCasts = WithoutTestsOfChangedIn(code, end.SmartCasts, onlyUnbound: false) }, next, context);
-
-    /// <summary>
     /// Gets how <paramref name="syntax"/>, an operator with an error bound in <paramref name="context"/>, ends. Hardly any but an
     /// equality takes null, so what may be null is meant to be tested first.
     /// </summary>
     private PathEnd EndOfRejected(BinaryExpression syntax, BindingContext context)
         => IsEquality(syntax.Operator.Kind) || syntax.Operator.Kind is BinaryOperatorKind.And or BinaryOperatorKind.Or ? EndOfParts(syntax, context)
-            : ThenOperand(EndsOf(syntax.Left, context).WhenPresent, syntax.Right, EndsOf(syntax.Right, After(syntax.Left, context)).WhenPresent, context);
+            : Then(EndsOf(syntax.Left, context).WhenPresent, EndsOf(syntax.Right, After(syntax.Left, context)).WhenPresent, context);
 
     /// <summary>
     /// Gets how <paramref name="syntax"/>, an expression or a branch bound in <paramref name="context"/>, ends for each value that it
@@ -246,7 +239,7 @@ internal sealed partial class Binder
         if (type == TypeSymbol.Error)
         {
             var names = NamesAssertedIn(syntax, context).ToList();
-            ends = ends.Select(end => end with { SmartCasts = WithoutTestsOfChangedIn(syntax, end.SmartCasts.WithUnknown(names)) });
+            ends = ends.Select(end => end with { SmartCasts = end.SmartCasts.WithUnknown(names) });
 
             // It may call a function that never returns. In a trial, a member of the expected type is an error only because that type is
             // not known.
@@ -254,8 +247,6 @@ internal sealed partial class Binder
                 ends = MayLeave(syntax, ends, context);
         }
 
-        if (syntax is UnaryExpression increment && IsIncrement(increment))
-            ends = ends.Select(end => end with { SmartCasts = WithoutTestsOfChanged(increment.Operand, end.SmartCasts) });
         if (isAssertion || type == TypeSymbol.Error || ends.Differ || ends.End.Kind != PathEndKind.Continues || ends.End.SmartCasts != context.SmartCasts)
             RecordEnds(syntax, ends, context);
     }
@@ -333,7 +324,7 @@ internal sealed partial class Binder
         }
 
         var present = ofLeft.WhenPresent;
-        if (left is SettledValue { Expression: { Type: NullableTypeSymbol } value } && FindTested(syntax, syntax.Left, value, After(present, context)) is { } tested)
+        if (left is SettledValue { Expression: { Type: NullableTypeSymbol } value } && FindTested(syntax.Left, value, After(present, context)) is { } tested)
             present = present with { SmartCasts = Proved(tested, value.Type.NonNullable, isTested: false) };
         RecordEnds(syntax, new(Join(present, other.End), other.WhenNull, Join(present, other.WhenPresent)), context);
 
@@ -376,13 +367,13 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets how the code begins that runs after <paramref name="end"/> and after each jump of <paramref name="kind"/> in
     /// <paramref name="loop"/>, one in <paramref name="context"/>. If nothing leads there, or only what a literal rules out, code with an
-    /// error in the loop may have been meant to, and no <see cref="UnusedTest"/> holds.
+    /// error in the loop may have been meant to.
     /// </summary>
     private PathEnd WithJumps(PathEnd end, JumpKind kind, LoopTarget loop, BindingContext context)
     {
         end = _body.EndsOfJumps(loop, kind).Aggregate(end, Join);
         return end.Kind == PathEndKind.Leaves || end.SmartCasts.LiteralsAgainst > context.SmartCasts.LiteralsAgainst
-            ? _body.EndsOfJumps(loop, JumpKind.Unknown).Aggregate(end, (joined, jump) => Join(joined, jump with { SmartCasts = jump.SmartCasts.WithUnusedTests(SmartCasts.None.UnusedTests) }))
+            ? _body.EndsOfJumps(loop, JumpKind.Unknown).Aggregate(end, Join)
             : end;
     }
 

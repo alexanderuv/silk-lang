@@ -50,7 +50,7 @@ internal sealed partial class Binder
     {
         tested = WithoutParentheses(tested);
         var end = EndsOf(tested, context).WhenPresent;
-        if (FindTested(tested, tested, value, After(end, context)) is { } found)
+        if (FindTested(tested, value, After(end, context)) is { } found)
             end = end with { SmartCasts = Proved(found, value.Type.NonNullable, isTested: false) };
         return After(end, context) with { AssumedPresent = tested };
     }

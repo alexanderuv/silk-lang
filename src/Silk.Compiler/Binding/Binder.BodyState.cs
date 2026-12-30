@@ -2,7 +2,6 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
-using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -47,9 +46,6 @@ internal sealed partial class Binder
         // The arguments that a call proves something for, until it is recorded how the call ends.
         private readonly UndoLog.Map<SyntaxNode, List<TestedArgument>> _testedArguments = new(facts);
 
-        // The values read where a test holds to which smart casts do not apply.
-        private readonly UndoLog.Map<SyntaxNode, (BoundExpression Read, BindingContext Context)> _testedReads = new(facts);
-
         private readonly UndoLog.Sequence<BoundExpression> _unknownReads = new(facts);
 
         // The '||' whose right operand runs where another one, which is its left operand or a part of that, is false.
@@ -73,15 +69,6 @@ internal sealed partial class Binder
         private readonly Dictionary<VariableSymbol, BoundExpression> _nullableReceivers = [];
 
         private readonly Dictionary<VariableSymbol, BoundExpression> _initialNumbers = [];
-
-        // The rest only saves work, and stays too, since it is the same whoever found it. First, what each read that was looked at reads, so
-        // that the parts of a long one are not looked at again, and the names of the parts of these values, so that an assignment to any other
-        // name is known to change none of them.
-        private readonly Dictionary<BoundExpression, (ChangeableValue Value, string? Reason)?> _changeableValues = new(ReferenceEqualityComparer.Instance);
-        private readonly HashSet<string> _namesOfChangeable = [];
-
-        // The changes of variables and members in the code that was searched for them last.
-        private (TextSpan Code, Dictionary<string, List<int>> Positions) _foundChanges = (default, []);
 
         private int _provedTypes = ProvedType.TestedOnOnePath;
 
@@ -109,11 +96,6 @@ internal sealed partial class Binder
         /// Gets the reads bound so far of values whose types are not known, each with the declared type.
         /// </summary>
         public IReadOnlyList<BoundExpression> UnknownReads => _unknownReads.Values;
-
-        /// <summary>
-        /// Gets whether any read is recorded with <see cref="RecordTestedRead"/>.
-        /// </summary>
-        public bool HasTestedReads => _testedReads.Count > 0;
 
         /// <summary>
         /// Gets what a function without a return type returns, with the error of a value, or <see langword="null"/> for a <c>return</c> alone.
@@ -183,7 +165,6 @@ internal sealed partial class Binder
             _valueEnds.Remove(syntax);
             _outcomes.Remove(syntax);
             _testedArguments.Remove(syntax);
-            _testedReads.Remove(syntax);
 
             // Only an error can make other code a possible jump, and that is recorded for the innermost loop. A jump without a valid target
             // is recorded for all loops, but it is one in every binding.
@@ -249,16 +230,6 @@ internal sealed partial class Binder
             _testedArguments.Remove(call);
             return arguments;
         }
-
-        /// <summary>
-        /// Gets the value read by <paramref name="syntax"/> where a test holds, or <see langword="null"/> if none is recorded.
-        /// </summary>
-        public (BoundExpression Read, BindingContext Context)? FindTestedRead(SyntaxNode syntax) => _testedReads.TryGetValue(syntax, out var tested) ? tested : null;
-
-        /// <summary>
-        /// Records that <paramref name="syntax"/> was bound to <paramref name="read"/> in <paramref name="context"/>, where a test holds.
-        /// </summary>
-        public void RecordTestedRead(Expression syntax, BoundExpression read, BindingContext context) => _testedReads.Set(syntax, (read, context));
 
         /// <summary>
         /// Records that the type of the value that <paramref name="read"/> reads is not known.
@@ -330,14 +301,7 @@ internal sealed partial class Binder
         }
 
         /// <summary>
-        /// Records that <paramref name="present"/>, the local for the receiver of a safe call, stands for <paramref name="receiver"/> in
-        /// <see cref="FindSubject"/>.
-        /// </summary>
-        public void RecordPresentSubject(VariableSymbol present, BoundExpression receiver) => _subjects[present] = receiver;
-
-        /// <summary>
-        /// Gets what <paramref name="variable"/> holds if it is the local for the subject of a <c>when</c>, or for the receiver of a safe call
-        /// that was looked at, or <see langword="null"/>.
+        /// Gets what <paramref name="variable"/> holds if it is the local for the subject of a <c>when</c>, or <see langword="null"/>.
         /// </summary>
         public BoundExpression? FindSubject(VariableSymbol variable) => _subjects.GetValueOrDefault(variable);
 
@@ -394,48 +358,6 @@ internal sealed partial class Binder
         /// Gets the place among those of a value of a type that is proved now: each is higher than those before it.
         /// </summary>
         public int NextOrder() => ++_provedTypes;
-
-        /// <summary>
-        /// Gets the value that <paramref name="read"/> reads and why smart casts do not apply to it, which <paramref name="find"/> finds if
-        /// the read has not been looked at.
-        /// </summary>
-        public (ChangeableValue Value, string? Reason)? ChangeableValueOf(BoundExpression read, Func<(ChangeableValue, string?)?> find)
-        {
-            if (_changeableValues.TryGetValue(read, out var known))
-                return known;
-
-            var found = find();
-            _changeableValues.Add(read, found);
-            if (found is var (value, _))
-                _namesOfChangeable.UnionWith(value.Names);
-            return found;
-        }
-
-        /// <summary>
-        /// Gets whether a part of a value from <see cref="ChangeableValueOf"/> has a name that <paramref name="isChanged"/> accepts.
-        /// </summary>
-        public bool HasChangeable(Func<string, bool> isChanged) => _namesOfChangeable.Any(isChanged);
-
-        /// <summary>
-        /// Searches <paramref name="code"/> with <paramref name="find"/> for changes of variables and members, unless it is in the code that was
-        /// searched last. The loops and the parts of a <c>try</c> in that then need no search of their own.
-        /// </summary>
-        public void SearchForChanges(SyntaxNode code, Func<SyntaxNode, Dictionary<string, List<int>>> find)
-        {
-            var span = code.Span;
-            if (_foundChanges.Code.Start > span.Start || _foundChanges.Code.End < span.End)
-                _foundChanges = (span, find(code));
-        }
-
-        /// <summary>
-        /// Gets where <paramref name="code"/>, or code around it, changes variables and members, by their names, as <paramref name="find"/>
-        /// finds it.
-        /// </summary>
-        public IReadOnlyDictionary<string, List<int>> ChangesAround(SyntaxNode code, Func<SyntaxNode, Dictionary<string, List<int>>> find)
-        {
-            SearchForChanges(code, find);
-            return _foundChanges.Positions;
-        }
 
         private Trial<T> Run<T>(Func<T> bind, bool mayReport = false)
         {
