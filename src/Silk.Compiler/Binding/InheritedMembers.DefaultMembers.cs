@@ -315,14 +315,9 @@ internal sealed partial class InheritedMembers
 
     /// <summary>
     /// Gets the one of <paramref name="methods"/> that a call which gives every argument means, if they are members of
-    /// extended interfaces that one member can implement together, or <see langword="null"/> if they are not. On <c>super</c>,
-    /// as <paramref name="isSuper"/> says, a call means none of several with a body.
+    /// extended interfaces that one member can implement together, or <see langword="null"/> if they are not.
     /// </summary>
-    public FunctionSymbol? FindOneForAll(ImmutableArray<FunctionSymbol> methods, bool isSuper)
-        => AreOfSeveralInterfaces(methods)
-            && !(isSuper && methods.Any(static method => !method.IsAbstract))
-                ? comparison.FindMostSpecific(methods)
-                : null;
+    public FunctionSymbol? FindOneForAll(ImmutableArray<FunctionSymbol> methods) => AreOfSeveralInterfaces(methods) ? comparison.FindMostSpecific(methods) : null;
 
     /// <summary>
     /// Gets whether <paramref name="methods"/> are declarations of one method in interfaces, or of one indexer. The static

@@ -31,6 +31,11 @@ internal sealed record Candidate(FunctionSymbol Function)
     /// </summary>
     public FunctionSymbol? InheritedDefaults { get; init; }
 
+    /// <summary>
+    /// Gets whether it is called on <c>super</c> and stands for a default, whose body then runs.
+    /// </summary>
+    public bool IsDefaultOnSuper { get; init; }
+
     /// <summary>Gets whether it is a .NET member that another one hides, so that a call means it only where that one doesn't fit.</summary>
     public bool IsHidden => Function is MetadataFunction { Hiders.IsEmpty: false };
 }

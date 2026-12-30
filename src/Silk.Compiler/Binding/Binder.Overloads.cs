@@ -337,10 +337,8 @@ internal sealed partial class Binder
         // The applicable candidates of the innermost level that has any.
         List<Fit>? InnermostApplicable(Predicate<Fit> accepts)
         {
-            var applicableByLevel = fittingByLevel.Select(fits => fits.FindAll(fit => accepts(fit) && FittingHider(fit) is null));
-            if (candidates.IsSuper)
-                applicableByLevel = WithoutAbstractBesideDefault([.. applicableByLevel]);
-            return applicableByLevel
+            List<List<Fit>> applicableByLevel = [.. fittingByLevel.Select(fits => fits.FindAll(fit => accepts(fit) && FittingHider(fit) is null))];
+            return WithoutAbstractBesideDefault(applicableByLevel)
                 .Select(WithoutExtended)
                 .FirstOrDefault(static applicable => applicable.Count > 0);
         }
@@ -352,9 +350,9 @@ internal sealed partial class Binder
         if (innermostApplicable is { } applicable)
         {
             // That a 'T?' is closer than a supertype of 'T' decides only a call that is ambiguous without it.
-            var chosen = ChooseMostSpecific(applicable, arguments, candidates);
+            var chosen = ChooseMostSpecific(applicable, arguments);
             if (chosen is OverloadResolution.Ambiguous)
-                chosen = ChooseMostSpecific(applicable, arguments, candidates, comparesUnderlyingTypes: true);
+                chosen = ChooseMostSpecific(applicable, arguments, comparesUnderlyingTypes: true);
 
             // No valid argument with these markers fits any of the candidates, so none makes the call ambiguous between them.
             var followsFromErrors = ignoresMarkers && chosen is OverloadResolution.Ambiguous;
@@ -490,18 +488,14 @@ internal sealed partial class Binder
         => candidate.SharesDeclarations && _comparison.FindMostSpecific(candidate.Declarations) is null ? [candidate.Function] : candidate.Declarations;
 
     /// <summary>
-    /// Gets the candidates on <c>super</c> that accept the arguments, by level, without the abstract methods of interfaces if
-    /// a default is among them at any level. On <c>super&lt;T&gt;</c>, the methods that the interface <c>T</c>
-    /// declares are at another level than those that it inherits.
+    /// Gets the candidates that accept the arguments, by level, without the abstract methods of interfaces if a default on <c>super</c> is
+    /// among them at any level. On <c>super&lt;T&gt;</c>, the methods that the interface <c>T</c> declares are at another level than those
+    /// that it inherits.
     /// </summary>
     private static IEnumerable<List<Fit>> WithoutAbstractBesideDefault(List<List<Fit>> applicableByLevel)
-    {
-        return applicableByLevel.Exists(level => level.Exists(fit => IsOfInterface(fit, isAbstract: false)))
-            ? applicableByLevel.Select(level => level.FindAll(fit => !IsOfInterface(fit, isAbstract: true)))
+        => applicableByLevel.Exists(static level => level.Exists(static fit => fit.Candidate.IsDefaultOnSuper))
+            ? applicableByLevel.Select(static level => level.FindAll(static fit => fit.Candidate.InterfaceMethods is not [{ IsAbstract: true }, ..]))
             : applicableByLevel;
-
-        static bool IsOfInterface(Fit fit, bool isAbstract) => fit.Candidate.InterfaceMethods is [var first, ..] && first.IsAbstract == isAbstract;
-    }
 
     /// <summary>
     /// Gets <paramref name="applicable"/>, the candidates of one level that accept the arguments, without the interface methods beside one
@@ -550,8 +544,7 @@ internal sealed partial class Binder
     /// Chooses among <paramref name="applicable"/>, the candidates of one level that accept the arguments. If
     /// <paramref name="comparesUnderlyingTypes"/>, a <c>T?</c> also counts as more specific than a supertype of <c>T</c>.
     /// </summary>
-    private OverloadResolution ChooseMostSpecific(
-        List<Fit> applicable, IReadOnlyList<CallArgument> arguments, Candidates candidates, bool comparesUnderlyingTypes = false)
+    private OverloadResolution ChooseMostSpecific(List<Fit> applicable, IReadOnlyList<CallArgument> arguments, bool comparesUnderlyingTypes = false)
     {
         // The candidates no other is more specific than. Only one of these can be the one the call refers to.
         var unbeaten = applicable.FindAll(fit => !applicable.Exists(other => IsCloser(other, fit)));
@@ -586,8 +579,8 @@ internal sealed partial class Binder
         // Declarations of one method are separate candidates where the type of none fits all the others. The names can leave
         // some whose types do fit, unless those of one put the arguments in other places than those of another.
         if (!best[0].FillsFromADefault
-            && best.TrueForAll(fit => fit.HasSamePlacesAs(best[0]))
-            && _inherited.FindOneForAll([.. best.Select(static fit => fit.Function)], candidates.IsSuper) is { } one)
+            && best.TrueForAll(fit => fit.HasSamePlacesAs(best[0]) && !fit.Candidate.IsDefaultOnSuper)
+            && _inherited.FindOneForAll([.. best.Select(static fit => fit.Function)]) is { } one)
         {
             return new OverloadResolution.Chosen(best.Find(fit => fit.Function == one), AcceptsArguments: true);
         }
@@ -950,7 +943,7 @@ internal sealed partial class Binder
             // Overloads share a name, but .NET ones that are inherited have different types.
             _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, name, CandidateNotes(between, name), candidates.Functions.First().DisplayName, between.Length);
         }
-        else if (candidates is { IsSuper: true, CalledOn: { } type })
+        else if (candidates.CalledOn is { IsSuper: true } type)
         {
             _diagnostics.Add(AmbiguousSuperError(type, between[0].Name, between, name, UseSite.Of(type, isStatic: false, scope)));
         }
@@ -1029,9 +1022,6 @@ internal sealed partial class Binder
         /// candidate fits is then not reported either.
         /// </summary>
         public bool MayMissConstructors { get; init; }
-
-        /// <summary>Gets whether they are the methods that a call on <c>super</c> can mean.</summary>
-        public bool IsSuper { get; init; }
 
         /// <summary>
         /// Gets the type that a call is made on, or that the code around a call by name alone is in. It is <see langword="null"/> for any other
