@@ -214,15 +214,7 @@ internal sealed partial class Binder : IMemberCheckContext
 
         _checks.ReportOverridesOfNothing();
         _declarations.ReportSetterClashes();
-        foreach (var (property, path) in StructCycles.Find([.. _types.InOrder.OfType<StructSymbol>()]))
-        {
-            var names = new TypeNames(path);
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.StructContainsItself,
-                property.NameSpan,
-                names.Of(path[0]),
-                string.Join(" -> ", path.Select(names.Of)));
-        }
+        StructCycles.Report(_types, _programDiagnostics);
 
         // Pass 3: Bind the constructors, the accessors and the function bodies, in declaration order.
         // A body or an initializer may already have been bound to infer its type for an earlier use.

@@ -1,20 +1,29 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Finds the structs that contain themselves, directly or through other structs, which .NET cannot
-/// lay out.
+/// Finds and reports the structs that contain themselves, directly or through other structs, which .NET cannot lay out.
 /// </summary>
-/// <remarks>
-/// Structs that contain each other form a strongly connected component of the graph whose edges are
-/// the properties, so a property is on a cycle if both of its ends are in one component. Only the
-/// paths of the errors are not linear: each property on a cycle names the structs of the whole cycle.
-/// </remarks>
 internal static class StructCycles
 {
+    /// <summary>Reports each property that makes a struct of the program contain itself.</summary>
+    public static void Report(ProgramTypes types, DiagnosticBag diagnostics)
+    {
+        foreach (var (property, path) in Find([.. types.InOrder.OfType<StructSymbol>()]))
+        {
+            var names = new TypeNames(path);
+            diagnostics.Report(
+                DiagnosticDescriptors.Binder.StructContainsItself,
+                property.NameSpan,
+                names.Of(path[0]),
+                string.Join(" -> ", path.Select(names.Of)));
+        }
+    }
+
     /// <summary>
     /// Finds the properties of <paramref name="structs"/> that make the struct that declares them
     /// contain itself, in source order. Each has the shortest path through it from that struct back
@@ -25,6 +34,7 @@ internal static class StructCycles
     public static IEnumerable<(PropertySymbol Property, IReadOnlyList<StructSymbol> Path)> Find(
         IReadOnlyList<StructSymbol> structs, Action<StructSymbol>? onVisit = null)
     {
+        // A property is on a cycle if the structs at both its ends are in one component.
         var components = StronglyConnectedComponents<StructSymbol>.Find(
             structs, static type => PartsOf(type).Select(static property => property.Type.NonNullable).OfType<StructSymbol>(), onVisit);
 
