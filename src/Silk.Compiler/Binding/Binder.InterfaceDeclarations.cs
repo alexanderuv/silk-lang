@@ -76,7 +76,7 @@ internal sealed partial class Binder
         if (BindExplicitInterface(explicitInterface, declaration.Name, declaration.Modifiers, "An extension function", type) is not { } target)
             return;
 
-        CheckModifiers(declaration.Modifiers, ModifierTarget.Method, type, declaration.Name, target.Name);
+        CheckModifiers(declaration.Modifiers, DeclarationKind.Method, type, declaration.Name, target.Name);
         foreach (var constraint in declaration.Constraints)
             ReportUnsupported(constraint.Span, "A constraint on a method");
 
