@@ -179,7 +179,7 @@ internal sealed partial class Binder
         }
 
         // It would be an error without null too.
-        return [.. NotesOnNull(left, right).Select(static note => note with { IsAboutNull = false }), new(operatorSpan, $"{why}; {AdviceOnOperands(syntax, left.Value, right.Value)}")];
+        return [.. NotesOnNull(PrecedenceIn(syntax, kind), left, right).Select(static note => note with { IsAboutNull = false }), new(operatorSpan, $"{why}; {AdviceOnOperands(syntax, left.Value, right.Value)}")];
     }
 
     /// <summary>

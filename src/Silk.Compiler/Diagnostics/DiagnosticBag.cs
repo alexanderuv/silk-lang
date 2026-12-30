@@ -73,8 +73,6 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     internal void AddRangeExcept(DiagnosticBag other, IReadOnlySet<Diagnostic> excluded)
         => _diagnostics.AddRange(other._diagnostics.Where(diagnostic => !excluded.Contains(diagnostic)));
 
-    internal void Remove(IReadOnlySet<Diagnostic> removed) => _diagnostics.RemoveAll(removed.Contains);
-
     /// <summary>Removes every diagnostic after the first <paramref name="count"/>.</summary>
     internal void Truncate(int count) => _diagnostics.RemoveRange(count, _diagnostics.Count - count);
 

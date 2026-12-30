@@ -24,10 +24,6 @@ public sealed class Diagnostic
     /// <summary>Creates this diagnostic with a note after its other ones.</summary>
     internal Diagnostic With(DiagnosticNote note) => new(Descriptor, Span, Notes.Add(note), _messageArgs) { IsMarkedAboutNull = IsMarkedAboutNull };
 
-    /// <summary>Creates this diagnostic with another argument in its message.</summary>
-    internal Diagnostic WithArgument(int index, object value)
-        => new(Descriptor, Span, Notes, [.. _messageArgs[..index], value, .. _messageArgs[(index + 1)..]]) { IsMarkedAboutNull = IsMarkedAboutNull };
-
     /// <summary>Gets whether this is an error that there would not be if a value were not null.</summary>
     internal bool IsAboutNull => IsMarkedAboutNull || Notes.Any(static note => note.IsAboutNull);
 

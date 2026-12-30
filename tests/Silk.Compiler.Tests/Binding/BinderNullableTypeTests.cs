@@ -206,7 +206,7 @@ public sealed class BinderNullableTypeTests
     [InlineData("wrong ? null : null", "SILK2001 8:15: The name 'wrong' does not exist in the current context")]
     [InlineData("(if wrong { null } else { null })", "SILK2001 8:19: The name 'wrong' does not exist in the current context")]
     [InlineData("(when { wrong -> null; else -> null })", "SILK2001 8:23: The name 'wrong' does not exist in the current context")]
-    [InlineData("S() ? null : null", "SILK2029 8:15: A condition must be of type 'Bool', not 'String?'\n8:15: compare it with 'null', as in 'S() != null'")]
+    [InlineData("S() ? null : null", "SILK2029 8:15: A condition must be of type 'Bool', not 'String?'\n8:15: compare it with 'null'")]
     [InlineData("C() ? T(\"a\") : null", "SILK2016 8:21: An expression of type 'Unit' does not produce a value")]
     [InlineData("let x = if C() { null }", "SILK2033 8:23: 'if' must have an 'else' branch when its value is used")]
     public void DiscardedNullInAnotherError_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
@@ -243,7 +243,7 @@ public sealed class BinderNullableTypeTests
     [Theory]
     [InlineData("Square(null).Tag.ToString()", "SILK2351 8:32: Cannot use 'ToString' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy\n8:15: 'Tag' is declared with 'var'")]
     [InlineData("S() + \"a\"", "SILK2020 8:19: Operator '+' cannot be applied to operands of type 'String?' and 'String'\n8:15: 'String?' may be null; use '??' in parentheses, '!!' or copy it into a 'let' local and check the copy")]
-    [InlineData("if S() { }", "SILK2029 8:18: A condition must be of type 'Bool', not 'String?'\n8:18: compare it with 'null', as in 'S() != null'")]
+    [InlineData("if S() { }", "SILK2029 8:18: A condition must be of type 'Bool', not 'String?'\n8:18: compare it with 'null'")]
     public void NullableValue_HasNoMembersOrOperators(string statement, string error) => AssertErrorsIn(statement, error);
 
     /// <summary>

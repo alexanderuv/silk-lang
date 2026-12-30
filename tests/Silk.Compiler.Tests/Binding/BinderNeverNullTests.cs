@@ -77,26 +77,6 @@ public sealed class BinderNeverNullTests
     public void Operator_AfterARejectedTest_IsNoWarning(string right)
         => AssertReports($"let b = any as Bool?; let r = b && {right}", "SILK2029 4:31: A condition must be of type 'Bool', not 'Bool?'");
 
-    /// <summary>
-    /// Without the operator, a variable that gets a value that may be null later would have the wrong type.
-    /// </summary>
-    [Theory]
-    [InlineData("var x = s?.Length; x = null", 10, "?.", false)]
-    [InlineData("var x = s?[0]; x = maybe?[0]", 10, "?[", false)]
-    [InlineData("var x = (s ?? maybe); if c { x = maybe }", 12, "??", false)]
-    [InlineData("var x = c ? s?.Length : 3; x = null", 14, "?.", false)]
-    [InlineData("var x = try { s?.Length } catch { 3 }; x = null", 16, "?.", false)]
-    [InlineData("var x = if c { s?.Length } else { null }; x = null", 17, "?.", true)]
-    [InlineData("var x = c ? s?.Length : maybe?.Length; x = null", 14, "?.", true)]
-    [InlineData("var x = s?.Length; x = 3", 10, "?.", true)]
-    [InlineData("var x: Int? = s?.Length; x = null", 16, "?.", true)]
-    public void OperatorForALaterNull_IsNotCalledUnneeded(string statements, int column, string @operator, bool isUnneeded)
-    {
-        AssertReports(statements, isUnneeded ? NotNeeded(column, @operator, "String")
-            : NotNeeded(column, @operator, "String").Replace("is not needed", "only makes the type nullable", StringComparison.Ordinal));
-        AssertReports("var x = s ?? \"b\"; x = null", NotNeeded(11, "??", "String"), "SILK2353 4:23: 'null' cannot be converted to 'String'; only a nullable type can hold it");
-    }
-
     [Theory]
     [InlineData("let x = s == null", 9, "false", "String")]
     [InlineData("let x = null != 5", 9, "true", "Int")]

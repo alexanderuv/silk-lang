@@ -32,7 +32,10 @@ public sealed partial class BinderNullNoteTableTests
 
     // These errors need no note, because their messages have the advice.
     private static readonly DiagnosticDescriptor[] SayWhatToWrite =
-        [DiagnosticDescriptors.Binder.ExplicitConversionRequired, DiagnosticDescriptors.Binder.NullToNonNullable, DiagnosticDescriptors.Binder.MemberOfNullable, DiagnosticDescriptors.Binder.SubscriptOfNullable];
+        [
+            DiagnosticDescriptors.Binder.ExplicitConversionRequired, DiagnosticDescriptors.Binder.NullToNonNullable, DiagnosticDescriptors.Binder.MemberOfNullable,
+            DiagnosticDescriptors.Binder.SubscriptOfNullable, DiagnosticDescriptors.Binder.CoalescingAfterRange, DiagnosticDescriptors.Binder.CoalescingBeforeRange,
+        ];
 
     private const string Value = "let t = {0}";
     private const string Condition = "if {0} {{ }}";
@@ -165,16 +168,8 @@ public sealed partial class BinderNullNoteTableTests
             if (MayBeNull().Match(note) is { Success: true, Groups: var mayBeNull })
             {
                 var fallback = Array.Find(Types, type => type.Type == mayBeNull["type"].Value).Name;
-                foreach (var suggested in (string[])[mayBeNull["default"].Value, mayBeNull["present"].Value])
-                {
-                    yield return With(suggested switch
-                    {
-                        "'??'" => $"{value} ?? {fallback}",
-                        "'??' in parentheses" => $"({value} ?? {fallback})",
-                        "'!!'" => $"{value}!!",
-                        _ => suggested.Trim('\''),
-                    });
-                }
+                yield return With(mayBeNull["parentheses"].Success ? $"({value} ?? {fallback})" : $"{value} ?? {fallback}");
+                yield return With($"{value}!!");
 
                 // Only a name can be checked before the statement.
                 if (IsInBody && mayBeNull["check"].Success && Array.Exists(Operands, operand => operand == value))
@@ -182,12 +177,9 @@ public sealed partial class BinderNullNoteTableTests
                 if (IsInBody && mayBeNull["copy"].Success)
                     yield return Then($"let copy = {value}; {Regex.Replace(Statement, $@"\b{Regex.Escape(value)}\b", "copy")}");
             }
-            else if (Comparison().Match(note) is { Success: true, Groups: var comparison })
+            else if (note == "compare it with 'null'")
             {
-                // An example with '==' for the operand of a '!' says what both mean.
-                if (start > 0 && Statement[start - 1] == '!')
-                    (start, length) = (start - 1, length + 1);
-                yield return With(comparison["example"].Value);
+                yield return With($"(({value}) != null)");
             }
             else if (Reason().IsMatch(note))
             {
@@ -203,9 +195,9 @@ public sealed partial class BinderNullNoteTableTests
             }
             else
             {
-                var target = Target().Match(note);
-                Assert.True(target.Success, $"{Path}: {note}");
-                yield return Then(Change().Replace(Statement, target.Groups["example"] is { Success: true, Value: var example } ? example : "v = v!! ${operator} ${value}"));
+                Assert.True(Target().IsMatch(note), $"{Path}: {note}");
+                yield return Then(Change().Replace(Statement, static change
+                    => change.Groups["operator"] is { Success: true, Value: var @operator } ? $"v = v!! {@operator} {change.Groups["value"].Value}" : $"v = v!! {change.Value[0]} 1"));
             }
 
             Attempt With(string replaced) => Then(Statement[..start] + replaced + Statement[(start + length)..]);
@@ -213,16 +205,13 @@ public sealed partial class BinderNullNoteTableTests
             Attempt Then(string statement) => this with { Statement = statement, Path = $"{Path} -> {statement}" };
         }
 
-        [GeneratedRegex(@"^'(?<type>\w+)\?' may be null; use (?!'=')(?<default>'.*?'( in parentheses)?)(, (?<present>'.*?') or ((?<check>check for null first)|(?<copy>copy it into a 'let' local and check the copy)))$")]
+        [GeneratedRegex(@"^'(?<type>\w+)\?' may be null; use '\?\?'(?<parentheses> in parentheses)?, '!!' or ((?<check>check for null first)|(?<copy>copy it into a 'let' local and check the copy))$")]
         private static partial Regex MayBeNull();
 
         [GeneratedRegex(@"(?<=; )(v (?<operator>\S)= (?<value>\S+)|\+\+v|--v)")]
         private static partial Regex Change();
 
-        [GeneratedRegex(@"^compare it with 'null', as in '(?<example>.*)'$")]
-        private static partial Regex Comparison();
-
-        [GeneratedRegex(@"^'\w+\?' may be null; use '=' with '\?\?' or '!!' instead(, as in '(?<example>.*)')?$")]
+        [GeneratedRegex(@"^'\w+\?' may be null; use '=' with '\?\?' or '!!' instead$")]
         private static partial Regex Target();
 
         [GeneratedRegex(@"^'\w+' is declared with 'var'$")]

@@ -39,7 +39,7 @@ public sealed class BinderOverloadTests
     [InlineData("G(p)")]
     [InlineData("F(&k, 1)")]
     [InlineData("F(n, s.Length)", "4:3 Int?")]
-    [InlineData("F(-n, m)", "4:7 Int?")]
+    [InlineData("F(-n, m)", "4:4 Int?", "4:7 Int?")]
     [InlineData("F(missing, true)")]
     [InlineData("D(.Monday, n)", "4:12 Int?")]
     [InlineData("D((.Monday), n)", "4:14 Int?")]
@@ -60,10 +60,10 @@ public sealed class BinderOverloadTests
             func Main() { }
             """);
 
-        const string Advice = " may be null; use '??', '!!' or check for null first";
+        const string Advice = "' may be null; ";
         Assert.Equal(notes, diagnostics.SelectMany(static diagnostic => diagnostic.Notes)
-            .Where(static note => note.Message.EndsWith(Advice, StringComparison.Ordinal))
-            .Select(note => $"{LineAndColumn(text, note.Span).Line}:{LineAndColumn(text, note.Span).Column} {note.Message[1..^(Advice.Length + 1)]}"));
+            .Where(static note => note.Message.Contains(Advice, StringComparison.Ordinal))
+            .Select(note => $"{LineAndColumn(text, note.Span).Line}:{LineAndColumn(text, note.Span).Column} {note.Message[1..note.Message.IndexOf(Advice, StringComparison.Ordinal)]}"));
         Assert.Contains(diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
     }
 

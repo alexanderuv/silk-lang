@@ -1,4 +1,3 @@
-using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
@@ -15,16 +14,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The errors about a use of something that does not exist, or that is static but used on a value.
-    private static readonly FrozenSet<DiagnosticDescriptor> ErrorsOfMissing =
-    [
-        DiagnosticDescriptors.Binder.UndefinedFunction,
-        DiagnosticDescriptors.Binder.UnknownMember,
-        DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue,
-        DiagnosticDescriptors.Binder.MemberIsStatic,
-        DiagnosticDescriptors.Binder.StaticMemberOfHidingValue,
-    ];
-
     /// <summary>
     /// Gets the context of code that runs only where <paramref name="condition"/>, bound in <paramref name="context"/>, was
     /// <paramref name="outcome"/>.
@@ -190,35 +179,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds <paramref name="syntax"/>, a name or a member, only to know its type, and reports nothing.
-    /// </summary>
-    private BoundExpression BindNameQuietly(Expression syntax, BindingContext context)
-        => _body.Try(() => BindExpression(syntax, context)).Value;
-
-    /// <summary>
-    /// Gets whether an error after the first <paramref name="count"/> diagnostics says that what <paramref name="use"/>, a call or a
-    /// member, names does not exist, or that it is static but used on a value.
-    /// </summary>
-    private bool IsReportedAsMissing(Expression use, int count)
-    {
-        var name = (use is CallExpression { Callee: var callee } ? callee : use) switch
-        {
-            IdentifierExpression identifier => identifier.Identifier.Span,
-            MemberExpression member => member.MemberName.Span,
-            _ => default,
-        };
-        return _diagnostics.Skip(count).Any(diagnostic => diagnostic.Span == name && ErrorsOfMissing.Contains(diagnostic.Descriptor));
-    }
-
-    /// <summary>
     /// Records that <paramref name="syntax"/>, an <c>x.HasValue</c> or <c>x.Equals(null)</c> of <paramref name="receiver"/>, to which
     /// <paramref name="tested"/> is bound in <paramref name="context"/>, proves what <c>x != null</c> does, or <c>x == null</c> if it
     /// <paramref name="isTestForNull"/>. It is meant as that, and a note at its error, the first after <paramref name="count"/> diagnostics, says so.
     /// </summary>
     private void RecordMistakenTest(int count, Expression syntax, Expression tested, BoundExpression receiver, bool isTestForNull, BindingContext context)
     {
-        foreach (var note in NotesOnNullTest(tested, isTestForNull))
-            _diagnostics.AddNoteToErrorAfter(count, note);
+        _diagnostics.AddNoteToErrorAfter(count, NoteOnNullTest(WithoutParentheses(tested)));
 
         var ends = EndsOf(tested, context);
         var present = receiver.Type.NonNullable;

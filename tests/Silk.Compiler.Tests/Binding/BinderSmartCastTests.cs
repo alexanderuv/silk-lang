@@ -578,7 +578,7 @@ public sealed class BinderSmartCastTests
     [InlineData("let x = (n ?? n + 1) ?? 1", 17)]
     [InlineData("let x = (n ?? s?.Length ?? return) ?? n + 1", 41)]
     public void CoalesceWithoutAJump_ProvesNothing(string statements, int column)
-        => AssertErrorsIn(statements, $"SILK2020 7:{column}: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'\n7:{column - 2}: 'Int?' may be null; use '(n ?? 0)', 'n!!' or check for null first");
+        => AssertErrorsIn(statements, $"SILK2020 7:{column}: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'\n7:{column - 2}: 'Int?' may be null; use '??' in parentheses, '!!' or check for null first");
 
     /// <summary>
     /// It is not known what a branch with an error in its exit does, so a variable that it may prove something about causes no
@@ -688,14 +688,14 @@ public sealed class BinderSmartCastTests
         AssertErrorsIn("if named is Hidden? { named.Side }", MayBeNull(29, "Side", "Hidden?"));
         AssertErrorsIn("if named is Hidden? { named.Tag }", "SILK2084 7:29: 'Named.Tag' is a method and must be called");
         AssertErrorsIn("if (n as Any?) is Int { n + 1 }",
-            "SILK2020 7:27: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'\n7:25: 'Int?' may be null; use '(n ?? 0)', 'n!!' or check for null first");
+            "SILK2020 7:27: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'\n7:25: 'Int?' may be null; use '??' in parentheses, '!!' or check for null first");
     }
 
     [Fact]
     public void HiddenVariable_IsAnotherOne()
     {
         AssertErrorsIn("if s != null { if c { let s: String? = null; s.Length }; s.Length }", MayBeNull(48, "Length", "String?"));
-        AssertErrorsIn("if s != null { let s: Int? = 1; if s != null { s + 1 }; s.HasValue }", "SILK2065 7:59: The type 'Int' has no member named 'HasValue'" + "\n7:57: compare it with 'null', as in 's != null'");
+        AssertErrorsIn("if s != null { let s: Int? = 1; if s != null { s + 1 }; s.HasValue }", "SILK2065 7:59: The type 'Int' has no member named 'HasValue'" + "\n7:57: compare it with 'null'");
     }
 
     /// <summary>

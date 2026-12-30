@@ -91,59 +91,6 @@ public sealed class BinderNullableValueTests
     }
 
     /// <summary>
-    /// An operand of an operator that binds tighter than <c>??</c> needs parentheses. The note shows them for a name or a short chain of
-    /// names, with a value of its type for null, but not zero for a divisor.
-    /// </summary>
-    [Theory]
-    [InlineData("n + 1", 1, "Int?", "n", "0")]
-    [InlineData("1 - n", 5, "Int?", "n", "0")]
-    [InlineData("n / 2", 1, "Int?", "n", "0")]
-    [InlineData("-(n)", 3, "Int?", "n", "0")]
-    [InlineData("!w.B == true", 2, "Bool?", "w.B", "false")]
-    [InlineData("\"a\" + 1 + (1.5 * w.D)", 18, "Double?", "w.D", "0")]
-    [InlineData("s + \"a\"", 1, "String?", "s", "\"\"")]
-    [InlineData("1 < -n", 6, "Int?", "n", "0")]
-    [InlineData("n + 1 ?? 2", 1, "Int?", "n", "0")]
-    [InlineData("Takes(n + 1)", 7, "Int?", "n", "0")]
-    [InlineData("Takes(1 + w.Next?.N)", 11, "Int?", "w.Next?.N", "0")]
-    [InlineData("for i in 0...n { }", 14, "Int?", "n", "0")]
-    [InlineData("for i: Long in n...5 { }", 16, "Int?", "n", "0")]
-    [InlineData("when 1 { in 0..<n -> { }; else -> { } }", 17, "Int?", "n", "0")]
-    [InlineData("1 + w.Next!!.Next!!.N", 5, "Int?")]
-    [InlineData("1 + w.Next?.Next?.N", 5, "Int?")]
-    [InlineData("-w.I()", 2, "Int?")]
-    [InlineData("1 / n", 5, "Int?")]
-    [InlineData("5 % (n)", 6, "Int?")]
-    [InlineData("1 / -n", 6, "Int?")]
-    [InlineData("5 % (+(-n))", 9, "Int?")]
-    [InlineData("-n / 2", 2, "Int?", "n", "0")]
-    [InlineData("n < 1", 1, "Int?", null, null, "'??'")]
-    [InlineData("1 + 1 < n", 9, "Int?", null, null, "'??'")]
-    [InlineData("w.B && true", 1, "Bool?", null, null, "'??'")]
-    [InlineData("Takes(n)", 7, "Int?", null, null, "'??'")]
-    [InlineData("let x: Int = (n)", 15, "Int?", null, null, "'??'")]
-    [InlineData("var x = 1; x += n", 17, "Int?", null, null, "'??'")]
-    // At a branch or a right operand, a '??' needs no parentheses.
-    [InlineData("1 + (n ?? n)", 11, "Int?", null, null, "'??'")]
-    [InlineData("1 + (true ? n : 1)", 13, "Int?", null, null, "'??'")]
-    [InlineData("-(if true { 1 } else { n })", 24, "Int?", null, null, "'??'")]
-    [InlineData("1 + (true ? w.Next?.N : 1)", 13, "Int?", null, null, "'??'")]
-    [InlineData("1 + (s != null ? n : s == null ? 1 : 2)", 18, "Int?", null, null, "'??'")]
-    [InlineData("Takes(when { true -> 1; else -> ((n)) })", 35, "Int?", null, null, "'??'")]
-    [InlineData("let x: String = s ?? (true ? n : 1)", 30, "Int?", null, null, "'??'")]
-    [InlineData("1.5 + (true ? n : 1.5)", 15, "Int?", null, null, "'??'")]
-    public void NoteOnAnOperand_ShowsTheParenthesesItNeeds(string statement, int column, string type, string? value = null, string? other = null, string coalesced = "'??' in parentheses")
-    {
-        const string Program = "class W(let N: Int?, let B: Bool?, let D: Double?, let Next: W?) { func I(): Int? = N }\nfunc Takes(n: Int) { }\nfunc F(n: Int?, s: String?, w: W) {\n";
-        var advice = value is null ? $"{coalesced}, '!!'" : $"'({value} ?? {other})', '{value}!!'";
-        var (_, diagnostics, text) = Analyze($"{Program}{statement}\n}}\nfunc Main() {{ }}");
-        var note = Assert.Single(Assert.Single(diagnostics).Notes);
-
-        Assert.Equal((4, column), text.GetLineAndColumn(note.Span.Start));
-        Assert.StartsWith($"'{type}' may be null; use {advice} or ", note.Message, StringComparison.Ordinal);
-    }
-
-    /// <summary>
     /// The notes of a conditional or a <c>??</c> are at each value that it may give and that may be null, with the reason why a check of the
     /// value itself does not help. No operator helps at a literal <c>null</c>, so its note asks for another value.
     /// </summary>
@@ -156,7 +103,7 @@ public sealed class BinderNullableValueTests
     [InlineData("-(null as Int?)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "3 literal")]
     [InlineData("-(c ? p?.N : 5)", "SILK2021 5:1: Operator '-' cannot be applied to an operand of type 'Int?'", "7 copy")]
     [InlineData("(p.X != null ? p.X : \"\")?.Length", "SILK2065 5:27: The type 'Any' has no member named 'Length'")]
-    [InlineData("if (c ? n : 1) { }", "SILK2029 5:4: A condition must be of type 'Bool', not 'Int?'", "5 compare it with 'null', as in '(c ? n : 1) != null'")]
+    [InlineData("if (c ? n : 1) { }", "SILK2029 5:4: A condition must be of type 'Bool', not 'Int?'", "5 compare it with 'null'")]
     public void NotesOnAConditional_AreAtItsBranches(string statement, string error, params string[] notes)
     {
         var (_, diagnostics, text) = Analyze($"class P(var A: Int?, var X: Any?, let N: Int)\nfunc F(p: P, n: Int?, c: Bool) {{\n// The statement is in line 5.\n\n{statement}\n}}\nfunc Main() {{ }}");
@@ -167,33 +114,21 @@ public sealed class BinderNullableValueTests
 
         static string Kind(string message) => message switch
         {
-            "'Int?' may be null; use '??', '!!' or check for null first" => "null",
-            "'Int?' may be null; use '??', '!!' or copy it into a 'let' local and check the copy" => "copy",
+            "'Int?' may be null; use '??' in parentheses, '!!' or check for null first" => "null",
+            "'Int?' may be null; use '??' in parentheses, '!!' or copy it into a 'let' local and check the copy" => "copy",
             "'A' is declared with 'var'" => "reason",
             "'null' makes the type 'Int?'; write a value here instead" => "literal",
             _ => message,
         };
     }
 
-    /// <summary>
-    /// The argument of a <c>GetValueOrDefault</c> that is no literal has no note, because binding it would leave traces.
-    /// </summary>
-    [Fact]
-    public void DefaultThatIsNoLiteral_IsNotBound()
-        => AssertErrors(
-            "func F(n: Int?, m: Int?) { n.GetValueOrDefault(m!!); n.GetValueOrDefault(Foo()); let k = m ?? 2 }\nfunc Foo() = 1 + nope\nfunc Main() { }",
-            "SILK2065 1:30: The type 'Int' has no member named 'GetValueOrDefault'",
-            "SILK2065 1:56: The type 'Int' has no member named 'GetValueOrDefault'",
-            "SILK2001 2:18: The name 'nope' does not exist in the current context");
-
     [Theory]
     [InlineData("-B()", "SILK2021 7:15: Operator '-' cannot be applied to an operand of type 'Bool?'")]
-    [InlineData("N().GetValueOrDefault()", "SILK2065 7:19: The type 'Int' has no member named 'GetValueOrDefault'\n7:15: use 'N() ?? 0'")]
-    [InlineData("N().GetValueOrDefault(3) + 1", "SILK2065 7:19: The type 'Int' has no member named 'GetValueOrDefault'\n7:15: use '(N() ?? 3)'")]
+    [InlineData("N().GetValueOrDefault()", "SILK2065 7:19: The type 'Int' has no member named 'GetValueOrDefault'\n7:15: use '??' instead")]
     [InlineData("N() + true", "SILK2020 7:19: Operator '+' cannot be applied to operands of type 'Int?' and 'Bool'")]
-    [InlineData("if N() { }", "SILK2029 7:18: A condition must be of type 'Bool', not 'Int?'\n7:18: compare it with 'null', as in 'N() != null'")]
+    [InlineData("if N() { }", "SILK2029 7:18: A condition must be of type 'Bool', not 'Int?'\n7:18: compare it with 'null'")]
     [InlineData("for i in 0...B() { }", "SILK2037 7:28: The bounds of a range must be integers, not 'Bool?'")]
-    [InlineData("N().Value", "SILK2065 7:19: The type 'Int' has no member named 'Value'\n7:15: use '!!' to get the value, as in 'N()!!'")]
+    [InlineData("N().Value", "SILK2065 7:19: The type 'Int' has no member named 'Value'\n7:15: use '!!' to get the value")]
     [InlineData("var n: Int? = 1; Int.TryParse(\"1\", &n)", "SILK2094 7:51: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Int?'")]
     public void OtherUse_IsOneError(string statement, string error) => AssertErrorsIn(statement, error);
 

@@ -30,7 +30,7 @@ internal sealed partial class Binder
         {
             var (needed, actual) = TypeNames.Of(TypeSymbol.Bool, condition.Type);
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConditionMustBeBool, syntax.Span,
-                [.. NotesOnNull(condition, actual, TypeSymbol.Bool), .. NotesOnNullTest(condition, isTestForNull: false)], needed, actual);
+                [.. NotesOnNull(condition, actual, TypeSymbol.Bool), .. NotesOnNullTest(condition)], needed, actual);
         });
     }
 
