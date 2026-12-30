@@ -11,13 +11,7 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
-    /// <summary>
-    /// Parses an expression using the Pratt parsing algorithm.
-    /// </summary>
-    /// <remarks>
-    /// An error abandons the expression: it is returned as an error expression holding
-    /// the tokens consumed up to the error.
-    /// </remarks>
+    /// <summary>Parses an expression on its own. One with an error is returned as an error expression.</summary>
     public Expression ParseExpression(int minPrecedence = 0)
     {
         var (start, nesting) = (_tokens.Position, _nesting);
@@ -34,8 +28,7 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Core Pratt parser loop: a prefix form, then each infix form from the infix
-    /// operator table that binds tighter than <paramref name="minPrecedence"/>.
+    /// Parses a prefix form, then each infix form that binds tighter than <paramref name="minPrecedence"/>.
     /// </summary>
     private Expression ParseExpressionCore(int minPrecedence, in ExpressionContext ctx)
     {
@@ -56,8 +49,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses an expression that a body may follow: the condition of if/while/for/when, or
-    /// the delegate of a base type. A top-level '{' is the construct's body, not a trailing lambda.
+    /// Parses an expression that a body may follow, such as a condition. A <c>{</c> after it starts the body and not a
+    /// trailing lambda.
     /// </summary>
     private Expression ParseConditionExpression()
     {
@@ -65,39 +58,28 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// The infix operator table's entry at the current token, or <see langword="null"/> when
-    /// there is none or the token starts a line that does not continue the one before it.
-    /// The entry may be one that ends the expression: an assignment operator or <c>-&gt;</c>.
+    /// Gets the operator that continues the expression, or one that ends it, such as <c>=</c>. Outside brackets, an
+    /// operator at the start of a line does neither, except for those of <see cref="IsAtLineContinuation"/>.
     /// </summary>
-    /// <remarks>
-    /// Line continuation is asymmetric: an operator at the end of a line
-    /// continues the expression onto the next, but one at the start of a line does not,
-    /// so <c>a</c> then <c>+ b</c> on the next line are two statements. The rule is
-    /// suppressed inside <c>(</c> and <c>[</c> so multi-line argument lists work. A
-    /// <c>.</c>, <c>?.</c>, <c>??</c> or lone <c>?</c> continues the expression from the start
-    /// of a line too (<see cref="IsAtLineContinuation"/>), as the <c>:</c> of a ternary does,
-    /// unless a <c>.</c> starts the next entry of a <c>when</c> (<see cref="IsAtEntryWithLeadingDot"/>).
-    /// </remarks>
     private InfixOperator? NextInfixOperator(in ExpressionContext ctx)
         => CurrentIsSoftTerminator(ctx) && (!IsAtLineContinuation() || IsAtEntryWithLeadingDot())
             ? null
             : MatchInfixOperator();
 
     /// <summary>
-    /// Whether the current token, at the start of a line, continues the expression before
-    /// it: a <c>.</c>, <c>?.</c> or <c>??</c>, or a lone <c>?</c>, which starts the branches of a
-    /// ternary. The <c>.</c> of a range operator continues nothing.
+    /// Whether the token continues the expression even at the start of a line: a <c>.</c>, <c>?.</c>, <c>??</c>, or the
+    /// <c>?</c> of a ternary.
     /// </summary>
     private bool IsAtLineContinuation()
         => MatchInfixOperator() is { Tokens: [TokenKind.Dot or TokenKind.QuestionDot or TokenKind.QuestionQuestion or TokenKind.Question] };
 
     /// <summary>
-    /// Parses a prefix unary operator and its operand, or a primary expression. The
-    /// operand is parsed at <see cref="Precedence.Prefix"/>, so call, member access and
-    /// index bind to it: <c>-foo()</c> is <c>-(foo())</c>.
+    /// Parses a prefix operator with its operand, or a primary expression. Calls bind tighter: <c>-foo()</c> is
+    /// <c>-(foo())</c>.
     /// </summary>
     private Expression ParsePrefixExpression(in ExpressionContext ctx)
     {
+        // The first token of each prefix operator must also be in IsExpressionStart.
         if (MatchPrefixOperator() is not { } op)
             return ParsePrimaryExpression(ctx);
 
@@ -118,57 +100,46 @@ internal sealed partial class Parser
     {
         var kind = Current.Kind;
 
-        // Loops are statements, so a loop or a label here is an error.
+        // A loop is a statement, so one here is an error.
         if (Keywords.StartsLoop(kind) || IsAtLabel())
             throw LoopInExpressionPosition();
 
         // A keyword added here must also be added to Keywords, and any other token to IsExpressionStart.
         return kind switch
         {
-            // Literals
             TokenKind.IntegerLiteral or TokenKind.LongLiteral or
             TokenKind.FloatLiteral or TokenKind.DoubleLiteral or
             TokenKind.CharacterLiteral or TokenKind.RawStringLiteral or
             TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword
                 => ParseLiteralExpression(),
 
-            // String literals
             TokenKind.StringStart => ParseStringExpression(),
 
-            // Control flow expressions
             TokenKind.IfKeyword => ParseIfExpression(),
             TokenKind.WhenKeyword => ParseWhenExpression(),
             TokenKind.TryKeyword => ParseTryExpression(),
 
-            // Jump expressions
             TokenKind.ReturnKeyword => ParseReturnExpression(ctx),
             TokenKind.BreakKeyword => ParseBreakExpression(),
             TokenKind.ContinueKeyword => ParseContinueExpression(),
             TokenKind.ThrowKeyword => ParseThrowExpression(ctx),
 
-            // Self/super expressions
             TokenKind.SelfKeyword => ParseSelfExpression(),
             TokenKind.SuperKeyword => ParseSuperExpression(),
 
-            // Object literal expression
             TokenKind.ObjectKeyword => ParseObjectLiteralExpression(),
 
-            // Stackalloc expression
             TokenKind.StackallocKeyword => ParseStackallocExpression(),
 
-            // Key path expression
             TokenKind.Backslash => ParseKeyPathExpression(),
 
-            // Lambda/block expression
             TokenKind.OpenBrace => ParseLambdaOrBlockExpression(),
 
-            // Identifier
             _ when IsAtIdentifier() => ParseIdentifierExpression(ctx),
 
-            // Member of the expected type. Two dots are those of a range without its start.
+            // Two dots are those of a range without its start.
             TokenKind.Dot when Peek(1).Kind != TokenKind.Dot => ParseImplicitMemberExpression(ctx),
 
-            // Parenthesized expression
             TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
 
             _ => throw Expected(DiagnosticDescriptors.Parser.ExpectedToken, "expression")
@@ -176,8 +147,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Builds a single token for a non-interpolated string literal whose span covers
-    /// both quotes, so diagnostics on the literal point at its opening quote.
+    /// Makes one token of a string without interpolations. It covers both quotes, so that an error points at the
+    /// opening one.
     /// </summary>
     private static Token MergeStringTokens(Token startToken, Token endToken, object? value)
         => new(
@@ -189,16 +160,14 @@ internal sealed partial class Parser
 
     private Expression ParseStringExpression()
     {
-        var startToken = Advance(); // StringStart
+        var startToken = Advance();
 
-        // Check if it's an empty string
         if (Check(TokenKind.StringEnd))
         {
             var endToken = Advance();
             return new LiteralExpression(MergeStringTokens(startToken, endToken, ""), LiteralKind.String, "");
         }
 
-        // Simple string: StringStart + StringContent + StringEnd
         if (Check(TokenKind.StringContent) && Peek(1).Kind == TokenKind.StringEnd)
         {
             var contentToken = Advance();
@@ -207,7 +176,6 @@ internal sealed partial class Parser
                 MergeStringTokens(startToken, endToken, contentToken.Value), LiteralKind.String, contentToken.Value);
         }
 
-        // Interpolated string: StringStart + (StringContent | InterpolatedIdentifier | InterpolationStart...InterpolationEnd)* + StringEnd
         var parts = ImmutableArray.CreateBuilder<InterpolatedStringPart>();
 
         while (!Check(TokenKind.StringEnd) && !IsAtEnd)
@@ -220,7 +188,7 @@ internal sealed partial class Parser
                     break;
 
                 case TokenKind.InterpolatedIdentifier:
-                    // Simple $identifier interpolation, or $self. A variable `self` needs backticks, so it is never here.
+                    // The name is never a variable 'self', because that needs backticks.
                     var identToken = Advance();
                     Expression named = identToken.Value is "self"
                         ? new SelfExpression(identToken, atToken: null, label: null)
@@ -229,7 +197,6 @@ internal sealed partial class Parser
                     break;
 
                 case TokenKind.InterpolationStart:
-                    // Complex ${expression} interpolation
                     var interpStart = Advance();
                     var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
                     var interpEnd = Expect(TokenKind.InterpolationEnd);
@@ -253,14 +220,10 @@ internal sealed partial class Parser
         return new BinaryExpression(left, binaryOperator, right);
     }
 
-    /// <summary>
-    /// Parses the branches of a ternary <c>condition ? whenTrue : whenFalse</c>. The
-    /// first branch extends to the <c>:</c>; the second binds like the ternary's right
-    /// operand, so <c>a ? b : c ? d : e</c> is <c>a ? b : (c ? d : e)</c>.
-    /// </summary>
+    /// <summary>Parses the branches of a ternary. <c>a ? b : c ? d : e</c> is <c>a ? b : (c ? d : e)</c>.</summary>
     private TernaryExpression ParseTernaryExpression(Expression condition, InfixOperator op, in ExpressionContext ctx)
     {
-        var questionToken = Advance(); // ?
+        var questionToken = Advance();
         var whenTrue = ParseTernaryBranch(questionToken, (int)Precedence.None, ctx);
         var colonToken = ExpectAfter(TokenKind.Colon, "the first branch of a ternary");
         var whenFalse = ParseTernaryBranch(colonToken, op.RightOperandPrecedence, ctx);
@@ -275,18 +238,11 @@ internal sealed partial class Parser
         return ParseExpressionCore(minPrecedence, ctx);
     }
 
-    /// <summary>
-    /// Whether the current token can begin an expression: an identifier or another token that
-    /// does (<see cref="IsExpressionStart"/>).
-    /// </summary>
     private bool CanStartExpression() => IsAtIdentifier() || IsExpressionStart(Current.Kind);
 
     /// <summary>
-    /// Whether a token of <paramref name="kind"/>, which is no identifier, can begin an
-    /// expression: a prefix operator or any token <see cref="ParsePrimaryExpression"/> accepts.
-    /// Keep it, and what <see cref="Keywords"/> says, in step with <see cref="ParsePrefixExpression"/> and <see cref="ParsePrimaryExpression"/>.
-    /// A loop keyword is included: no expression is a loop, but a loop where one is
-    /// expected is reported once, at its keyword, and abandons the statement.
+    /// Whether a token that is no name can start an expression. A loop is none, but counts, so that it is reported
+    /// once, at its keyword.
     /// </summary>
     internal static bool IsExpressionStart(TokenKind kind) => Keywords.StartsExpression(kind) || Keywords.StartsLoop(kind) || kind is
         TokenKind.Plus or TokenKind.Minus or TokenKind.Bang or
@@ -294,11 +250,7 @@ internal sealed partial class Parser
         TokenKind.CharacterLiteral or TokenKind.RawStringLiteral or TokenKind.StringStart or
         TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.OpenParen or TokenKind.Dot;
 
-    /// <summary>
-    /// Reports a loop, labeled or not, or a label with no loop, where an expression is
-    /// expected: loops are statements. A loop is reported at its keyword, a label with no
-    /// loop at the token that follows it.
-    /// </summary>
+    /// <summary>Creates the error for a loop where an expression is due, or for a label without a loop.</summary>
     private AbandonedSyntaxException LoopInExpressionPosition()
     {
         if (IsAtLabel())
@@ -322,13 +274,9 @@ internal sealed partial class Parser
         return ParseTrailingLambdaOf(new MemberAccessExpression(target, operatorToken, memberName, typeArguments), ctx);
     }
 
-    /// <summary>
-    /// Parses a member of the expected type, <c>.Monday</c>. The arguments of a call follow it as
-    /// they follow any callee.
-    /// </summary>
     private Expression ParseImplicitMemberExpression(in ExpressionContext ctx)
     {
-        var dot = Advance(); // .
+        var dot = Advance();
         var (memberName, typeArguments) = ParseNameAfterDot(ctx);
         return ParseTrailingLambdaOf(new ImplicitMemberExpression(dot, memberName, typeArguments), ctx);
     }
@@ -340,22 +288,18 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the trailing lambda after <paramref name="member"/>, as in <c>obj.method { ... }</c>, or
-    /// returns <paramref name="member"/> if it has none or a top-level <c>{</c> opens a body here (see
-    /// <see cref="ExpressionContext"/>).
+    /// Parses the trailing lambda of <paramref name="member"/>, as in <c>obj.method { ... }</c>, if it has one.
     /// </summary>
     private Expression ParseTrailingLambdaOf(MemberExpression member, in ExpressionContext ctx)
         => !ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace) ? ParseTrailingLambdaCall(member) : member;
 
     private Expression ParseCallExpression(Expression callee, in ExpressionContext ctx)
     {
-        var openParen = Advance(); // (
+        var openParen = Advance();
         var inner = ctx.EnteringBrackets();
         var arguments = ParseArgumentList(TokenKind.CloseParen, inner);
         var closeParen = Expect(TokenKind.CloseParen);
 
-        // Check for trailing lambda
-        // Suppressed where a top-level '{' opens a body (see ExpressionContext).
         LambdaExpression? trailingLambda = null;
         if (!ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace))
         {
@@ -367,10 +311,9 @@ internal sealed partial class Parser
 
     private Expression ParseTrailingLambdaCall(Expression callee)
     {
-        // Call with only trailing lambda (no parentheses): foo { ... }
         var trailingLambda = ParseLambdaOrBlockExpression() as LambdaExpression;
 
-        // Create synthetic tokens for paren positions using the callee's span end
+        // There are no parentheses, so empty tokens after the callee take their place.
         var syntheticToken = new Token(TokenKind.OpenParen, new TextSpan(callee.Span.End, 0), null,
             [], []);
 
@@ -396,9 +339,6 @@ internal sealed partial class Parser
 
     private delegate Argument ArgumentParser(in ExpressionContext ctx);
 
-    /// <summary>
-    /// Parses one or more arguments, each with <paramref name="parse"/>, separated by commas.
-    /// </summary>
     private SeparatedList<Argument> ParseSeparated(ArgumentParser parse, in ExpressionContext ctx)
     {
         var items = ImmutableArray.CreateBuilder<Argument>();
@@ -408,26 +348,18 @@ internal sealed partial class Parser
 
         while (Check(TokenKind.Comma))
         {
-            separators.Add(Advance()); // ,
+            separators.Add(Advance());
             items.Add(parse(ctx));
         }
 
         return new SeparatedList<Argument>(items.ToImmutable(), separators.ToImmutable());
     }
 
-    /// <summary>
-    /// Parses an argument without a name, the only kind there is between <c>[</c> and <c>]</c>.
-    /// </summary>
     private Argument ParsePositionalArgument(in ExpressionContext ctx)
         => new(name: null, colon: null, ampersand: null, ParseExpressionCore((int)Precedence.None, ctx));
 
-    /// <summary>
-    /// Parses an argument of a call: a value, or a variable after <c>&amp;</c>, either of which may
-    /// have a name.
-    /// </summary>
     private Argument ParseArgument(in ExpressionContext ctx)
     {
-        // Check for named argument: identifier + colon
         var isNamed = IsIdentifier(Current.Kind) && Peek(1).Kind == TokenKind.Colon;
         Token? name = isNamed ? Advance() : null;
         Token? colon = isNamed ? Advance() : null;
@@ -437,7 +369,7 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses an expression without prefix or infix operators, the only kind there is after <c>&amp;</c>.
+    /// Parses an expression without prefix or infix operators, the only kind that <c>&amp;</c> takes.
     /// </summary>
     private Expression ParsePostfixExpression(in ExpressionContext ctx)
         => MatchPrefixOperator() is null
@@ -452,16 +384,15 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses <c>is T</c> or <c>!is T</c> after <paramref name="expression"/>. What follows is no operand of an
-    /// operator that binds tighter, as in <c>a is T + b</c>, so such an operator is an error.
+    /// Parses <c>is T</c> or <c>!is T</c>. An operator that binds tighter can't follow, as in <c>a is T + b</c>.
     /// </summary>
     private Expression ParseIsExpression(Expression expression, bool negated, in ExpressionContext ctx)
     {
         Token? bangToken = null;
         if (negated)
-            bangToken = Advance(); // !
+            bangToken = Advance();
 
-        var isKeyword = Advance(); // is
+        var isKeyword = Advance();
         var type = ParseFullTypeSyntax();
         if (NextInfixOperator(ctx) is { Precedence: > Precedence.TypeCheck } op)
         {
@@ -474,11 +405,11 @@ internal sealed partial class Parser
 
     private Expression ParseAsExpression(Expression expression)
     {
-        var asKeyword = Advance(); // as
-        // 'as?' is written with the '?' against 'as'.
+        var asKeyword = Advance();
+        // In 'as?', nothing is between the two.
         Token? questionToken = null;
         if (Check(TokenKind.Question) && IsAttachedToPrevious())
-            questionToken = Advance(); // ?
+            questionToken = Advance();
 
         var type = ParseFullTypeSyntax();
         return new AsExpression(expression, asKeyword, questionToken, type);
@@ -488,9 +419,9 @@ internal sealed partial class Parser
     {
         Token? bangToken = null;
         if (op.Tokens[0] == TokenKind.Bang)
-            bangToken = Advance(); // !
+            bangToken = Advance();
 
-        var inKeyword = Advance(); // in
+        var inKeyword = Advance();
         var container = ParseExpressionCore(op.RightOperandPrecedence, ctx);
         return new InExpression(element, bangToken, inKeyword, container);
     }
@@ -517,8 +448,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses a name, with its type arguments if it has any. The call with only a trailing
-    /// lambda that may follow type arguments, <c>Apply&lt;Int&gt; { it }</c>, is parsed here too.
+    /// Parses a name with its type arguments. After those, a trailing lambda is parsed here too:
+    /// <c>Apply&lt;Int&gt; { it }</c>.
     /// </summary>
     private Expression ParseIdentifierExpression(in ExpressionContext ctx)
     {

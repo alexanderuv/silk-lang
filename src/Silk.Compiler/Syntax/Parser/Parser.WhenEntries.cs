@@ -2,9 +2,7 @@ using Silk.Compiler.Lexer;
 
 namespace Silk.Compiler.Syntax;
 
-/// <summary>
-/// Where an entry of a <c>when</c> that starts with a <c>.</c> begins.
-/// </summary>
+/// <summary>Finds where an entry of a <c>when</c> that starts with a <c>.</c> begins.</summary>
 internal sealed partial class Parser
 {
     /// <summary>
@@ -12,23 +10,19 @@ internal sealed partial class Parser
     /// </summary>
     private EntryBody? _entryBody;
 
-    /// <summary>
-    /// A body of an entry that is no block.
-    /// </summary>
-    /// <param name="depth">Its <see cref="TokenCursor.BracketDepth"/>. In any brackets of the body, the depth is another.</param>
+    /// <summary>The body of an entry, unless it is a block.</summary>
+    /// <param name="depth">
+    /// How many brackets are open where the body starts. In any brackets of the body, there are more.
+    /// </param>
     private sealed class EntryBody(int depth)
     {
         public int Depth { get; } = depth;
 
-        /// <summary>
-        /// The tokens that <see cref="LeadsToArrow"/> last read, and its answer.
-        /// </summary>
+        /// <summary>The tokens that <see cref="LeadsToArrow"/> last read, and its answer.</summary>
         public (int Start, int End, bool LeadsToArrow) LastScan { get; set; }
     }
 
-    /// <summary>
-    /// Parses with <paramref name="parse"/> where <see cref="_entryBody"/> is <paramref name="body"/>.
-    /// </summary>
+    /// <summary>Calls <paramref name="parse"/> while <see cref="_entryBody"/> is <paramref name="body"/>.</summary>
     private T WithEntryBody<T>(EntryBody? body, Func<T> parse)
     {
         var outer = _entryBody;
@@ -44,22 +38,16 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token is the <c>.</c> of a member that starts the next <c>when</c> entry, as in
-    /// <c>.Monday -> 1</c>: it starts a line after the body of an entry, and that line leads to a <c>-></c>
-    /// (<see cref="LeadsToArrow"/>).
+    /// Whether the <c>.</c> starts the next entry of a <c>when</c>, as in <c>.Monday -> 1</c>, and doesn't continue the
+    /// body before it.
     /// </summary>
     private bool IsAtEntryWithLeadingDot()
         => Check(TokenKind.Dot) && _entryBody is { } body && body.Depth == _tokens.BracketDepth && IsAtStartOfLine() && LeadsToArrow(body);
 
     /// <summary>
-    /// Whether the line of the current token, which is in <paramref name="body"/> and not in brackets of it, leads to a
-    /// <c>-></c> outside any type arguments and closed brackets. A bracket that nothing closes hides no <c>-></c>. The line goes
-    /// on after a <c>,</c> at its end, and to a <c>-></c> that starts the next one.
+    /// Whether an arrow follows on this line, or on the next one after a <c>,</c>. The answer is kept for the tokens
+    /// that were read, because every <c>.</c> on the line asks.
     /// </summary>
-    /// <remarks>
-    /// Tokens that were already read from an earlier one have the same answer. Every operator that may end at a <c>.</c>
-    /// asks about it, and so does every <c>.</c> in a <c>&lt;…&gt;</c> that is read past as type arguments but parsed as comparisons.
-    /// </remarks>
     private bool LeadsToArrow(EntryBody body)
     {
         var start = _tokens.Position;
@@ -73,8 +61,7 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// The offset of the <c>-></c> that the conditions of an entry at the current token lead to,
-    /// or of the token that ends them without one.
+    /// Finds the offset of the arrow after the conditions of an entry, or of the token that ends them without one.
     /// </summary>
     private int PeekPastConditions()
     {
@@ -82,6 +69,7 @@ internal sealed partial class Parser
         {
             offset = SkipTypeArguments(offset);
             var kind = Peek(offset).Kind;
+            // The arrow is looked for first, because it may also start the next line.
             if (IsArrowNext(offset)
                 || kind is TokenKind.Semicolon or TokenKind.EndOfFile
                 || BracketPairs.IsCloser(kind)
@@ -91,8 +79,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Gets the offset past the type arguments that start at <paramref name="offset"/>, or
-    /// <paramref name="offset"/> if none do.
+    /// Gets the offset past the type arguments at <paramref name="offset"/>, or <paramref name="offset"/> if there are
+    /// none.
     /// </summary>
     private int SkipTypeArguments(int offset)
         => Peek(offset).Kind == TokenKind.LessThan && IsAttachedToPrevious(offset) ? PeekPastTypeArguments(offset) ?? offset : offset;

@@ -10,24 +10,20 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
-    /// <summary>
-    /// Parses the condition of an <c>if</c> or a loop, or what a <c>for</c> iterates over, and the body after it.
-    /// </summary>
     private (Expression Condition, Block Body) ParseConditionAndBody() => (ParseConditionExpression(), ParseBlock());
 
     private IfExpression ParseIfExpression()
     {
-        var ifKeyword = Advance(); // if
+        var ifKeyword = Advance();
         var (condition, thenBranch) = ParseConditionAndBody();
 
         Token? elseKeyword = null;
         SyntaxNode? elseBranch = null;
 
-        // An 'else ->' is an entry of the 'when' around this 'if'.
+        // An 'else ->' belongs to the 'when' around this 'if'.
         if (Check(TokenKind.ElseKeyword) && !IsArrowNext(offset: 1))
         {
             elseKeyword = Advance();
-            // else if ...
             if (Check(TokenKind.IfKeyword))
             {
                 var outer = EnterNested("expression");
@@ -45,9 +41,8 @@ internal sealed partial class Parser
 
     private WhenExpression ParseWhenExpression()
     {
-        var whenKeyword = Advance(); // when
+        var whenKeyword = Advance();
 
-        // Optional subject
         Expression? subject = null;
         if (!Check(TokenKind.OpenBrace))
         {
@@ -66,7 +61,6 @@ internal sealed partial class Parser
             entries.Add(ParseWhenEntry());
             _nesting = _nesting with { Deepest = Math.Max(previous.Deepest, _nesting.Deepest) };
 
-            // Entries are terminated like statements: ';', a newline, or the closing brace.
             if (Check(TokenKind.Semicolon))
                 semicolons.Add(Advance());
             else if (!IsAtBodyEnd && !IsAtStartOfLine())
@@ -81,7 +75,6 @@ internal sealed partial class Parser
 
     private WhenEntry ParseWhenEntry()
     {
-        // Check for else entry
         if (Check(TokenKind.ElseKeyword))
         {
             var elseKeyword = Advance();
@@ -90,7 +83,6 @@ internal sealed partial class Parser
             return new WhenEntry(SeparatedList<WhenCondition>.Empty, arrow, body, isElse: true, elseKeyword);
         }
 
-        // Parse conditions (comma-separated)
         var conditions = ImmutableArray.CreateBuilder<WhenCondition>();
         var commas = ImmutableArray.CreateBuilder<Token>();
         var start = _tokens.Position;
@@ -110,15 +102,11 @@ internal sealed partial class Parser
         return new WhenEntry(new(conditions.ToImmutable(), commas.ToImmutable()), arrowTokens, entryBody, isElse: false, null);
     }
 
-    /// <summary>
-    /// Consumes the <c>-</c> and <c>&gt;</c> of a <c>-&gt;</c> and returns them.
-    /// </summary>
     private ImmutableArray<Token> ExpectArrow()
         => IsArrowNext() ? AdvanceTokens(ArrowOperator.Tokens.Length) : throw Expected(DiagnosticDescriptors.Parser.ExpectedArrow);
 
     private WhenCondition ParseWhenCondition()
     {
-        // is Type or !is Type
         var op = MatchInfixOperator();
         if (op is { Tokens: [.., TokenKind.IsKeyword] })
         {
@@ -130,7 +118,6 @@ internal sealed partial class Parser
             return new IsWhenCondition(bangToken, isKeyword, type);
         }
 
-        // in expression or !in expression, whose operand binds as the infix 'in' form's does
         if (op is { Tokens: [.., TokenKind.InKeyword] })
         {
             Token? bangToken = null;
@@ -141,17 +128,12 @@ internal sealed partial class Parser
             return new InWhenCondition(bangToken, inKeyword, range);
         }
 
-        // Expression condition
         var expression = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         return new ExpressionWhenCondition(expression);
     }
 
     /// <summary>
-    /// Parses a <c>when</c> entry's body: a block or a statement (<c>controlBody</c>).
-    /// An expression body is returned as the expression itself. The body ends at the
-    /// end of its line (a soft terminator), so an entry starting with <c>in</c> on the
-    /// next line is not taken for a containment test. So does an entry that starts with a
-    /// <c>.</c> (<see cref="IsAtEntryWithLeadingDot"/>).
+    /// Parses the body of an entry, which ends with its line. An expression is returned without a statement around it.
     /// </summary>
     private SyntaxNode ParseWhenBody()
     {
@@ -164,7 +146,7 @@ internal sealed partial class Parser
 
     private TryExpression ParseTryExpression()
     {
-        var tryKeyword = Advance(); // try
+        var tryKeyword = Advance();
         var body = ParseBlock();
 
         var catchClauses = ImmutableArray.CreateBuilder<CatchClause>();
@@ -191,13 +173,12 @@ internal sealed partial class Parser
 
     private CatchClause ParseCatchClause()
     {
-        var catchKeyword = Advance(); // catch
+        var catchKeyword = Advance();
 
         Token? name = null;
         Token? colon = null;
         TypeSyntax? exceptionType = null;
 
-        // Check for parameter: name: Type or just { for catch-all
         if (IsAtIdentifier())
         {
             name = Advance();
@@ -212,7 +193,7 @@ internal sealed partial class Parser
 
     private ReturnExpression ParseReturnExpression(in ExpressionContext ctx)
     {
-        var returnKeyword = Advance(); // return
+        var returnKeyword = Advance();
 
         Token? atToken = null;
         Token? label = null;
@@ -227,12 +208,11 @@ internal sealed partial class Parser
 
     private BreakExpression ParseBreakExpression()
     {
-        var breakKeyword = Advance(); // break
+        var breakKeyword = Advance();
 
         Token? atToken = null;
         Token? label = null;
 
-        // Check for @label
         if (Check(TokenKind.At))
         {
             atToken = Advance();
@@ -244,12 +224,11 @@ internal sealed partial class Parser
 
     private ContinueExpression ParseContinueExpression()
     {
-        var continueKeyword = Advance(); // continue
+        var continueKeyword = Advance();
 
         Token? atToken = null;
         Token? label = null;
 
-        // Check for @label
         if (Check(TokenKind.At))
         {
             atToken = Advance();
@@ -262,18 +241,16 @@ internal sealed partial class Parser
     private ThrowExpression ParseThrowExpression(in ExpressionContext ctx) => new(throwKeyword: Advance(), ParseJumpValue(ctx));
 
     /// <summary>
-    /// Whether the current token closes or separates what is around a <c>return</c> or <c>throw</c>, and starts no operand
-    /// of it. The <c>:</c> is that of a ternary, as in <c>c ? return : 1</c>, and the <c>{</c> after a condition opens the body.
+    /// Whether a <c>return</c> or <c>throw</c> has no value, because what is around it ends or goes on here. The
+    /// <c>:</c> is that of a ternary: <c>c ? return : 1</c>.
     /// </summary>
     private bool IsAtEndOfJump(in ExpressionContext ctx) => IsAtBodyEnd || Current.Kind is TokenKind.Semicolon
         or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon
         || (ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace));
 
     /// <summary>
-    /// Parses the value of a <c>return</c> or <c>throw</c>, or returns <see langword="null"/> if there is none. The jump ends
-    /// at a newline, like any other statement, where <see cref="IsAtEndOfJump"/> says so, and at an <c>else</c>, <c>catch</c> or
-    /// <c>finally</c>. An assignment has no value, so in <c>return x = 2</c>
-    /// the <c>=</c> is unexpected, and the jump is not the target of an assignment.
+    /// Parses the value of a <c>return</c> or <c>throw</c>, if there is one. An assignment has none, so
+    /// <c>return x = 2</c> is an error.
     /// </summary>
     private Expression? ParseJumpValue(in ExpressionContext ctx)
     {
@@ -288,20 +265,20 @@ internal sealed partial class Parser
 
     private SelfExpression ParseSelfExpression()
     {
-        var selfKeyword = Advance(); // self
+        var selfKeyword = Advance();
         var (atToken, label) = ParseTypeLabel();
         return new SelfExpression(selfKeyword, atToken, label);
     }
 
     private SuperExpression ParseSuperExpression()
     {
-        var superKeyword = Advance(); // super
+        var superKeyword = Advance();
         Token? lessThan = null;
         TypeSyntax? baseType = null;
         Token? greaterThan = null;
 
-        // 'super' is no value, so a '<' after it is no comparison. One that is meant as such is left for the binder,
-        // which reports that a member must follow 'super'.
+        // 'super' is no value, so a '<' after it is no comparison. The binder reports one that is meant as such,
+        // because no member follows 'super'.
         if (Check(TokenKind.LessThan) && (IsAttachedToPrevious() || PeekPastTypeArguments() is not null))
         {
             lessThan = Advance();
@@ -313,26 +290,22 @@ internal sealed partial class Parser
         return new SuperExpression(superKeyword, lessThan, baseType, greaterThan, atToken, label);
     }
 
-    /// <summary>
-    /// Parses the <c>@T</c> after <c>self</c> or <c>super</c>, if there is one.
-    /// </summary>
+    /// <summary>Parses the <c>@T</c> after <c>self</c> or <c>super</c>, if there is one.</summary>
     private (Token? AtToken, Token? Label) ParseTypeLabel()
         => Check(TokenKind.At) ? (Advance(), ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName)) : (null, null);
 
     private ObjectLiteralExpression ParseObjectLiteralExpression()
     {
-        var objectKeyword = Advance(); // object
+        var objectKeyword = Advance();
 
-        // Optional base types
         Token? colon = null;
         var baseTypes = SeparatedList<TypeSyntax>.Empty;
         if (Check(TokenKind.Colon))
         {
-            colon = Advance(); // :
+            colon = Advance();
             baseTypes = ParseSeparatedTypeList();
         }
 
-        // Parse body
         var openBrace = ExpectAfter(TokenKind.OpenBrace, "'object' header");
         var (members, semicolons) = ParseTypeMembers(objectKeyword.Kind);
         var closeBrace = ExpectCloseBrace("'object' body");
@@ -342,7 +315,7 @@ internal sealed partial class Parser
 
     private StackallocExpression ParseStackallocExpression()
     {
-        var stackallocKeyword = Advance(); // stackalloc
+        var stackallocKeyword = Advance();
         var elementType = ParseTypeSyntax();
         var openBracket = ExpectAfter(TokenKind.OpenBracket, "'stackalloc' type");
         var size = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets());
@@ -352,9 +325,8 @@ internal sealed partial class Parser
 
     private KeyPathExpression ParseKeyPathExpression()
     {
-        var backslash = Advance(); // \
+        var backslash = Advance();
 
-        // Optional type
         TypeSyntax? type = null;
         if (IsAtIdentifier())
         {
@@ -362,7 +334,6 @@ internal sealed partial class Parser
             type = ParseSimpleTypeName();
         }
 
-        // Parse components (.member, .member, ...)
         var components = ImmutableArray.CreateBuilder<KeyPathComponent>();
         while (Check(TokenKind.Dot) && !IsAtEntryWithLeadingDot())
         {
@@ -376,18 +347,9 @@ internal sealed partial class Parser
 
     private Expression ParseLambdaOrBlockExpression()
     {
-        // Lookahead to determine if this is a lambda or a block
-        // Lambda patterns:
-        // { x -> ... }
-        // { x, y -> ... }
-        // { x: Type -> ... }
-        // { -> ... } (no params)
-        // { ... } (implicit 'it' parameter, treated as lambda with no explicit params)
+        var openBrace = Advance();
 
-        var openBrace = Advance(); // {
-
-        // A lambda with an arrow declares its parameters before it; any other declares
-        // none and may use the implicit 'it' parameter.
+        // Without an arrow, a lambda declares no parameters and may use 'it'.
         var (parameters, arrowTokens) = IsLambdaStart()
             ? ParseLambdaParameters()
             : (SeparatedList<LambdaParameter>.Empty, []);
@@ -398,8 +360,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the body of a lambda, which starts at the current token, starts with parameters: with a <c>-></c>, a name and a
-    /// <c>-></c>, or a name, a <c>,</c> or <c>:</c>, and a <c>-></c> before the end of the body.
+    /// Whether a lambda starts with parameters: there is an arrow at once, after a name, or somewhere after a name and
+    /// a <c>,</c> or <c>:</c>.
     /// </summary>
     private bool IsLambdaStart()
     {
@@ -421,9 +383,6 @@ internal sealed partial class Parser
         return false;
     }
 
-    /// <summary>
-    /// Parses a lambda's parameters, if any, and the <c>-&gt;</c> after them.
-    /// </summary>
     private (SeparatedList<LambdaParameter> Parameters, ImmutableArray<Token> ArrowTokens) ParseLambdaParameters()
     {
         var parameters = ImmutableArray.CreateBuilder<LambdaParameter>();

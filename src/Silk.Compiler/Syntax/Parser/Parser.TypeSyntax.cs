@@ -10,15 +10,14 @@ namespace Silk.Compiler.Syntax;
 internal sealed partial class Parser
 {
     /// <summary>
-    /// Whether the parentheses that open at each token looked at so far hold only what a type may have and have
-    /// a <c>-></c> after them.
+    /// Whether the parentheses that open at each token looked at so far can be the parameters of a function type, with
+    /// an arrow after them.
     /// </summary>
     private readonly Dictionary<int, bool> _haveArrow = [];
 
     /// <summary>
-    /// Parses a type (<c>type</c> in <c>silk.ebnf</c>). A <c>?</c> written against it makes it nullable. After
-    /// <c>is</c> or <c>as</c>, one with whitespace before it is left to start a ternary, and a
-    /// <c>&lt;</c> starts type arguments and is no comparison.
+    /// Parses a type. A <c>?</c> belongs to it only when written against it, so in <c>x is T ? a : b</c> it starts a
+    /// ternary.
     /// </summary>
     private TypeSyntax ParseFullTypeSyntax()
     {
@@ -26,7 +25,7 @@ internal sealed partial class Parser
         var start = _tokens.Position;
         var type = ParsePrimaryTypeSyntax();
 
-        // Handle qualified types (A.B.C). A '.' after parentheses is no part of the type: 'x as (A).B' is '(x as (A)).B'.
+        // A '.' after parentheses is no part of the type: 'x as (A).B' is '(x as (A)).B'.
         if (type is SimpleTypeSyntax)
         {
             while (IsAtDotAndIdentifier())
@@ -42,7 +41,6 @@ internal sealed partial class Parser
             RejectDotAtEndOfLine();
         }
 
-        // Handle nullable types (T?): the '?' is written against the type.
         if (Check(TokenKind.Question) && IsAttachedToPrevious())
         {
             var questionToken = Advance();
@@ -53,15 +51,11 @@ internal sealed partial class Parser
         return type;
     }
 
-    /// <summary>
-    /// Whether the current token is a <c>.</c> that continues a type with the name after it, and does not start the
-    /// next entry of a <c>when</c>.
-    /// </summary>
     private bool IsAtDotAndIdentifier() => Check(TokenKind.Dot) && !IsAtEntryWithLeadingDot() && IsAtIdentifier(1);
 
     /// <summary>
-    /// Reports a <c>.</c> that ends the line of a type and has no name after it on a later one. On its own line,
-    /// what follows the dot may belong to something else, as the member in <c>x as T.class</c>.
+    /// Reports a <c>.</c> that ends the line of a type without a name after it. On its own line, what follows the dot
+    /// may belong to something else.
     /// </summary>
     private void RejectDotAtEndOfLine()
     {
@@ -74,27 +68,24 @@ internal sealed partial class Parser
 
     private TypeSyntax ParsePrimaryTypeSyntax()
     {
-        // Function type: (params) -> return OR receiver.(params) -> return
         if (Check(TokenKind.OpenParen))
         {
             return ParseFunctionTypeSyntax(null, null);
         }
 
-        // Simple type with optional type arguments
         if (IsAtIdentifier())
         {
             var name = Advance();
             var typeArgs = Check(TokenKind.LessThan) ? ParseTypeArgumentList() : null;
             var simpleType = new SimpleTypeSyntax(name, typeArgs);
 
-            // Check for function type with receiver: Type.() -> Return
             if (Check(TokenKind.Dot) && AreReceiversParametersNext())
             {
                 return ParseFunctionTypeSyntax(simpleType, Advance());
             }
 
-            // A nullable receiver, Type?.() -> Return: maximal munch reads '?.' as one
-            // token, which here is the receiver's '?' followed by the receiver's '.'.
+            // The lexer reads the '?.' of 'Type?.() -> Return' as one token, which here is the '?' of the receiver and
+            // a '.'.
             if (Check(TokenKind.QuestionDot) && IsAttachedToPrevious() && AreReceiversParametersNext())
             {
                 var questionDot = Advance();
@@ -110,9 +101,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the parameters of a function type follow the current <c>.</c> or <c>?.</c>, which makes the type
-    /// before it the receiver: a <c>(</c>. On a later line, it more likely starts a statement, as in
-    /// <c>(a as B).F()</c>, unless only what a type may have is in the parentheses and a <c>-></c> follows them.
+    /// Whether the <c>.</c> or <c>?.</c> makes the type before it the receiver of a function type. A <c>(</c> on a
+    /// later line more likely starts a statement, so it needs an arrow after it.
     /// </summary>
     private bool AreReceiversParametersNext()
     {
@@ -131,8 +121,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Records in <see cref="_haveArrow"/> the parentheses that open <paramref name="offset"/> places after the
-    /// current token and all those in them, so that types nested in each other are looked at only once.
+    /// Records in <see cref="_haveArrow"/> the parentheses at <paramref name="offset"/> and all in them, so that nested
+    /// ones are looked at only once.
     /// </summary>
     private void LookPastParentheses(int offset)
     {
@@ -166,7 +156,7 @@ internal sealed partial class Parser
 
     private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType, Token? receiverDot)
     {
-        var openParen = Advance(); // (
+        var openParen = Advance();
         var paramTypes = ImmutableArray.CreateBuilder<TypeSyntax>();
         var separators = ImmutableArray.CreateBuilder<Token>();
 
@@ -182,10 +172,8 @@ internal sealed partial class Parser
 
         var closeParen = Expect(TokenKind.CloseParen);
 
-        // Expect ->
         if (!IsArrowNext())
         {
-            // It's a parenthesized type, not a function type
             if (paramTypes.Count == 1 && receiverType is null)
             {
                 return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
@@ -201,7 +189,7 @@ internal sealed partial class Parser
 
     private TypeArgumentList ParseTypeArgumentList()
     {
-        var lessThan = Advance(); // <
+        var lessThan = Advance();
         var args = WithEntryBody(null, () => ParseSeparatedList(
             ParseFullTypeSyntax,
             TokenKind.Comma,
@@ -212,10 +200,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token starts the type arguments of the name before it, in an
-    /// expression: a <c>&lt;</c> that touches the name, with a complete list of
-    /// types after it, whose <c>&gt;</c> is touched by <c>(</c> or the <c>.</c> of a member
-    /// access, or is followed by a trailing lambda. Any other <c>&lt;</c> is a comparison.
+    /// Whether a <c>&lt;</c> starts type arguments and is no comparison. It touches the name before it, and a call, a
+    /// member access or a trailing lambda follows the <c>&gt;</c>.
     /// </summary>
     private bool IsAtTypeArguments(in ExpressionContext ctx)
     {
@@ -231,9 +217,7 @@ internal sealed partial class Parser
         };
     }
 
-    /// <summary>
-    /// Parses a type that is only a name, or several separated by dots (<c>System.Text.Rune</c>).
-    /// </summary>
+    /// <summary>Parses a type that is only a name, or several separated by dots.</summary>
     private TypeSyntax ParseTypeSyntax()
     {
         var outer = EnterNested("type");
@@ -266,7 +250,7 @@ internal sealed partial class Parser
 
         while (Check(TokenKind.Comma))
         {
-            separators.Add(Advance()); // ,
+            separators.Add(Advance());
             types.Add(ParseTypeSyntax());
         }
 
