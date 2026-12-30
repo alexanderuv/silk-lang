@@ -200,7 +200,7 @@ internal sealed partial class Binder
         {
             // Only values that are not null are equal to one that never is.
             var next = ExcludesNull(left) ? second.WhenPresent : second.End;
-            var whenEqual = ExcludesNull(right) ? ThenOperand(first.WhenPresent, syntax.Right, next, context) : Then(first.End, next, context);
+            var whenEqual = Then(ExcludesNull(right) ? first.WhenPresent : first.End, next, context);
             RecordEquality(syntax, (syntax.Left, left), (syntax.Right, right), isEqual, whenEqual, EndOfParts(syntax, context), context);
             return;
         }
@@ -208,7 +208,7 @@ internal sealed partial class Binder
         var value = left.Type == TypeSymbol.Null ? right : left;
         var present = value.Type.NonNullable;
         var (isNull, isPresent) = value == left
-            ? (ThenOperand(first.WhenNull, syntax.Right, second.End, context), ThenOperand(first.WhenPresent, syntax.Right, second.End, context))
+            ? (Then(first.WhenNull, second.End, context), Then(first.WhenPresent, second.End, context))
             : (Then(first.End, second.WhenNull, context), Then(first.End, second.WhenPresent, context));
         RecordTest(
             syntax, value == left ? syntax.Left : syntax.Right, value, isEqual ? null : present, isEqual ? present : null,
@@ -237,17 +237,16 @@ internal sealed partial class Binder
         // An operand with an error may have been meant to be never null.
         var ((tested, value), other) = testsLeft ? (left, right.Value) : ((right.Syntax, right.Value), left.Value);
         var present = other.Type == TypeSymbol.Error ? TypeSymbol.Error : value.Type.NonNullable;
-        RecordTest(
-            syntax, tested, value, isEqual ? present : null, isEqual ? null : present, ifTrue, ifFalse, context, runsAfterRead: testsLeft ? right.Syntax : null);
+        RecordTest(syntax, tested, value, isEqual ? present : null, isEqual ? null : present, ifTrue, ifFalse, context);
     }
 
     /// <summary>
-    /// Gets how <paramref name="end"/>, one of <paramref name="syntax"/> in <paramref name="context"/>, is if that is meant to test
+    /// Gets how <paramref name="end"/>, one of code in <paramref name="context"/>, is if that is meant to test
     /// <paramref name="value"/>, which <paramref name="tested"/> is bound to and which may be null, but has an error, which has been
     /// reported: the type of the value is then not known, so that its uses report nothing more.
     /// </summary>
-    private PathEnd WithUnknownType(SyntaxNode syntax, Expression tested, BoundExpression value, PathEnd end, BindingContext context)
-        => FindTested(syntax, tested, value, After(end, context)) is { } found ? end with { SmartCasts = Proved(found, TypeSymbol.Error, isTested: false) } : end;
+    private PathEnd WithUnknownType(Expression tested, BoundExpression value, PathEnd end, BindingContext context)
+        => FindTested(tested, value, After(end, context)) is { } found ? end with { SmartCasts = Proved(found, TypeSymbol.Error, isTested: false) } : end;
 
     /// <summary>
     /// Gets whether <paramref name="value"/> is a literal or of a value type without <c>?</c>, which not even .NET code can make null, so
@@ -301,7 +300,7 @@ internal sealed partial class Binder
         var present = ends.WhenPresent.SmartCasts;
         var tested = present;
         if (value.Type is NullableTypeSymbol)
-            tested = WithUnknownType(syntax, syntax, value, ends.WhenPresent, context).SmartCasts;
+            tested = WithUnknownType(syntax, value, ends.WhenPresent, context).SmartCasts;
         if ((ends.Differ || tested != present) && (value.Type is NullableTypeSymbol || value.Type == TypeSymbol.Error && _body.FindOutcomes(syntax) is null))
             _body.RecordOutcomes(syntax, isTestForNull ? new(present, tested) : new(tested, present));
     }
@@ -343,37 +342,26 @@ internal sealed partial class Binder
             RecordTest(syntax, tested, receiver, whenTrue: null, whenFalse: present, ends.WhenNull, ends.WhenPresent, context);
         else
             RecordTest(syntax, tested, receiver, whenTrue: present, whenFalse: null, ends.WhenPresent, ends.WhenNull, context);
-        ForgetUnusedTest(syntax, context);
     }
 
     /// <summary>
     /// Records that <paramref name="syntax"/>, a test of <paramref name="value"/>, which <paramref name="tested"/> is bound to
     /// unless it is the subject of a <c>when</c>, proves one type for the value if it is true and another if it is false, or
     /// nothing where the type is <see langword="null"/>. Only a value that cannot change keeps what is proved for it.
-    /// For any other, the test is kept as an <see cref="UnusedTest"/>. The operands have run, and what they prove
-    /// holds as well: that of <paramref name="endIfTrue"/> or <paramref name="endIfFalse"/>. The type that the test is for is
-    /// <paramref name="named"/>, if it is one with <c>is</c>. If <paramref name="runsAfterRead"/>, code that runs after the value is
-    /// read, changes it, the test says nothing about the value that it has then.
+    /// The operands have run, and what they prove holds as well: that of <paramref name="endIfTrue"/> or <paramref name="endIfFalse"/>.
+    /// The type that the test is for is <paramref name="named"/>, if it is one with <c>is</c>.
     /// </summary>
     private void RecordTest(
         SyntaxNode syntax, Expression? tested, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse,
-        PathEnd endIfTrue, PathEnd endIfFalse, BindingContext context, TypeSymbol? named = null, Expression? runsAfterRead = null)
+        PathEnd endIfTrue, PathEnd endIfFalse, BindingContext context, TypeSymbol? named = null)
     {
-        if (Find(endIfTrue) is not { } ifTrue || Find(endIfFalse) is not { } ifFalse)
+        if (FindTested(tested, value, After(endIfTrue, context)) is not { } ifTrue || FindTested(tested, value, After(endIfFalse, context)) is not { } ifFalse)
         {
             RecordOutcomes(syntax, endIfTrue, endIfFalse);
             return;
         }
 
         _body.RecordOutcomes(syntax, new(Proved(ifTrue, whenTrue, isTested: whenTrue == named), Proved(ifFalse, whenFalse, isTested: whenFalse == named)));
-
-        TestedValue? Find(PathEnd end)
-            => FindTested(syntax, tested, value, After(end, context)) is not { } found ? null
-                : named == TypeSymbol.Error || IsChanged(found) ? found with { Unused = null }
-                : found;
-
-        bool IsChanged(TestedValue found)
-            => runsAfterRead is not null && found.Unused is var (changeable, _) && changeable.HasPart(IsChangedIn(runsAfterRead));
     }
 
     /// <summary>
@@ -405,27 +393,22 @@ internal sealed partial class Binder
         PathEnd AfterResults(PathEnd before, CallResults results)
             => arguments.Where(argument => argument.NotNullAfter == results).Aggregate(before, (known, argument) =>
             {
-                known = AfterPresent(syntax, argument.Syntax, known, context);
-                return FindTested(syntax, argument.Syntax, argument.Value, context with { SmartCasts = known.SmartCasts }) is { } tested
+                known = AfterPresent(argument.Syntax, known, context);
+                return FindTested(argument.Syntax, argument.Value, context with { SmartCasts = known.SmartCasts }) is { } tested
                     ? known with { SmartCasts = Proved(tested, argument.Value.Type.NonNullable, isTested: false) }
                     : known;
             });
     }
 
     /// <summary>
-    /// Gets how <paramref name="syntax"/>, a call or a condition of a <c>when</c> bound in <paramref name="context"/>, ends where
+    /// Gets how a call or a condition of a <c>when</c>, bound in <paramref name="context"/>, ends where
     /// <paramref name="operand"/>, an argument of the call or the value of the condition, was not null, so that the arguments of a safe
     /// call in it have run. Whatever the operand is, it ends in <paramref name="end"/>.
     /// </summary>
-    private PathEnd AfterPresent(SyntaxNode syntax, Expression operand, PathEnd end, BindingContext context)
+    private PathEnd AfterPresent(Expression operand, PathEnd end, BindingContext context)
     {
         var ends = EndsOf(operand, context);
-        if (!ends.Differ)
-            return end;
-
-        // Later arguments of a call may have changed what it tests.
-        var present = WithoutTestsOfChangedIn(syntax, ends.WhenPresent.SmartCasts, onlyUnbound: false);
-        return new(Both(end.SmartCasts, present, ends.End.SmartCasts), Last(end.Kind, ends.WhenPresent.Kind));
+        return ends.Differ ? new(Both(end.SmartCasts, ends.WhenPresent.SmartCasts, ends.End.SmartCasts), Last(end.Kind, ends.WhenPresent.Kind)) : end;
     }
 
     /// <summary>
@@ -456,23 +439,15 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds what is known at <paramref name="context"/> about <paramref name="value"/>, which <paramref name="tested"/> is bound
-    /// to unless it is the subject of a <c>when</c>, and which <paramref name="syntax"/> tests, or returns <see langword="null"/> if
-    /// a test of it says nothing.
+    /// to unless it is the subject of a <c>when</c>, or returns <see langword="null"/> if a test of it says nothing.
     /// </summary>
-    private TestedValue? FindTested(SyntaxNode syntax, Expression? tested, BoundExpression value, BindingContext context)
+    private TestedValue? FindTested(Expression? tested, BoundExpression value, BindingContext context)
     {
-        // The subject of a 'when' is both: its local cannot change, and what the local was read from may.
-        var stable = FindTestedValue(tested, value);
-        var declared = FindConvertedAccess(value) is { } access ? MadeNullable(WithoutSmartCast(access).Type) : WithoutSmartCast(value).Type;
-        var unused = !IsNotNullAssertion(tested) && value.Type != TypeSymbol.Error
-            && FindChangeableValue(value, context) is var (changeable, reason) && reason is not null
-                ? (changeable, new UnusedTest(default, syntax, WithoutParentheses(tested ?? (Expression)value.Syntax!), reason, context.CanDeclareLocal))
-                : ((ChangeableValue, UnusedTest)?)null;
-        if (stable is null && unused is null)
+        if (FindTestedValue(tested, value) is not { } stable)
             return null;
 
-        ImmutableArray<ProvedType> types = stable is not null && context.SmartCasts.TypesOf(stable) is { IsEmpty: false } proved ? proved : [new(declared, ProvedType.Declared)];
-        return new(context.SmartCasts, stable, types, value.Type.NonNullable, unused);
+        ImmutableArray<ProvedType> types = context.SmartCasts.TypesOf(stable) is { IsEmpty: false } proved ? proved : [new(WithoutSmartCast(value).Type, ProvedType.Declared)];
+        return new(context.SmartCasts, stable, types);
     }
 
     private static bool IsNotNullAssertion(Expression? tested) => tested is not null && WithoutParentheses(tested) is UnaryExpression { Kind: UnaryOperatorKind.NotNull };
@@ -489,24 +464,13 @@ internal sealed partial class Binder
         if (type is null || Contains(types, TypeSymbol.Error) || type != TypeSymbol.Error && types[0].Type is { IsValueType: true } and not NullableTypeSymbol)
             return value.Before;
 
-        var smartCasts = value.Value is { } stable ? WithProof(stable) : value.Before;
-        if (value.Unused is not var (changeable, test) || type == TypeSymbol.Error)
-            return smartCasts;
+        var known = types.FirstOrDefault(proved => proved.Type == type);
+        if (known.Type is null)
+            return value.Before.With(value.Value, types.Add(new(type, isTested ? _body.NextOrder() : -_body.NextOrder())));
 
-        // Where earlier tests give the value the type, the test proves only that there is a value.
-        var ofTest = !isTested && type == value.Type ? types[0].Type.NonNullable : type;
-        return smartCasts.With(changeable, types[0].Type, test with { Proved = new(ofTest, isTested ? _body.NextOrder() : -_body.NextOrder()) });
-
-        SmartCasts WithProof(StableValue stable)
-        {
-            var known = types.FirstOrDefault(proved => proved.Type == type);
-            if (known.Type is null)
-                return value.Before.With(stable, types.Add(new(type, isTested ? _body.NextOrder() : -_body.NextOrder())));
-
-            return isTested && known.Order < types.Max(static proved => proved.Order)
-                ? value.Before.With(stable, types.Replace(known, known with { Order = _body.NextOrder() }))
-                : value.Before;
-        }
+        return isTested && known.Order < types.Max(static proved => proved.Order)
+            ? value.Before.With(value.Value, types.Replace(known, known with { Order = _body.NextOrder() }))
+            : value.Before;
     }
 
     private static bool Contains(ImmutableArray<ProvedType> types, TypeSymbol type) => types.Any(proved => proved.Type == type);
@@ -560,22 +524,21 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds what <see cref="FindStableValue"/> does for <paramref name="property"/> of <paramref name="owner"/>: only a stored
     /// <c>let</c> that nothing else computes is always the same, unless the struct that it belongs to can be replaced
-    /// (see <see cref="FindReplaceableStruct"/>). One of another assembly is no <see cref="PropertySymbol"/>.
+    /// (see <see cref="IsInReplaceableStruct"/>). One of another assembly is no <see cref="PropertySymbol"/>.
     /// </summary>
     private StableValue? FindStableProperty(PropertySymbol property, BoundExpression? owner)
         => !IsStable(property) ? null
             : owner is null ? new(property)
-            : FindReplaceableStruct(property, owner) is not null ? null
+            : IsInReplaceableStruct(property, owner) ? null
             : FindStableValue(WithoutAssertion(owner)) is { } stable ? new(property, stable)
             : null;
 
     /// <summary>
-    /// Finds the struct that <paramref name="property"/> belongs to if <paramref name="owner"/> is an object that holds it, a value of
-    /// a reference type that a test narrows to the struct, and a member can replace it there. Otherwise, returns
-    /// <see langword="null"/>: nothing replaces a struct in a variable or property that cannot change.
+    /// Gets whether <paramref name="property"/> belongs to a struct that <paramref name="owner"/>, a value of a reference type, holds as an
+    /// object, and that a member can replace there. Nothing replaces a struct in a variable or property that cannot change.
     /// </summary>
-    private static StructSymbol? FindReplaceableStruct(MemberSymbol property, BoundExpression owner)
-        => property is PropertySymbol { DeclaringType: StructSymbol type } && !WithoutAssertion(owner).Type.IsValueType && type.CanBeReplacedInObject ? type : null;
+    private static bool IsInReplaceableStruct(PropertySymbol property, BoundExpression owner)
+        => property.DeclaringType is StructSymbol { CanBeReplacedInObject: true } && !WithoutAssertion(owner).Type.IsValueType;
 
     /// <summary>
     /// Gets the read that <paramref name="value"/> is, or that it is a smart cast, an <c>!!</c> or an <c>as</c> of: these give the same object.
@@ -598,6 +561,28 @@ internal sealed partial class Binder
     /// </summary>
     private static bool IsStable(PropertySymbol property)
         => property is { IsMutable: false, HasBackingField: true, HasCustomAccessor: false, IsMarkedOverride: false, CanBeOverridden: false, DeclaringType: not InterfaceSymbol };
+
+    /// <summary>
+    /// Gets why <paramref name="property"/> is not stable, as a message says it, or <see langword="null"/> if it is, or if only its
+    /// declaration, which has an error, says why.
+    /// </summary>
+    private static string? WhyNotStable(PropertySymbol property)
+    {
+        if (IsStable(property))
+            return null;
+
+        var reason = property switch
+        {
+            { Declaration.Accessors.Getter.Body: not null } => "has a custom getter",
+            { IsMutable: true } => "is declared with 'var'",
+            { IsLeftOut: true } or { DeclaringType: InterfaceSymbol } => "is declared in an interface",
+            { IsOpen: true } => "is 'open'",
+            { IsAbstract: true } => "is 'abstract'",
+            { IsMarkedOverride: true } => "is 'override'",
+            _ => null,
+        };
+        return reason is null ? null : $"'{property.Name}' {reason}";
+    }
 
     /// <summary>
     /// Gets whether a value that has all of <paramref name="types"/> has <paramref name="type"/> too. One of a type that is not
@@ -639,7 +624,7 @@ internal sealed partial class Binder
             joined = joined.With(value, Join(types, others));
         }
 
-        return joined.WithUnusedTests(JoinTests(left.UnusedTests, right.UnusedTests));
+        return joined;
     }
 
     /// <summary>
@@ -677,7 +662,6 @@ internal sealed partial class Binder
             : right == before ? left
             : right.Values.Aggregate(left.WithUnknown(right.UnknownNames), (both, value) => both.With(value, [.. left.TypesOf(value).Concat(right.TypesOf(value))
                 .GroupBy(static proved => proved.Type, static (_, same) => same.MaxBy(static proved => proved.Order))]))
-                .WithUnusedTests(TestsAfterBoth(left.UnusedTests, right.UnusedTests, before.UnusedTests))
                 .WithLiteralsAgainst(Math.Max(left.LiteralsAgainst, right.LiteralsAgainst));
 
     /// <summary>
@@ -827,12 +811,9 @@ internal sealed partial class Binder
     /// A value where it is tested.
     /// </summary>
     /// <param name="Before">What is proved before the test.</param>
-    /// <param name="Value">The value, or <see langword="null"/> if it may change.</param>
+    /// <param name="Value">The value.</param>
     /// <param name="Types">Its declared type, and those that are proved for it.</param>
-    /// <param name="Type">The type that it is used as where it is tested, without the <c>?</c>.</param>
-    /// <param name="Unused">The value and the test of it if it may change.</param>
-    private readonly record struct TestedValue(
-        SmartCasts Before, StableValue? Value, ImmutableArray<ProvedType> Types, TypeSymbol Type, (ChangeableValue Value, UnusedTest Test)? Unused);
+    private readonly record struct TestedValue(SmartCasts Before, StableValue Value, ImmutableArray<ProvedType> Types);
 
     /// <summary>
     /// An argument of a .NET method that says after which results it is not null.

@@ -186,10 +186,6 @@ internal sealed partial class Binder
         _body.Forget(condition, context);
         var subject = ReadSubject(subjectRead, context);
 
-        // What the subject proves was recorded before the condition, which may change what the subject has tested.
-        var subjectSyntax = WithoutParentheses((Expression)subjectRead.Syntax);
-        if (_body.FindValueEnds(subjectSyntax) is { } ends)
-            _body.RecordValueEnds(subjectSyntax, ends.Select(end => end with { SmartCasts = WithoutTestsOfChangedIn(condition, end.SmartCasts, onlyUnbound: false) }));
         switch (condition)
         {
             case ExpressionWhenCondition e:
@@ -207,13 +203,10 @@ internal sealed partial class Binder
                 var whenEqual = ExcludesNull(value) ? EndsOfTested(e, tested: null, subject, context).WhenPresent : EndOfParts(e, context);
                 RecordEquality(
                     e, (null, subject), (e.Expression, value), isEqual: true,
-                    ExcludesNull(subject) ? AfterPresent(e, e.Expression, whenEqual, context) : whenEqual, EndOfParts(e, context), context);
+                    ExcludesNull(subject) ? AfterPresent(e.Expression, whenEqual, context) : whenEqual, EndOfParts(e, context), context);
                 var comparison = BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value, context);
                 if (comparison is BoundErrorExpression)
-                {
-                    ForgetUnusedTest(e, context);
                     covered.UnknownValues++;
-                }
 
                 return comparison;
 

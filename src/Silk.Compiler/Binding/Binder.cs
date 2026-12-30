@@ -782,7 +782,6 @@ internal sealed partial class Binder : IMemberCheckContext
             TypeDeclaration { Keyword.Kind: TokenKind.StructKeyword } => "A struct declared in a function",
             _ => $"A local {syntax.Declaration.Description}",
         });
-        RecordEnd(syntax, new(WithoutTestsOfChangedIn(syntax, context.SmartCasts), PathEndKind.Continues), context);
         return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
     }
 
@@ -995,8 +994,6 @@ internal sealed partial class Binder : IMemberCheckContext
         };
         RecordUnknown(syntax, value.Type, context);
         RecordEnd(syntax, value.Type, context);
-        if (value is SettledValue { Expression: var read })
-            RecordRead(syntax, read, context);
         _body.End();
         return value;
     }
@@ -1184,8 +1181,6 @@ internal sealed partial class Binder : IMemberCheckContext
 
         var count = _diagnostics.Count;
         var binary = BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right, context);
-        if (binary.Type == TypeSymbol.Error && IsEquality(kind))
-            ForgetUnusedTest(syntax, context);
         if (binary.Type == TypeSymbol.Error && kind is BinaryOperatorKind.And or BinaryOperatorKind.Or)
             NoteNullTests(count, syntax, left, right, use);
 

@@ -22,9 +22,6 @@ internal sealed partial class Binder
         if (!syntax.HasHandler)
             _diagnostics.Report(DiagnosticDescriptors.Binder.TryWithoutHandler, syntax.TryKeyword.Span);
 
-        // The parts of a 'try' are searched after it has been bound, so those in each other would each be searched again.
-        _body.SearchForChanges(syntax, FindChanges);
-
         var start = context;
         if (syntax.FinallyClause is not null)
         {
@@ -35,33 +32,26 @@ internal sealed partial class Binder
         var body = BindBlock(syntax.Body, context, use);
         var ends = EndsOfBranch(syntax.Body, body, context);
 
-        // What the block tests proves nothing in a 'catch' or 'finally', and a note about an unused test from before the 'try' would be
-        // wrong where the block changes the value.
-        var afterThrow = context with { SmartCasts = WithoutTestsOfChangedIn(syntax.Body, context.SmartCasts, onlyUnbound: false) };
+        // What the block tests proves nothing in a 'catch' or 'finally'.
         List<FlexibleCatch> catches = [];
         foreach (var clause in syntax.CatchClauses)
         {
-            var bound = BindCatch(clause, afterThrow, use);
+            var bound = BindCatch(clause, context, use);
             ReportIfNeverRuns(clause, bound.ExceptionType, catches);
             catches.Add(bound);
-            ends = Join(ends, EndsOfBranch(clause.Body, bound.Body, afterThrow));
+            ends = Join(ends, EndsOfBranch(clause.Body, bound.Body, context));
         }
 
         BoundExpression? last = null;
         if (syntax.FinallyClause is { } clauseOfFinally)
         {
-            var beforeFinally = afterThrow.InFinally() with
-            {
-                TryWithFinally = start.TryWithFinally,
-                SmartCasts = syntax.CatchClauses.Aggregate(
-                    afterThrow.SmartCasts, (casts, clause) => WithoutTestsOfChangedIn(clause.Body, casts, onlyUnbound: false)),
-            };
+            var beforeFinally = start.InFinally();
             last = Settle(BindBlock(clauseOfFinally.Body, beforeFinally, ExpressionUse.Discarded));
             var endOfFinally = EndOf(clauseOfFinally.Body, beforeFinally);
             _body.RecordFinally(syntax, start, ThroughFinally);
             ends = ends.Select(ThroughFinally);
 
-            PathEnd ThroughFinally(PathEnd path) => ThenOperand(path, clauseOfFinally.Body, endOfFinally, beforeFinally);
+            PathEnd ThroughFinally(PathEnd path) => Then(path, endOfFinally, beforeFinally);
         }
 
         RecordEnds(syntax, ends, context);
