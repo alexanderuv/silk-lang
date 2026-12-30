@@ -135,7 +135,7 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     /// that an interface has too. Only these can change the struct inside an object that holds it.
     /// </summary>
     public IEnumerable<MemberSymbol> ChangingImplementations
-        => Methods.Concat(ExplicitMethods).Where(static method => method.IsMutating && !method.Implemented.IsEmpty)
+        => Methods.Concat(ExplicitMethods).Where(static method => method.IsMutating && method.Implemented.Count > 0)
             .Concat<MemberSymbol>(AllProperties.Where(static property => property.HasMutatingSetter && property.Implemented.Any(static implemented => implemented.HasSetter)));
 
     /// <summary>

@@ -133,7 +133,7 @@ internal sealed class MetadataMethod : MetadataFunction
     public override ExplicitName? ExplicitName { get; }
 
     /// <inheritdoc/>
-    public override ImmutableArray<FunctionSymbol> Implemented { get; } = [];
+    public override IReadOnlyList<FunctionSymbol> Implemented { get; } = [];
 
     /// <inheritdoc/>
     public override ImmutableArray<FunctionSymbol> CalledThrough => ExplicitName is null ? _slots : [];
@@ -143,7 +143,7 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <inheritdoc/>
     public override IEnumerable<FunctionSymbol> DefaultsDeclarations
-        => Implemented.IsEmpty ? base.DefaultsDeclarations : Implemented.SelectMany(static method => method.DefaultsDeclarations).Distinct();
+        => Implemented.Count == 0 ? base.DefaultsDeclarations : Implemented.SelectMany(static method => method.DefaultsDeclarations).Distinct();
 
     /// <summary>Gets the method's definition in the assembly of <see cref="MetadataFunction.DeclaringType"/>.</summary>
     public MethodDefinitionHandle Handle { get; }
@@ -184,14 +184,24 @@ internal sealed class MetadataMethod : MetadataFunction
     public bool IsGeneratedBySilk => _isGeneratedBySilk ??= DeclaringType.Assembly.IsSilk
         && DeclaringType.Assembly.Read(reader => MetadataAttributes.HasCompilerGenerated(reader, reader.GetMethodDefinition(Handle).GetCustomAttributes()));
 
-    /// <summary>
-    /// Gets whether no derived type can override the method though it <see cref="IsVirtual"/>: an override that is
-    /// <c>sealed</c> in C#, or a method that is not virtual in C# but implements an interface member.
-    /// </summary>
-    public bool IsFinal { get; }
+    /// <inheritdoc/>
+    /// <remarks>It is <c>sealed</c> in C#, or implements an interface member without being virtual there.</remarks>
+    public override bool IsFinal { get; }
 
     /// <inheritdoc/>
     public override bool CanBeOverridden => IsVirtual && !IsFinal && !IsStatic;
+
+    /// <inheritdoc/>
+    public override string? ReasonNotToOverride => this switch
+    {
+        { Name: "Finalize", Parameters: [], IsVirtual: true } => "Silk does not support finalizers",
+        { IsVirtual: true, IsFinal: false } => DeclarationObstacle,
+        // A Silk compiler marks only overrides as final in a class that can be extended, and .NET knows one that only implements
+        // a member of an interface as no override.
+        { IsFinal: true } when IsOverride || DeclaringType.Assembly.IsSilk => ModifierAdvice.MarkedFinal,
+        { DeclaringType.Assembly.IsSilk: true } => ModifierAdvice.NotOpen,
+        _ => UndeclarableMember.NotVirtual,
+    };
 
     /// <inheritdoc/>
     public override bool IsOverride { get; }

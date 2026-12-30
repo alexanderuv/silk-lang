@@ -27,7 +27,7 @@ internal sealed partial class InheritedMembers
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && site.Scope.IsIn(declared));
         var members = InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenInDotNet(type, member));
         if (type is InterfaceSymbol self && includesOwn)
-            members = PublicMembersOf(self).Where(own => own.Name == name && ImplementedBy(own).Any()).Concat(members);
+            members = PublicMembersOf(self).Where(own => own.Name == name && own.Implemented.Count > 0).Concat(members);
         return isSuper
             ? WithoutOverridden(members).FindAll(member => IsNamedOnSuper(member, site))
             : WithoutOverridden(members.Where(member => IsVisible(member, site)));
@@ -38,7 +38,7 @@ internal sealed partial class InheritedMembers
     /// <c>super</c>: it can use the member itself, or one that it overrides.
     /// </summary>
     private static bool IsNamedOnSuper(MemberSymbol member, UseSite site)
-        => IsVisible(member, site) || ImplementedBy(member).Any(overridden => IsVisible(overridden, site));
+        => IsVisible(member, site) || member.Implemented.Any(overridden => IsVisible(overridden, site));
 
     /// <summary>
     /// Gets the member that the code at <paramref name="site"/> names on <c>super</c> to run <paramref name="member"/>, for
@@ -48,7 +48,7 @@ internal sealed partial class InheritedMembers
     public MemberSymbol NamedOnSuper(MemberSymbol member, UseSite site)
         => IsVisible(member, site)
             ? member
-            : ImplementedBy(member).Where(overridden => IsVisible(overridden, site)).Aggregate((most, other) => comparison.HasMoreAccessorsOrMoreSpecificType(other, most) ? other : most);
+            : member.Implemented.Where(overridden => IsVisible(overridden, site)).Aggregate((most, other) => comparison.HasMoreAccessorsOrMoreSpecificType(other, most) ? other : most);
 
     /// <summary>
     /// Gets those of <paramref name="members"/>, which are members of interfaces, that no other one of them overrides, or
@@ -57,7 +57,7 @@ internal sealed partial class InheritedMembers
     public List<MemberSymbol> WithoutOverridden(IEnumerable<MemberSymbol> members)
     {
         List<MemberSymbol> all = [.. members];
-        HashSet<MemberSymbol> overridden = [.. all.SelectMany(ImplementedBy)];
+        HashSet<MemberSymbol> overridden = [.. all.SelectMany(static member => member.Implemented)];
         all.RemoveAll(overridden.Contains);
 
         var named = all.ToLookup(static member => member.Name);
@@ -322,7 +322,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     /// <returns>The default, or <see langword="null"/> if there is none, so that the struct has to implement the member.</returns>
     public MemberSymbol? FindRunningDefault(NamedTypeSymbol type, MemberSymbol member)
-        => WithoutOverridden(InterfaceMembersToRun(type, member.Name).Where(other => other == member || ImplementedBy(other).Contains(member)))
+        => WithoutOverridden(InterfaceMembersToRun(type, member.Name).Where(other => other == member || other.Implemented.Contains(member)))
             .Find(candidate => !IsAbstractIn(type, candidate));
 
     /// <summary>

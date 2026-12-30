@@ -68,20 +68,11 @@ internal sealed class MethodSymbol(
     /// <inheritdoc/>
     public override string MetadataName => ExplicitName is { } known ? known.InMetadata(known.Member) : Name;
 
-    private readonly Visibility _declaredVisibility = declaration is null ? visibility : Visibility.Of(declaration.Modifiers, declaringType);
+    /// <inheritdoc/>
+    protected override Visibility DeclaredVisibility { get; } = declaration is null ? visibility : Visibility.Of(declaration.Modifiers, declaringType);
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// An override has the visibility of the method that it overrides or implements, and any other modifier is an error.
-    /// Only a <c>public</c> one implements another, unless it does so explicitly: no code can name that one.
-    /// </remarks>
-    public override Visibility Visibility => ExplicitName is not null ? Visibility.Private : Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
-
-    /// <inheritdoc/>
-    public override bool IsMutating { get; } = isMutating || declaringType is StructSymbol && HasModifier(declaration, ModifierKind.Mutating);
-
-    /// <inheritdoc/>
-    public override bool IsMarkedOverride => HasModifier(Declaration, ModifierKind.Override);
+    public override bool IsMutating => isMutating || DeclaringType is StructSymbol && IsMarked(ModifierKind.Mutating);
 
     /// <summary>Gets whether the method is marked <c>override</c>, or generated as if it were.</summary>
     public bool IsOverride => isOverride || IsMarkedOverride;
@@ -89,37 +80,14 @@ internal sealed class MethodSymbol(
     /// <inheritdoc/>
     public override bool IsLeftOut => IsGenerated && IsAbstract && DeclaringType is ClassSymbol;
 
-    /// <summary>
-    /// Gets whether the method is <c>open</c>, so that a subclass can override it.
-    /// </summary>
-    public bool IsOpen { get; } = declaringType is ClassSymbol && explicitName is null && HasModifier(declaration, ModifierKind.Open);
+    /// <inheritdoc/>
+    public override bool IsAbstract => isAbstract || base.IsAbstract;
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// The subclasses that can be created must override it. A method of an interface is one when it has no body.
-    /// </remarks>
-    public override bool IsAbstract { get; } = declaringType switch
-    {
-        _ when isAbstract => true,
-        _ when explicitName is not null => false,
-        ClassSymbol => HasModifier(declaration, ModifierKind.Abstract),
-        InterfaceSymbol => declaration is { Body: null },
-        _ => false,
-    };
-
-    /// <summary>
-    /// Gets whether the method is <c>final</c>, which only makes a difference for an override. Beside
-    /// <c>open</c> or <c>abstract</c> it is an error and does not count.
-    /// </summary>
-    public bool IsFinal => HasModifier(Declaration, ModifierKind.Final) && !IsOpen && !IsAbstract;
+    public override bool CanBeOverridden => isOverride || base.CanBeOverridden;
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// One that overrides or implements another counts as an <c>override</c> even where that modifier is missing, which is
-    /// an error.
-    /// </remarks>
-    public override bool CanBeOverridden
-        => (IsOpen || IsAbstract || IsOverride || Overridden is not null || !Implemented.IsEmpty || IsPublicInInterface) && !IsFinal;
+    protected override bool LacksBody => Declaration is { Body: null };
 
     /// <inheritdoc/>
     public override bool IsVirtual
@@ -128,10 +96,10 @@ internal sealed class MethodSymbol(
             || IsOpen
             || IsAbstract
             || IsOverride
-            || IsPublicInInterface;
+            || IsForOthersInInterface;
 
-    // Only the interface itself uses a 'private' one.
-    private bool IsPublicInInterface => DeclaringType is InterfaceSymbol && Visibility != Visibility.Private && !IsForwarder;
+    /// <inheritdoc/>
+    protected override bool IsForOthersInInterface => !IsForwarder && base.IsForOthersInInterface;
 
     // One of the forwarders of the type runs the same method on every object.
     private bool IsForwarder { get; init; }
@@ -145,16 +113,16 @@ internal sealed class MethodSymbol(
     /// </remarks>
     public override FunctionSymbol? Overridden => _overridden;
 
-    private ImmutableArray<FunctionSymbol> _implemented = [];
+    private IReadOnlyList<FunctionSymbol> _implemented = [];
 
     /// <inheritdoc/>
     /// <remarks>Each is a <see cref="MethodSymbol"/> or a <see cref="References.MetadataMethod"/>.</remarks>
-    public override ImmutableArray<FunctionSymbol> Implemented => _implemented;
+    public override IReadOnlyList<FunctionSymbol> Implemented => _implemented;
 
     /// <summary>
     /// Gets whether this is a method of an interface that overrides one of an extended interface. A call finds it at the level of that one.
     /// </summary>
-    public bool IsOverrideInInterface => DeclaringType is InterfaceSymbol && !Implemented.IsEmpty;
+    public bool IsOverrideInInterface => DeclaringType is InterfaceSymbol && Implemented.Count > 0;
 
     /// <inheritdoc/>
     public override ImmutableArray<FunctionSymbol> CalledThrough
@@ -176,7 +144,7 @@ internal sealed class MethodSymbol(
             : [];
 
     // Those of them that override nothing themselves.
-    private ImmutableArray<FunctionSymbol> FindImplementedSlots() => [.. Implemented.Where(static method => method.Implemented.IsEmpty)];
+    private ImmutableArray<FunctionSymbol> FindImplementedSlots() => [.. Implemented.Where(static method => method.Implemented.Count == 0)];
 
     /// <summary>
     /// Creates one of the <see cref="DeclaredTypeSymbol.Bridges"/> of <paramref name="declaringType"/>, which implements
@@ -276,7 +244,7 @@ internal sealed class MethodSymbol(
             if (Overridden is { } overridden)
                 return overridden.DefaultsDeclarations.Union(_defaultsOfImplemented);
 
-            return !Implemented.IsEmpty ? _defaultsOfImplemented : HasDefaults ? [this] : [];
+            return Implemented.Count > 0 ? _defaultsOfImplemented : HasDefaults ? [this] : [];
         }
     }
 
@@ -320,7 +288,4 @@ internal sealed class MethodSymbol(
                 parameter.InheritDefault();
         }
     }
-
-    private static bool HasModifier(FunctionDeclaration? declaration, ModifierKind kind)
-        => declaration?.Modifiers.Any(modifier => modifier.Kind == kind) ?? false;
 }

@@ -341,7 +341,7 @@ internal sealed partial class Binder
                 return;
 
             ImmutableArray<MemberSymbol> together = [.. FindSharedMembers(member, type).Where(remaining.Contains)];
-            ImmutableArray<MemberSymbol> overridden = [.. together.SelectMany(ImplementedBy).Distinct()];
+            ImmutableArray<MemberSymbol> overridden = [.. together.SelectMany(static member => member.Implemented).Distinct()];
             if (together.All(other => _inherited.CanImplement(hiding, other) && _inherited.FindMethodThatNeedsGenericTypes(type, other, hiding) is null))
             {
                 remaining.RemoveAll(together.Contains);
@@ -424,7 +424,7 @@ internal sealed partial class Binder
         bool CanOverride(MemberSymbol inherited)
             => inherited.IsPublicInstance
                 && inherited.Obstacle is null
-                && FindReasonNotToOverride(inherited) is null
+                && inherited.ReasonNotToOverride is null
                 && inherited is not ValueMemberSymbol { HasSetter: true, SetterVisibility: not Visibility.Public }
                 && _comparison.SaysAtLeast(main, inherited);
     }

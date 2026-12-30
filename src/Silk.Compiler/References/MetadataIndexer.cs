@@ -53,7 +53,13 @@ internal sealed class MetadataIndexer : MetadataFunction
     public override bool IsVirtual => _accessor.IsVirtual;
 
     /// <inheritdoc/>
+    public override bool IsFinal => _accessor.IsFinal;
+
+    /// <inheritdoc/>
     public override bool CanBeOverridden => _accessor.CanBeOverridden;
+
+    /// <inheritdoc/>
+    public override string? ReasonNotToOverride => Property.ReasonNotToOverride;
 
     /// <summary>
     /// Creates the indexer that <paramref name="property"/>, a public or <c>protected</c> one with parameters, is.

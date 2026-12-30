@@ -234,7 +234,7 @@ internal sealed partial class MemberChecks
                 return false;
             }
 
-            if (overridden is null || FindReasonNotToOverride(overridden) is not null)
+            if (overridden is null || overridden.ReasonNotToOverride is not null)
                 return !ReportHidingMember(type, method, span);
 
             ReportMissingOverride(method, overridden, type);
@@ -244,14 +244,14 @@ internal sealed partial class MemberChecks
 
         if (overridden is null)
         {
-            if (!method.Implemented.IsEmpty)
+            if (method.Implemented.Count > 0)
                 return CheckImplementation(method, declaration, type);
 
             ReportOverrideOfNothing(method, span);
             return false;
         }
 
-        if (FindReasonNotToOverride(overridden) is { } reason)
+        if (overridden.ReasonNotToOverride is { } reason)
         {
             ImmutableArray<DiagnosticNote> notes = [.. NotesAt(overridden, type), .. NotesOnMemberLikeOfAny(method, overridden, span)];
             Diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, notes, OwnerNameOf(overridden, type), method.Name, reason);
@@ -321,7 +321,7 @@ internal sealed partial class MemberChecks
         return [new(span, $"to implement '{OwnerNameOf(member, type)}.{member.Name}', write 'override func {TokenSpelling.InCode($"{@interface}.{member.Name}")}(...)'")];
 
         bool CanImplement(MemberSymbol other)
-            => type.Interfaces.Any(listed => core.IsSubtype(listed, other.Owner)) && !type.ExplicitMembers.Any(own => ImplementedBy(own).Contains(other));
+            => type.Interfaces.Any(listed => core.IsSubtype(listed, other.Owner)) && !type.ExplicitMembers.Any(own => own.Implemented.Contains(other));
     }
 
     /// <summary>
@@ -348,7 +348,7 @@ internal sealed partial class MemberChecks
 
         // The one that differs only in null is meant, also if it cannot be overridden.
         var meant = inheritedMembers.FindInheritedInDotNet(method, type);
-        if (meant is MetadataFunction && MemberSignatures.TakesMoreNulls(meant, method) && FindReasonNotToOverride(meant) is { } reason)
+        if (meant is MetadataFunction && MemberSignatures.TakesMoreNulls(meant, method) && meant.ReasonNotToOverride is { } reason)
         {
             HeldErrorsOf(method).Report(
                 DiagnosticDescriptors.Binder.CannotOverride, span, NotesOnMemberLikeOfAny(method, meant, span), OwnerNameOf(meant, type), method.Name, reason);
@@ -360,7 +360,7 @@ internal sealed partial class MemberChecks
                 other.IsStatic ? 1 : 0,
                 HasSilkSignature(other) ? 0 : 1,
                 other.Parameters.Count == method.Parameters.Count ? 0 : 1,
-                FindReasonNotToOverride(other) is null ? 0 : 1));
+                other.ReasonNotToOverride is null ? 0 : 1));
         if (closest is not null)
         {
             var signature = SignatureInItsType(method);
@@ -470,7 +470,7 @@ internal sealed partial class MemberChecks
     private bool CheckOverrideTypeOnceKnown(MemberSymbol member, MemberSymbol overridden)
     {
         // No type fits the member and those of the interfaces, so the one that is chosen cannot be right.
-        if (member.ContainingType is DeclaredTypeSymbol type && ImplementedBy(member).Any(implemented => unknown.IsInConflict(type, implemented)))
+        if (member.ContainingType is DeclaredTypeSymbol type && member.Implemented.Any(implemented => unknown.IsInConflict(type, implemented)))
             return true;
 
         var isInferred = IsTypeInferred(member);
@@ -564,7 +564,7 @@ internal sealed partial class MemberChecks
         {
             if (overridden is not null)
                 _ = memberTypes.TypeOf(overridden);
-            foreach (var implemented in ImplementedBy(member))
+            foreach (var implemented in member.Implemented)
                 _ = memberTypes.TypeOf(implemented);
             _ = memberTypes.TypeOf(member);
             TryCheckOverridesUpTo(member);
@@ -592,7 +592,7 @@ internal sealed partial class MemberChecks
         Stack<(MemberSymbol Member, MemberSymbol? Overridden)> pending = [];
         for (var current = member; current is not null;)
         {
-            if (!IsTypeKnown(current) || !ImplementedBy(current).All(IsTypeKnown))
+            if (!IsTypeKnown(current) || !current.Implemented.All(IsTypeKnown))
                 return false;
             if (_checkedOverridesOfInferred.Contains(current) || !_overridesOfInferred.TryGetValue(current, out var overridden))
                 break;
@@ -861,9 +861,9 @@ internal sealed partial class MemberChecks
                 NotesOnMemberLikeOfAny(method, inherited, span),
                 TypeSymbol.Any.Name,
                 method.Name,
-                FindReasonNotToOverride(inherited) ?? throw new UnreachableException($"A struct can override '{method.Name}'."));
+                inherited.ReasonNotToOverride ?? throw new UnreachableException($"A struct can override '{method.Name}'."));
         }
-        else if (!method.Implemented.IsEmpty)
+        else if (method.Implemented.Count > 0)
         {
             return CheckImplementation(method, declaration, type);
         }

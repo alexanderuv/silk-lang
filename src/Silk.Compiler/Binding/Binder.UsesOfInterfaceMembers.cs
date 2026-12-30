@@ -142,7 +142,7 @@ internal sealed partial class Binder
     /// the interface, and not one of its own, which would call itself.
     /// </summary>
     private bool IsRunThrough(DeclaredTypeSymbol self, MemberOfInterface member)
-        => !(self is InterfaceSymbol && PublicMembersOf(self).Any(own => ImplementedBy(own).Contains(member.Member)))
+        => !(self is InterfaceSymbol && PublicMembersOf(self).Any(own => own.Implemented.Contains(member.Member)))
             && (member.IsInDotNetClass ? _inherited.FindDotNetClassWithExplicit(self, member.Member) is not null : _inherited.FindExplicitImplementation(self, member.Member) == member.Implementation);
 
     /// <summary>

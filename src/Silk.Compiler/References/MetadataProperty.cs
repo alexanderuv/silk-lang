@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Metadata;
 using Silk.Compiler.Symbols;
@@ -62,7 +63,7 @@ internal sealed class MetadataProperty : MetadataValueMember
     public override MetadataProperty? Overridden { get; }
 
     /// <inheritdoc/>
-    public override ImmutableArray<ValueMemberSymbol> Implemented { get; } = [];
+    public override IReadOnlyList<ValueMemberSymbol> Implemented { get; } = [];
 
     /// <inheritdoc/>
     public override ExplicitName? ExplicitName { get; }
@@ -100,6 +101,18 @@ internal sealed class MetadataProperty : MetadataValueMember
 
     /// <inheritdoc/>
     public override bool IsAbstract => Getter?.Method is { IsAbstract: true } || Setter?.Method is { IsAbstract: true };
+
+    /// <inheritdoc/>
+    public override bool IsFinal => AnyAccessor.IsFinal;
+
+    /// <inheritdoc/>
+    public override bool CanBeOverridden => AnyAccessor.CanBeOverridden;
+
+    /// <inheritdoc/>
+    public override string? ReasonNotToOverride => AnyAccessor.ReasonNotToOverride ?? DeclarationObstacle;
+
+    private MetadataMethod AnyAccessor
+        => (Getter ?? Setter)?.Method ?? throw new UnreachableException("A property that the program can name has an accessor that it can use.");
 
     /// <inheritdoc/>
     public override bool IsLeftOut => (Getter ?? Setter)?.Method is { IsLeftOut: true } accessor && accessor.DeclaringType == DeclaringType;

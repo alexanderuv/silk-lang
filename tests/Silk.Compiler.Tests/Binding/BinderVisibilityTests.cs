@@ -372,6 +372,14 @@ public sealed class BinderVisibilityTests
     public void TypeThatIsLessVisible_IsAnError(string type, string declaration, string expected)
         => AssertErrors($"{declaration}\n{type}\nfunc Main() {{ }}", $"SILK2160 {expected}");
 
+    [Fact]
+    public void OverrideOnAConstructor_DoesNotHideItsVisibility()
+        => AssertErrors(
+            "class A\npublic class C : Missing { public override init(a: A) { } }\nfunc Main() { }",
+            "SILK2014 2:18: The type 'Missing' could not be found",
+            "SILK2109 2:35: 'override' does not apply to a constructor",
+            "SILK2160 2:52: 'C' is 'public' but shows the type 'A', which is 'internal'");
+
     [Theory]
     [InlineData("class A\nfunc F(): A = A()")]
     [InlineData("class A\nclass C(let P: A) { func F() = P }")]

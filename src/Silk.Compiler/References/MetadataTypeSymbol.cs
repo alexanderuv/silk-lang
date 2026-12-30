@@ -209,8 +209,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         foreach (var declaring in SilkClasses)
         {
             // The one for the member itself comes first.
-            var implementing = declaring.ExplicitMembers.Where(own => MemberQuestions.ImplementedBy(own).Any(shared.Contains)).ToList();
-            if ((implementing.Find(own => MemberQuestions.ImplementedBy(own).Contains(member)) ?? implementing.FirstOrDefault()) is { } found)
+            var implementing = declaring.ExplicitMembers.Where(own => own.Implemented.Any(shared.Contains)).ToList();
+            if ((implementing.Find(own => own.Implemented.Contains(member)) ?? implementing.FirstOrDefault()) is { } found)
                 return found;
             if (declaring.HasPublicMemberFor(shared))
                 return null;

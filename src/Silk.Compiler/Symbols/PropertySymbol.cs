@@ -22,8 +22,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     // The interface property that has the type, if this one implements it explicitly and does not say another, or is generated for it.
     private ValueMemberSymbol? _typeSource;
     private readonly BackingFieldSymbol? _backingField;
-    // What the modifiers of the property and of its setter say, or null for a setter without any.
-    private readonly Visibility _declaredVisibility;
+    // What the modifiers of the setter say, or null for a setter without any.
     private readonly Visibility? _declaredSetterVisibility;
 
     /// <summary>
@@ -90,7 +89,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         IsMutable = shape.IsMutable;
         HasSetter = shape.HasSetter;
         Modifiers = modifiers;
-        _declaredVisibility = Visibility.Of(modifiers, declaringType);
+        DeclaredVisibility = Visibility.Of(modifiers, declaringType);
         MayLackBackingField = shape.MayLackBackingField;
         _backingField = shape.HasBackingField ? new BackingFieldSymbol(this) : null;
     }
@@ -123,8 +122,8 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// </summary>
     public PropertyDeclaration? Declaration { get; }
 
-    /// <summary>Gets the modifiers of the declaration or of the parameter.</summary>
-    public IReadOnlyList<Modifier> Modifiers { get; }
+    /// <inheritdoc/>
+    public override IReadOnlyList<Modifier> Modifiers { get; }
 
     /// <summary>Gets the type as the program writes it, or <see langword="null"/> if it does not.</summary>
     public TypeSyntax? TypeSyntax { get; }
@@ -190,11 +189,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public override bool HasSetter { get; }
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// An override has the visibility of the property that it overrides or implements, and any other modifier is an error.
-    /// Only a <c>public</c> one implements another, unless it does so explicitly: no code can name that one.
-    /// </remarks>
-    public override Visibility Visibility => ExplicitName is not null ? Visibility.Private : Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
+    protected override Visibility DeclaredVisibility { get; } = Visibility.Public;
 
     /// <summary>
     /// Gets where the property can be assigned if it has a setter, which may be less visible than the
@@ -215,38 +210,13 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public override string? ReasonNotToAssign => ReasonWithoutSetter;
 
     /// <inheritdoc/>
-    public override bool IsMarkedOverride => DeclaringType is not null && Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override);
+    public override bool IsAbstract => IsLeftOut || base.IsAbstract;
 
-    /// <summary>
-    /// Gets whether the property is <c>open</c>, so that a subclass can override it.
-    /// </summary>
-    public bool IsOpen => HasModifier(ModifierKind.Open);
-
-    /// <summary>
-    /// Gets whether the property is <c>abstract</c>, so that its accessors have no bodies and the subclasses that can
-    /// be created must override it. One of an interface is when it has no body.
-    /// </summary>
-    public override bool IsAbstract => IsLeftOut || HasModifier(ModifierKind.Abstract) || DeclaringType is InterfaceSymbol && ExplicitName is null && !HasCustomAccessor;
+    /// <inheritdoc/>
+    protected override bool LacksBody => !HasCustomAccessor;
 
     /// <inheritdoc/>
     public override bool IsLeftOut { get; }
-
-    /// <summary>
-    /// Gets whether the property is <c>final</c>, which only makes a difference for an override. Beside
-    /// <c>open</c> or <c>abstract</c> it is an error and does not count.
-    /// </summary>
-    public bool IsFinal => HasModifier(ModifierKind.Final) && !IsOpen && !IsAbstract;
-
-    /// <summary>
-    /// Gets whether a subclass can override the property, or a class implement it if it is one of an interface.
-    /// One that overrides or implements another counts as an <c>override</c> even where that modifier is missing, which is
-    /// an error.
-    /// </summary>
-    public bool CanBeOverridden
-        => (IsOpen || IsAbstract || IsMarkedOverride || Overridden is not null || !Implemented.IsEmpty || IsPublicInInterface) && !IsFinal;
-
-    // Only the interface itself uses a 'private' one.
-    private bool IsPublicInInterface => DeclaringType is InterfaceSymbol && Visibility != Visibility.Private;
 
     private ValueMemberSymbol? _overridden;
 
@@ -262,11 +232,11 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// </summary>
     public void Override(ValueMemberSymbol overridden) => _overridden = overridden;
 
-    private ImmutableArray<ValueMemberSymbol> _implemented = [];
+    private IReadOnlyList<ValueMemberSymbol> _implemented = [];
 
     /// <inheritdoc/>
     /// <remarks>Each is a <see cref="PropertySymbol"/> or a <see cref="References.MetadataProperty"/>.</remarks>
-    public override ImmutableArray<ValueMemberSymbol> Implemented => _implemented;
+    public override IReadOnlyList<ValueMemberSymbol> Implemented => _implemented;
 
     /// <summary>
     /// Makes <paramref name="implemented"/> the interface properties that this one implements or overrides.
@@ -316,9 +286,6 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 
     /// <summary>Gets the field that holds the value, which the property has if <see cref="HasBackingField"/>.</summary>
     public BackingFieldSymbol BackingField => _backingField ?? throw new UnreachableException($"Property '{Name}' has no backing field.");
-
-    // The modifiers that say what a subclass can override apply only in a class.
-    private bool HasModifier(ModifierKind kind) => DeclaringType is ClassSymbol && ExplicitName is null && Modifiers.Any(modifier => modifier.Kind == kind);
 
     /// <summary>
     /// Gets the name in .NET of the property, or of the accessor whose name starts with <paramref name="prefix"/>.
@@ -458,6 +425,9 @@ internal sealed class AccessorSymbol(
     public override bool IsVirtual
         => Property.ExplicitName is not null || (Property.IsOpen || Property.IsAbstract || Property.IsMarkedOverride || Property.DeclaringType is InterfaceSymbol)
             && (Overridden is not null || ImplementsAnother || !Property.IsFinal && Visibility != Visibility.Private);
+
+    /// <inheritdoc/>
+    public override bool IsFinal => Property.IsFinal;
 
     /// <inheritdoc/>
     public override bool CanBeOverridden => Property.CanBeOverridden;

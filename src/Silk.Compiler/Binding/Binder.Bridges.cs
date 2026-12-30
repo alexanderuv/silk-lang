@@ -82,7 +82,7 @@ internal sealed partial class Binder
                 : Misfits.Visibility | Misfits.Null;
 
         bool IsOverridable(MemberSymbol running)
-            => FindReasonNotToOverride(running) is null;
+            => running.ReasonNotToOverride is null;
     }
 
     private void ReportNeedForHidden(DeclaredTypeSymbol type, FunctionSymbol needed)
@@ -195,7 +195,7 @@ internal sealed partial class Binder
     private IEnumerable<NamedTypeSymbol> InterfacesMatchedAgain(DeclaredTypeSymbol type)
         => type is not ClassSymbol { HasAbstractBaseClass: true, DotNetBaseClass: var dotNetBase }
             ? []
-            : type.AllInterfaces.Where(inherited => PublicMembersOf(inherited).Any(member => !ImplementedBy(member).Any()
+            : type.AllInterfaces.Where(inherited => PublicMembersOf(inherited).Any(member => member.Implemented.Count == 0
                 && _inherited.FindExplicitImplementation(type, member) is { } implementation
                 && implementation.ContainingType is { IsInterface: true }
                 && MethodsToMatch(member, implementation).Any(pair => _inherited.HasVirtualMethodLike(type, pair.Member, until: null)
@@ -214,7 +214,7 @@ internal sealed partial class Binder
         ImmutableArray<NamedTypeSymbol> interfaces = [.. type.InterfacesOfDotNetBase];
         return interfaces.Except(type.AllInterfaces)
             .SelectMany(PublicMembersOf)
-            .Where(member => !ImplementedBy(member).Any() && member.DeclarationObstacle is null)
+            .Where(member => member.Implemented.Count == 0 && member.DeclarationObstacle is null)
             .SelectMany(member => RunningMembers.FindDefaultApart(interfaces, member) is { } running ? MethodsToMatch(member, running) : [])
             .Where(pair => pair.Implementation is { IsAbstract: false }
                 && pair.Member is MetadataMethod slot

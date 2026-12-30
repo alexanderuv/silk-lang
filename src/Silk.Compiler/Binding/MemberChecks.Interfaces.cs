@@ -250,11 +250,11 @@ internal sealed partial class MemberChecks
             .. types.SelfAndSupertypesOf(type)
                 .Where(static declaring => declaring is not InterfaceSymbol)
                 .SelectMany(static declaring => declaring.Methods.Concat<MemberSymbol>(declaring.Properties))
-                .SelectMany(ImplementedBy),
+                .SelectMany(static member => member.Implemented),
         ];
         List<MemberSymbol> missing = [];
         List<MemberSymbol> reported = [];
-        HashSet<MemberSymbol> overridden = [.. type.AllInterfaces.SelectMany(PublicMembersOf).SelectMany(ImplementedBy)];
+        HashSet<MemberSymbol> overridden = [.. type.AllInterfaces.SelectMany(PublicMembersOf).SelectMany(static member => member.Implemented)];
         // The members that no type of the program can have are reported with the interface.
         var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
         var checkedClass = checkedBase ?? (NamedTypeSymbol?)type.CreatableLibraryClass;
@@ -273,7 +273,7 @@ internal sealed partial class MemberChecks
         var members = type.AllInterfaces
             .SelectMany(static inherited => PublicMembersOf(inherited).OrderBy(static member => DeclaredAtOf(member)?.Start))
             .Where(member => (unfitting.ContainsKey(member)
-                    || (!checkedInterfaces.Contains(member.ContainingType) || LosesBody(member) || LosesImplementation(member) || IsOverriddenOnlyHere(member)) && !overridden.Contains(member) && !ImplementedBy(member).Any(unfitting.ContainsKey))
+                    || (!checkedInterfaces.Contains(member.ContainingType) || LosesBody(member) || LosesImplementation(member) || IsOverriddenOnlyHere(member)) && !overridden.Contains(member) && !member.Implemented.Any(unfitting.ContainsKey))
                 && member.DeclarationObstacle is null
                 && (checkedBase is null || !inheritedMembers.IsLeftOutByDotNet(checkedBase, member))
                 && (IsKnownTo(type, member) || !IsOfDotNetClass(member))
@@ -315,7 +315,7 @@ internal sealed partial class MemberChecks
                 || HasMatchOfOtherKind(member)
                 || IsReportedForNullInBaseClass(type, member)
                 // Once the base class implements what the member overrides, that may be all that is left to do.
-                || ImplementedBy(member).Any(overridden => inheritedMembers.IsReportedInBaseClass(type, overridden))
+                || member.Implemented.Any(overridden => inheritedMembers.IsReportedInBaseClass(type, overridden))
                 || reported.Exists(other => MemberSignatures.AreLike(other, member)))
             {
                 continue;
@@ -350,7 +350,7 @@ internal sealed partial class MemberChecks
                 .. type.InterfacesOfDotNetBase.Except(type.AllInterfaces).SelectMany(PublicMembersOf)
                     .Where(member => inheritedMembers.IsLeftOutByDotNet(type, member) && !inheritedMembers.IsTakenOfOtherKind(type, member) && !IsOfDotNetClass(member)),
             ];
-            missing.AddRange(leftOut.Except(leftOut.SelectMany(ImplementedBy)));
+            missing.AddRange(leftOut.Except(leftOut.SelectMany(static member => member.Implemented)));
             ReportReplacedInLibrary(type);
         }
 
@@ -418,7 +418,7 @@ internal sealed partial class MemberChecks
                 return null;
             }
 
-            ImmutableArray<MemberSymbol> overrides = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(other => ImplementedBy(other).Contains(member))];
+            ImmutableArray<MemberSymbol> overrides = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(other => other.Implemented.Contains(member))];
             if (!overrides.All(other => inheritedMembers.CanImplement(own, other)))
                 return null;
 
@@ -518,7 +518,7 @@ internal sealed partial class MemberChecks
     /// overrides, which is reported (see <see cref="CheckOverrideVisibility"/>).
     /// </summary>
     private static bool HasOtherVisibilityThanWritten(MemberSymbol member)
-        => Visibility.FindModifier(ModifiersOf(member), member.ContainingType as DeclaredTypeSymbol) is { Kind.Visibility: var written } && written != member.Visibility;
+        => Visibility.FindModifier(member.Modifiers, member.ContainingType as DeclaredTypeSymbol) is { Kind.Visibility: var written } && written != member.Visibility;
 
     /// <summary>
     /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, is not marked <c>override</c> though it
@@ -530,7 +530,7 @@ internal sealed partial class MemberChecks
     {
         var isOfInterface = inherited.ContainingType is { IsInterface: true };
         var isImplementation = isOfInterface && type is not InterfaceSymbol;
-        var isOverride = inherited.IsAbstract || isOfInterface && ImplementedBy(member).Any(static other => other.IsAbstract) || MayHaveTypeOf(member, inherited);
+        var isOverride = inherited.IsAbstract || isOfInterface && member.Implemented.Any(static other => other.IsAbstract) || MayHaveTypeOf(member, inherited);
         Diagnostics.Report(
             isImplementation ? DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember : DiagnosticDescriptors.Binder.MissingOverride,
             DeclaredAtOf(member)!.Value,
@@ -542,7 +542,7 @@ internal sealed partial class MemberChecks
     }
 
     private static string InsteadOfOverride(MemberSymbol member, MemberSymbol inherited)
-        => ModifierAdvice.InsteadOfOverride(ModifiersOf(member), inherited.Visibility);
+        => ModifierAdvice.InsteadOfOverride(member.Modifiers, inherited.Visibility);
 
     /// <summary>
     /// Gets whether <paramref name="member"/> could override <paramref name="inherited"/> as far as their types tell.
@@ -559,7 +559,7 @@ internal sealed partial class MemberChecks
     /// <returns>Whether nothing is reported. An inferred type is checked when it is inferred.</returns>
     private bool CheckImplementation(MemberSymbol member, IReadOnlyList<Modifier> modifiers, DeclaredTypeSymbol type)
     {
-        var implemented = ImplementedBy(member);
+        var implemented = member.Implemented;
         var hasRightVisibility = CheckOverrideVisibility(modifiers, implemented.First(), Visibility.Public, type);
         return CheckTypeAgainst(implemented, member) && hasRightVisibility;
     }
@@ -579,7 +579,7 @@ internal sealed partial class MemberChecks
             return false;
         }
 
-        if (ImplementedBy(member).Any(IsCheckedOnceInferred))
+        if (member.Implemented.Any(IsCheckedOnceInferred))
             _overridesOfInferred.TryAdd(member, null);
         if (IsTypeKnown(member))
             return _overridesOfInferred.ContainsKey(member) || FitsImplemented(member, memberTypes.TypeOf(member), Diagnostics);
@@ -594,7 +594,7 @@ internal sealed partial class MemberChecks
     /// compared later. Those that are known are compared with what they override first (see <see cref="TryCheckOverridesUpTo"/>).
     /// </summary>
     private bool FitsImplemented(MemberSymbol member, TypeSymbol type, DiagnosticBag diagnostics)
-        => ImplementedBy(member)
+        => member.Implemented
             .Where(implemented => TryCheckOverridesUpTo(implemented) && MustFit(member, implemented))
             .All(implemented => CheckOverrideType(member, type, implemented, diagnostics));
 

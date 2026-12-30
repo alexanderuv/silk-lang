@@ -43,7 +43,7 @@ internal sealed class ConstructorSymbol(
 
     /// <inheritdoc/>
     /// <remarks>The primary constructor is always <c>public</c>.</remarks>
-    public override Visibility Visibility { get; } = syntax is null ? Visibility.Public : Visibility.Of(syntax.Modifiers, declaringType);
+    protected override Visibility DeclaredVisibility { get; } = syntax is null ? Visibility.Public : Visibility.Of(syntax.Modifiers, declaringType);
 
     /// <inheritdoc/>
     public override TextSpan? DeclaredAt => Syntax?.InitKeyword.Span ?? DeclaringType.Declaration.Name.Span;

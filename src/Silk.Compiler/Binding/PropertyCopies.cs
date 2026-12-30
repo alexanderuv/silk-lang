@@ -453,7 +453,7 @@ internal sealed class PropertyCopies
     {
         while (property.Overridden is { } overridden)
             property = overridden;
-        return property is { ContainingType.IsInterface: true, Implemented: { IsEmpty: false } inInterfaces }
+        return property is { ContainingType.IsInterface: true, Implemented: { Count: > 0 } inInterfaces }
             ? inInterfaces.SelectMany(OriginsOf)
             : [property];
     }

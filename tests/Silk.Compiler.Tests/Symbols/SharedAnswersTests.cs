@@ -23,6 +23,7 @@ public sealed class SharedAnswersTests : IDisposable
             public final override func Open(): Int = 2
             public override var Size: Int = 2
         }
+        public open class Last : Base() { public final override var Size: Int = 3 }
         public interface Shape { func Area(): Int; let Sides: Int }
         public interface Flat : Shape { override var Sides: Int get() = 4 }
         public class Square : Shape { override func Shape.Area(): Int = 1; override let Shape.Sides: Int = 4 }
@@ -117,6 +118,22 @@ public sealed class SharedAnswersTests : IDisposable
     public void FunctionOfAnotherLanguage(string type, string name, string expected)
         => Assert.Equal(expected, Describe(MethodOf(TypeOf(TestReferences.WithLibrary, "System", type), name)));
 
+    [Theory]
+    [InlineData("Base", "Plain", ModifierAdvice.NotOpen)]
+    [InlineData("Base", "Open", null)]
+    [InlineData("Base", "Size", null)]
+    [InlineData("Derived", "Open", ModifierAdvice.MarkedFinal)]
+    [InlineData("Last", "Size", ModifierAdvice.MarkedFinal)]
+    public void ReasonNotToOverride_IsTheSameInTheProgramAndInALibrary(string type, string name, string? expected)
+    {
+        foreach (var members in new[] { DeclaredType(type).InstanceMembers, TypeOf(_library.Options, "", type).InstanceMembers })
+        {
+            var member = Assert.Single(members, member => member.Name == name);
+            var accessors = member is ValueMemberSymbol property ? AccessorsOf(property) : [];
+            Assert.All(accessors.Prepend(member), own => Assert.Equal((expected, expected == ModifierAdvice.MarkedFinal), (own.ReasonNotToOverride, own.IsFinal)));
+        }
+    }
+
     /// <summary>
     /// An indexer as a function is no accessor, but stands for its property and can be overridden as that can.
     /// </summary>
@@ -125,7 +142,11 @@ public sealed class SharedAnswersTests : IDisposable
     [InlineData("System.Collections", "IList", "overridable of Item")]
     [InlineData("System", "String", "of Chars")]
     public void IndexerOfAnotherLanguage(string @namespace, string type, string expected)
-        => Assert.Equal(expected, Describe(Assert.Single(TypeOf(TestReferences.WithLibrary, @namespace, type).Indexers)));
+    {
+        var indexer = Assert.Single(TypeOf(TestReferences.WithLibrary, @namespace, type).Indexers);
+        Assert.Equal(expected, Describe(indexer));
+        Assert.Equal(indexer.Property.ReasonNotToOverride, indexer.ReasonNotToOverride);
+    }
 
     [Fact]
     public void FunctionWithoutADeclaration()

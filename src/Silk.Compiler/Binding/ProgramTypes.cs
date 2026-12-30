@@ -957,7 +957,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
 
         bool Declares(NamedTypeSymbol type)
             => type is MetadataTypeSymbol dotNet
-                ? (dotNet.FindOtherMember(name) is { IsPublic: true } || dotNet.Methods.Any(method => method.IsNamed(name) && method.Implemented.IsEmpty)) && IsVisible(dotNet, scope)
+                ? (dotNet.FindOtherMember(name) is { IsPublic: true } || dotNet.Methods.Any(method => method.IsNamed(name) && method.Implemented.Count == 0)) && IsVisible(dotNet, scope)
                 : ((DeclaredTypeSymbol)type).FindProperty(name) is { } property && IsVisible(property, new UseSite(scope, Receiver: null));
     }
 
@@ -994,7 +994,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
         => (type.Type is InterfaceSymbol extending ? InterfacesExtendedBy(extending) : type.Definition!.ExtendedInterfaces.Prepend(type.Definition))
             .OfType<MetadataTypeSymbol>()
             .Where(declaring => (withGeneric || declaring.FindOtherMember(name) is not { Kind: MetadataMemberKind.GenericNestedType })
-                && declaring.FindValueMember(name) is not { Implemented.IsEmpty: false });
+                && declaring.FindValueMember(name) is not { Implemented.Count: > 0 });
 
     /// <summary>
     /// Finds the interface from which <paramref name="outer"/>, if it is an interface too, has another type with the name of
