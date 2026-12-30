@@ -5,20 +5,11 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 
 namespace Silk.Compiler.Symbols;
 
-/// <summary>
-/// A struct that the program declares.
-/// </summary>
+/// <summary>A struct that the program declares.</summary>
 internal sealed class StructSymbol : DeclaredTypeSymbol
 {
     private MethodSymbol? _copyMethod;
 
-    /// <summary>
-    /// Creates a struct without its members.
-    /// </summary>
-    /// <param name="namespace">The namespace of the file, or an empty string for the root one.</param>
-    /// <param name="declaringType">The class whose body declares it, or <see langword="null"/> at the top level.</param>
-    /// <param name="name">The struct's name.</param>
-    /// <param name="declaration">The declaration.</param>
     /// <param name="inheritedMethods">The public methods of <c>Any</c> that a struct does not override.</param>
     public StructSymbol(
         string @namespace, ClassSymbol? declaringType, string name, TypeDeclaration declaration, ImmutableArray<MetadataMethod> inheritedMethods)
@@ -31,65 +22,48 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
         CommonMethods = [EqualsMethod, ObjectEqualsMethod, GetHashCodeMethod, ToStringMethod, .. CommonMethods];
     }
 
-    /// <inheritdoc/>
     public override string KindName => "struct";
 
-    /// <inheritdoc/>
     public override bool IsValueType => true;
 
-    /// <summary>
-    /// Gets the generated method that compares the struct with another value of it.
-    /// </summary>
+    /// <summary>Gets the generated method that compares the struct with another value of it.</summary>
     public MethodSymbol EqualsMethod { get; }
 
     /// <summary>
-    /// Gets the method that compares the struct with any value: the generated one, which only a value of the same struct can
-    /// equal, or the one that the program declares instead. <see cref="EqualsMethod"/> then calls it.
+    /// Gets the method that compares the struct with any value, generated or declared by the program. If the program
+    /// declares it, <see cref="EqualsMethod"/> calls it.
     /// </summary>
     public MethodSymbol ObjectEqualsMethod { get; private set; }
 
-    /// <summary>
-    /// Gets the method that returns the hash code, which is the same for equal values: the generated
-    /// one, or the one that the program declares instead.
-    /// </summary>
+    /// <summary>Gets the method that returns the hash code, generated or declared by the program.</summary>
     public MethodSymbol GetHashCodeMethod { get; private set; }
 
     /// <summary>
-    /// Gets the method that returns the text form, unless the struct is formattable:
-    /// the generated one, or the one that the program declares instead.
+    /// Gets the method that returns the text form, generated or declared by the program. A formattable struct has its
+    /// text from another method.
     /// </summary>
     public MethodSymbol ToStringMethod { get; private set; }
 
     /// <summary>
-    /// Gets the generated method that returns a copy with some properties replaced. It has
-    /// a parameter for each of <see cref="ReplaceableProperties"/>, whose default is the value of the property.
+    /// Gets the generated method that returns a copy with some of the <see cref="ReplaceableProperties"/> replaced.
     /// </summary>
     public MethodSymbol CopyMethod => _copyMethod ?? throw new UnreachableException($"The members of '{Name}' are not defined yet.");
 
     /// <summary>
-    /// Gets the constructor that <see cref="CopyMethod"/> calls, which no program can: it takes a value
-    /// to copy and then the new value of each of <see cref="ReplaceableProperties"/>. The value is an <c>in</c>
-    /// parameter, which no constructor of a program can have, so its signature is never that of another one. It is
-    /// <see langword="null"/> for a struct without any.
+    /// Gets the constructor that <see cref="CopyMethod"/> calls, if anything can be replaced. No other one has its
+    /// signature, because a program cannot declare its <c>in</c> parameter.
     /// </summary>
     public ConstructorSymbol? CopyConstructor { get; private set; }
 
-    /// <summary>
-    /// Gets the properties that <see cref="CopyMethod"/> can replace: those that the primary
-    /// constructor declares. It copies the others.
-    /// </summary>
+    /// <summary>Gets the properties that <see cref="CopyMethod"/> can replace. It copies the others.</summary>
     public IEnumerable<PropertySymbol> ReplaceableProperties => PrimaryConstructor?.Properties.OfType<PropertySymbol>() ?? [];
 
-    /// <summary>
-    /// Gets the properties that make up the value of the struct, which are compared and in its text
-    /// form: those with a backing field.
-    /// </summary>
+    /// <summary>Gets the properties that are compared and in the text form: those with a backing field.</summary>
     public IEnumerable<PropertySymbol> StoredProperties => AllProperties.Where(static property => property is { HasBackingField: true, MayLackBackingField: false });
 
     /// <summary>
-    /// Gives the struct its <see cref="CopyMethod"/>, once, after the primary constructor if it has one.
-    /// It is as visible as the least visible property that it takes a value for, whose type is at least as
-    /// visible.
+    /// Adds the <see cref="CopyMethod"/>, after the primary constructor if there is one. It is as visible as the least
+    /// visible property that it takes a value for.
     /// </summary>
     public void DefineCopy()
     {
@@ -114,7 +88,6 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
             [null, .. properties]);
     }
 
-    /// <inheritdoc/>
     public override void AddMethod(MethodSymbol method, FunctionSymbol? replaced)
     {
         base.AddMethod(method, replaced);
@@ -126,26 +99,23 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
             ObjectEqualsMethod = method;
     }
 
-    /// <inheritdoc/>
-    /// <remarks>It has no <c>mutating</c> setter, generated ones included, and no <c>mutating</c> method.</remarks>
     public override bool IsReadOnly => AllProperties.All(static property => !property.HasMutatingSetter) && Methods.Concat(ExplicitMethods).All(static method => !method.IsMutating);
 
     /// <summary>
-    /// Gets the <c>mutating</c> implementations of members of its interfaces: methods, and properties with a <c>mutating</c> setter
-    /// that an interface has too. Only these can change the struct inside an object that holds it.
+    /// Gets the <c>mutating</c> implementations of interface members. Only these can change the struct inside an object
+    /// that holds it.
     /// </summary>
     public IEnumerable<MemberSymbol> ChangingImplementations
         => Methods.Concat(ExplicitMethods).Where(static method => method.IsMutating && method.Implemented.Count > 0)
             .Concat<MemberSymbol>(AllProperties.Where(static property => property.HasMutatingSetter && property.Implemented.Any(static implemented => implemented.HasSetter)));
 
     /// <summary>
-    /// Gets whether one of the <see cref="ChangingImplementations"/> can replace the struct inside an object, with its <c>let</c>
-    /// properties. The setter generated for a <c>var</c> property changes only that property.
+    /// Gets whether one of the <see cref="ChangingImplementations"/> can replace the struct inside an object, with its
+    /// <c>let</c> properties. A generated setter changes only its own property.
     /// </summary>
     public bool CanBeReplacedInObject
         => ChangingImplementations.Any(static member => member is not PropertySymbol property || property.Declaration?.Accessors?.Setter?.Body is not null);
 
-    /// <inheritdoc/>
     public override bool IsMethodOfAny(FunctionSymbol method)
         => base.IsMethodOfAny(method) || method == ObjectEqualsMethod || method == GetHashCodeMethod || method == ToStringMethod;
 }
