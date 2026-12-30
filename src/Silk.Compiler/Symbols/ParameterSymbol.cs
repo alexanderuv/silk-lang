@@ -1,8 +1,5 @@
 namespace Silk.Compiler.Symbols;
 
-/// <summary>
-/// Represents a function parameter in the symbol table.
-/// </summary>
 internal sealed class ParameterSymbol(
     string name,
     TypeSymbol type,
@@ -11,65 +8,37 @@ internal sealed class ParameterSymbol(
     bool isVararg = false,
     ReferenceKind referenceKind = ReferenceKind.None) : ValueSymbol
 {
-    /// <inheritdoc/>
     public override string Name { get; } = name;
 
-    /// <summary>
-    /// Gets the type of this parameter.
-    /// </summary>
     public TypeSymbol Type { get; } = type;
 
-    /// <summary>
-    /// Gets whether this parameter of a .NET method may be null only because the method says nothing about that.
-    /// </summary>
+    /// <summary>Gets whether this may be null only because its .NET method says nothing about that.</summary>
     public bool IsUnannotated { get; init; }
 
     /// <summary>
-    /// Gets the results of a call after which an argument for this parameter of a .NET method is not null, as its attributes say.
+    /// Gets the results of a call after which the argument is not null, as the attributes of the .NET method say.
     /// </summary>
     public CallResults NotNullAfter { get; init; }
 
-    /// <summary>
-    /// Gets the zero-based position of this parameter in the parameter list.
-    /// </summary>
     public int Ordinal { get; } = ordinal;
 
-    /// <summary>
-    /// Gets whether this parameter has a default value, so a call may omit its argument: it declares one, or
-    /// that of the overridden method does (see <see cref="InheritDefault"/>).
-    /// </summary>
+    /// <summary>Gets whether this parameter has a default value, its own or an inherited one.</summary>
     public bool HasDefault { get; private set; } = hasDefault;
 
-    /// <summary>
-    /// Gives this parameter, one of an override, the default value of the same one of the overridden method.
-    /// </summary>
+    /// <summary>Gives this parameter of an override the default value that the overridden method has.</summary>
     public void InheritDefault() => HasDefault = true;
 
-    /// <summary>
-    /// Gets whether this parameter is declared <c>vararg</c>, so a call may pass any number
-    /// of arguments for it, or none.
-    /// </summary>
     public bool IsVararg { get; } = isVararg;
 
-    /// <summary>
-    /// Gets whether this parameter is a reference to a variable of the caller, and of which kind.
-    /// </summary>
     public ReferenceKind ReferenceKind { get; } = referenceKind;
 
-    /// <summary>
-    /// Gets whether this parameter is declared <c>ref</c>.
-    /// </summary>
     public bool IsRef => ReferenceKind == ReferenceKind.Ref;
 
-    /// <summary>
-    /// Gets whether this is an <c>out</c> parameter of a .NET method. A call assigns the variable
-    /// that is passed for it.
-    /// </summary>
     public bool IsOut => ReferenceKind == ReferenceKind.Out;
 
     /// <summary>
-    /// Gets whether this is an <c>in</c> or <c>ref readonly</c> parameter of a .NET method. It
-    /// takes an ordinary argument, whose address the call passes.
+    /// Gets whether this is an <c>in</c> or <c>ref readonly</c> parameter of a .NET method. It takes an ordinary
+    /// argument, whose address the call passes.
     /// </summary>
     public bool IsIn => ReferenceKind == ReferenceKind.In;
 

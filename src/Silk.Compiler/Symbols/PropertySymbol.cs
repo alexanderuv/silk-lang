@@ -11,23 +11,15 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// A property that the program declares: a parameter of the primary constructor of a type, one in the
-/// body of a type, or one at the top level, which is static. Code uses it through its
-/// accessors, except code inside a struct, which uses the backing field of one without custom accessors.
+/// A property that the program declares. Code uses it through its accessors, except that code in a struct uses the
+/// backing field of one without custom accessors.
 /// </summary>
 internal sealed class PropertySymbol : ValueMemberSymbol
 {
     private readonly BackingFieldSymbol? _backingField;
-    // What the modifiers of the setter say, or null for a setter without any.
     private readonly Visibility? _declaredSetterVisibility;
 
-    /// <summary>
-    /// Creates the property that <paramref name="parameter"/>, one of the primary constructor of
-    /// <paramref name="declaringType"/>, declares. Its accessors are generated.
-    /// </summary>
-    /// <param name="declaringType">The type that declares the property.</param>
-    /// <param name="parameter">The parameter, with <c>let</c> or <c>var</c>.</param>
-    /// <param name="type">The type of its value.</param>
+    /// <summary>Creates the property that a parameter of the primary constructor declares.</summary>
     public PropertySymbol(DeclaredTypeSymbol declaringType, PrimaryConstructorParameter parameter, TypeSymbol type)
         : this(declaringType, parameter.Name, parameter.Modifiers, new PropertyShape(IsMutable: parameter.IsVar, HasSetter: parameter.IsVar, HasBackingField: true))
     {
@@ -35,27 +27,15 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         TypeSyntax = parameter.Type;
     }
 
-    /// <summary>
-    /// Creates a property that the body of <paramref name="declaringType"/> or the top level declares.
-    /// </summary>
-    /// <param name="declaringType">The type that declares the property, or <see langword="null"/> at the top level.</param>
-    /// <param name="declaration">The declaration.</param>
-    /// <param name="shape">Which parts it has.</param>
-    /// <param name="type">The type of its value.</param>
-    /// <param name="explicitName">The name of a property that implements one of an interface explicitly, or <see langword="null"/>.</param>
+    /// <summary>Creates a property that the body of a type or the top level declares.</summary>
     public PropertySymbol(DeclaredTypeSymbol? declaringType, PropertyDeclaration declaration, PropertyShape shape, TypeSymbol type, ExplicitName? explicitName = null)
         : this(declaringType, declaration, shape, explicitName)
         => WrittenType = type;
 
     /// <summary>
-    /// Creates a property that the body of <paramref name="declaringType"/> or the top level declares,
-    /// whose type is inferred from its initializer on the first read of <see cref="Type"/>.
+    /// Creates a property that the body of a type or the top level declares, whose type is inferred on the first read
+    /// of <see cref="Type"/>.
     /// </summary>
-    /// <param name="declaringType">The type that declares the property, or <see langword="null"/> at the top level.</param>
-    /// <param name="declaration">The declaration.</param>
-    /// <param name="shape">Which parts it has.</param>
-    /// <param name="inferType">Infers the type (see <see cref="InferredType"/>).</param>
-    /// <param name="explicitName">The name of a property that implements one of an interface explicitly, or <see langword="null"/>.</param>
     public PropertySymbol(
         DeclaredTypeSymbol? declaringType,
         PropertyDeclaration declaration,
@@ -71,7 +51,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         Declaration = declaration;
         TypeSyntax = declaration.Type;
 
-        // The setter of an interface property is as visible as the property, and a modifier that says otherwise is an error.
+        // The setter of an interface property is as visible as the property. Another modifier is an error.
         if (declaringType is not InterfaceSymbol)
             _declaredSetterVisibility = Visibility.FindModifier(declaration.Accessors?.Setter?.Modifiers ?? [], declaringType)?.Kind.Visibility;
     }
@@ -90,10 +70,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         _backingField = shape.HasBackingField ? new BackingFieldSymbol(this) : null;
     }
 
-    /// <summary>
-    /// Creates the abstract property of <paramref name="declaringType"/> for <paramref name="member"/>, one of an interface that
-    /// the class leaves to its subclasses (see <see cref="ClassSymbol.LeftOutMembers"/>).
-    /// </summary>
+    /// <summary>Creates one of the <see cref="ClassSymbol.LeftOutMembers"/>.</summary>
     public PropertySymbol(ClassSymbol declaringType, ValueMemberSymbol member)
     {
         DeclaringType = declaringType;
@@ -106,61 +83,51 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         TypeSource = member;
     }
 
-    /// <summary>Gets the type that declares the property, or <see langword="null"/> for one at the top level.</summary>
+    /// <summary>Gets the type that declares the property, or <see langword="null"/> at the top level.</summary>
     public DeclaredTypeSymbol? DeclaringType { get; }
 
-    /// <inheritdoc/>
     public override NamedTypeSymbol? ContainingType => DeclaringType;
 
     /// <summary>
-    /// Gets the declaration in the body of the type or at the top level, or <see langword="null"/> for a
-    /// parameter of the primary constructor.
+    /// Gets the declaration, or <see langword="null"/> for a parameter of the primary constructor or a generated
+    /// property.
     /// </summary>
     public PropertyDeclaration? Declaration { get; }
 
     /// <summary>Gets the <see cref="Declaration"/> of a property that is known to have one.</summary>
     public PropertyDeclaration GetDeclaration() => Declaration ?? throw new UnreachableException($"Property '{Name}' is a constructor parameter.");
 
-    /// <inheritdoc/>
     public override IReadOnlyList<Modifier> Modifiers { get; }
 
-    /// <summary>Gets the type as the program writes it, or <see langword="null"/> if it does not.</summary>
+    /// <summary>Gets the type as the program writes it, if it does.</summary>
     public TypeSyntax? TypeSyntax { get; }
 
-    /// <summary>Gets where the program names the property that it declares.</summary>
     public TextSpan NameSpan { get; }
 
-    /// <inheritdoc/>
     public override TextSpan? DeclaredAt => NameSpan;
 
-    /// <inheritdoc/>
     public override string Name { get; }
 
-    /// <inheritdoc/>
     public override ExplicitName? ExplicitName { get; }
 
     /// <summary>Gets the name of the property in .NET.</summary>
     public string MetadataName => MetadataNameOf("");
 
-    /// <inheritdoc/>
     protected override TypeSymbol? WrittenType { get; }
 
-    /// <inheritdoc/>
-    /// <remarks>Only a property at the top level is static.</remarks>
     public override bool IsStatic => DeclaringType is null;
 
-    /// <inheritdoc/>
     public override string KindName => "property";
 
     /// <summary>
-    /// Gets the note for an error that the value of the property may be null, if it is a <c>let</c> that has its type from a .NET member
-    /// that says nothing about that. It is known once the type is inferred.
+    /// Gets the note on a <c>let</c> that may be null only because the .NET member that it has its type from says
+    /// nothing about that. It is known once the type is inferred.
     /// </summary>
     public DiagnosticNote? NoteOnNull { get; set; }
 
     /// <summary>
-    /// Gets whether an error hides how the property gets its first value, so that nothing is reported if it seems to have none. It is known
-    /// once the property is declared.
+    /// Gets whether an error hides how the property gets its first value, so that a missing one is not reported. It is
+    /// known once the property is declared.
     /// </summary>
     public bool HasUnknownInitialization { get; set; }
 
@@ -168,22 +135,17 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool IsMutable { get; }
 
     /// <summary>
-    /// Gets whether the property has a setter. A <c>let</c> has none, and neither has a <c>var</c>
-    /// with only a getter that does not use a backing field.
+    /// Gets whether the property has a setter. A <c>var</c> with only a getter that does not use a backing field has
+    /// none.
     /// </summary>
     public override bool HasSetter { get; }
 
-    /// <inheritdoc/>
     protected override Visibility DeclaredVisibility { get; } = Visibility.Public;
 
     /// <summary>
-    /// Gets where the property can be assigned if it has a setter, which may be less visible than the
-    /// property.
+    /// Gets where the property can be assigned if it has a setter. One that overrides another has the visibility of
+    /// that one, unless that is <c>private</c>, which is an error.
     /// </summary>
-    /// <remarks>
-    /// A setter that overrides another has the visibility of that one, unless that is <c>private</c>, which is
-    /// an error there. One of an interface is <c>public</c>.
-    /// </remarks>
     public override Visibility SetterVisibility
         => ExplicitName is not null ? Visibility.Private
             : Implemented.Any(static implemented => implemented.HasSetter) ? Visibility.Public
@@ -191,81 +153,60 @@ internal sealed class PropertySymbol : ValueMemberSymbol
             : _declaredSetterVisibility is { } ofSetter && ofSetter.IsLessThan(Visibility) ? ofSetter
             : Visibility;
 
-    /// <inheritdoc/>
     public override string? ReasonNotToAssign => ReasonWithoutSetter;
 
-    /// <inheritdoc/>
     public override bool IsAbstract => IsLeftOut || base.IsAbstract;
 
-    /// <inheritdoc/>
     protected override bool LacksBody => !HasCustomAccessor;
 
-    /// <inheritdoc/>
     public override bool IsLeftOut { get; }
 
     private ValueMemberSymbol? _overridden;
 
-    /// <inheritdoc/>
-    /// <remarks>
-    /// It is that of the closest base class, or one further out where that has an error of its own, a <see cref="PropertySymbol"/>
-    /// or a <see cref="References.MetadataProperty"/>. There is none until <see cref="Override"/> has set it.
-    /// </remarks>
+    /// <summary>
+    /// Gets the property that this one overrides: that of the closest base class, or one further out if that has an
+    /// error.
+    /// </summary>
     public override ValueMemberSymbol? Overridden => _overridden;
 
-    /// <summary>
-    /// Makes <paramref name="overridden"/> the property that this one overrides.
-    /// </summary>
     public void Override(ValueMemberSymbol overridden) => _overridden = overridden;
 
     private IReadOnlyList<ValueMemberSymbol> _implemented = [];
 
-    /// <inheritdoc/>
-    /// <remarks>Each is a <see cref="PropertySymbol"/> or a <see cref="References.MetadataProperty"/>.</remarks>
     public override IReadOnlyList<ValueMemberSymbol> Implemented => _implemented;
 
-    /// <summary>
-    /// Makes <paramref name="implemented"/> the interface properties that this one implements or overrides.
-    /// </summary>
     public void Implement(ImmutableArray<ValueMemberSymbol> implemented) => _implemented = implemented;
 
     /// <summary>
-    /// Gets whether the property has a setter that changes the struct it belongs to: a generated one,
-    /// or one that is marked <c>mutating</c>. No setter of a class is one.
+    /// Gets whether the property has a setter that changes its struct: a generated one, or one marked <c>mutating</c>.
     /// </summary>
     public bool HasMutatingSetter
         => HasSetter
             && DeclaringType is StructSymbol
             && (Declaration?.Accessors?.Setter is not { Body: not null } setter || setter.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Mutating));
 
-    /// <summary>
-    /// Gets whether the program writes the body of an accessor, which may do more than use the backing field.
-    /// </summary>
+    /// <summary>Gets whether the program writes the body of an accessor.</summary>
     public bool HasCustomAccessor => Declaration?.Accessors is { Getter.Body: not null } or { Setter.Body: not null };
 
     /// <summary>
-    /// Gets the method that reads the property. It returns the property's type, which is known
-    /// before the method is asked for.
+    /// Gets the method that reads the property. The type of the property must be inferred before.
     /// </summary>
     public AccessorSymbol Getter => field ??= new AccessorSymbol(this, "get_", [], KnownType, Declaration?.Accessors?.Getter);
 
     /// <summary>
-    /// Gets the method that assigns the property, or <see langword="null"/> if it has none. The
-    /// property's type is known before the method is asked for.
+    /// Gets the method that assigns the property, if it has one. The type of the property must be inferred before.
     /// </summary>
     public AccessorSymbol? Setter => HasSetter ? field ??= CreateSetter() : null;
 
-    /// <inheritdoc/>
     public override FunctionSymbol GetMethod => Getter;
 
-    /// <inheritdoc/>
     public override FunctionSymbol? SetMethod => Setter;
 
-    /// <summary>Gets whether the property has a backing field.</summary>
     public bool HasBackingField => _backingField is not null;
 
     /// <summary>
-    /// Gets whether the property has a backing field only because an accessor may use it: one with a
-    /// syntax error, or one that declares the name <c>field</c>, which has been reported. Nothing that depends on there being one is reported then.
+    /// Gets whether an error hides if an accessor uses the backing field, which the property then has. No other error
+    /// depends on that field then.
     /// </summary>
     public bool MayLackBackingField { get; }
 
@@ -294,61 +235,41 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     }
 }
 
-/// <summary>
-/// Which parts a <see cref="PropertySymbol"/> has.
-/// </summary>
-/// <param name="IsMutable">Whether it is a <c>var</c> and not a <c>let</c>.</param>
-/// <param name="HasSetter">Whether it has a setter, generated or not.</param>
-/// <param name="HasBackingField">Whether it has a backing field.</param>
-/// <param name="MayLackBackingField">Whether it has one only because an accessor may use it.</param>
+/// <summary>Which parts a <see cref="PropertySymbol"/> has.</summary>
 internal readonly record struct PropertyShape(bool IsMutable, bool HasSetter, bool HasBackingField, bool MayLackBackingField = false);
 
 /// <summary>
-/// The private field that holds the value of a <see cref="PropertySymbol"/>. The accessors that the
-/// program writes use it as <c>field</c>. Code in the body of a struct uses the properties without
-/// custom accessors through it, so that a struct in one is used in place.
+/// The private field that holds the value of a <see cref="PropertySymbol"/>. Code in a struct uses the properties
+/// without custom accessors through it, so that a struct in one is used in place.
 /// </summary>
 internal sealed class BackingFieldSymbol : ValueMemberSymbol, IFieldSymbol
 {
-    /// <summary>Creates the field of <paramref name="property"/>, which has the type of that.</summary>
     public BackingFieldSymbol(PropertySymbol property)
     {
         Property = property;
         TypeSource = property;
     }
 
-    /// <summary>Gets the property whose value the field holds.</summary>
     public PropertySymbol Property { get; }
 
-    /// <summary>Gets the name of the field in .NET.</summary>
     public override string Name => $"<{Property.MetadataName}>k__BackingField";
 
-    /// <inheritdoc/>
     public override bool IsStatic => Property.IsStatic;
 
-    /// <inheritdoc/>
     public override string KindName => "backing field";
 
-    /// <inheritdoc/>
     public bool IsConstant => false;
 
-    /// <summary>Gets whether only a constructor, the static one at the top level, assigns the field: the property is a <c>let</c>.</summary>
     public bool IsReadOnly => !Property.IsMutable;
 
-    /// <inheritdoc/>
     public bool IsVolatile => false;
 }
 
 /// <summary>
-/// The getter or setter of a <see cref="PropertySymbol"/>, which the compiler generates unless the
-/// program writes its body or the property is <c>abstract</c>. It is an instance method, or a static one for a
-/// property at the top level.
+/// The getter or setter of a <see cref="PropertySymbol"/>, which the compiler generates unless the program writes its
+/// body or the property is <c>abstract</c>.
 /// </summary>
-/// <param name="property">The property.</param>
 /// <param name="prefix">What the name of the method starts with, before that of the property.</param>
-/// <param name="parameters">The parameters: none, or the value that a setter is given.</param>
-/// <param name="returnType">The type of the value that a getter returns, or <c>Unit</c>.</param>
-/// <param name="syntax">How the program writes the accessor, or <see langword="null"/> if it does not.</param>
 internal sealed class AccessorSymbol(
     PropertySymbol property, string prefix, IReadOnlyList<ParameterSymbol> parameters, TypeSymbol returnType, PropertyAccessor? syntax)
     : FunctionSymbol(prefix + property.Name, parameters, returnType)
@@ -356,47 +277,36 @@ internal sealed class AccessorSymbol(
     /// <summary>The name in .NET of the parameter of every setter.</summary>
     public const string ValueParameterName = "value";
 
-    /// <inheritdoc/>
     public override PropertySymbol Property { get; } = property;
 
-    /// <inheritdoc/>
     public override bool IsSpecialName => true;
 
-    /// <inheritdoc/>
     public override string MetadataName { get; } = property.MetadataNameOf(prefix);
 
-    /// <summary>
-    /// Gets the accessor as the program writes it, with a body, or <see langword="null"/> for a
-    /// generated or <c>abstract</c> one.
-    /// </summary>
+    /// <summary>Gets the accessor as the program writes it, if it writes one with a body.</summary>
     public PropertyAccessor? Syntax { get; } = syntax is { Body: not null } && !property.IsAbstract ? syntax : null;
 
-    /// <summary>Gets whether the compiler generates the body.</summary>
     public bool IsGenerated => Syntax is null && !Property.IsAbstract;
 
     /// <summary>
-    /// Gets the accessor that this one overrides, or <see langword="null"/> if there is none, as for a setter that
-    /// an override adds.
+    /// Gets the accessor that this one overrides. There is none for a setter that an override adds.
     /// </summary>
     public override FunctionSymbol? Overridden => this == Property.Setter ? Property.Overridden?.SetMethod : Property.Overridden?.GetMethod;
 
     /// <summary>
-    /// Gets whether the accessor implements one of an interface property. The setter that a <c>var</c> adds to a <c>let</c>
-    /// of the interface does not.
+    /// Gets whether the accessor implements one of an interface property. The setter that a <c>var</c> adds to a
+    /// <c>let</c> of the interface does not.
     /// </summary>
     public bool ImplementsAnother => Property.Implemented.Any(implemented => this == Property.Getter ? implemented.GetMethod is not null : implemented.HasSetter);
 
-    /// <inheritdoc/>
     public override bool IsAbstract => Property.IsAbstract;
 
-    /// <inheritdoc/>
     public override ImmutableArray<FunctionSymbol> CalledThrough => Property is { DeclaringType: InterfaceSymbol, ExplicitName: null } ? FindImplementedSlots() : [];
 
-    /// <inheritdoc/>
     public override ImmutableArray<FunctionSymbol> ExplicitlyImplemented
         => Property.ExplicitName is null ? [] : FindImplementedSlots();
 
-    // Those of them that override nothing themselves. Finding the slots of each would take twice as long for every interface.
+    // Those that override nothing themselves. Finding the slots of each would take twice as long for every interface.
     private ImmutableArray<FunctionSymbol> FindImplementedSlots() =>
     [
         .. Property.Implemented
@@ -405,27 +315,18 @@ internal sealed class AccessorSymbol(
             .Where(static accessor => accessor is AccessorSymbol declared ? !declared.ImplementsAnother : accessor.CalledThrough.IsEmpty),
     ];
 
-    /// <inheritdoc/>
-    /// <remarks>
-    /// No subclass overrides a setter that an override adds when the property is <c>final</c> or the setter
-    /// <c>private</c>, so it is not virtual then.
-    /// </remarks>
+    // No subclass can override a setter that an override adds if the property is 'final' or the setter 'private'.
     public override bool IsVirtual
         => Property.ExplicitName is not null || (Property.IsOpen || Property.IsAbstract || Property.IsMarkedOverride || Property.DeclaringType is InterfaceSymbol)
             && (Overridden is not null || ImplementsAnother || !Property.IsFinal && Visibility != Visibility.Private);
 
-    /// <inheritdoc/>
     public override bool IsFinal => Property.IsFinal;
 
-    /// <inheritdoc/>
     public override bool CanBeOverridden => Property.CanBeOverridden;
 
-    /// <inheritdoc/>
     public override DeclaredTypeSymbol? EnclosingType => Property.DeclaringType;
 
-    /// <inheritdoc/>
     public override Visibility Visibility => this == Property.Setter ? Property.SetterVisibility : Property.Visibility;
 
-    /// <inheritdoc/>
     public override bool IsMutating => Property.HasMutatingSetter && this == Property.Setter;
 }
