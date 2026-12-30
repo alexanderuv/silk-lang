@@ -294,7 +294,7 @@ internal sealed partial class InheritedMembers
         {
             if (baseClass.AllInterfaces.Contains(member.ContainingType)
                 && !IsOnlyInInterface(baseClass, member)
-                && (HasMemberLike(baseClass, member) ? IsReportedForMember(baseClass, member) : FindRunningDefault(baseClass, member) is null))
+                && (HasMemberLike(baseClass, member) ? IsReportedForMember(baseClass, member) : RunningMembers.FindDefault(baseClass, member) is null))
             {
                 return true;
             }
@@ -312,26 +312,6 @@ internal sealed partial class InheritedMembers
         List<FunctionSymbol> methods = [.. EffectiveMembersOf(type, name, isSuper: true, site).OfType<FunctionSymbol>()];
         return methods.FindAll(method => !method.IsAbstract || !methods.Exists(other => !other.IsAbstract && MemberSignatures.AreSame(method, other)));
     }
-
-    /// <summary>
-    /// Finds the default that a call of <paramref name="member"/>, one of an interface, through that interface runs on
-    /// <paramref name="type"/> if the struct does not implement the member itself. It can be in an interface that the code
-    /// cannot see.
-    /// </summary>
-    /// <returns>The default, or <see langword="null"/> if there is none, so that the struct has to implement the member.</returns>
-    public MemberSymbol? FindRunningDefault(NamedTypeSymbol type, MemberSymbol member)
-        => WithoutOverridden(InterfaceMembersToRun(type, member.Name).Where(other => other == member || other.Implemented.Contains(member)))
-            .Find(candidate => !IsAbstractIn(type, candidate));
-
-    /// <summary>
-    /// Finds what a call of <paramref name="member"/>, one of an interface, runs on an object that holds the struct
-    /// <paramref name="type"/>: the implementation that the struct declares, or a default, either of which can be explicit.
-    /// </summary>
-    /// <returns>The method or property, or <see langword="null"/> if it is not one that the program declares.</returns>
-    public MemberSymbol? FindRunningMember(NamedTypeSymbol type, MemberSymbol member)
-        => FindExplicitImplementation(type, member)
-            ?? (FindSettlingInterface(type, member) is not null ? member
-                : HasMemberLike(type, member) ? type.DeclaredMembers.FirstOrDefault(own => ImplementedIn(type, own).Contains(member)) : FindRunningDefault(type, member));
 
     /// <summary>
     /// Gets the one of <paramref name="methods"/> that a call which gives every argument means, if they are members of

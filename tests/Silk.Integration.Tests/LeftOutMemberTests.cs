@@ -1578,6 +1578,9 @@ public sealed class LeftOutMemberTests
         "open class C : OfB() { open let P = 7; override let Q = XY() }",
         "SILK2226 1:12: 'C' cannot implement 'J.Q' because .NET would then run 'C.P' for 'J.P'")]
     [InlineData("open class C : A() { open func F() = 7 }", "SILK2198 1:12: 'C' does not implement 'I.H(): X' and 'K.H(): Y'")]
+    [InlineData(
+        "interface D : K { override func H(): Y = XY() }\nopen class C : OfA(), D { open func F() = 7 }",
+        "SILK2267 2:23: 'C' inherits 'H' from both 'I' and 'D'; override it to choose one")]
     public void MethodThatNetWouldRunForAKeptMember_IsReported(string program, string expected)
     {
         using var library = new SilkLibrary("Lib", $"{KeptMembers}\nfunc Main() {{ }}");

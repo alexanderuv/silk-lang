@@ -150,6 +150,12 @@ public interface IStepper
     string ShowNext() => $"{Next()}";
 }
 
+/// <summary>An interface that gives the inherited method another body.</summary>
+public interface ILoudStepper : IStepper
+{
+    string IStepper.ShowNext() => $"{Next()}!";
+}
+
 /// <summary>An interface whose body for the inherited member calls the one that hides it.</summary>
 public interface INumberStepper : IStepper
 {

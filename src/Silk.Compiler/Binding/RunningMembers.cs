@@ -70,6 +70,19 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
     }
 
     /// <summary>
+    /// Finds the default that runs for <paramref name="member"/>, one of an interface, on <paramref name="type"/>, which can be one of a library.
+    /// Unlike <see cref="Find"/>, this doesn't ask for the types of members, which may still be inferred while a body is bound.
+    /// </summary>
+    /// <returns>The default, or <see langword="null"/> if another member runs or nothing does.</returns>
+    public RunningMember.Default? FindDefaultOn(NamedTypeSymbol type, MemberSymbol member)
+        => inherited.FindExplicitImplementation(type, member) switch
+        {
+            { ContainingType: { IsInterface: true } declaring } body => new RunningMember.Default(declaring, body),
+            null when !inherited.HasMemberLike(type, member) || inherited.FindSettlingInterface(type, member) is not null => FindDefault(type, member),
+            _ => null,
+        };
+
+    /// <summary>
     /// Finds what runs for an interface that only the .NET base class has. What that class runs stays, or an override of it, and a member of
     /// the type doesn't implement the interface.
     /// </summary>
@@ -115,7 +128,8 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
             ? OverridesInInterfacesOf(type, dotNet).Find(static other => other is { IsAbstract: false, IsNamed: false }).Interface
             : null;
 
-    private static RunningMember.Default? FindDefault(DeclaredTypeSymbol type, MemberSymbol member)
+    /// <summary>Finds the body that the interfaces of <paramref name="type"/> give <paramref name="member"/>, whatever the classes declare.</summary>
+    public static RunningMember.Default? FindDefault(NamedTypeSymbol type, MemberSymbol member)
     {
         if (member.Slots.Select(slot => FindInterfaceWithBody(type, slot)).FirstOrDefault(static declaring => declaring is not null) is { } unnamed)
             return IsAbstractIn(type, member) ? null : new RunningMember.Default(unnamed, Member: null);

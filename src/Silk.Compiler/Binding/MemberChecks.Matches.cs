@@ -197,7 +197,7 @@ internal sealed partial class MemberChecks
             if (slots.Key.Methods.FirstOrDefault(method => method is { IsVirtual: true, IsStatic: false }
                 && baseClass.LeavesToSubclasses(method)
                 && !represented.Contains(method)
-                && !(slots.Key.FindNamedMember(method) is { } named && inheritedMembers.FindRunning(type, named) is null)) is not { } leftOut)
+                && !(slots.Key.FindNamedMember(method) is { } named && runningMembers.Find(type, named) is RunningMember.None or RunningMember.Unknown)) is not { } leftOut)
             {
                 continue;
             }
