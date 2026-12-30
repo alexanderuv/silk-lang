@@ -1661,7 +1661,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor UnneededNullOperator = new(
             id: "SILK2361",
             title: "Operator for null on a value that is never null",
-            messageFormat: "'{0}' {1} because a value of type '{2}' is never null",
+            messageFormat: "'{0}' is not needed because a value of type '{1}' is never null",
             severity: DiagnosticSeverity.Warning);
 
         public static readonly DiagnosticDescriptor NullComparisonAlwaysSame = new(

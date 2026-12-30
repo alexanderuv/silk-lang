@@ -12,11 +12,6 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Gets whether <paramref name="value"/> <paramref name="fits"/>, without reporting why it does not.
-    /// </summary>
-    private bool Fits(Func<BoundExpression, bool> fits, BoundExpression value) => _body.Try(() => fits(value)).Value;
-
-    /// <summary>
     /// Adds to the first error after <paramref name="count"/> diagnostics, that none of <paramref name="candidates"/> accepts
     /// <paramref name="bound"/>, the values of <paramref name="arguments"/>, a note at each argument that would only have to be not null
     /// for one to be chosen, or, if that is so for no single one, at each of several that would.
@@ -81,11 +76,9 @@ internal sealed partial class Binder
     /// <param name="syntax">The member.</param>
     /// <param name="value">What is before the dot.</param>
     /// <param name="use">The assignment, call or <c>&amp;</c> that the member is a part of, if any.</param>
-    /// <param name="isCopy">Whether the value is a copy, so that a change of a struct in it would be lost.</param>
     /// <param name="context">The context of the use.</param>
     /// <param name="hidden">What the name of the value hides, if anything.</param>
-    private bool CanUseMember(
-        MemberAccessExpression syntax, BoundExpression value, EnclosingUse? use, bool isCopy, BindingContext context, HiddenMeaning? hidden = null)
+    private bool CanUseMember(MemberAccessExpression syntax, BoundExpression value, EnclosingUse? use, BindingContext context, HiddenMeaning? hidden = null)
     {
         // An assignment to an element changes a struct too.
         var used = use?.Part;
@@ -155,22 +148,19 @@ internal sealed partial class Binder
         return value.Type != TypeSymbol.Error;
 
         // Gets whether the one of the methods that the call means can be called, as far as the number and names of the arguments tell. To bind
-        // the arguments would leave traces of code that is not bound again. If only their types tell, one that can be called may be meant,
-        // but a copy must have no 'mutating' one that cannot. If none can, for different reasons, it is not known which one to report.
+        // the arguments would leave traces of code that is not bound again. If only their types tell, one that can be called may be meant.
+        // If none can, for different reasons, it is not known which one to report.
         bool CanCallMeant(List<FunctionSymbol> methods, CallExpression call, MemberAccessExpression called, BoundExpression owner)
         {
             if (FittingByArityAndNames([.. methods], ArgumentNames(call.Arguments)) is { Count: > 0 } fitting)
                 methods = fitting.ConvertAll(static fit => fit.Function);
 
-            var unusable = methods.ConvertAll(method => (Method: method, Trial: _body.Try(() => CanCall(method, called, owner)))).FindAll(static tried => !tried.Trial.Value);
-            var canCallAny = unusable.Count < methods.Count;
-            if (!canCallAny && unusable.SelectMany(static tried => tried.Trial.Diagnostics).DistinctBy(static reason => reason.Message).Count() <= 1)
-            {
-                unusable.ForEach(tried => _diagnostics.AddRange(tried.Trial.Diagnostics));
-                return false;
-            }
+            var trials = methods.ConvertAll(method => _body.Try(() => CanCall(method, called, owner)));
+            if (trials.Exists(static trial => trial.Value) || trials.SelectMany(static trial => trial.Diagnostics).DistinctBy(static reason => reason.Message).Count() > 1)
+                return true;
 
-            return !isCopy || canCallAny && !unusable.Exists(static tried => tried.Method.IsMutating);
+            trials.ForEach(trial => _diagnostics.AddRange(trial.Diagnostics));
+            return false;
         }
 
         // A method that would change a copy of a struct cannot be called, whether it is one of the struct or a default.

@@ -240,13 +240,13 @@ internal sealed partial class Binder
     private Meaning? ResolveMemberOfValue(MemberAccessExpression syntax, NamedType type, BoundExpression receiver, BoundExpression used, BindingContext context)
     {
         var count = _diagnostics.Count;
-        var member = !ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CanUseMember(syntax, present, context.Use, isCopy: false, context, type.HiddenByValue))
+        var member = !ReportUseThatNoCheckAllows(syntax, syntax.Target, receiver, present => CanUseMember(syntax, present, context.Use, context, type.HiddenByValue))
             && CheckCanUseMember(receiver, syntax, context) ? ResolveMemberOfType(syntax, type, used, context) : null;
         if (member is null)
         {
             if (IsHasValue(syntax, receiver, context))
                 RecordMistakenTest(count, syntax, syntax.Target, receiver, isTestForNull: false, context);
-            NoteValueOfNullable(count, syntax, receiver, context);
+            NoteMemberOfNullable(count, syntax, receiver, context);
         }
 
         return member;
@@ -364,7 +364,7 @@ internal sealed partial class Binder
             if (receiver.Type is NullableTypeSymbol && receiver.Type != TypeSymbol.Null && callee.Name == "Equals" && syntax.Arguments is [{ Expression: var other }] && IsNullLiteral(other))
                 RecordMistakenTest(count, syntax, callee.Target, receiver, isTestForNull: true, context);
 
-            NoteDefaultOfNullable(count, syntax, callee, receiver, context);
+            NoteMemberOfNullable(count, callee, receiver, context);
         }
 
         return call;
@@ -378,7 +378,7 @@ internal sealed partial class Binder
     private void CheckCanCall(CallExpression syntax, MemberAccessExpression callee, BoundExpression present, HiddenMeaning? hidden, BindingContext context)
     {
         var count = _diagnostics.Count;
-        if (CanUseMember(callee, present, new(syntax, UseKind.Call), isCopy: false, context) || _diagnostics.HasErrorsAfter(count))
+        if (CanUseMember(callee, present, new(syntax, UseKind.Call), context) || _diagnostics.HasErrorsAfter(count))
             return;
 
         var type = TypeOfMembers(new ValueMeaning(WithMember(present, callee.Name, context.Scope, isCall: true)) { Hidden = hidden });

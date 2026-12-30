@@ -273,8 +273,6 @@ internal sealed partial class Binder : IMemberCheckContext
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0), NotesOnMissingMain(unit));
         }
 
-        var diagnostics = CollectDiagnostics();
-        RephraseOperatorsMeantForNull(diagnostics);
         return new BoundProgram(
             types: types,
             properties: properties,
@@ -284,7 +282,7 @@ internal sealed partial class Binder : IMemberCheckContext
             earlyUses: _earlyUses,
             unknownUses: _unknownUses.Starts,
             usesOfInferred: _unknownUses.OfInferred,
-            diagnostics: diagnostics,
+            diagnostics: CollectDiagnostics(),
             globalScope: _topLevelScope.BuiltIns,
             @namespace: _types.Namespace,
             core: _core);
@@ -915,8 +913,6 @@ internal sealed partial class Binder : IMemberCheckContext
 
         if (initialNumber is not null)
             _body.RecordInitialNumber(variable, initialNumber);
-        if (declaredType is null && boundInitializer is not null)
-            RecordInferred(variable, boundInitializer);
 
         if (!TryDeclareLocal(syntax.Name, variable, context))
         {
@@ -1147,8 +1143,8 @@ internal sealed partial class Binder : IMemberCheckContext
         if (OperatorTable.ApplyUnary(syntax, syntax.Kind, operand) is { } unary)
             return unary;
 
-        ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull((operand, operand.Type.Name)),
-            syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: true) : []);
+        ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull(Precedence.Prefix, (operand, operand.Type.Name)),
+            syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand) : []);
         return new BoundErrorExpression(syntax);
     }
 
@@ -1246,8 +1242,8 @@ internal sealed partial class Binder : IMemberCheckContext
             var (leftName, rightName) = TypeNames.Of(left.Type, right.Type);
             var operands = OperandsThatMustNotBeNull(syntax, kind, (left, leftName), (right, rightName));
             var notes = syntax is AssignmentStatement assignment && left.Type is NullableTypeSymbol && operands is [_, .. var others]
-                ? [NoteOnNullTarget(assignment, kind, left, leftName, right), .. NotesOnUnannotated(left), .. NotesOnNull(others)]
-                : NotesOnNull(operands);
+                ? [NoteOnNullTarget(assignment.Target, leftName), .. NotesOnUnannotated(left), .. NotesOnNull(others)]
+                : NotesOnNull(PrecedenceIn(syntax, kind), operands);
             if (notes.IsEmpty)
                 notes = [.. NotesOnNullAndConversion(syntax, kind, operatorSpan, (left, leftName), (right, rightName)), .. NotesOnCharOperands(syntax, kind, left, right, context)];
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, notes, spelling, leftName, rightName);

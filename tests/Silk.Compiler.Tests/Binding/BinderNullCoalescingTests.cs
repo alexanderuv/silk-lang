@@ -131,7 +131,7 @@ public sealed class BinderNullCoalescingTests
     [InlineData("let x: Int = n ?? n", "SILK2009 12:19: Cannot convert type 'Int?' to 'Int'\n12:19: 'Int?' may be null; use '??', '!!' or check for null first")]
     [InlineData("let x: UInt8 = u ?? 300", "SILK2012 12:21: Integer literal '300' is out of range for type 'UInt8'")]
     [InlineData("Takes(s ?? 1)", "SILK2009 12:7: Cannot convert type 'String?' to 'Int?'")]
-    [InlineData("let x = 1 + n ?? 2", "SILK2020 12:11: Operator '+' cannot be applied to operands of type 'Int' and 'Int?'\n12:13: 'Int?' may be null; use '(n ?? 0)', 'n!!' or check for null first")]
+    [InlineData("let x = 1 + n ?? 2", "SILK2020 12:11: Operator '+' cannot be applied to operands of type 'Int' and 'Int?'\n12:13: 'Int?' may be null; use '??' in parentheses, '!!' or check for null first")]
     [InlineData("let x = n ?? U()", "SILK2016 12:14: An expression of type 'Unit' does not produce a value")]
     [InlineData("let x = U() ?? 1", "SILK2016 12:9: An expression of type 'Unit' does not produce a value")]
     [InlineData("let x = c ? null : U()", "SILK2016 12:20: An expression of type 'Unit' does not produce a value")]

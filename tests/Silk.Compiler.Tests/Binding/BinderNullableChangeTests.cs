@@ -146,20 +146,15 @@ public sealed class BinderNullableChangeTests
             + $"use '?.', '!!' or copy it into a 'let' local and check the copy\n{Line}:{column}: '{owner}' is declared with 'var'");
 
     /// <summary>
-    /// A member that does not exist is not one that is changed. The note of <c>x.Value</c> is left out where <c>x!!</c> would be a change.
+    /// A member that does not exist is not one that is changed.
     /// </summary>
     [Theory]
-    [InlineData("w.Pos.Missing = 3", 7, "Missing")]
-    [InlineData("w.Pos.Missing++", 7, "Missing")]
-    [InlineData("w.Pos.Missing()", 7, "Missing")]
-    [InlineData("w.Pos.Value.Count = 3", 7, "Value")]
-    [InlineData("w.Pos.Value.Maybe!!.M = 3", 7, "Value")]
-    [InlineData("w.Pos.Value.Maybe!!.Up()", 7, "Value")]
-    [InlineData("w.Pos.Value.Box!!.N = 3", 7, "Value", "w.Pos")]
-    [InlineData("w.Pos.Value.Show()", 7, "Value", "w.Pos")]
-    public void MissingMember_IsReportedAsMissing(string statement, int column, string member, string? value = null)
-        => AssertErrorsIn(statement, $"SILK2065 {Line}:{column}: The type 'Counter' has no member named '{member}'"
-            + (value is null ? "" : $"\n{Line}:1: use '!!' to get the value, as in '{value}!!'"));
+    [InlineData("w.Pos.Missing = 3", "Missing")]
+    [InlineData("w.Pos.Missing++", "Missing")]
+    [InlineData("w.Pos.Missing()", "Missing")]
+    [InlineData("w.Pos.Value.Count = 3", "Value", "use '!!' to get the value")]
+    public void MissingMember_IsReportedAsMissing(string statement, string member, string? note = null)
+        => AssertErrorsIn(statement, $"SILK2065 {Line}:7: The type 'Counter' has no member named '{member}'{(note is null ? "" : $"\n{Line}:1: {note}")}");
 
     /// <summary>
     /// Where only an expression can be written, there is no place for a copy.
@@ -177,51 +172,14 @@ public sealed class BinderNullableChangeTests
             "SILK2360 3:22: Cannot change 'q' in place because its type 'S?' is nullable");
 
     [Theory]
-    [InlineData("w.Total += 1", "Int?", "w.Total = w.Total!! + 1")]
-    [InlineData("w.Total++", "Int?", "w.Total = w.Total!! + 1")]
-    [InlineData("--w.Total", "Int?", "w.Total = w.Total!! - 1", 3)]
-    [InlineData("w.Text += \"x\"", "String?", "w.Text = w.Text!! + \"x\"")]
-    [InlineData("w.Total *= 2 + I()", "Int?", "w.Total = w.Total!! * (2 + I())")]
-    [InlineData("w.Total -= -1", "Int?", "w.Total = w.Total!! - (-1)")]
-    [InlineData("w.Total /= (1 + 2)", "Int?", "w.Total = w.Total!! / (1 + 2)")]
-    [InlineData("w.Total += n!!", "Int?", "w.Total = w.Total!! + n!!")]
-    [InlineData("w.Total %= I()", "Int?", "w.Total = w.Total!! % I()")]
-    [InlineData("v?.Total += 1", "Int?", "v?.Total = v?.Total!! + 1")]
-    [InlineData("v?.Total++", "Int?", "v?.Total = v?.Total!! + 1")]
-    [InlineData("w.Total /* why */ += 1 // why", "Int?", "w.Total = w.Total!! + 1")]
-    [InlineData("var t = n; t += 1", "Int?", "t = t!! + 1", 12)]
-    [InlineData("var t = n; --t", "Int?", "t = t!! - 1", 14)]
-    [InlineData("var t: UInt8? = 1; t += 1", "UInt8?", null, 20)]
-    // The target would run a call twice.
-    [InlineData("w.Self(1).Total += 1", "Int?", null)]
-    [InlineData("(b ? w.Self(1) : w).Total -= 1", "Int?", null)]
-    [InlineData("v?.Self(1)?.Next?.Total++", "Int?", null)]
-    // The result would not convert, or the example is long.
-    [InlineData("w.Small += 1", "UInt8?", null)]
-    [InlineData("w.Small++", "UInt8?", null)]
-    [InlineData("w.Total += 1.5", "Int?", null)]
-    [InlineData("w.Total += if b {\n 1 } else { 2 }", "Int?", null)]
-    public void NullableTarget_NeedsAPlainAssignment(string statement, string type, string? example, int column = 1)
-    {
-        var note = Assert.Single(Assert.Single(NotesIn(statement)));
-        Assert.Equal($"{Line}:{column}: '{type}' may be null; use '=' with '??' or '!!' instead{(example is null ? "" : $", as in '{example}'")}", note);
-    }
-
-    [Fact]
-    public void LocalThatIsNotNull_IsStillANullableTarget()
-        => Assert.Equal(
-            [[$"{Line}:32: 'Int?' may be null; use '=' with '??' or '!!' instead, as in 't = t!! + 1'"]],
-            NotesIn("var t = n; if t != null { /**/ t += 1 }"));
-
-    // An assignment has no value, and an initializer has no place for one.
-    [Theory]
-    [InlineData("let x = w.Total++", "+")]
-    [InlineData("Print(--w.Total)", "-")]
-    public void NullableTargetWhoseValueIsUsed_IsChangedInAStatementOfItsOwn(string statement, string @operator)
-    {
-        Assert.Equal([[$"{Line}:9: 'Int?' may be null; use '=' with '??' or '!!' in a statement of its own, as in 'w.Total = w.Total!! {@operator} 1'"]], NotesIn(statement));
-        AssertErrors("var a: Int? = 1\nlet b = a++\nfunc Main() { }", "SILK2021 2:10: Operator '++' cannot be applied to an operand of type 'Int?'\n2:9: 'Int?' may be null");
-    }
+    [InlineData("w.Total += 1", "Int?")]
+    [InlineData("w.Text += \"x\"", "String?")]
+    [InlineData("v?.Total++", "Int?")]
+    [InlineData("let x = --w.Total", "Int?", 11)]
+    // A check for null does not change the type of the target.
+    [InlineData("var t = n; if t != null { /**/ t += 1 }", "Int?", 32)]
+    public void NullableTarget_NeedsAPlainAssignment(string statement, string type, int column = 1)
+        => Assert.Equal([[$"{Line}:{column}: '{type}' may be null; use '=' with '??' or '!!' instead"]], NotesIn(statement));
 
     [Fact]
     public void ValueOfACompoundAssignment_KeepsItsNote()
@@ -229,11 +187,11 @@ public sealed class BinderNullableChangeTests
         Assert.Equal([[$"{Line}:8: 'Int?' may be null; use '??', '!!' or check for null first"]], NotesIn("w.N += n"));
         Assert.Equal(
             [[
-                $"{Line}:1: 'Int?' may be null; use '=' with '??' or '!!' instead, as in 'w.Total = w.Total!! + n!!'",
+                $"{Line}:1: 'Int?' may be null; use '=' with '??' or '!!' instead",
                 $"{Line}:12: 'Int?' may be null; use '??', '!!' or check for null first",
             ]],
             NotesIn("w.Total += n"));
         // A 'String' and a value that may be null can be joined.
-        Assert.Equal([[$"{Line}:1: 'String?' may be null; use '=' with '??' or '!!' instead, as in 'w.Text = w.Text!! + n'"]], NotesIn("w.Text += n"));
+        Assert.Equal([[$"{Line}:1: 'String?' may be null; use '=' with '??' or '!!' instead"]], NotesIn("w.Text += n"));
     }
 }

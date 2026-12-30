@@ -40,10 +40,7 @@ internal sealed partial class Binder
         // `x op= e` means `x = x op e`, so only a plain assignment converts e to x's type.
         if (assignment.Compound is not { } compound)
         {
-            var value = BindExpression(syntax.Value, valueContext, ExpressionUse.Expecting(target.ConvertedType));
-            if (value.Type is NullableTypeSymbol && target.ConvertedType is NullableTypeSymbol)
-                RecordNullableAssigned(target);
-            var assigned = BindConversion(value, target.ConvertedType);
+            var assigned = BindConversion(BindExpression(syntax.Value, valueContext, ExpressionUse.Expecting(target.ConvertedType)), target.ConvertedType);
             if (ChangesCopy(target))
             {
                 // Nothing between a variable and the assignment changes it.
@@ -90,7 +87,7 @@ internal sealed partial class Binder
         var op = OperatorTable.LookupUnary(syntax.Kind, target.ReadType);
         if (op is null)
         {
-            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.ReadType, [NoteOnNullTarget(syntax, target.ReadType, use, context)], otherNotes: []);
+            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.ReadType, [NoteOnNullTarget(syntax.Operand, target.ReadType.Name)], otherNotes: []);
             return new BoundErrorExpression(syntax);
         }
 

@@ -464,7 +464,6 @@ internal sealed partial class Binder
             var value = BindExpression(syntax, context, ExpressionUse.Inferring(property));
             if (property is { IsMutable: false, HasCustomAccessor: false })
                 property.NoteOnNull = NotesOnUnannotated(value).FirstOrDefault();
-            RecordInferred(property, value);
             return value;
         });
     }
