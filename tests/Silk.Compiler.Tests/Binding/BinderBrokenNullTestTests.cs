@@ -19,17 +19,15 @@ public sealed class BinderBrokenNullTestTests
 
     /// <summary>
     /// Asserts that the errors of <paramref name="statements"/>, in line 4, are <paramref name="others"/>, written without their line, and
-    /// one for each <c>^</c> or <c>~</c>, which is before the <c>Length</c> of a value that may still be null. A check of one with a <c>~</c>
-    /// would have no effect.
+    /// one for each <c>^</c>, which is before the <c>Length</c> of a value that may still be null.
     /// </summary>
     private static void AssertMarkedErrors(string statements, params string[] others)
     {
         List<string> errors = [.. others.Select(static error => error.Replace("@", "4:", StringComparison.Ordinal))];
-        while (statements.AsSpan().IndexOfAny('^', '~') is var mark and >= 0)
+        while (statements.IndexOf('^', StringComparison.Ordinal) is var mark and >= 0)
         {
-            var check = statements[mark] == '^' ? "check for null first" : "copy it into a 'let' local and check the copy";
             statements = statements.Remove(mark, 1);
-            errors.Add($"SILK2351 4:{mark + 1}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or {check}");
+            errors.Add($"SILK2351 4:{mark + 1}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first");
         }
 
         AssertErrorsBesideWarnings($"{Declarations}\n{statements}\nreturn 0 }}\nfunc Main() {{ }}", [.. errors]);
@@ -618,7 +616,6 @@ public sealed class BinderBrokenNullTestTests
         AssertMarkedErrors("let none = p.Id.Equals(null)", NoEquals(17, "p.Id == null", 12));
         AssertMarkedErrors("if x.Equals(null) { x.^Length }", NoEquals(6, "x == null", 4));
         AssertMarkedErrors("if x.Equals(null) { }; x.^Length", NoEquals(6, "x == null", 4));
-        AssertMarkedErrors("var v = x; if v.Equals(null) { return 1 }; v.~Length", NoEquals(17, "v == null", 15).Replace("check for null first", "copy it into a 'let' local and check the copy", StringComparison.Ordinal));
 
         static string NoEquals(int column, string example, int noteColumn, string type = "String?") => NoMember(column, "Equals", type) + Note(example, noteColumn);
     }
@@ -696,10 +693,6 @@ public sealed class BinderBrokenNullTestTests
 
         // One of several lines is not shown.
         AssertErrors("func F(x: String?, c: Bool) {\nif (if c {\nx } else { null }) { } }\nfunc Main() { }", "SILK2029 2:4: A condition must be of type 'Bool', not 'String?'");
-
-        // A copy of the value would be a 'Bool'.
-        AssertMarkedErrors("var v = a; if v is Bool && v { }",
-            $"{NoOperator(25, "&&", "Bool", "Any?")}\n@15: 'v' is not smart-cast because 'v' is declared with 'var'; copy it into a 'let' local and check the copy");
     }
 
     /// <summary>

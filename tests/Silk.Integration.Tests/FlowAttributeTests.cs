@@ -87,7 +87,7 @@ public sealed class FlowAttributeTests
     [InlineData("let s: String = FlowValue().Text", "SILK2009 2:17: Cannot convert type 'String?' to 'String'")]
     [InlineData("let s: String = Flow.SharedField", "SILK2009 2:17: Cannot convert type 'String?' to 'String'")]
     // A field of .NET is not smart-cast.
-    [InlineData("if flow.AllowedField != null { flow.AllowedField.Length }", "SILK2351 2:50: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.' or '!!'")]
+    [InlineData("if flow.AllowedField != null { flow.AllowedField.Length }", "SILK2351 2:50: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy")]
     public void FieldThatTakesNull_IsNotReadAsOneThatIsNeverNull(string statement, string expected)
         => AssertDiagnostics(WithLibrary, $"func F(flow: Flow) {{\n{statement}\n}}\nfunc Main() {{ }}", expected);
 

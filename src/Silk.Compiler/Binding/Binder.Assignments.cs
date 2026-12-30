@@ -503,7 +503,7 @@ internal sealed partial class Binder
             var reason = FindReasonNotToChange(place, context);
             if (reason?.Nullable is not { } outer)
             {
-                var isSmartCast = FindChangeableValue(value, context) is (_, null);
+                var isSmartCast = CanBeSmartCast(value);
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotChangeNullable, nullable.Syntax.Span, TextOf(nullable.Syntax), nullable.Type.Name,
                     context.CanDeclareLocal
                         ? $"; copy its value to a 'var' with '!!'{(isSmartCast ? " or after a null check" : "")}{(reason is null ? ", change the copy and assign it back" : ", and change the copy")}"

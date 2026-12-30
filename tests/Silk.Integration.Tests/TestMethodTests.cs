@@ -285,7 +285,7 @@ public sealed class TestMethodTests
     [InlineData("let v: String?; if Check.FindText(\"a\", &v) { } else { v.Length }", 57)]
     [InlineData("if Check.IsPresent(s) { } else { s.Length }", 36)]
     [InlineData("let ok = Check.IsPresent(s); if ok { s.Length }", 40)]
-    [InlineData("var x = s; Check.Fill(&x); x.Length", 30, "'?.' or '!!'")]
+    [InlineData("var x = s; Check.Fill(&x); x.Length", 30, Copy)]
     [InlineData("if Check.IsPresent(s) == true { s.Length }", 35)]
     [InlineData("if Check.IsPresent(s as Any?) { s.Length }", 35)]
     [InlineData("if (check?.Accepts(s) ?? true) { s.Length }", 36)]

@@ -693,10 +693,8 @@ internal sealed partial class Binder
         if (bound.Type == TypeSymbol.Null)
             return CheckHasOwnType(Settle(bound));
 
-        var count = _diagnostics.Count;
         var value = Settle(bound);
         ReportNotAnInteger(bound.Syntax.Span, bound.Type, bound.Type.NonNullable.IsInteger ? NotesOnNull((value, bound.Type.Name)) : []);
-        NoteUnusedTest(count, value, static value => value.Type.IsInteger);
         return false;
     }
 

@@ -191,36 +191,4 @@ public sealed class BinderSafeCallSmartCastTests
         var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
         Assert.Equal(error, $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}");
     }
-
-    /// <summary>
-    /// A test of a <c>var</c> is forgotten where the arguments, or code after them, may have assigned it.
-    /// </summary>
-    [Theory]
-    [InlineData("a?.G(if c { w = null; 1 } else { 2 }); w.Length")]
-    [InlineData("a?.G(if c { w = null; 1 } else { 2 }) ?? return 0; w.Length")]
-    [InlineData("there?.G(if c { w = null; 1 } else { 2 }); w.Length")]
-    [InlineData("if s?.IndexOf(w!!) == (if c { w = null; 1 } else { 2 }) { w.Length", " }")]
-    [InlineData("when s?.IndexOf(w!!) { null -> 0; (if c { w = null; 1 } else { 2 }) -> w.Length", "; else -> 0 }")]
-    public void AssignmentInTheArgumentsOrAfterThem_EndsATest(string statements, string end = "")
-    {
-        var text = $"var w = s; if w == null {{ return 0 }}; {statements}";
-        AssertErrorsBesideWarnings(
-            $"{Declarations}\n{text}{end}\nreturn 0 }}\nfunc Main() {{ }}",
-            $"SILK2351 5:{text.Length - 5}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy");
-    }
-
-    /// <summary>
-    /// The error of a <c>var</c> names a test in the arguments that would have counted, unless a later argument assigns the variable.
-    /// </summary>
-    [Theory]
-    [InlineData("\"\"", true)]
-    [InlineData("if c { w = null; \"\" } else { \"\" }", false)]
-    public void TestOfAVarInATestMethod_IsNamedUnlessItIsAssignedAfterIt(string second, bool isNamed)
-    {
-        var text = $"var w = s; System.ArgumentNullException.ThrowIfNull(s?.IndexOf(w!!), {second}); w.Length";
-        var (ways, note) = isNamed ? ("'?.' or '!!'", $"\n5:{text.IndexOf("w!!", StringComparison.Ordinal) + 1}: 'w' is not smart-cast because 'w' is declared with 'var'; copy it into a 'let' local and check the copy") : ("'?.', '!!' or copy it into a 'let' local and check the copy", "");
-        AssertErrorsBesideWarnings(
-            $"{Declarations}\n{text}\nreturn 0 }}\nfunc Main() {{ }}",
-            $"SILK2351 5:{text.Length - 5}: Cannot use 'Length' on a value of type 'String?' because it may be null; use {ways}{note}");
-    }
 }

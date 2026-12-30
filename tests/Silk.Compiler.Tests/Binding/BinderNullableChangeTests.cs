@@ -17,7 +17,7 @@ public sealed class BinderNullableChangeTests
         class W(var Pos: Counter?, let Set: Counter?, var Next: W?, var Total: Int?, var Text: String?, var Small: UInt8?, var N: Int) {
             var Closed: Counter? = null
                 private set
-            var Vector: System.Numerics.Vector3? = null; func Get(): Counter? = Pos; func Self(n: Int): W = self
+            func Get(): Counter? = Pos; func Self(n: Int): W = self
         }
         class Narrow(var A: Int8, var B: Int16, var C: UInt8, var D: UInt16, var E: Int, var F: UInt32, var G: Long, var H: Float, var I: Double)
         func I(): Int = 0
@@ -132,17 +132,18 @@ public sealed class BinderNullableChangeTests
     /// A <c>?.</c> helps where no struct changes, or where the error is another one.
     /// </summary>
     [Theory]
-    [InlineData("w.Pos.Show()", 7, "Show")]
-    [InlineData("w.Pos.Mix(1)", 7, "Mix")]
-    [InlineData("w.Pos.Box!!.N = 3", 7, "Box")]
-    [InlineData("w.Pos.Maybe!!.Show()", 7, "Maybe")]
-    [InlineData("w.Pos.Box.Pos.Count = 3", 7, "Box")]
-    [InlineData("w.Pos.Shared = 3", 7, "Shared")]
-    [InlineData("w.Self(w.Pos.Count).N = 3", 14, "Count")]
-    [InlineData("w.Next.N = 3", 8, "N", "W?")]
-    [InlineData("w.Next.Pos.Count = 3", 8, "Pos", "W?")]
-    public void MemberOfANullable_ThatChangesNoStruct_IsUsedSafely(string statement, int column, string member, string type = "Counter?")
-        => AssertErrorsIn(statement, $"SILK2351 {Line}:{column}: Cannot use '{member}' on a value of type '{type}' because it may be null; use '?.', '!!' or copy it into a 'let' local and check the copy");
+    [InlineData("w.Pos.Show()", 1, "Show")]
+    [InlineData("w.Pos.Mix(1)", 1, "Mix")]
+    [InlineData("w.Pos.Box!!.N = 3", 1, "Box")]
+    [InlineData("w.Pos.Maybe!!.Show()", 1, "Maybe")]
+    [InlineData("w.Pos.Box.Pos.Count = 3", 1, "Box")]
+    [InlineData("w.Pos.Shared = 3", 1, "Shared")]
+    [InlineData("w.Self(w.Pos.Count).N = 3", 8, "Count")]
+    [InlineData("w.Next.N = 3", 1, "N", "W?", "Next")]
+    [InlineData("w.Next.Pos.Count = 3", 1, "Pos", "W?", "Next")]
+    public void MemberOfANullable_ThatChangesNoStruct_IsUsedSafely(string statement, int column, string member, string type = "Counter?", string owner = "Pos")
+        => AssertErrorsIn(statement, $"SILK2351 {Line}:{column + owner.Length + 3}: Cannot use '{member}' on a value of type '{type}' because it may be null; "
+            + $"use '?.', '!!' or copy it into a 'let' local and check the copy\n{Line}:{column}: '{owner}' is declared with 'var'");
 
     /// <summary>
     /// A member that does not exist is not one that is changed. The note of <c>x.Value</c> is left out where <c>x!!</c> would be a change.
@@ -159,29 +160,6 @@ public sealed class BinderNullableChangeTests
     public void MissingMember_IsReportedAsMissing(string statement, int column, string member, string? value = null)
         => AssertErrorsIn(statement, $"SILK2065 {Line}:{column}: The type 'Counter' has no member named '{member}'"
             + (value is null ? "" : $"\n{Line}:1: use '!!' to get the value, as in '{value}!!'"));
-
-    /// <summary>
-    /// The note about a <c>let</c> copy is given only where the copy could be used so. A struct in a nullable value further right cannot
-    /// be changed there either, whether <c>!!</c> is written or not, and nothing in parentheses can be passed with <c>&amp;</c>.
-    /// </summary>
-    [Theory]
-    [InlineData("w.Next.Pos.Count = 3", false)]
-    [InlineData("w.Next.Pos!!.Count = 3", false)]
-    [InlineData("w.Next.Pos.Up()", false)]
-    [InlineData("w.Next.Vector[0] = 1.0f", false)]
-    [InlineData("Single.TryParse(\"1\", &w.Next.Vector.X)", false)]
-    [InlineData("w.Next.Pos.Show()", true)]
-    [InlineData("w.Next.Pos!!.Show()", true)]
-    [InlineData("w.Next.Next.N = 3", true)]
-    public void MemberOfATestedValue_IsNotedIfACopyHelps(string use, bool isNoted)
-    {
-        string[] notes = isNoted ? [$"{Line}:4: 'w.Next' is not smart-cast because 'Next' is declared with 'var'; copy it into a 'let' local and check the copy"] : [];
-        Assert.Equal([notes], NotesIn($"if w.Next != null {{ {use} }}"));
-    }
-
-    [Fact]
-    public void FieldInParentheses_IsNoVariableOfACopy()
-        => Assert.Equal([[]], NotesIn("if w.Vector != null { Single.TryParse(\"1\", &(w.Vector.X)) }"));
 
     /// <summary>
     /// Where only an expression can be written, there is no place for a copy.

@@ -267,6 +267,8 @@ public sealed partial class BinderNullNoteTableTests
                 // Only a name can be checked before the statement.
                 if (IsInBody && mayBeNull["check"].Success && Array.Exists(Operands, operand => operand == value))
                     yield return Then($"if {value} != null {{ {Statement} }}");
+                if (IsInBody && mayBeNull["copy"].Success)
+                    yield return Then($"let copy = {value}; {Regex.Replace(Statement, $@"\b{Regex.Escape(value)}\b", "copy")}");
             }
             else if (Comparison().Match(note) is { Success: true, Groups: var comparison })
             {
@@ -275,12 +277,9 @@ public sealed partial class BinderNullNoteTableTests
                     (start, length) = (start - 1, length + 1);
                 yield return With(comparison["example"].Value);
             }
-            else if (Unused().Match(note) is { Success: true, Groups: var unused })
+            else if (Reason().IsMatch(note))
             {
-                // Where no local can be declared before the value, the note only says why.
-                var tested = unused["value"].Value;
-                if (IsInBody)
-                    yield return Then($"let copy = {tested}; {Regex.Replace(Statement, $@"\b{Regex.Escape(tested)}\b", "copy")}");
+                yield break;
             }
             else if (Null().Match(note) is { Success: true, Groups: var @null })
             {
@@ -302,7 +301,7 @@ public sealed partial class BinderNullNoteTableTests
             Attempt Then(string statement) => this with { Statement = statement, Path = $"{Path} -> {statement}" };
         }
 
-        [GeneratedRegex(@"^'(?<type>\w+)\?' may be null; use (?!'=')(?<default>'.*?'( in parentheses)?)(, (?<present>'.*') or (?<check>check for null first)| or (?<present>'.*'))$")]
+        [GeneratedRegex(@"^'(?<type>\w+)\?' may be null; use (?!'=')(?<default>'.*?'( in parentheses)?)(, (?<present>'.*?') or ((?<check>check for null first)|(?<copy>copy it into a 'let' local and check the copy)))$")]
         private static partial Regex MayBeNull();
 
         [GeneratedRegex(@"(?<=; )(v (?<operator>\S)= (?<value>\S+)|\+\+v|--v)")]
@@ -314,8 +313,8 @@ public sealed partial class BinderNullNoteTableTests
         [GeneratedRegex(@"^'\w+\?' may be null; use '=' with '\?\?' or '!!' instead(, as in '(?<example>.*)')?$")]
         private static partial Regex Target();
 
-        [GeneratedRegex(@"^'(?<value>.+)' is not smart-cast because '\w+' is declared with 'var'(; copy it into a 'let' local and check the copy)?$")]
-        private static partial Regex Unused();
+        [GeneratedRegex(@"^'\w+' is declared with 'var'$")]
+        private static partial Regex Reason();
 
         [GeneratedRegex(@"^'null' makes the type '(?<type>\w+)\?'; write a value here instead$")]
         private static partial Regex Null();

@@ -24,49 +24,6 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Returns a value that stands for <paramref name="value"/> if each of its <see cref="ResultsOf"/> were what <paramref name="replace"/>
-    /// gives for it, or <paramref name="value"/> itself if these have no common type. A literal <c>null</c> among them does not count. Only
-    /// the type of the value is meant to be used.
-    /// </summary>
-    private BoundExpression WithResults(BoundExpression value, Func<BoundExpression, BoundExpression> replace)
-    {
-        switch (WithoutConversion(value))
-        {
-            case BoundBlockExpression block:
-                return block.Value is { } last ? WithResults(last, replace) : value;
-            case BoundNullCoalescingExpression or BoundIfExpression or BoundWhenExpression or BoundTryExpression:
-                List<SettledValue> results =
-                [
-                    .. BranchesOf(value)
-                        .Where(branch => branch.Type != TypeSymbol.Error && !IsNull(branch))
-                        .Select(branch => new SettledValue(WithResults(branch, replace))),
-                ];
-                return (CommonType(results) ?? CommonOtherType(results)) is { } type ? OfType(type) : value;
-            case var operand when OperandOfText(operand) is { } right:
-                return OfType(WithResults(right, replace).Type is NullableTypeSymbol ? MadeNullable(TypeSymbol.String) : TypeSymbol.String);
-            case var result:
-                return replace(result);
-        }
-
-        BoundVariableExpression OfType(TypeSymbol type) => new(value.Syntax!, new VariableSymbol("result", type));
-    }
-
-    /// <summary>
-    /// Gets the conditional or <c>??</c> that <paramref name="value"/> is without its null, as the receiver of a safe call or the result of an
-    /// <c>!!</c>, or <see langword="null"/> if it is anything else.
-    /// </summary>
-    private BoundExpression? FindConditionalOfPresent(BoundExpression value)
-    {
-        var nullable = value switch
-        {
-            BoundNotNullExpression { Operand: var operand } => operand,
-            BoundVariableExpression { Variable: var present } => _body.FindNullableReceiver(present),
-            _ => null,
-        };
-        return nullable is not null && WithoutConversion(nullable) is BoundIfExpression or BoundWhenExpression or BoundTryExpression or BoundNullCoalescingExpression ? nullable : null;
-    }
-
-    /// <summary>
     /// Gets whether <paramref name="value"/> is a literal <c>null</c>, also one that has been converted to a nullable type, or a block or
     /// conditional that gives nothing else.
     /// </summary>

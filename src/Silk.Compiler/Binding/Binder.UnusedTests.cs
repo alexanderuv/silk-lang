@@ -65,7 +65,7 @@ internal sealed partial class Binder
             case BoundParameterExpression { Parameter: var parameter }:
                 return (new(parameter), null);
             case BoundSelfExpression self:
-                return (new(self.SuperType is { } super ? super : ValueKind.Self), FindStableValue(self, context) is null ? "'self' can change here" : null);
+                return (new(self.SuperType is { } super ? super : ValueKind.Self), FindStableValue(self) is null ? "'self' can change here" : null);
             case BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var owner }:
                 return MemberOf(owner, property, WhyNotStable(property), isKnown: IsStable(property));
             // Only code in the accessors uses the field of a property that has some of its own.
@@ -349,67 +349,9 @@ internal sealed partial class Binder
         => syntax.Kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement or UnaryOperatorKind.PrefixDecrement or UnaryOperatorKind.PostfixDecrement;
 
     /// <summary>
-    /// Adds a note to the first error after <paramref name="count"/> diagnostics, one about <paramref name="used"/>, for each of its
-    /// <see cref="ResultsOf"/> if a test of that would have prevented the error, with the tests of the others and without their null.
-    /// </summary>
-    private void NoteUnusedTest(int count, BoundExpression used, Func<BoundExpression, bool> fits)
-    {
-        // Nobody reads the notes of a trial, and to find them takes more trials, which would multiply with each one around them.
-        if (!_body.HasTestedReads || _body.IsTrial || !_diagnostics.HasErrorsAfter(count))
-            return;
-
-        var ofPresent = FindConditionalOfPresent(used);
-        used = ofPresent ?? used;
-        foreach (var result in ResultsOf(used))
-        {
-            NoteUnusedTestOf(count, result, proved =>
-            {
-                var value = WithResults(used, other => other == result ? proved : OperatorTable.WithoutNull(AsIfSmartCast(other)));
-                return fits(ofPresent is null ? value : OperatorTable.WithoutNull(value));
-            });
-        }
-    }
-
-    /// <summary>
-    /// Adds the note of <see cref="NoteUnusedTest"/> for <paramref name="used"/>, which is no conditional, if a test of that
-    /// value would have prevented the error: the value <paramref name="fits"/> with the type that the test proves, and not without.
-    /// The note is at the closest such test, and says why the value is not smart-cast, and what to do if a local can be declared there.
-    /// </summary>
-    private void NoteUnusedTestOf(int count, BoundExpression used, Func<BoundExpression, bool> fits)
-    {
-        if (FindUnusedTests(used) is not { } unused || FitsQuietly(used))
-            return;
-
-        // A copy has the types of all tests together, and one of them may be the reason that the use has an error then too.
-        if (!FitsQuietly(AsProvedBy(unused.Tests)))
-            return;
-
-        var test = unused.Tests.LastOrDefault(test => FitsQuietly(AsProvedBy(test))) ?? unused.Tests[^1];
-        _diagnostics.AddNoteToErrorAfter(count, new(test.Syntax.Span,
-            $"'{TextOf(test.Value)}' is not smart-cast because {test.Reason}{(test.CanCopy ? "; copy it into a 'let' local and check the copy" : "")}"));
-
-        BoundExpression AsProvedBy(params IEnumerable<UnusedTest> tests) => AsIfProved(used, unused.Declared, unused.TypesAfter(tests));
-
-        bool FitsQuietly(BoundExpression value) => Fits(fits, value);
-    }
-
-    /// <summary>
     /// Gets whether <paramref name="value"/> <paramref name="fits"/>, without reporting why it does not.
     /// </summary>
     private bool Fits(Func<BoundExpression, bool> fits, BoundExpression value) => _body.Try(() => fits(value)).Value;
-
-    /// <summary>
-    /// Adds the notes of <see cref="NoteUnusedTest"/> for a call that none of <paramref name="candidates"/>, or more than one, accepts with
-    /// <paramref name="bound"/>, the values of <paramref name="arguments"/>.
-    /// </summary>
-    private void NoteUnusedTestsOfArguments(int count, SeparatedList<Argument> arguments, List<BoundExpression> bound, Candidates candidates, BindingContext context)
-    {
-        List<BoundExpression> tried = [.. bound.Select(AsIfSmartCast)];
-        for (var i = 0; i < bound.Count; i++)
-        {
-            NoteUnusedTest(count, bound[i], value => AcceptsOne(candidates, arguments, [.. tried[..i], value, .. tried[(i + 1)..]], context));
-        }
-    }
 
     /// <summary>
     /// Adds to the first error after <paramref name="count"/> diagnostics, that none of <paramref name="candidates"/> accepts
@@ -418,7 +360,7 @@ internal sealed partial class Binder
     /// </summary>
     private void NoteNullArguments(int count, SeparatedList<Argument> arguments, List<BoundExpression> bound, Candidates candidates, BindingContext context)
     {
-        // As in 'NoteUnusedTest', nobody reads the notes of a trial, and to find them takes more trials.
+        // Nobody reads the notes of a trial, and to find them takes more trials, which would multiply with each one around them.
         if (_body.IsTrial)
             return;
 
@@ -454,41 +396,6 @@ internal sealed partial class Binder
         return resolution is { Function: not null } or { FollowsFromErrors: true } or { DependsOnUnknownTypes: true };
     }
 
-    /// <summary>
-    /// Finds the tests that would have proved something about <paramref name="used"/>, or what it asserts with <c>!!</c>, where it is
-    /// read, or returns <see langword="null"/> if there are none.
-    /// </summary>
-    private UnusedTests? FindUnusedTests(BoundExpression used)
-    {
-        var syntax = used.Syntax;
-        while (syntax is Expression expression && WithoutParentheses(expression) is UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var asserted })
-            syntax = asserted;
-        return syntax is not null
-            && _body.FindTestedRead(syntax) is var (read, context)
-            && FindChangeableValue(read, context) is var (value, _)
-                ? context.SmartCasts.UnusedTests.GetValueOrDefault(value)
-                : null;
-    }
-
-    /// <summary>
-    /// Returns <paramref name="value"/> as one with the types that the tests of its <see cref="ResultsOf"/> would have proved, or as it is
-    /// if there are none.
-    /// </summary>
-    private BoundExpression AsIfSmartCast(BoundExpression value)
-        => _body.HasTestedReads && ResultsOf(value).Any(result => FindUnusedTests(result) is not null)
-            ? WithResults(value, result => FindUnusedTests(result) is { } unused ? AsIfProved(result, unused.Declared, unused.Types) : result)
-            : value;
-
-    /// <summary>
-    /// Returns <paramref name="value"/>, declared with <paramref name="declared"/>, as one for which <paramref name="types"/> are proved.
-    /// </summary>
-    private BoundExpression AsIfProved(BoundExpression value, TypeSymbol declared, ImmutableArray<ProvedType> types)
-    {
-        // What a safe call uses, or an '!!' gives, is not null.
-        var (read, all) = (WithoutSmartCast(value), TypesInOrder(declared, types));
-        return AsOneOf(read.Type is NullableTypeSymbol ? all : [.. all.Select(static type => type.NonNullable)], value.Syntax!, read);
-    }
-
     /// <summary>Gets how the member or element <paramref name="syntax"/> in <paramref name="context"/> is used, or <see langword="null"/> if it is read.</summary>
     private static UseKind? UseOf(Expression syntax, BindingContext context) => context.Use is { } use && use.Part == syntax ? use.Kind : null;
 
@@ -505,35 +412,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Returns a <c>let</c> copy of <paramref name="original"/>, which <paramref name="syntax"/> is bound to, for which a test has proved
-    /// all of its types. The copy is declared with the type of the original without a test, so a struct in it is still in its object. If
-    /// the original may be null, the copy has only the first type, since it has no members then.
+    /// Gets whether <paramref name="syntax"/> would find its member in <paramref name="value"/>, and could use it as <paramref name="use"/>
+    /// says. A member on the way that may be null counts as if it were not.
     /// </summary>
-    private static BoundExpression CopyOf(BoundExpression original, Expression syntax)
-    {
-        if (original.Type is NullableTypeSymbol)
-            return new BoundVariableExpression(syntax, new VariableSymbol("copy", original.Type));
-
-        var copy = new BoundVariableExpression(syntax, new VariableSymbol("copy", WithoutSmartCast(original).Type));
-        return original is BoundCastExpression { Kind: CastKind.Known, OtherTypes: var others }
-            ? new BoundCastExpression(syntax, copy, original.Type) { OtherTypes = others }
-            : WithTypesOf(original, copy);
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="syntax"/> would find its member in a <c>let</c> copy of <paramref name="original"/>, and if it is
-    /// a part of <paramref name="use"/>, the target of an assignment, the operand of an <c>&amp;</c> or a call, whether that
-    /// could then be used so. What is changed in a copy of a struct is lost, so it cannot be.
-    /// </summary>
-    private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, EnclosingUse? use, BindingContext context)
-        => CanUseMember(syntax, CopyOf(original, syntax.Target), use, isCopy: true, context);
-
-    /// <summary>
-    /// Gets whether <paramref name="syntax"/> would find its member in <paramref name="value"/>, as <see cref="CanUseMemberOfCopy"/> does
-    /// if that <paramref name="isCopy"/>. A member on the way that may be null is used as if it were not, also without an
-    /// <c>!!</c>. A method can be used unless it would change a struct that cannot change, itself or through a default. If the value is
-    /// written with a name, that hides <paramref name="hidden"/>, if anything.
-    /// </summary>
+    /// <param name="syntax">The member.</param>
+    /// <param name="value">What is before the dot.</param>
+    /// <param name="use">The assignment, call or <c>&amp;</c> that the member is a part of, if any.</param>
+    /// <param name="isCopy">Whether the value is a copy, so that a change of a struct in it would be lost.</param>
+    /// <param name="context">The context of the use.</param>
+    /// <param name="hidden">What the name of the value hides, if anything.</param>
     private bool CanUseMember(
         MemberAccessExpression syntax, BoundExpression value, EnclosingUse? use, bool isCopy, BindingContext context, HiddenMeaning? hidden = null)
     {

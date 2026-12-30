@@ -1152,17 +1152,14 @@ internal sealed partial class Binder : IMemberCheckContext
         if (OperatorTable.ApplyUnary(syntax, syntax.Kind, operand) is { } unary)
             return unary;
 
-        var count = _diagnostics.Count;
         ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull((operand, operand.Type.Name)),
             syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: syntax != context.Negated) : []);
-        NoteUnusedTest(count, operand, value => OperatorTable.ApplyUnary(syntax, syntax.Kind, value) is not null);
         return new BoundErrorExpression(syntax);
     }
 
     private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context, ExpressionUse use)
     {
         var kind = syntax.Operator.Kind;
-        var count = _diagnostics.Count;
         var inOperands = FindComparedWithBool(syntax) is var (compared, isNegated)
             ? context.InNegation(isNegated != (syntax == context.Negated) ? compared : null) : context;
         var (left, right) = kind switch
@@ -1180,7 +1177,7 @@ internal sealed partial class Binder : IMemberCheckContext
                 left = ComparedWithNull(kind, syntax.Span, left);
         }
 
-        count = _diagnostics.Count;
+        var count = _diagnostics.Count;
         var binary = BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right, context);
         if (binary.Type == TypeSymbol.Error && IsEquality(kind))
             ForgetUnusedTest(syntax, context);
@@ -1227,31 +1224,6 @@ internal sealed partial class Binder : IMemberCheckContext
     /// <paramref name="spelling"/> (which differs for compound assignments, e.g. <c>+=</c>).
     /// </summary>
     private BoundExpression BindBinaryOperator(
-        SyntaxNode syntax,
-        BinaryOperatorKind kind,
-        Text.TextSpan operatorSpan,
-        string spelling,
-        BoundExpression left,
-        BoundExpression right,
-        BindingContext context)
-    {
-        var count = _diagnostics.Count;
-        var binary = BindBinaryOperatorCore(syntax, kind, operatorSpan, spelling, left, right, context);
-        if (binary.Type == TypeSymbol.Error)
-        {
-            // The other operand can have the same problem, which has a note of its own.
-            var (otherLeft, otherRight) = (OperatorTable.WithoutNull(AsIfSmartCast(left)), OperatorTable.WithoutNull(AsIfSmartCast(right)));
-            NoteUnusedTest(count, left, value => BindBinaryOperatorCore(syntax, kind, operatorSpan, spelling, value, otherRight, context).Type != TypeSymbol.Error);
-            NoteUnusedTest(count, right, value => BindBinaryOperatorCore(syntax, kind, operatorSpan, spelling, otherLeft, value, context).Type != TypeSymbol.Error);
-        }
-
-        return binary;
-    }
-
-    /// <summary>
-    /// Does what <see cref="BindBinaryOperator"/> does, without the notes of <see cref="UnusedTest"/>s.
-    /// </summary>
-    private BoundExpression BindBinaryOperatorCore(
         SyntaxNode syntax,
         BinaryOperatorKind kind,
         Text.TextSpan operatorSpan,
@@ -1307,10 +1279,9 @@ internal sealed partial class Binder : IMemberCheckContext
         {
             var (leftName, rightName) = TypeNames.Of(left.Type, right.Type);
             var operands = OperandsThatMustNotBeNull(syntax, kind, (left, leftName), (right, rightName));
-            var notes = NotesOnNull(operands);
-            // The first note is the one of the left operand.
-            if (syntax is AssignmentStatement assignment && left.Type is NullableTypeSymbol && !notes.IsEmpty)
-                notes = notes.SetItem(0, NoteOnNullTarget(assignment, kind, left, leftName, right));
+            var notes = syntax is AssignmentStatement assignment && left.Type is NullableTypeSymbol && operands is [_, .. var others]
+                ? [NoteOnNullTarget(assignment, kind, left, leftName, right), .. NotesOnUnannotated(left), .. NotesOnNull(others)]
+                : NotesOnNull(operands);
             if (notes.IsEmpty)
                 notes = [.. NotesOnNullAndConversion(syntax, kind, operatorSpan, (left, leftName), (right, rightName)), .. NotesOnCharOperands(syntax, kind, left, right, context)];
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, notes, spelling, leftName, rightName);
@@ -1745,7 +1716,6 @@ internal sealed partial class Binder : IMemberCheckContext
                 ReportOverloadResolutionFailure(name, candidates, resolution, context.Scope);
                 if (resolution.Best.IsEmpty)
                     NoteNullArguments(count, list.Arguments, boundArguments, candidates, context);
-                NoteUnusedTestsOfArguments(count, list.Arguments, boundArguments, candidates, context);
             }
 
             return null;

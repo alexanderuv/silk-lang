@@ -41,6 +41,11 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
     public bool CanBeCast { get; init; }
 
     /// <summary>
+    /// Gets whether this is a struct that the code around it can replace, so that no check of its properties holds.
+    /// </summary>
+    public bool CanBeReplaced { get; init; }
+
+    /// <summary>
     /// Gets the base class whose member is used if this is written <c>super</c>, which is <c>Any</c> in a struct or an
     /// interface, or the interface in its angle brackets, and <see langword="null"/> for <c>self</c>. A call on <c>super</c>
     /// runs the method that it names and no override of it.
