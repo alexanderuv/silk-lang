@@ -95,6 +95,13 @@ internal sealed partial class Binder : IMemberCheckContext
         set;
     }
 
+    // Reports the uses of classes that cannot be extended, set with the types.
+    private FinalClasses _finalClasses
+    {
+        get => field ?? throw new UnreachableException("Nothing is checked before the types are declared.");
+        set;
+    }
+
     // The members that are not known because of an error, set with the types.
     private UnknownMembers _unknownMembers
     {
@@ -147,7 +154,6 @@ internal sealed partial class Binder : IMemberCheckContext
 
         // Pass 1: Collect the names of types, which imports and signatures may refer to.
         var declarations = new TypeDeclarations(unit, _topLevelScope, _core);
-        CheckTypeNames(declarations);
         _types = new ProgramTypes(declarations, _topLevelScope, _core);
         _unknownMembers = new UnknownMembers(_types, _core);
         _comparison = new MemberComparison(_types, _inference, _core);
@@ -155,10 +161,15 @@ internal sealed partial class Binder : IMemberCheckContext
         _members = new MembersOfTypes(_types, _unknownMembers, _inherited, _core, _topLevelScope);
         _writtenTypes = new WrittenTypes(_types, _members, _unknownUses, _core);
         _checks = new MemberChecks(this, _programDiagnostics, _source, _types, _unknownMembers, _inherited, _members, _inference, _comparison, _core);
+        _finalClasses = new FinalClasses(_programDiagnostics, _types, _core);
+        var headers = new HeaderChecks(_programDiagnostics, _types, _writtenTypes, _core);
+        headers.CheckTypeNames();
         DeclareMembersNamedLikeTypes();
         _types.Resolve(unit.Imports, _members);
-        CheckImports();
-        CheckSupertypes();
+        new ImportChecks(_programDiagnostics, _types, _members, _writtenTypes, _topLevelScope).Check();
+        headers.CheckSupertypes();
+        foreach (var type in _types.InOrder)
+            _checks.CheckRequiredDotNetMembers(type);
 
         // Pass 2: Collect the members of types and the function declarations. A generic function
         // is reported here, and declared after them (see DeclareGenericFunction).
@@ -203,7 +214,7 @@ internal sealed partial class Binder : IMemberCheckContext
             _checks.CheckOverridesUnlikeInterfaces(type);
         }
 
-        CheckFinalClasses();
+        _finalClasses.Check(_checks.ClassesThatLeaveOutMembers);
         ForgetErrorsOfUndecidedMembers();
         _checks.InferOverridesOfWritten();
 
