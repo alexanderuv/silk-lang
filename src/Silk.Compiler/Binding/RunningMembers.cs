@@ -112,7 +112,7 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
     /// <summary>Finds the first interface of <paramref name="type"/> that gives <paramref name="method"/> a body which no program can name.</summary>
     public static NamedTypeSymbol? FindInterfaceWithBody(NamedTypeSymbol type, FunctionSymbol method)
         => method is MetadataMethod dotNet
-            ? OverridesInInterfacesOf(type, dotNet).Find(other => !other.IsAbstract && HasUnnamedOverrides(type, other.Interface)).Interface
+            ? OverridesInInterfacesOf(type, dotNet).Find(static other => other is { IsAbstract: false, IsNamed: false }).Interface
             : null;
 
     private static RunningMember.Default? FindDefault(DeclaredTypeSymbol type, MemberSymbol member)

@@ -62,10 +62,6 @@ internal sealed partial class InheritedMembers
     /// <returns>The interface, the first if there are several, or <see langword="null"/> if there is none.</returns>
     public NamedTypeSymbol? FindBodyBesideAnother(NamedTypeSymbol type, MemberSymbol member)
     {
-        // Few types have such a body, and what comes after this check compares all their interface members.
-        if (!type.InterfacesOfObject.Any(inherited => !UnnamedOverridesOf(type, inherited).IsEmpty))
-            return null;
-
         NamedTypeSymbol? settling = null;
         foreach (var slot in member.Slots)
         {

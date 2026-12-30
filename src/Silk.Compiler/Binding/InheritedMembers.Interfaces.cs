@@ -14,7 +14,7 @@ internal sealed partial class InheritedMembers
     /// <summary>
     /// Gets whether <paramref name="member"/>, one of an interface that <paramref name="type"/> has, has no body in its
     /// interfaces. For a .NET one, another .NET interface that the type has can give it one, or take it away (see
-    /// <see cref="UnnamedOverridesOf"/>).
+    /// <see cref="OverridesInInterfacesOf"/>).
     /// </summary>
     public static bool IsAbstractIn(NamedTypeSymbol type, MemberSymbol member)
     {
@@ -24,27 +24,29 @@ internal sealed partial class InheritedMembers
             return member.IsAbstract;
 
         // Several bodies are reported (see 'CheckBodiesOfDotNet').
-        var overrides = OverridesInInterfacesOf(type, method).FindAll(other => HasUnnamedOverrides(type, other.Interface));
+        var overrides = OverridesInInterfacesOf(type, method).FindAll(static other => !other.IsNamed);
         return overrides.Count == 0 ? method.IsAbstract : overrides.TrueForAll(static other => other.IsAbstract);
     }
 
     /// <summary>
     /// Finds the interfaces of <paramref name="type"/> (see <see cref="NamedTypeSymbol.InterfacesOfObject"/>) that override
-    /// <paramref name="method"/>, a method or accessor of a .NET interface, with whether each leaves it without a body. One
-    /// that another of them extends is not among them.
+    /// <paramref name="method"/>, a method or accessor of a .NET interface, with whether each leaves it without a body and whether a
+    /// program can name the override. One that another of them extends is not among them.
     /// </summary>
-    public static List<(NamedTypeSymbol Interface, bool IsAbstract)> OverridesInInterfacesOf(NamedTypeSymbol type, MetadataMethod method)
+    public static List<(NamedTypeSymbol Interface, bool IsAbstract, bool IsNamed)> OverridesInInterfacesOf(NamedTypeSymbol type, MetadataMethod method)
     {
-        List<(NamedTypeSymbol Interface, bool IsAbstract)> overrides = [];
+        List<(NamedTypeSymbol Interface, bool IsAbstract, bool IsNamed)> overrides = [];
         foreach (var inherited in type.InterfacesOfObject)
         {
-            if (HasUnnamedOverrides(type, inherited))
+            // A type does not inherit the members of an interface of Silk that only its .NET base class has.
+            if (inherited.IsFromSilk && (inherited == type || type.AllInterfaces.Contains(inherited)))
             {
-                overrides.AddRange(UnnamedOverridesOf(type, inherited).Where(other => other.Overridden == method).Select(other => (inherited, other.IsAbstract)));
+                if (inherited.FindOverrideOf(method) is { } declared)
+                    overrides.Add((inherited, declared.IsAbstract, IsNamed: true));
             }
-            else if (inherited.DeclaredMembers.FirstOrDefault(own => own.Implemented.Any(other => IsOrHasAccessor(other, method))) is { } declared)
+            else
             {
-                overrides.Add((inherited, declared.IsAbstract));
+                overrides.AddRange(((MetadataTypeSymbol)inherited).ExplicitImplementations.Where(own => own.Overridden == method).Select(own => (inherited, own.IsAbstract, IsNamed: false)));
             }
         }
 
