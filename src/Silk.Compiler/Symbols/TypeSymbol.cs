@@ -204,6 +204,11 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     public TypeSymbol NonNullable => this is NullableTypeSymbol { UnderlyingType: var underlying } ? underlying : this;
 
     /// <summary>
+    /// Gets the type of the elements if this is an array, also one of arrays, and otherwise this type itself, without its <c>?</c>.
+    /// </summary>
+    public TypeSymbol WithoutArrays => NonNullable is ArrayTypeSymbol array ? array.ElementType.WithoutArrays : NonNullable;
+
+    /// <summary>
     /// Gets whether a value of this type is a reference that may be null. A value type with <c>?</c> is a type of its own.
     /// </summary>
     public bool MayBeNullReference => this is NullableTypeSymbol { IsValueType: false };

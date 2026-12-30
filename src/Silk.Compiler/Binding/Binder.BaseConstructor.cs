@@ -89,7 +89,7 @@ internal sealed partial class Binder
 
         // Arguments in the header of the class are reported themselves, and so is a call in the body. One with a
         // syntax error may have such a call.
-        if (specifier is ConstructorDelegation || _broken.Contains(constructor.Body) || Contains(constructor.Body, node => FindBaseCall(node) is not null))
+        if (specifier is ConstructorDelegation || _broken.Contains(constructor.Body) || constructor.Body.Contains(node => FindBaseCall(node) is not null))
             return null;
 
         if (!constructors.Levels.SelectMany(static level => level).Concat(constructors.Unusable).Any(static candidate => ArgumentMapping.Map(candidate.Parameters, []).Succeeded))

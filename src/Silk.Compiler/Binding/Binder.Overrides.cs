@@ -9,6 +9,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
+using static Silk.Compiler.Binding.VisibilityChecks;
 using static Silk.Compiler.Binding.WrittenNames;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
@@ -137,7 +138,7 @@ internal sealed partial class Binder
             && CheckOverride(method, type, overridden);
         CheckDefaultValues(method);
         if (method.IsOverride)
-            CheckShownTypes(method, DeclarationOf(method));
+            CheckShownTypes(_diagnostics, _unknownMembers, method, DeclarationOf(method));
 
         // Whether a call means this method or the one that every class has is not known.
         if (!_core.HidesMethodOfAny(method) && !_core.HasSignatureOfAny(method) || isValid && !_unknownMembers.IsUnchecked(type, method.Name))

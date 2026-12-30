@@ -2,9 +2,6 @@ using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax.Nodes.Declarations;
-using Silk.Compiler.Syntax.Nodes.Other;
-using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityRules;
 
@@ -35,7 +32,7 @@ internal sealed partial class Binder
         static IEnumerable<DeclaredTypeSymbol> ShownByOverrides(InterfaceSymbol type)
             => type.Methods.Where(static method => method.IsOverrideInInterface).Select(static method => method.ReturnType)
                 .Concat(type.Properties.Where(static property => !property.Implemented.IsEmpty).Select(static property => property.Type))
-                .Select(WithoutArrays)
+                .Select(static type => type.WithoutArrays)
                 .OfType<DeclaredTypeSymbol>();
     }
 
@@ -84,134 +81,4 @@ internal sealed partial class Binder
 
     private void ReportInaccessible(TextSpan span, string name, Visibility visibility)
         => _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility.Keyword);
-
-    /// <summary>
-    /// Checks that <paramref name="function"/> is not more visible than the types that the program writes
-    /// in its signature. An inferred return type is checked when it is inferred.
-    /// </summary>
-    /// <param name="function">The function, method or constructor.</param>
-    /// <param name="modifiers">Its modifiers, of which the primary constructor has none.</param>
-    /// <param name="parameterTypes">The type of each parameter.</param>
-    /// <param name="returnType">The return type, or <see langword="null"/> if it is not written.</param>
-    private void CheckShownTypes(FunctionSymbol function, IReadOnlyList<Modifier> modifiers, IEnumerable<TypeSyntax> parameterTypes, TypeSyntax? returnType)
-    {
-        var visibility = KnownVisibilityOf(function, modifiers);
-        foreach (var (parameter, syntax) in function.Parameters.Zip(parameterTypes))
-            CheckShownType(_diagnostics, function.Name, visibility, function.EnclosingType, parameter.Type, syntax.Span);
-        if (returnType is not null)
-            CheckShownType(_diagnostics, function.Name, visibility, function.EnclosingType, function.ReturnType, returnType.Span);
-    }
-
-    /// <summary>
-    /// Checks <paramref name="function"/> as the other overload does, with the types that <paramref name="declaration"/> writes.
-    /// </summary>
-    private void CheckShownTypes(FunctionSymbol function, FunctionDeclaration declaration)
-        => CheckShownTypes(function, declaration.Modifiers, declaration.Parameters.Select(static parameter => parameter.Type), declaration.ReturnType);
-
-    /// <summary>
-    /// Gets the visibility of <paramref name="function"/>, or <see langword="null"/> if <paramref name="modifiers"/>, its
-    /// own, are errors that hide which one was meant, or if it has that of a member which is
-    /// not known.
-    /// </summary>
-    private Visibility? KnownVisibilityOf(FunctionSymbol function, IReadOnlyList<Modifier> modifiers)
-        => Visibility.IsUnknown(modifiers, function.EnclosingType)
-            || function is MethodSymbol { IsOverride: true } && IsUncheckedOverride(function)
-                ? null
-                : function.Visibility;
-
-    /// <summary>
-    /// Gets the visibility of <paramref name="property"/>, or <see langword="null"/> if its modifiers are errors that hide
-    /// which one was meant, or if it has that of a member which is not known.
-    /// </summary>
-    private Visibility? KnownVisibilityOf(PropertySymbol property)
-        => HasUnknownVisibility(property) || property.IsOverride && IsUncheckedOverride(property) ? null : property.Visibility;
-
-    /// <summary>
-    /// Gets whether the modifiers of <paramref name="property"/> do not tell which visibility it was meant to have, because
-    /// they have been reported.
-    /// </summary>
-    private static bool HasUnknownVisibility(PropertySymbol property)
-        => Visibility.IsUnknown(property.Modifiers, property.DeclaringType);
-
-    private bool IsUncheckedOverride(ValueSymbol member) => member.ContainingType is DeclaredTypeSymbol type && _unknownMembers.IsUnchecked(type, member.SimpleName);
-
-    /// <summary>
-    /// Checks that <paramref name="shown"/>, a type that a declaration shows, is visible everywhere the
-    /// declaration can be used, or reports to <paramref name="diagnostics"/> that it is not.
-    /// Nothing is reported for a visibility that is not known, because its modifiers are errors.
-    /// </summary>
-    /// <param name="diagnostics">Where the error is reported.</param>
-    /// <param name="name">The name of the declaration.</param>
-    /// <param name="visibility">Its visibility, or <see langword="null"/> if that is not known.</param>
-    /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
-    /// <param name="shown">The type.</param>
-    /// <param name="span">Where the type is written, or the name of the declaration if the type is inferred.</param>
-    private static void CheckShownType(
-        DiagnosticBag diagnostics, string name, Visibility? visibility, DeclaredTypeSymbol? declaringType, TypeSymbol shown, TextSpan span)
-    {
-        if (WithoutArrays(shown) is not NamedTypeSymbol type
-            || type is DeclaredTypeSymbol { IsVisibilityKnown: false }
-            || declaringType is { IsVisibilityKnown: false }
-            || visibility is not { } known)
-        {
-            return;
-        }
-
-        if (FindLessVisible(type, known, declaringType) is var (limit, less))
-            diagnostics.Report(DiagnosticDescriptors.Binder.ShowsLessVisibleType, span, name, known.Keyword, limit.Name, less.Keyword);
-    }
-
-    /// <summary>
-    /// Gets the type of the elements of <paramref name="type"/> if that is an array, also one of arrays, and otherwise the
-    /// type itself, without its <c>?</c>.
-    /// </summary>
-    private static TypeSymbol WithoutArrays(TypeSymbol type)
-    {
-        type = type.NonNullable;
-        while (type is ArrayTypeSymbol array)
-            type = array.ElementType;
-        return type;
-    }
-
-    /// <summary>
-    /// Checks that the visibility that the program writes on the setter of <paramref name="property"/> is
-    /// less than that of the property, or reports that it is not.
-    /// </summary>
-    private bool CheckSetterVisibility(PropertySymbol property)
-    {
-        if (HasUnknownVisibility(property)
-            || FindSetterVisibility(property) is not { Kind.Visibility: { } visibility } modifier
-            || visibility.IsLessThan(property.Visibility))
-        {
-            return true;
-        }
-
-        var canBeLess = property.Visibility != Visibility.Private;
-        var advice = ModifierAdvice.RemoveFromSetter(property, visibility);
-        _diagnostics.Report(
-            DiagnosticDescriptors.Binder.SetterNotLessVisible,
-            modifier.Span,
-            property.Name,
-            canBeLess ? "must be" : "cannot be",
-            property.Visibility.Keyword,
-            canBeLess && advice.Length > 0 ? $", or have no visibility of its own{advice}" : advice);
-        return false;
-    }
-
-    /// <summary>
-    /// Finds the modifier that gives the setter of <paramref name="property"/> a visibility of its own, or
-    /// <see langword="null"/> if there is none.
-    /// </summary>
-    private static Modifier? FindSetterVisibility(PropertySymbol property)
-        => Visibility.FindModifier(property.Declaration?.Accessors?.Setter?.Modifiers ?? [], property.DeclaringType);
-
-    /// <summary>
-    /// Checks that <paramref name="property"/> is not more visible than its type, if the program writes that. An
-    /// inferred one is checked when it is inferred.
-    /// </summary>
-    private void CheckWrittenType(PropertySymbol property)
-    {
-        if (property.Declaration is { Type.Span: var span })
-            CheckShownType(_diagnostics, property.Name, KnownVisibilityOf(property), property.DeclaringType, property.Type, span);
-    }
 }

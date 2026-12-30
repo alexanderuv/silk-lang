@@ -12,6 +12,7 @@ using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
+using static Silk.Compiler.Binding.VisibilityChecks;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
@@ -357,7 +358,7 @@ internal sealed partial class Binder
         DeclareIfTypeUnknown(function);
         // An override in a class may have the visibility of what it overrides, which is not known yet (see BindOverrides).
         if (function is not MethodSymbol { IsOverride: true, DeclaringType: ClassSymbol })
-            CheckShownTypes(function, declaration);
+            CheckShownTypes(_diagnostics, _unknownMembers, function, declaration);
         return function;
     }
 
@@ -492,9 +493,6 @@ internal sealed partial class Binder
         }
     }
 
-    private static FunctionDeclaration DeclarationOf(FunctionSymbol symbol)
-        => symbol.Declaration ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
-
     /// <summary>
     /// Runs <paramref name="bind"/>, which binds <paramref name="code"/>, a body or an initializer.
     /// </summary>
@@ -557,7 +555,7 @@ internal sealed partial class Binder
                 return TypeSymbol.Error;
             }
 
-            CheckShownType(body.Diagnostics, symbol.Name, KnownVisibilityOf(symbol, declaration.Modifiers), symbol.EnclosingType, type, declaration.Name.Span);
+            CheckShownType(body.Diagnostics, symbol.Name, KnownVisibilityOf(_unknownMembers, symbol, declaration.Modifiers), symbol.EnclosingType, type, declaration.Name.Span);
             return FitsOverridden(symbol, type, body.Diagnostics) ? type : TypeSymbol.Error;
         }
     }

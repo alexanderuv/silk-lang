@@ -468,4 +468,24 @@ public sealed class ProtectedMemberTests
             "SILK2160 14:10: 'B' is 'public' but shows the type 'Engine', which is 'protected'",
             "SILK2187 18:15: Cannot extend 'Engine' because it is less visible than 'I'",
             "SILK2160 20:33: 'A' is 'public' but shows the type 'Bench', which is 'protected'");
+
+    /// <summary>
+    /// The <c>?</c> of a struct is a type of its own, and does not hide what an array has in it.
+    /// </summary>
+    [Fact]
+    public void ProtectedStructInAnArray_IsShownAlsoWhereItCanBeNull()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class Desk : Dresser() {
+                func A() = Drawers()
+                func B() = DrawersOrNull()
+                func C() = RowsOrNull()
+                protected func D() = DrawersOrNull()
+            }
+            func Main() { }
+            """,
+            "SILK2160 2:10: 'A' is 'public' but shows the type 'Drawer', which is 'protected'",
+            "SILK2160 3:10: 'B' is 'public' but shows the type 'Drawer', which is 'protected'",
+            "SILK2160 4:10: 'C' is 'public' but shows the type 'Drawer', which is 'protected'");
 }

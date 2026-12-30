@@ -393,7 +393,7 @@ internal sealed partial class Binder
         overridden = null;
         IEnumerable<TypeSymbol> shown = main is FunctionSymbol { Parameters: var parameters } ? parameters.Select(static parameter => parameter.Type).Append(_inference.TypeOf(main)) : [_inference.TypeOf(main)];
         if (main is not FunctionSymbol && _core.IsNameOfMethodOfAny(main.Name)
-            || shown.Any(shown => WithoutArrays(shown) is NamedTypeSymbol named && FindLessVisible(named, Visibility.Public, type) is not null)
+            || shown.Any(shown => shown.WithoutArrays is NamedTypeSymbol named && FindLessVisible(named, Visibility.Public, type) is not null)
             || type.FindProperty(main.Name) is not null
             || type.Methods.Any(method => method.Name == main.Name && (main is not FunctionSymbol || MemberSignatures.AreSameMember(method, main)))
             || type.FindNestedType(main.Name) is not null
