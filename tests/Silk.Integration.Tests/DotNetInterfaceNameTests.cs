@@ -110,6 +110,7 @@ public sealed class DotNetInterfaceNameTests
         func UseNested(nested: INestedScore, o: O) { nested.Points; o.Points }
         interface P : IStaticEventScore
         func UseEvent(event: IStaticEventScore, p: P) { event.Points; p.Points; IStaticEventScore.Points; P.Points }
+        class Q : IStaticEventScore { func T() { Q.Points } }
         """,
         "SILK2084 1:41: 'IMethodScore.Points' is a method and must be called",
         "SILK2129 2:40: 'Points' would hide the inherited method 'IMethodScore.Points'",
@@ -128,7 +129,8 @@ public sealed class DotNetInterfaceNameTests
         "SILK2068 13:55: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler",
         "SILK2068 13:65: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler",
         "SILK2068 13:91: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler",
-        "SILK2068 13:101: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler");
+        "SILK2068 13:101: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler",
+        "SILK2067 14:44: 'Q.Points' is not static; use it through a value of type 'Q'");
 
     [Fact]
     public Task MethodThatHidesAProperty_IsUsed() => AssertRunsAsync(

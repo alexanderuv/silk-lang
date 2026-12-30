@@ -87,7 +87,7 @@ internal static class VisibilityRules
     /// the <c>protected</c> members of that class there: it needs none of its objects, or it uses one that is
     /// of the subclass.
     /// </summary>
-    public static bool IsUsableInSubclass(TypeSymbol declaring, UseSite site)
+    private static bool IsUsableInSubclass(TypeSymbol declaring, UseSite site)
         => site.Scope.EnclosingType?.SubclassesAround(declaring)
             .Any(around => site.Receiver is null || site.Receiver is ClassSymbol receiver && receiver.IsOrExtends(around)) is true;
 

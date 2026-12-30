@@ -251,8 +251,8 @@ internal sealed partial class InheritedMembers
     /// <paramref name="member"/>, one of it or an interface that it extends, because it is implemented for that interface only,
     /// as <see cref="IsOnlyInInterface"/> does for a type of the program.
     /// </summary>
-    public bool IsOnlyInInterfaceOfLibrary(MetadataTypeSymbol? type, MemberSymbol member)
-        => type is { IsInterface: true } && (FindExplicitInLibrary(type, member) is not null || FindBodyBesideAnother(type, member) is not null);
+    private bool IsOnlyInInterfaceOfLibrary(MetadataTypeSymbol type, MemberSymbol member)
+        => type.IsInterface && (FindExplicitInLibrary(type, member) is not null || FindBodyBesideAnother(type, member) is not null);
 
     /// <summary>
     /// Gets whether a use of <paramref name="property"/>, one that <paramref name="type"/> declares or inherits, does not mean
