@@ -34,15 +34,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether the body of <paramref name="type"/> declares a type with the name
-    /// <paramref name="member"/>, that of a property or method, before it.
-    /// </summary>
-    private static bool IsNameOfEarlierType(Token member, DeclaredTypeSymbol? type)
-        => type is ClassSymbol @class
-            && @class.FindNestedType(member.Value as string ?? "") is { Declaration.Name.Span: var nested }
-            && nested.Start < member.Span.Start;
-
-    /// <summary>
     /// Declares the members of <paramref name="type"/>: its primary constructor, if it has one, whose
     /// <c>let</c> and <c>var</c> parameters are properties, and the properties, methods and additional
     /// constructors of its body. Reports what is not yet supported in the declaration.
@@ -58,7 +49,7 @@ internal sealed partial class Binder
         var scope = _types.MembersOf(type);
         if (type is InterfaceSymbol && declaration.PrimaryConstructor is { } primaryConstructor)
         {
-            ReportNotInInterface(primaryConstructor.Span, "a primary constructor");
+            _declarations.ReportNotInInterface(primaryConstructor.Span, "a primary constructor");
             foreach (var parameter in primaryConstructor.Parameters.Where(static parameter => parameter.IsProperty))
                 _unknownMembers.Add(type, parameter.Name.Value as string ?? "");
         }
@@ -76,7 +67,7 @@ internal sealed partial class Binder
             properties.Add(property);
             if (property is not null)
             {
-                CheckPropertyName(property, type);
+                _declarations.CheckPropertyName(property, type);
                 // A second one of the name has been reported with the parameters.
                 scope.TryDeclareValue(property);
             }
@@ -114,7 +105,7 @@ internal sealed partial class Binder
                 if (type is ClassSymbol)
                     ReportUnsupported(member.Span, DescribeNestedDeclaration(member));
                 else if (nested is { Span: var nestedSpan } && type is InterfaceSymbol)
-                    ReportNotInInterface(nestedSpan, "a nested type");
+                    _declarations.ReportNotInInterface(nestedSpan, "a nested type");
                 else if (nested is { } nestedName)
                     _diagnostics.Report(DiagnosticDescriptors.Binder.TypeInStruct, nestedName.Span, nestedName.Value as string ?? "");
 
@@ -140,7 +131,7 @@ internal sealed partial class Binder
         }
 
         foreach (var property in declaration.Members.Where(IsSupported).OfType<PropertyDeclaration>())
-            DeclareMember(type, property.Name, () => BindPropertyDeclaration(property, type));
+            DeclareMember(type, property.Name, () => _declarations.DeclareProperty(property, type));
 
         foreach (var method in declaration.Members.Where(IsSupported).OfType<FunctionDeclaration>())
             DeclareMember(type, method.Name, () => BindFunctionDeclaration(method, type));
@@ -148,7 +139,7 @@ internal sealed partial class Binder
         foreach (var constructor in declaration.Members.Where(IsSupported).OfType<ConstructorDeclaration>())
         {
             if (type is InterfaceSymbol)
-                ReportNotInInterface(constructor.InitKeyword.Span, "a constructor");
+                _declarations.ReportNotInInterface(constructor.InitKeyword.Span, "a constructor");
             else
                 BindConstructorDeclaration(constructor, type);
         }
@@ -156,7 +147,7 @@ internal sealed partial class Binder
         foreach (var block in declaration.Members.Where(IsSupported).OfType<InitializerBlock>())
         {
             if (type is InterfaceSymbol)
-                ReportNotInInterface(block.InitKeyword.Span, "an 'init' block");
+                _declarations.ReportNotInInterface(block.InitKeyword.Span, "an 'init' block");
             else
                 _modifiers.Check(_diagnostics, block.Modifiers, DeclarationKind.InitializerBlock, type);
         }
@@ -171,6 +162,18 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Reports that <paramref name="parameter"/>, a property of the primary constructor of <paramref name="type"/>, has
+    /// <paramref name="explicitInterface"/> before its name. The constructor has no name for such a parameter that a call
+    /// could use.
+    /// </summary>
+    private void ReportExplicitPropertyInConstructor(PrimaryConstructorParameter parameter, ExplicitInterface explicitInterface, DeclaredTypeSymbol type)
+    {
+        _modifiers.CheckWithoutRules(_diagnostics, parameter.Modifiers);
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.ExplicitPropertyInConstructor, parameter.Name.Span, $"{WrittenNames.AsWritten(explicitInterface.Type, _source)}.{parameter.Name.Value}", type.Name);
+    }
+
+    /// <summary>
     /// Declares a method of <paramref name="type"/>, or a function at the top level, or reports why its name is taken. Its body is
     /// bound later, once every declaration is known.
     /// </summary>
@@ -179,7 +182,7 @@ internal sealed partial class Binder
         ExplicitTarget? explicitTarget = null;
         if (declaration.ExplicitInterface is { } explicitInterface && type is not null)
         {
-            explicitTarget = BindExplicitInterface(explicitInterface, declaration.Name, declaration.Modifiers, "An extension function", type);
+            explicitTarget = _declarations.BindExplicitInterface(explicitInterface, declaration.Name, declaration.Modifiers, "An extension function", type);
             if (explicitTarget is null)
                 return;
         }
@@ -214,7 +217,7 @@ internal sealed partial class Binder
         }
 
         var isNameFree = false;
-        if (IsNameOfEarlierType(declaration.Name, type))
+        if (MemberDeclarations.IsNameOfEarlierType(declaration.Name, type))
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, function.Name);
         else
             isNameFree = IsNameFree(function, span);
@@ -242,7 +245,7 @@ internal sealed partial class Binder
     /// <returns>Whether the function can have the name. If not, it is reported itself; a property after it is reported instead.</returns>
     private bool IsNameFree(FunctionSymbol function, TextSpan span)
     {
-        if (FindDeclaredProperty(function.EnclosingType, function.Name) is { } sameName)
+        if (_declarations.FindDeclaredProperty(function.EnclosingType, function.Name) is { } sameName)
         {
             // It is the second of the two that is reported, once for all functions before the property.
             var isFirst = span.Start < sameName.NameSpan.Start;
@@ -267,7 +270,7 @@ internal sealed partial class Binder
     /// </summary>
     private PropertySymbol? FindPropertyWithAccessor(FunctionSymbol function)
     {
-        if (function.Name is not ['g' or 's', 'e', 't', '_', .. var name] || FindDeclaredProperty(function.EnclosingType, name) is not { } property)
+        if (function.Name is not ['g' or 's', 'e', 't', '_', .. var name] || _declarations.FindDeclaredProperty(function.EnclosingType, name) is not { } property)
             return null;
         if (function.Name[0] == 'g')
             return function.Parameters.Count == 0 ? property : null;

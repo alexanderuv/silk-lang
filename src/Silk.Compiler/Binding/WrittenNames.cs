@@ -1,15 +1,25 @@
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The names of types in the code that a message shows for the user to write, as the place where that goes can write them. What a name
-/// means there is up to the <see cref="ProgramTypes"/>. A message that only says what a type is uses <see cref="TypeNames"/>.
+/// The names of types in messages, as the program writes them or as the user can write them in a certain place. A message that only says
+/// what a type is uses <see cref="TypeNames"/>.
 /// </summary>
 internal static class WrittenNames
 {
+    /// <summary>Gets a type as the program writes it. A name without type arguments has no spaces or backticks.</summary>
+    public static string AsWritten(TypeSyntax type, SourceText source) => type switch
+    {
+        SimpleTypeSyntax { TypeArguments: null, Name.Value: string name } => name,
+        QualifiedTypeSyntax qualified => $"{AsWritten(qualified.Left, source)}.{AsWritten(qualified.Right, source)}",
+        _ => source.GetText(type.Span),
+    };
+
     /// <summary>
     /// Gets the name that <see cref="NameIn"/> gives, with each keyword in backticks.
     /// </summary>

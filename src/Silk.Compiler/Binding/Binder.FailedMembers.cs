@@ -22,16 +22,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Calls <see cref="UnknownMembers.Add"/> if <paramref name="member"/> has a parameter or a written type that is not known.
-    /// That may have been reported somewhere else, such as at a type with a broken member.
-    /// </summary>
-    private void DeclareIfTypeUnknown(MemberSymbol member)
-    {
-        if (member.ContainingType is DeclaredTypeSymbol type && (member is FunctionSymbol { HasFailedParameterType: true } || !member.IsTypeInferred && member.Type == TypeSymbol.Error))
-            _unknownMembers.Add(type, member.SimpleName);
-    }
-
-    /// <summary>
     /// Takes back what has been reported about the uses on <c>super</c> that were bound before every type was checked, if they
     /// turn out to be undecided (see <see cref="UnknownMembers.DecideUsesOnSuper"/>).
     /// </summary>

@@ -108,6 +108,13 @@ internal sealed partial class Binder : IMemberCheckContext
         set;
     }
 
+    // Declares the members, set with the types.
+    private MemberDeclarations _declarations
+    {
+        get => field ?? throw new UnreachableException("Members are not declared before the types are.");
+        set;
+    }
+
     // The members that are not known because of an error, set with the types.
     private UnknownMembers _unknownMembers
     {
@@ -170,6 +177,8 @@ internal sealed partial class Binder : IMemberCheckContext
         _checks = new MemberChecks(this, _programDiagnostics, _source, _types, _unknownMembers, _inherited, _running, _members, _inference, _comparison, _core);
         var finalClasses = new FinalClasses(_programDiagnostics, _types, _core);
         _modifiers = new ModifierChecks(_source, _unknownMembers, finalClasses);
+        _declarations = new MemberDeclarations(
+            _programDiagnostics, _source, _topLevelScope, _types, _writtenTypes, _unknownMembers, _modifiers, _checks, _broken, InferType, _core);
         var headers = new HeaderChecks(_programDiagnostics, _types, _writtenTypes, _core);
         headers.CheckTypeNames();
         DeclareMembersNamedLikeTypes();
@@ -188,7 +197,7 @@ internal sealed partial class Binder : IMemberCheckContext
 
         // Properties come before functions, as in a type (see IsNameFree).
         foreach (var property in unit.Declarations.OfType<PropertyDeclaration>())
-            BindPropertyDeclaration(property, type: null);
+            _declarations.DeclareProperty(property, type: null);
         foreach (var declaration in unit.Declarations)
         {
             switch (declaration)
@@ -322,7 +331,7 @@ internal sealed partial class Binder : IMemberCheckContext
                 : new MethodSymbol(declaringType, name, parameters, returnType, declaration, explicitName: explicitName);
         }
 
-        DeclareIfTypeUnknown(function);
+        _declarations.DeclareIfTypeUnknown(function);
         // An override has the visibility of what it overrides, which is not known yet (see MemberChecks.BindOverrides).
         if (function is not MethodSymbol { IsMarkedOverride: true })
             CheckShownTypes(_diagnostics, _unknownMembers, function, declaration);

@@ -273,7 +273,7 @@ internal sealed partial class Binder
     private BoundBlockStatement BindInitializers(DeclaredTypeSymbol type)
     {
         List<BoundStatement> statements = [];
-        var properties = BodyPropertiesOf(type).ToDictionary(static property => property.GetDeclaration());
+        var properties = _declarations.PropertiesIn(type).ToDictionary(static property => property.GetDeclaration());
         foreach (var member in type.Declaration.Members)
         {
             if (member is InitializerBlock block)
@@ -292,13 +292,14 @@ internal sealed partial class Binder
     private BoundTopLevelProperties BindTopLevelInitializers()
     {
         List<BoundStatement> statements = [];
-        foreach (var property in _topLevelProperties)
+        var properties = _declarations.PropertiesIn(type: null);
+        foreach (var property in properties)
         {
             if (property.GetDeclaration().Initializer is { } initializer)
                 statements.Add(BindStoreOfInitializer(property, initializer));
         }
 
-        return new BoundTopLevelProperties([.. _topLevelProperties], new BoundBlockStatement(null, statements));
+        return new BoundTopLevelProperties([.. properties], new BoundBlockStatement(null, statements));
     }
 
     private BoundStatement BindStoreOfInitializer(PropertySymbol property, Expression initializer)
