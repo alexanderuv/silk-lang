@@ -390,6 +390,13 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
         => CommonMethods.OfType<MethodSymbol>().Where(method => method.Name == name);
 
     /// <summary>
+    /// Gets whether every type of this kind has a generated or inherited member <paramref name="name"/>, or will have one when structs can be
+    /// destructured.
+    /// </summary>
+    public bool IsNameOfCommonMember(string name)
+        => name is "Equals" or "GetHashCode" or "ToString" or "GetType" || this is StructSymbol && name is "Copy" or "Deconstruct";
+
+    /// <summary>
     /// Gets whether <paramref name="method"/>, which the type has, is one of <c>Any</c>: inherited,
     /// or overridden by the program or by a generated method. A call finds it at the level of
     /// <c>Any</c>, after the other methods of the type.

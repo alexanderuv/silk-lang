@@ -15,8 +15,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // What 'CheckOverridesUnlikeInterfaces' reports at each class that it has looked at.
-    private readonly Dictionary<ClassSymbol, List<(ValueSymbol Member, TextSpan Reported, string Note)>> _overridesUnlikeInterfaces = [];
 
     // The operands of the operators that bind tighter than '??', without their parentheses, each with its operator (see OperatorAround).
     private Dictionary<Expression, Expression>? _tightOperands;

@@ -14,10 +14,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The explicit implementations that each type declares, in source order, with the interface before their names. What they
-    // implement is known only once every interface has its members.
-    private readonly Dictionary<DeclaredTypeSymbol, List<(ValueSymbol Member, NamedTypeSymbol Interface)>> _explicitMembersToAdd = [];
-
     /// <summary>
     /// Binds <paramref name="syntax"/>, the interface before <paramref name="name"/>, that of a member of
     /// <paramref name="type"/>, or reports why the member cannot implement one of it.
@@ -161,10 +157,4 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.PrivateInterfaceMemberWithoutBody, span);
         }
     }
-
-    /// <summary>
-    /// The name of a member that implements one of an interface explicitly, and the interface, or <see langword="null"/> after
-    /// an error.
-    /// </summary>
-    private readonly record struct ExplicitTarget(ExplicitName Name, NamedTypeSymbol? Interface);
 }

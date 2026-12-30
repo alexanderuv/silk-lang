@@ -5,7 +5,6 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
-using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.WrittenNames;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
@@ -19,8 +18,6 @@ internal sealed partial class Binder
 {
     private const string EntryPointName = "Main";
 
-    // The overrides without a return type that have been reported because the overridden method has one.
-    private readonly HashSet<FunctionSymbol> _overridesWithoutReturnType = [];
     // The errors about top-level properties that an initializer uses too early (see BoundProgram.EarlyUses).
     private readonly List<(PropertySymbol Used, PropertySymbol Initialized, Diagnostic Error)> _earlyUses = [];
 
@@ -153,30 +150,4 @@ internal sealed partial class Binder
             && !body.Contains(static node => node is ReturnExpression)
                 ? "; for code that always runs, write 'init { ... }'"
                 : "";
-
-    /// <summary>
-    /// Gets a note at <paramref name="span"/> that says how <paramref name="type"/> can have <paramref name="members"/>, of interfaces, beside
-    /// what they are in conflict with, <paramref name="count"/> members in all, or none if the type cannot implement them explicitly.
-    /// </summary>
-    private ImmutableArray<DiagnosticNote> NotesOnExplicitMembers(DeclaredTypeSymbol type, IReadOnlyList<ValueSymbol> members, int count, TextSpan span)
-    {
-        // In an interface, an explicit implementation would be a default for a member that has none.
-        if (members.Any(member => member.DeclarationObstacle is not null || type is InterfaceSymbol && IsAbstract(member)))
-            return [];
-
-        List<string> declarations = [];
-        foreach (var member in members)
-        {
-            if (FindExplicitDeclaration(type, member, ParametersOrTypeInCode(_types, member, type)) is not var (list, code))
-                return [];
-            if (members.Count == 1)
-                return [new(span, $"To have both, {list}implement '{OwnerNameOf(member, type)}.{member.Name}' explicitly, as '{code}'")];
-            // An example for each of several interfaces to list would be hard to read.
-            if (list is not "")
-                return [];
-            declarations.Add($"'{code}'");
-        }
-
-        return [new(span, $"To have {(count == 2 ? "both" : "all")}, implement them explicitly, as {string.Join(" and ", declarations)}")];
-    }
 }

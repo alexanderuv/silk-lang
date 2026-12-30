@@ -20,8 +20,6 @@ internal sealed partial class Binder
 {
     // The errors at the subclasses and the 'open' members of each class because it cannot be extended.
     private readonly Dictionary<ClassSymbol, List<Diagnostic>> _errorsOfFinalClasses = [];
-    // The classes that have been reported because they leave out members.
-    private readonly HashSet<ClassSymbol> _classesThatLeaveOutMembers = [];
 
     /// <summary>
     /// Reports what is wrong with the base classes and the interfaces of the types of the program, before any member is declared.

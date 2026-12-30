@@ -16,6 +16,9 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // The explicit implementations that each type declares, in source order, with the interface before their names. What they
+    // implement is known only once every interface has its members.
+    private readonly Dictionary<DeclaredTypeSymbol, List<(ValueSymbol Member, NamedTypeSymbol Interface)>> _explicitMembersToAdd = [];
     // The members that are like one which a base class or an interface implements explicitly, which their type can implement
     // again and which they do not implement, with that type. The types of both tell whether that is right.
     private readonly List<(ValueSymbol Member, DeclaredTypeSymbol Type)> _membersBesideExplicit = [];
@@ -386,4 +389,36 @@ internal sealed partial class Binder
                 ReportSeveralImplementations(type, member, first, second);
         }
     }
+
+    /// <summary>
+    /// Gets a note at <paramref name="span"/> that says how <paramref name="type"/> can have <paramref name="members"/>, of interfaces, beside
+    /// what they are in conflict with, <paramref name="count"/> members in all, or none if the type cannot implement them explicitly.
+    /// </summary>
+    private ImmutableArray<DiagnosticNote> NotesOnExplicitMembers(DeclaredTypeSymbol type, IReadOnlyList<ValueSymbol> members, int count, TextSpan span)
+    {
+        // In an interface, an explicit implementation would be a default for a member that has none.
+        if (members.Any(member => member.DeclarationObstacle is not null || type is InterfaceSymbol && IsAbstract(member)))
+            return [];
+
+        List<string> declarations = [];
+        foreach (var member in members)
+        {
+            if (FindExplicitDeclaration(type, member, ParametersOrTypeInCode(_types, member, type)) is not var (list, code))
+                return [];
+            if (members.Count == 1)
+                return [new(span, $"To have both, {list}implement '{OwnerNameOf(member, type)}.{member.Name}' explicitly, as '{code}'")];
+            // An example for each of several interfaces to list would be hard to read.
+            if (list is not "")
+                return [];
+            declarations.Add($"'{code}'");
+        }
+
+        return [new(span, $"To have {(count == 2 ? "both" : "all")}, implement them explicitly, as {string.Join(" and ", declarations)}")];
+    }
+
+    /// <summary>
+    /// The name of a member that implements one of an interface explicitly, and the interface, or <see langword="null"/> after
+    /// an error.
+    /// </summary>
+    private readonly record struct ExplicitTarget(ExplicitName Name, NamedTypeSymbol? Interface);
 }

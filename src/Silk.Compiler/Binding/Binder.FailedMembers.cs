@@ -45,22 +45,4 @@ internal sealed partial class Binder
                 diagnostics.RemoveIn(span, count: 0);
         }
     }
-
-    /// <summary>
-    /// Runs <paramref name="check"/>, which links <paramref name="member"/> of <paramref name="type"/> to what it overrides or
-    /// implements and reports what is wrong with that. Where the name <see cref="UnknownMembers.IsUnchecked"/>, nothing is reported.
-    /// </summary>
-    /// <returns>Whether nothing is wrong. If something is, the caller calls <see cref="UnknownMembers.Add"/>.</returns>
-    private bool CheckAgainstInherited(DeclaredTypeSymbol type, ValueSymbol member, Func<bool> check)
-    {
-        if (_unknownMembers.IsUnchecked(type, member.SimpleName))
-        {
-            // What seems to override nothing may override a member that is not known.
-            var isValid = _body.Try(check) is { Value: true, Diagnostics.HasErrors: false };
-            return _overridesOfNothing.Remove(member) || isValid;
-        }
-
-        var reported = _diagnostics.Count;
-        return check() && !_diagnostics.HasErrorsAfter(reported);
-    }
 }
