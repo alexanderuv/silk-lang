@@ -7,8 +7,8 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Overloads whose parameter types differ in whether they are nullable, and methods that .NET would
-/// take for one another because only that tells them apart.
+/// Overloads whose parameter types differ in whether a value type is nullable, and methods that are one although a reference type
+/// is.
 /// </summary>
 public sealed class NullableOverloadTests
 {
@@ -231,6 +231,71 @@ public sealed class NullableOverloadTests
         func Main() { F(null) }
         """,
         "SILK2055 3:15: No overload of 'F' accepts these arguments");
+
+    /// <summary>
+    /// The <c>?</c> of a reference type makes no other member. One agrees about null with every member for which it runs, whether the
+    /// program, a library or C# declares that.
+    /// </summary>
+    [Theory]
+    [InlineData("public interface Log { func Write(text: String?): String }", "class A : Log { override func Write(text: String): String = text }", "SILK2376 1:43: Parameter 'text' must accept null like that of 'Log.Write'")]
+    [InlineData("public open class Own : LenientTagger() { override func Tag(text: String?): String = \"\" }", "class A : Own() { override func Tag(text: String): String = text }", "SILK2376 1:43: Parameter 'text' must accept null like that of 'Own.Tag'")]
+    // C# only warns about a method that takes no null for an interface that does.
+    [InlineData("", "class A : Filer() { override func File(name: String, number: Int): String = name }", "SILK2376 1:46: Parameter 'name' must accept null like that of 'IFiler.File'")]
+    [InlineData("", "class A : RelayingFiler() { override func File(name: String, number: Int): String = name }", "SILK2376 1:54: Parameter 'name' must accept null like that of 'IFiler.File'")]
+    [InlineData("", "class A : LooseFiler() { override func Store(text: String): String = text }", "SILK2376 1:52: Parameter 'text' must accept null like that of 'ILooseFiler.Store'")]
+    [InlineData("public open class Settled : Tagger(), ITagger", "class A : Settled() { override func Tag(text: String): String = text }", "SILK2376 1:47: Parameter 'text' must accept null like that of 'ITagger.Tag'")]
+    [InlineData("public abstract class Lists : LabelMaker(), ILabeler", "class A : Lists() { override func Label(text: String): String = text }", "SILK2376 1:47: Parameter 'text' must accept null like that of 'ILabeler.Label'")]
+    [InlineData("", "class A : Filer() { override func Give(): String? = null }", "SILK2126 1:43: 'Give' returns 'String?', but 'IFiler.Give' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("public open class Own : Tagger() { override func Tag(text: String): String = text }", "class A : Own(), ITagger", "SILK2198 1:7: 'A' does not implement 'ITagger.Tag(String?): String'")]
+    // .NET takes a public method of a class that lists the interface before an explicit one of its base class.
+    [InlineData("", "class A : CarefulFiler(), IFiler { override func File(name: String, number: Int): String = name }", "SILK2376 1:61: Parameter 'name' must accept null like that of 'IFiler.File'")]
+    [InlineData("", "class A : HiddenFiler(), IFiler { override func File(name: String, number: Int): String = name }", "SILK2376 1:60: Parameter 'name' must accept null like that of 'IFiler.File'")]
+    [InlineData("public open class Lists : CarefulFiler(), IFiler", "class A : Lists() { override func File(name: String, number: Int): String = name }", "SILK2376 1:46: Parameter 'name' must accept null like that of 'IFiler.File'")]
+    [InlineData("public open class Lists : CarefulFiler(), IFiler", "class A : Lists() { override var Name: String = \"\" }", "SILK2210 1:40: Property 'Name' must have type 'String?' like 'IFiler.Name', because it has a setter")]
+    [InlineData("public open class Lists : CarefulFiler(), IFiler", "class A : Lists() { override func Give(): String? = null }", "SILK2126 1:43: 'Give' returns 'String?', but 'IFiler.Give' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("public interface Names : IFiler { override var IFiler.Name: String? get() = \"\" set(value) { } }", "class A : CarefulFiler(), Names { override var Name: String = \"\" }", "SILK2210 1:54: Property 'Name' must have type 'String?' like 'IFiler.Name', because it has a setter")]
+    // Only the first override is reported, and no class below it.
+    [InlineData("", "class A : M(), IFiler\nopen class M : Filer() { override func File(name: String, number: Int): String = name }", "SILK2376 2:51: Parameter 'name' must accept null like that of 'IFiler.File'")]
+    // An inherited method comes before a default.
+    [InlineData("public interface Tags { func Tag(text: String?): String = \"\" }", "class A : Tagger(), Tags", "SILK2198 1:7: 'A' does not implement 'Tags.Tag(String?): String'")]
+    [InlineData("public interface Tags { func Tag(text: String?): String = \"\" }", "class A : RetaggedTagger(), Tags", "SILK2198 1:7: 'A' does not implement 'Tags.Tag(String?): String'")]
+    [InlineData("public interface MustTag : ITagger { override func Tag(text: String?): String }", "class A : Tagger(), MustTag", "SILK2198 1:7: 'A' does not implement 'MustTag.Tag(String?): String'")]
+    [InlineData("public interface MustFile : IFiler { override func File(name: String?, number: Int): String }", "class A : Filer(), MustFile", "SILK2198 1:7: 'A' does not implement 'MustFile.File(String?, Int): String'")]
+    [InlineData("", "class A : Stranger(), Gives\ninterface Gives : IDonor { override func Give(): String; override let Gift: String }", "SILK2198 1:7: 'A' does not implement 'Gives.Give(): String' and 'Gives.Gift: String'")]
+    [InlineData("public interface Log { func Write(text: String?): String = \"\" }\npublic interface Sized { func Write(text: String): String = \"\" }", "class A : Log, Sized", "SILK2267 1:16: 'A' inherits 'Write' from both 'Log' and 'Sized'; override it to choose one")]
+    public Task MemberThatDisagreesAboutNull_IsReported(string library, string program, string expected)
+        => new SplitProgram(library, $"{program}\nfunc Main() {{ }}").AssertSameAsync(expected);
+
+    /// <summary>
+    /// A method that accepts null runs for every member like it, also for those that don't, and a call through several takes null.
+    /// </summary>
+    [Fact]
+    public Task MethodThatAcceptsNull_RunsForAllMembersLikeIt() => new SplitProgram(
+        """
+        public open class Writer { public open func Write(text: String): String = "Writer" }
+        public interface Log { func Write(text: String?): String = "Log" }
+        public interface Sized { func Write(text: String): String = "Sized" }
+        public interface Both : Sized, Log { override func Write(text: String?): String }
+        public interface Exact { func Write(text: String): String }
+        public interface Lenient { func Write(text: String?): String }
+        public interface Open : Exact, Lenient
+        public interface Some { func Tag(text: String): String = "Some" }
+        """,
+        """
+        class A : Writer(), Both { override func Write(text: String?): String = "A ${text ?? "null"}" }
+        struct S : Open { override func Write(text: String?): String = "S ${text ?? "null"}" }
+        class T : Tagger(), ITagger { override func Tag(text: String?): String = "T ${text ?? "null"}" }
+        class L : LenientTagger(), Some
+        class N : Tagger(), ITagger
+        func Main() {
+            let a = A()
+            Print("${a.Write(null)}, ${(a as Writer).Write("a")}, ${(a as Log).Write(null)}, ${(a as Sized).Write("b")}, ${(a as Both).Write(null)}")
+            let inherited: Open = S()
+            Print("${inherited.Write(null)}, ${(inherited as Exact).Write("c")}")
+            Print("${(T() as ITagger).Tag(null)}, ${(T() as Tagger).Tag("d")}")
+            Print("${(L() as Some).Tag("e")}, ${(N() as ITagger).Tag(null)}")
+        }
+        """).AssertSameAsync("A null, A a, A null, A b, A null\nS null, S c\nT null, T d\nlenient e, tagged null\n");
 
     /// <summary>
     /// No program could override the method if an interface that it cannot name were an obstacle.

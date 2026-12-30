@@ -55,12 +55,6 @@ internal sealed partial class MemberChecks
             return false;
         }
 
-        if (hidden is FunctionSymbol inheritedMethod && member is MethodSymbol method && MemberSignatures.DifferOnlyInNull(inheritedMethod, method, LookupLevels.Of(type)))
-        {
-            ReportOverloadOfInherited(method, inheritedMethod, type, span);
-            return true;
-        }
-
         var name = member.Name;
         var owner = TypeNames.Of(type, declaring).Second;
         var notes = NotesAt(hidden?.DeclaredAt, owner, name);
@@ -88,33 +82,6 @@ internal sealed partial class MemberChecks
         }
 
         return true;
-    }
-
-    /// <summary>
-    /// Reports that <paramref name="method"/>, named at <paramref name="span"/>, differs from <paramref name="inherited"/>, which
-    /// its type <paramref name="type"/> inherits, only in whether reference types are nullable. If one of the two is
-    /// for an interface, the type can have both by implementing that one explicitly, so a note says so.
-    /// </summary>
-    private void ReportOverloadOfInherited(MethodSymbol method, FunctionSymbol inherited, DeclaredTypeSymbol type, TextSpan span)
-    {
-        List<DiagnosticNote> notes =
-        [
-            inherited.DeclaredAt is { } declaredAt
-                ? NoteAtPrevious(inherited, declaredAt)
-                : new DiagnosticNote(span, $"The inherited one is '{SignatureWithNames(inherited, new TypeNames(TypesIn(inherited)))}'"),
-        ];
-        // The inherited method may implement one of another language itself.
-        var ofInterface = inherited.ContainingType is { IsInterface: true } ? inherited
-            : method.Implemented.OrderBy(member => member.IsOfOtherLanguage && inherited.IsOfOtherLanguage).FirstOrDefault();
-        // In an interface, an explicit implementation would be a default for a member that has none.
-        if (ofInterface is not null
-            && !(type is InterfaceSymbol && ofInterface.IsAbstract)
-            && AdviceToImplementExplicitly(type, ofInterface, $"'{SignatureWithNames(ofInterface, new TypeNames(TypesIn(ofInterface)))}'") is { } advice)
-        {
-            notes.Add(new DiagnosticNote(span, $"To have both, {advice}"));
-        }
-
-        Diagnostics.Report(DiagnosticDescriptors.Binder.OverloadsDifferOnlyInNull, span, [.. notes], NameOf(inherited, new TypeNames(TypesIn(inherited))));
     }
 
     /// <summary>

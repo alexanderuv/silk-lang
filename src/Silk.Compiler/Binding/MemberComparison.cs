@@ -146,7 +146,7 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     /// </summary>
     public bool FitsAll(FunctionSymbol declaration, IReadOnlyCollection<FunctionSymbol> declarations)
         => declarations.All(other => other == declaration
-            || !HaveAmbiguousTypes(declaration, other) && HasAccessorsOf(declaration, other) && !HasMoreAccessorsOrMoreSpecificType(other, declaration));
+            || MemberSignatures.FindParameterThatRefusesNull(declaration, other) is null && !HaveAmbiguousTypes(declaration, other) && HasAccessorsOf(declaration, other) && !HasMoreAccessorsOrMoreSpecificType(other, declaration));
 
     /// <summary>
     /// Finds the one of <paramref name="declarations"/> of a method or indexer in several interfaces that a use of it means: the

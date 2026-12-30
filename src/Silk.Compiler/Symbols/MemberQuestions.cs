@@ -57,12 +57,6 @@ internal static class MemberQuestions
         => HasUnnamedOverrides(type, inherited) ? ((MetadataTypeSymbol)inherited).ExplicitImplementations : [];
 
     /// <summary>
-    /// Gets whether an interface of Silk that <paramref name="type"/> has overrides <paramref name="slot"/>, a method or accessor of a
-    /// .NET one. What implements that is a member of Silk then.
-    /// </summary>
-    public static bool IsOverriddenInSilk(DeclaredTypeSymbol type, MetadataMethod slot) => FindOverridingInSilk(type, slot) is not null;
-
-    /// <summary>
     /// Finds the first interface of Silk among those of <paramref name="type"/> that overrides <paramref name="slot"/>, a method or
     /// accessor of a .NET one, or returns <see langword="null"/> if there is none.
     /// </summary>

@@ -282,15 +282,13 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <summary>
     /// Gets whether the method does not implement <paramref name="member"/>, one of an interface with the same signature, because
-    /// of what the two say about null for a variable. An <c>out</c> one that this method may set to null has to be
-    /// one that may be null, and a <c>ref</c> one has the same type in both. A setter of a property that is never null does not
-    /// implement one that takes null, which would come back from the property. A member that no program can call gives it no null.
-    /// If one of the two is from Silk, any other parameter of a reference type is nullable in both or in neither.
+    /// of what the parameters of the two say about null. For two members of another language, only a <c>ref</c>, an <c>out</c> and
+    /// the value of a setter count.
     /// </summary>
-    /// <param name="member">The method or accessor of the interface.</param>
     /// <param name="typeArguments">What the type arguments of the declaring type say about null, or none if they are not known.</param>
     public bool DiffersInVariables(MetadataMethod member, ImmutableArray<AnnotatedType> typeArguments)
     {
+        // A member that no program can call gives it no null.
         if (member.Obstacle is not null || member.IsInitOnly)
             return false;
 
@@ -302,7 +300,7 @@ internal sealed class MetadataMethod : MetadataFunction
             if (kind is not (ReferenceKind.Ref or ReferenceKind.Out) && !isAssigned)
             {
                 if ((DeclaringType.Assembly.IsSilk || member.DeclaringType.Assembly.IsSilk)
-                    && (MemberSignatures.TakesMoreNulls(Parameters[i], member.Parameters[i]) || MemberSignatures.TakesMoreNulls(member.Parameters[i], Parameters[i])))
+                    && MemberSignatures.RefusesNull(Parameters[i], member.Parameters[i]))
                 {
                     return true;
                 }

@@ -54,29 +54,16 @@ internal sealed partial class InheritedMembers
 
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="method"/>, a method or accessor
-    /// of an interface, whatever types its signature has: as a member of an interface of its own, which can be with a method
-    /// that no program can name, or for any other interface with a public virtual method of exactly the same signature that no
-    /// closer class hides (see <see cref="MetadataTypeSymbol.FindMatchFor"/>). That one does not implement the method if it says
-    /// something else about null than the interface (see <see cref="MetadataTypeSymbol.DiffersInNull(MetadataMethod)"/>), and
-    /// neither does one for which .NET runs a method of Silk that does (see <see cref="FindUnlikeFor"/>).
+    /// of an interface. For an interface that the class does not have, a public virtual method with the same signature does.
     /// </summary>
     public bool IsImplementedByDotNet(DeclaredTypeSymbol type, MetadataMethod method)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
             return false;
 
-        var hasInterface = baseClass.HasSupertype(method.DeclaringType);
-        var match = baseClass.FindMatchFor(method);
-        if (hasInterface ? !baseClass.Implements(method) : match is null || baseClass.DiffersInNull(method))
-            return false;
-
-        // Nothing overrides an explicit implementation, but an interface of Silk can replace what a public method implements.
-        if (match is null || hasInterface && !baseClass.Runs(match, method))
-            return !IsReplacedInSilk(type, baseClass, method);
-
-        // An override of what a class of another language has for its own interface is reported itself (see 'CheckOverridesUnlikeInterfaces').
-        return FindUnlikeFor(type, match, method) is not { } unlike
-            || baseClass.ClosestOutsideSilk?.HasSupertype(method.DeclaringType) is true && !IsOverriddenInSilk(type, method) && !unlike.IsOfOtherLanguage;
+        return baseClass.HasSupertype(method.DeclaringType)
+            ? baseClass.Implements(method)
+            : baseClass.FindMatchFor(method) is not null && !baseClass.DiffersInNull(method);
     }
 
     /// <summary>
@@ -110,8 +97,12 @@ internal sealed partial class InheritedMembers
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
             => IsImplementedByDotNet(type, called)
+                && !(FindPublicMethodFor(called) is { } run && MemberSignatures.FindParameterThatRefusesNull(run, method) is not null)
                 && !(memberTypes.TypeOf(method) != TypeSymbol.Error && DiffersInNull(type, called, member.ContainingType!, method.IsNeverNull))
                 && !(FindImplementationOf(method) is { } implementation && HidesMatch(type, called, implementation));
+
+        MetadataMethod? FindPublicMethodFor(MetadataMethod called)
+            => baseClass.HasSupertype(called.DeclaringType) ? baseClass.FindPublicRunFor(called) : baseClass.FindMatchFor(called);
 
         FunctionSymbol? FindImplementationOf(FunctionSymbol method)
             => FindFittingMember(type, member) is { } found ? MethodsToMatch(member, found).FirstOrDefault(pair => pair.Member == method).Implementation : null;
@@ -458,15 +449,12 @@ internal sealed partial class InheritedMembers
     }
 
     /// <summary>
-    /// Gets whether <paramref name="inherited"/>, a method that <paramref name="type"/> has, is like <paramref name="method"/>, one
-    /// of an interface: it has the same parameters, and what runs for it takes null where that does (see <see cref="FindUnlikeFor"/>).
-    /// One that differs only in <c>ref</c> and <c>out</c> is like it too: the runtime takes it for that one, so it is reported as one that
-    /// does not fit (see <see cref="MetadataTypeSymbol.HasUnmatchedMethodFor"/>), and not as missing.
+    /// Gets whether <paramref name="inherited"/>, a method that <paramref name="type"/> has, has the parameters of
+    /// <paramref name="method"/>, one of an interface. <c>ref</c> and <c>out</c> are the same here, as they are for .NET.
     /// </summary>
     private bool CanBeLike(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
         => !inherited.IsLeftOut
-            && MemberSignatures.AreSameButForReferenceKinds(inherited, method, LookupLevels.Of(type))
-            && (inherited is not MetadataMethod dotNet || FindUnlikeFor(type, dotNet, method) is null);
+            && MemberSignatures.AreSameButForReferenceKinds(inherited, method, LookupLevels.Of(type));
 
     /// <summary>
     /// Gets the properties <paramref name="name"/> of the base classes of <paramref name="type"/> that an interface member can

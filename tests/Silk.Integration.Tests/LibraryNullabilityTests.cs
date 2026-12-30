@@ -118,7 +118,7 @@ public sealed class LibraryNullabilityTests
     [Theory]
     [InlineData(
         "class C : Dog(\"c\") { override func Call(to: String, by: String): String? = to }",
-        "SILK2125 2:36: 'Call(String, String)' overrides nothing; 'Dog' declares 'Call(String?, String)'")]
+        "SILK2376 2:45: Parameter 'to' must accept null like that of 'Dog.Call'")]
     [InlineData(
         "abstract class C : Finder { override func Sure(): String? = null }",
         "SILK2126 2:51: 'Sure' returns 'String?', but 'Finder.Sure' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]

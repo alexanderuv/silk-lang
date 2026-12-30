@@ -76,7 +76,7 @@ open class Node { open func Clone(): Node = Node() }
 class Leaf : Node() { override func Clone(): Leaf = Leaf() }
 ```
 
-Nullability is part of the type. So `Clone()` can return a `Node` where the base class returns a `Node?`, but not the reverse, and a `String?` parameter doesn't override a `String` one.
+`F(String)` and `F(String?)` are one method, because .NET can't tell them apart. An override can return a `Node` where the base class returns a `Node?`, and take a `String?` where that takes a `String`, but not the reverse.
 
 An override declares no default values. It has those of the member that it overrides, so a call uses the same ones whatever the static type of the object is. In C#, an override can declare others. An override can rename its parameters, and a named argument uses the names that the static type has.
 

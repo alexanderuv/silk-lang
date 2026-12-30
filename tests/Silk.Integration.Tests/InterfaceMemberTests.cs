@@ -677,64 +677,10 @@ public sealed class InterfaceMemberTests
     }.AssertSameAsync("SILK2198 1:7: 'X' does not implement 'M.F(): String'");
 
     /// <summary>
-    /// An explicit default implements the member that the class of the library leaves open.
-    /// </summary>
-    [Theory]
-    [InlineData("String", "String?")]
-    [InlineData("String?", "String")]
-    public Task ExplicitDefaultBesideOneThatDiffersInNull_Runs(string own, string other) => new SplitProgram(
-        $$"""
-        public interface P { func F(x: {{own}}): String }
-        public interface Q { func F(x: {{other}}): String }
-        public abstract class C0 : P, Q { override func F(x: {{other}}): String = "C0" }
-        """,
-        $$"""
-        interface I2 : P { override func P.F(x: {{own}}): String = "I2" }
-        class C3 : C0(), I2
-        func Main() { Print((C3() as P).F("a")) }
-        """).AssertSameAsync("I2\n");
-
-    /// <summary>
-    /// Of several explicit defaults none comes before the others, although the class of the library leaves the member open.
+    /// What C# runs comes before two explicit defaults too, so these are in no conflict.
     /// </summary>
     [Fact]
-    public Task ExplicitDefaultsBesideOneThatDiffersInNull_AreAmbiguous() => new SplitProgram(
-        """
-        public interface P { func F(x: String): String }
-        public interface Q { func F(x: String?): String }
-        public abstract class C0 : P, Q { override func F(x: String?): String = "C0" }
-        """,
-        """
-        class B : C0(), I2, I3
-        interface I2 : P { override func P.F(x: String): String = "I2" }
-        interface I3 : P { override func P.F(x: String): String = "I3" }
-        func Main() { }
-        """).AssertSameAsync("SILK2267 1:21: 'B' inherits 'F' from both 'I2' and 'I3'; implement it explicitly, as 'override func P.F'");
-
-    /// <summary>
-    /// Defaults compete, explicit or not, where the member of the .NET base class does not fit.
-    /// </summary>
-    [Theory]
-    [InlineData("class A : H(), X, Y", "SILK2267 1:19: 'A' inherits 'Tag' from both 'X' and 'Y'; implement it explicitly, as 'override func ITagger.Tag'")]
-    [InlineData("class A : H(), Y, X", "SILK2267 1:19: 'A' inherits 'Tag' from both 'Y' and 'X'; implement it explicitly, as 'override func ITagger.Tag'")]
-    [InlineData("class A : H(), X, Z", "SILK2267 1:19: 'A' inherits 'Tag' from both 'X' and 'Z'; implement it explicitly, as 'override func ITagger.Tag'")]
-    [InlineData("class A : H(), Z, X", "SILK2267 1:19: 'A' inherits 'Tag' from both 'Z' and 'X'; implement it explicitly, as 'override func ITagger.Tag'")]
-    [InlineData("class A : H(), Z, W", "SILK2267 1:19: 'A' inherits 'Tag' from both 'Z' and 'W'; implement it explicitly, as 'override func ITagger.Tag'")]
-    public Task DefaultsForAMemberThatTakesNull_AreAmbiguous(string declaration, string expected) => new SplitProgram(
-        """
-        public interface X : ITagger { override func ITagger.Tag(text: String?): String = "x" }
-        public interface Y : ITagger { override func ITagger.Tag(text: String?): String = "y" }
-        public interface Z : ITagger { override func Tag(text: String?): String = "z" }
-        public interface W : ITagger { override func Tag(text: String?): String = "w" }
-        public abstract class H : Tagger(), ITagger
-        """,
-        $"{declaration}\nfunc Main() {{ Print((A() as ITagger).Tag(null)) }}").AssertSameAsync(expected);
-
-    /// <summary>
-    /// A default conflicts with one that a class of the library already has.
-    /// </summary>
-    [Fact]
-    public Task DefaultBesideThatOfAClassOfTheLibrary_IsAmbiguous() => new SplitProgram(
+    public Task MethodOfAnotherLanguage_ComesBeforeExplicitDefaultsOfTwoInterfaces() => new SplitProgram(
         """
         public interface X : ITagger { override func ITagger.Tag(text: String?): String = "x" }
         public interface Y : ITagger { override func ITagger.Tag(text: String?): String = "y" }
@@ -744,11 +690,7 @@ public sealed class InterfaceMemberTests
         """
         class A : G(), Y
         func Main() { Print((A() as ITagger).Tag(null)) }
-        """).AssertKnownBugAsync(
-        616,
-        expected: "SILK2267 1:7: 'A' inherits 'Tag' from both 'Y' and 'X'; implement it explicitly, as 'override func ITagger.Tag'",
-        whole: "SILK2267 1:7: 'A' inherits 'Tag' from both 'Y' and 'X'; implement it explicitly, as 'override func ITagger.Tag'",
-        split: "x\n");
+        """).AssertSameAsync("tagged null\n");
 
     /// <summary>
     /// A property that differs in null from one that a C# class implements explicitly is unrelated to it.
@@ -795,10 +737,10 @@ public sealed class InterfaceMemberTests
         }.AssertSameAsync($"{expected}\n");
 
     /// <summary>
-    /// A C# method that takes no null leaves the member open, also where an abstract class lists the interface.
+    /// A C# method implements a member of C# although it takes no null, and comes before an explicit default.
     /// </summary>
     [Fact]
-    public Task ExplicitDefaultForAMemberThatTakesNull_Runs() => new SplitProgram(
+    public Task MethodOfAnotherLanguage_ComesBeforeAnExplicitDefault() => new SplitProgram(
         """
         public interface Takes : ITagger { override func ITagger.Tag(text: String?): String = "x" }
         public abstract class H : Tagger(), ITagger
@@ -806,13 +748,13 @@ public sealed class InterfaceMemberTests
         """
         class A : H(), Takes
         func Main() { Print((A() as ITagger).Tag(null)) }
-        """).AssertSameAsync("x\n");
+        """).AssertSameAsync("tagged null\n");
 
     /// <summary>
-    /// An override of a C# method that takes no null does not replace the default for a member that does.
+    /// What C# runs comes before an explicit default, so an override of it has to accept null where the interface does.
     /// </summary>
     [Fact]
-    public Task OverrideThatTakesNoNull_DoesNotImplement() => new SplitProgram(
+    public Task OverrideThatTakesNoNull_IsReportedBesideAnExplicitDefault() => new SplitProgram(
         """
         public interface MX : IFiler { override func IFiler.File(name: String?, number: Int): String = "mx" }
         public open class H : Filer(), MX
@@ -820,11 +762,7 @@ public sealed class InterfaceMemberTests
         """
         class A : H(), MX { override func File(name: String, number: Int): String = "a${name.Length}" }
         func Main() { Print((A() as IFiler).File(null, 1)) }
-        """).AssertKnownBugAsync(
-        811,
-        expected: "mx\n",
-        whole: "mx\n",
-        split: "NullReferenceException");
+        """).AssertSameAsync("SILK2376 1:46: Parameter 'name' must accept null like that of 'IFiler.File'");
 
     /// <summary>
     /// What a C# class runs for its interface comes before an explicit default, so an override of it needs the type of the interface.
@@ -839,11 +777,7 @@ public sealed class InterfaceMemberTests
         """
         class D : Filer(), J { override var Name: String = "d" }
         func Main() { let d = D(); (d as IFiler).Name = null; Print(d.Name.Length) }
-        """).AssertKnownBugAsync(
-        1036,
-        expected: "SILK2210 1:43: Property 'Name' must have type 'String?' like 'IFiler.Name', because it has a setter",
-        whole: "1\n",
-        split: "1\n");
+        """).AssertSameAsync("SILK2210 1:43: Property 'Name' must have type 'String?' like 'IFiler.Name', because it has a setter");
 
     /// <summary>
     /// A property of C# without a setter, which hides one that has it, does not implement the property of the interface. The error names that one, and not the abstract one that the class of the library has for it.

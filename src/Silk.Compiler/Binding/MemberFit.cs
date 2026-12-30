@@ -39,8 +39,11 @@ internal enum Misfits
     /// <summary>One of the types has an error, or is one that Silk does not have, so nothing is known about them.</summary>
     Unknown = 1 << 6,
 
+    /// <summary>One of its parameters does not accept null, and that of the other does.</summary>
+    Parameter = 1 << 7,
+
     /// <summary>All that can be wrong with a type.</summary>
-    AnyType = Type | Null | SetterType | SetterNull,
+    AnyType = Type | Null | SetterType | SetterNull | Parameter,
 }
 
 /// <summary>
@@ -64,7 +67,7 @@ internal static class MemberFit
     /// Gets whether a value of the first type is one of the second without being converted. The two are never the same.
     /// </param>
     public static Misfits Find(MemberSymbol member, TypeSymbol type, MemberSymbol other, TypeSymbol expected, Func<TypeSymbol, TypeSymbol, bool> isSubtype)
-        => FindInAccessors(member, other) | FindInTypes(member, type, other, expected, isSubtype) | FindInNulls(member, type, other, expected);
+        => FindInParameters(member, other) | FindInAccessors(member, other) | FindInTypes(member, type, other, expected, isSubtype) | FindInNulls(member, type, other, expected);
 
     /// <summary>
     /// Gets the types that .NET has for <paramref name="type"/>, that of <paramref name="member"/>, and for <paramref name="expected"/>, that
@@ -76,6 +79,9 @@ internal static class MemberFit
                 && !(member.ContainingType is MetadataTypeSymbol @class && @class.HasSupertype(other.ContainingType))
             ? (type, expected)
             : (type.DotNetType, expected.DotNetType);
+
+    private static Misfits FindInParameters(MemberSymbol member, MemberSymbol other)
+        => member is FunctionSymbol function && other is FunctionSymbol expected && MemberSignatures.FindParameterThatRefusesNull(function, expected) is not null ? Misfits.Parameter : Misfits.None;
 
     private static Misfits FindInAccessors(MemberSymbol member, MemberSymbol other)
     {

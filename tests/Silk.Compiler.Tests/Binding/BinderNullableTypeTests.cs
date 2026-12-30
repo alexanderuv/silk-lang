@@ -271,12 +271,11 @@ public sealed class BinderNullableTypeTests
         => AssertErrors($"{Declarations}{declarations}\nfunc Main() {{ }}", error);
 
     /// <summary>
-    /// The parameters keep their nullability. The type can lose the <c>?</c> of a reference type, but not that of a value type, and
-    /// never gets one.
+    /// A parameter can get the <c>?</c> of a reference type, but not lose it, and for the type it is the other way round. That of a value
+    /// type stays.
     /// </summary>
     [Theory]
-    [InlineData("func F(s: String): String? = null", "override func F(s: String?): String? = null", "SILK2125 2:31: 'F(String?)' overrides nothing; 'A' declares 'F(String)'")]
-    [InlineData("func F(s: String?): Any? = null", "override func F(s: String): Any? = null", "SILK2125 2:31: 'F(String)' overrides nothing; 'A' declares 'F(String?)'")]
+    [InlineData("func F(s: String?): Any? = null", "override func F(s: String): Any? = null", "SILK2376 2:36: Parameter 's' must accept null like that of 'A.F'")]
     [InlineData("func F(n: Int?) { }", "override func F(n: Int) { }", "SILK2125 2:31: 'F(Int)' overrides nothing; 'A' declares 'F(Int?)'")]
     [InlineData("func F(): String = \"\"", "override func F(): String? = null", "SILK2126 2:36: 'F' returns 'String?', but 'A.F' returns 'String'")]
     [InlineData("func F(): Any = \"\"", "override func F(): String? = null", "SILK2126 2:36: 'F' returns 'String?', but 'A.F' returns 'Any'")]
@@ -322,41 +321,19 @@ public sealed class BinderNullableTypeTests
     }
 
     /// <summary>
-    /// A method that differs from an inherited one only in null is no overload of it. A default of an interface is
-    /// inherited as well.
+    /// A method that differs from another one only in null is no other method, so it overrides, implements or hides that one.
     /// </summary>
     [Theory]
-    [InlineData("open class A { func F(s: String) { } }\nclass B : A() { func F(s: String?) { } }", 2, 22, "A.F", "1:21: Previous declaration of 'A.F(s: String)'")]
-    [InlineData("open class A { open func F(n: Int, s: String?) { } }\nopen class B : A()\nclass C : B() { func F(n: Int, s: String) { } }", 3, 22, "A.F", "1:26: Previous declaration of 'A.F(n: Int, s: String?)'")]
-    [InlineData("open class A { protected func F(s: Any) { } }\nclass B : A() { func F(s: Any?) { } }", 2, 22, "A.F", "1:31: Previous declaration of 'A.F(s: Any)'")]
-    [InlineData("interface I { func F(s: String) }\ninterface J : I { func F(s: String?) }", 2, 24, "I.F", "1:20: Previous declaration of 'I.F(s: String)'")]
-    [InlineData("interface I { func F(s: String) { } }\ninterface J : I { func F(s: String?) }", 2, 24, "I.F",
-        "1:20: Previous declaration of 'I.F(s: String)'\n2:24: To have both, implement 'I.F(s: String)' explicitly, as 'override func I.F'")]
-    [InlineData("interface I { func F(s: String) { } }\nclass C : I { func F(s: String?) { } }", 2, 20, "I.F",
-        "1:20: Previous declaration of 'I.F(s: String)'\n2:20: To have both, implement 'I.F(s: String)' explicitly, as 'override func I.F'")]
-    [InlineData("interface I { func F(s: String) { } }\nstruct C : I { func F(s: String?) { } }", 2, 21, "I.F",
-        "1:20: Previous declaration of 'I.F(s: String)'\n2:21: To have both, implement 'I.F(s: String)' explicitly, as 'override func I.F'")]
-    [InlineData("interface I { func F(s: String?) { } }\ninterface J { func F(s: String) }\nclass A : I, J { override func F(s: String) { } }", 3, 32, "I.F",
-        "1:20: Previous declaration of 'I.F(s: String?)'\n3:32: To have both, implement 'I.F(s: String?)' explicitly, as 'override func I.F'")]
-    // An 'override' that implements an interface is no other method for .NET either.
-    [InlineData("interface I { func F(s: String?) }\nopen class A { func F(s: String) { } }\nclass B : A(), I { override func F(s: String?) { } }", 3, 34, "A.F",
-        "2:21: Previous declaration of 'A.F(s: String)'\n3:34: To have both, implement 'I.F(s: String?)' explicitly, as 'override func I.F'")]
-    [InlineData("interface I { func F(s: String?) }\nabstract class A : I { open func F(s: String) { } }\nclass B : A() { override func F(s: String?) { } }", 3, 31, "A.F",
-        "2:34: Previous declaration of 'A.F(s: String)'\n3:31: To have both, list 'I' and implement 'I.F(s: String?)' explicitly, as 'override func I.F'")]
-    public void MethodThatDiffersFromAnInheritedOneInNull_IsAnError(string declarations, int line, int column, string inherited, string notes)
-        => AssertErrors($"{declarations}\nfunc Main() {{ }}", $"SILK2363 {line}:{column}: Function '{inherited}' {OnlyInNull}\n{notes}");
-
-    /// <summary>
-    /// Which method a call means is not known after the error, so the calls have none.
-    /// </summary>
-    [Theory]
-    [InlineData("open class A { func F(s: String) = 1 }\nclass B : A() { func F(s: String?) = \"\" }")]
-    [InlineData("interface I { func F(s: String) = 1 }\nclass B : I { func F(s: String?) = \"\" }")]
-    public void CallAfterThatError_HasNone(string declarations)
-    {
-        var (_, diagnostics, _) = Analyze($"{declarations}\nfunc Main() {{ let b = B(); let n: Int = b.F(null); let s: String = b.F(\"\"); b.F() }}");
-        Assert.Equal("SILK2363", Assert.Single(diagnostics).Descriptor.Id);
-    }
+    [InlineData("open class A { func F(s: String) { } }\nclass B : A() { func F(s: String?) { } }", "SILK2129 2:22: 'F' would hide the inherited method 'A.F'\n1:21: 'A.F' is declared here")]
+    [InlineData("open class A { open func F(s: String) { } }\nclass B : A() { func F(s: String?) { } }", "SILK2122 2:22: 'F' must be marked 'override' because it overrides 'A.F'\n1:26: 'A.F' is declared here")]
+    [InlineData("interface I { func F(s: String) { } }\nstruct C : I { func F(s: String?) { } }", "SILK2223 2:21: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("interface I { func F(s: String?) { } }\ninterface J { func F(s: String) }\nclass A : J, I { override func F(s: String) { } }", "SILK2376 3:37: Parameter 's' must accept null like that of 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("interface I { func F(s: String?) }\nstruct C : I { override func F(s: String) { } }", "SILK2376 2:35: Parameter 's' must accept null like that of 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("interface I { func F(s: String?) }\ninterface J : I { override func F(s: String) { } }", "SILK2376 2:38: Parameter 's' must accept null like that of 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("interface I { func F(s: String?) }\nclass C : I { override func I.F(s: String) { } }", "SILK2376 2:36: Parameter 's' must accept null like that of 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("interface W { func Write(format: String?, arg: Any?) { } }\nclass B : System.IO.StringWriter(), W", "SILK2198 2:7: 'B' does not implement 'W.Write(String?, Any?)'\n2:11: 'TextWriter.Write' takes 'String' for 'format'")]
+    public void MethodThatDiffersOnlyInNull_IsNoOtherMethod(string declarations, string error)
+        => AssertErrors($"{declarations}\nfunc Main() {{ }}", error);
 
     /// <summary>
     /// A <c>private</c> method is not inherited, a type does not inherit what it implements explicitly, and value types with and
@@ -370,11 +347,7 @@ public sealed class BinderNullableTypeTests
     [InlineData("interface I { func F(s: String?) { } }\nstruct C : I { func F(s: String) { }; override func I.F(s: String?) { } }")]
     [InlineData("interface I { func F(s: String?) { } }\ninterface J : I { func F(s: String) { }; override func I.F(s: String?) { } }")]
     [InlineData("interface I { func F(s: String?) }\nopen class A { open func F(s: String) { } }\nclass B : A(), I { override func I.F(s: String?) { } }")]
-    [InlineData("interface I { func F(s: String?) }\ninterface J { func F(s: String) }\ninterface K : I, J")]
-    // An override is no other method than the one that it overrides, and the interface had both already.
-    [InlineData("interface I { func F(s: String?) }\ninterface J { func F(s: String) }\ninterface K : I, J { override func F(s: String) { } }")]
-    [InlineData("interface W { func Write(format: String?, arg: Any?) { } }\nclass B : System.IO.StringWriter(), W")]
-    public void MethodThatDiffersFromAnUnrelatedOneInNull_IsAnotherMethod(string declarations)
+    public void MethodThatIsNotInherited_IsAnotherMethod(string declarations)
         => AssertNoDiagnostics($"{declarations}\nfunc Main() {{ }}");
 
     /// <summary>

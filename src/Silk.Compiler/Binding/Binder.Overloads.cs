@@ -53,7 +53,7 @@ internal sealed partial class Binder
     {
         _duplicates.UnionWith([overload, previous]);
         ImmutableArray<DiagnosticNote> notes = [NoteAtPrevious(previous, DeclarationSpan(previous))];
-        if (MemberSignatures.TakeSameNulls(overload, previous))
+        if (overload.Parameters.Zip(previous.Parameters).All(static pair => pair.First.Type == pair.Second.Type))
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateOverload, DeclarationSpan(overload), notes, SignatureWithTypes(overload));
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.OverloadsDifferOnlyInNull, DeclarationSpan(overload), notes, NameOf(previous, new TypeNames(TypesIn(previous))));
@@ -949,10 +949,6 @@ internal sealed partial class Binder
         Candidates candidates,
         bool comparesUnderlyingTypes)
     {
-        // Between two methods that .NET cannot tell apart, only what they say about null can choose. Between two of another language it
-        // does not.
-        var comparesNulls = MemberSignatures.DifferOnlyInNull(first.Function, second.Function)
-            && !(IsDeclaredInOtherLanguage(first.Function) && IsDeclaredInOtherLanguage(second.Function));
         var better = false;
         for (var i = 0; i < arguments.Count; i++)
         {
@@ -1019,7 +1015,6 @@ internal sealed partial class Binder
         {
             var type = WithoutElementNullability(fit.ParameterTypeFor(argument));
             if (type.NonNullable is not { HasValue: true, IsValueType: false } withoutNull
-                || comparesNulls
                 || !IsOfDotNet(fit.Function) && !InterfaceMethodsFor(fit.Function, candidates).Exists(IsOfDotNet))
             {
                 return type;
@@ -1027,9 +1022,6 @@ internal sealed partial class Binder
 
             return argumentType?.NonNullable == withoutNull ? argumentType : new NullableTypeSymbol(withoutNull);
         }
-
-        bool IsDeclaredInOtherLanguage(FunctionSymbol function)
-            => InterfaceMethodsFor(function, candidates) is { Count: > 0 } declarations ? declarations.TrueForAll(static member => member.IsOfOtherLanguage) : function.IsOfOtherLanguage;
 
         // An override has the parameter types of what it overrides, and so have the declarations that several interfaces have.
         static bool IsOfDotNet(FunctionSymbol function)

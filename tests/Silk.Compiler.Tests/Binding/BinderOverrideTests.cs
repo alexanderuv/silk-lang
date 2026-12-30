@@ -449,14 +449,6 @@ public sealed class BinderOverrideTests
     /// </summary>
     [Theory]
     // Only '?' differs.
-    [InlineData("class C : IFormattable", "override func ToString(a: String, b: IFormatProvider?)", "SILK2125 6:15: 'ToString(String, IFormatProvider?)' overrides nothing; 'IFormattable' declares 'ToString(String?, IFormatProvider?)'")]
-    [InlineData("class C : I", "override func ToString(a: String)", "SILK2125 6:15: 'ToString(String)' overrides nothing; 'I' declares 'ToString(String?)'\n1:20: 'I.ToString' is declared here")]
-    [InlineData("struct C : IFormattable", "override func ToString(a: String, b: IFormatProvider?)", "SILK2125 6:15: 'ToString(String, IFormatProvider?)' overrides nothing; 'IFormattable' declares 'ToString(String?, IFormatProvider?)'")]
-    [InlineData("struct C : I", "override func ToString(a: String)", "SILK2125 6:15: 'ToString(String)' overrides nothing; 'I' declares 'ToString(String?)'\n1:20: 'I.ToString' is declared here")]
-    [InlineData("interface C : IFormattable", "override func ToString(a: String, b: IFormatProvider?)", "SILK2125 6:15: 'ToString(String, IFormatProvider?)' overrides nothing; 'IFormattable' declares 'ToString(String?, IFormatProvider?)'")]
-    [InlineData("interface C : I", "override func ToString(a: String)", "SILK2125 6:15: 'ToString(String)' overrides nothing; 'I' declares 'ToString(String?)'\n1:20: 'I.ToString' is declared here")]
-    [InlineData("struct C : I", "override mutating func ToString(a: String)", "SILK2125 6:24: 'ToString(String)' overrides nothing; 'I' declares 'ToString(String?)'\n1:20: 'I.ToString' is declared here")]
-    [InlineData("class C : B(), I", "override func F(a: String)", "SILK2125 6:15: 'F(String)' overrides nothing; 'I' declares 'F(String?)'\n1:56: 'I.F' is declared here")]
     [InlineData("class C : B(), K", "override func F(a: Long)", "SILK2125 6:15: 'F(Long)' overrides nothing; 'K' declares 'F(Long?)'\n2:20: 'K.F' is declared here")]
     [InlineData("class C : System.IO.StringWriter(), K", "override func Write(a: Int, b: Int)", "SILK2125 6:15: 'Write(Int, Int)' overrides nothing; 'K' declares 'Write(Int?, Int)'\n2:80: 'K.Write' is declared here")]
     // As many parameters.
@@ -537,7 +529,7 @@ public sealed class BinderOverrideTests
     [InlineData("override func ToString(): Int = 1", "SILK2126 2:27: 'ToString' returns 'Int', but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("override func GetHashCode() = \"\"", "SILK2126 2:15: 'GetHashCode' returns 'String', but 'Any.GetHashCode' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("internal override func ToString(): String = \"\"", "SILK2163 2:1: 'ToString' must be 'public' like 'Any.ToString'")]
-    [InlineData("override func Equals(other: Any): Bool = true", "SILK2125 2:15: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'")]
+    [InlineData("override func Equals(other: Any): Bool = true", "SILK2376 2:29: Parameter 'other' must accept null like that of 'Any.Equals'")]
     [InlineData("override func Equals(other: Any?): Bool = true", "SILK2358 2:15: 'C' overrides 'Equals' but not 'GetHashCode'; equal values must have equal hash codes")]
     public void OverrideOfAMethodOfAny_ThatDoesNotFit_IsReportedOnce_AndNotAtItsUses(string method, string error)
         => AssertErrors(

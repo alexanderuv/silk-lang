@@ -1255,6 +1255,12 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' overrides nothing; '{1}' declares '{2}' with other parameters",
             severity: DiagnosticSeverity.Error);
 
+        public static readonly DiagnosticDescriptor OverrideParameterRefusesNull = new(
+            id: "SILK2376",
+            title: "Parameter of an 'override' takes no null",
+            messageFormat: "Parameter '{0}' must accept null like that of '{1}.{2}'",
+            severity: DiagnosticSeverity.Error);
+
         public static readonly DiagnosticDescriptor OverridePropertyTypeMismatch = new(
             id: "SILK2210",
             title: "'override' with another property type",

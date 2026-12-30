@@ -31,9 +31,8 @@ public sealed class NullableResultTests
     /// The class must implement the members itself, in both forms of the override, and the notes say how.
     /// </summary>
     [Theory]
-    [InlineData("Donor", "'Donor.Give()' may return null", "'Donor.Gift' may be null")]
-    [InlineData("LooseDonor", "'LooseDonor.Give()' may return null", "'LooseDonor.Gift' may be null")]
-    [InlineData("Stranger", "'Stranger.Give()' may return null", "'Stranger.Gift' may be null")]
+    [InlineData("Donor", "'Donor' implements 'IDonor.Give' with a method that may return null", "'Donor' implements 'IDonor.Gift' with a property that may be null")]
+    [InlineData("LooseDonor", "'LooseDonor' implements 'IDonor.Give' with a method that may return null", "'LooseDonor' implements 'IDonor.Gift' with a property that may be null")]
     [InlineData("RenewedDonor", "'RenewedDonor' implements 'IDonor.Give' with a method that may return null", "'RenewedDonor' implements 'IDonor.Gift' with a property that may be null")]
     [InlineData("SecretDonor", "'SecretDonor' implements 'IDonor.Give' with a method that may return null", "'SecretDonor' implements 'IDonor.Gift' with a property that may be null")]
     public void MemberThatMayBeNull_MustBeImplementedAgain(string baseClass, string method, string property)
@@ -68,34 +67,16 @@ public sealed class NullableResultTests
     });
 
     /// <summary>
-    /// The parameter of a method that also takes no null already keeps it from implementing the member, so an explicit default runs.
+    /// The method comes before both forms of a default, so the class must implement the member itself.
     /// </summary>
-    [Fact]
-    public Task MethodThatTakesNoNullAndMayReturnNull_IsLeftToAnExplicitDefault() => AssertRunsWithLibraryAsync(
-        "public interface TagsX : ITagger { override func ITagger.Tag(text: String?): String = \"TagsX ${text ?? \"null\"}\" }",
-        """
-        class A : LooseTagger(), TagsX
-        func Main() {
-            Print((A() as ITagger).Tag(null))
-            Print((A() as ITagger).Tag("a"))
-        }
-        """,
-        """
-        TagsX null
-        TagsX a
-
-        """,
-        WithLibrary);
-
-    /// <summary>
-    /// With the implicit form, the class must implement the member itself.
-    /// </summary>
-    [Fact]
-    public void MethodThatTakesNoNullAndMayReturnNull_IsNotLeftToAnImplicitDefault() => AssertBoth(
-        "public interface Tags : ITagger { override func Tag(text: String?): String = \"Tags\" }",
+    [Theory]
+    [InlineData("Tag", "Tags")]
+    [InlineData("ITagger.Tag", "ITagger")]
+    public void MethodThatMayReturnNull_IsNotLeftToADefault(string name, string owner) => AssertBoth(
+        $"public interface Tags : ITagger {{ override func {name}(text: String?): String = \"Tags\" }}",
         "class A : LooseTagger(), Tags",
         diagnostics => Assert.Equal(
-            ["SILK2198 'A' does not implement 'Tags.Tag(String?): String'"],
+            [$"SILK2198 'A' does not implement '{owner}.Tag(String?): String'"],
             diagnostics.Select(static diagnostic => $"{diagnostic.Descriptor.Id} {diagnostic.Message}")));
 
     /// <summary>

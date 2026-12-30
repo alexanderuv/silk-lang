@@ -273,7 +273,7 @@ internal sealed partial class MemberChecks
         var members = type.AllInterfaces
             .SelectMany(static inherited => inherited.PublicMembers.OrderBy(static member => member.DeclaredAt?.Start))
             .Where(member => (unfitting.ContainsKey(member)
-                    || (!checkedInterfaces.Contains(member.ContainingType) || LosesBody(member) || LosesImplementation(member) || IsOverriddenOnlyHere(member)) && !overridden.Contains(member) && !member.Implemented.Any(unfitting.ContainsKey))
+                    || (!checkedInterfaces.Contains(member.ContainingType) || LosesBody(member) || IsOverriddenOnlyHere(member)) && !overridden.Contains(member) && !member.Implemented.Any(unfitting.ContainsKey))
                 && member.DeclarationObstacle is null
                 && (checkedBase is null || !inheritedMembers.IsLeftOutByDotNet(checkedBase, member))
                 && (type.Knows(member) || !IsOfDotNetClass(member))
@@ -284,13 +284,6 @@ internal sealed partial class MemberChecks
             if (!type.Knows(member))
             {
                 if (IsLeftOutByLibrary(member) && inheritedMembers.FindMatchOfOtherKind(type, member) is null)
-                    missing.Add(member);
-                continue;
-            }
-
-            if (LosesImplementation(member))
-            {
-                if (!unknown.IsInConflict(type, member))
                     missing.Add(member);
                 continue;
             }
@@ -313,7 +306,6 @@ internal sealed partial class MemberChecks
                 || !unfitting.ContainsKey(member) && (implemented.Contains(member) || running is not RunningMember.None)
                 || running is RunningMember.None { Reason: ReasonNotToRun.KeptInLibrary } && IsReportedOfDotNetClass(member)
                 || HasMatchOfOtherKind(member)
-                || IsReportedForNullInBaseClass(type, member)
                 // Once the base class implements what the member overrides, that may be all that is left to do.
                 || member.Implemented.Any(overridden => inheritedMembers.IsReportedInBaseClass(type, overridden))
                 || reported.Exists(other => MemberSignatures.AreLike(other, member)))
@@ -370,34 +362,6 @@ internal sealed partial class MemberChecks
                 && dotNetBase?.ClosestOutsideSilk is { } dotNet
                 && MayBeNullBesideExplicitOverride(type, dotNet, member)
                 && member.Slots.Any(slot => FindOverridingInSilk(checkedClass, slot) is null);
-
-        // A base class can implement a member with a method of .NET that the type, or an abstract class between them, overrides with one
-        // that takes no null. The type can still implement the member explicitly, or list the interface again and have the default.
-        bool LosesImplementation(MemberSymbol member)
-            => dotNetBase is not null
-                && MetadataMethod.SlotsOf(member).Any(slot => dotNetBase.FindMatchFor(slot) is { } match
-                    && inheritedMembers.FindUnlikeFor(type, match, slot) is { } unlike
-                    && !unlike.IsOfOtherLanguage
-                    && !inheritedMembers.IsImplementedByDotNet(type, slot)
-                    && IsImplementedInBase(slot)
-                    && !inheritedMembers.DefaultsLikeMethods(type).Any(found => found.Slot == slot))
-                && inheritedMembers.FindExplicitImplementation(type, member) is null;
-
-        bool IsImplementedInBase(MetadataMethod slot)
-        {
-            foreach (var current in type.ProgramClasses.Skip(1))
-            {
-                if (current.AllInterfaces.Contains(slot.DeclaringType) && inheritedMembers.IsImplementedByDotNet(current, slot))
-                    return true;
-                if (current == checkedBase || inheritedMembers.DefaultsLikeMethods(current).Any(found => found.Slot == slot))
-                    return false;
-            }
-
-            // A bridge or an explicit implementation of a class of Silk runs whatever its base classes have.
-            return dotNetBase!.LookupLevels.Types.SelectMany(static level => level)
-                .TakeWhile(declaring => !declaring.Assembly.IsSilk || declaring.FindBodyOf(slot) is null)
-                .Any(declaring => declaring.Implements(slot));
-        }
 
         bool HasMatchOfOtherKind(MemberSymbol member) => FindSharedMembers(member, type).Any(shared => inheritedMembers.FindMatchOfOtherKind(type, shared) is not null);
 

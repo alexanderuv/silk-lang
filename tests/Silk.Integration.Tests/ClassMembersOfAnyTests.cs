@@ -82,7 +82,7 @@ public sealed class ClassMembersOfAnyTests
         """,
         "SILK2129 1:13: 'ReferenceEquals' would hide the inherited method 'Any.ReferenceEquals'",
         "SILK2122 2:10: 'ToString' must be marked 'override' because it overrides 'Any.ToString'",
-        "SILK2125 3:10: 'Equals(Any)' overrides nothing; 'Any' declares 'Equals(Any?)'",
+        "SILK2122 3:10: 'Equals' must be marked 'override' because it overrides 'Any.Equals'",
         "SILK2122 4:10: 'GetHashCode' must be marked 'override' because it overrides 'Any.GetHashCode'",
         "SILK2129 5:10: 'GetType' would hide the inherited method 'Any.GetType'",
         "SILK2129 6:10: 'Finalize' would hide the inherited method 'Any.Finalize'",

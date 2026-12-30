@@ -239,8 +239,7 @@ public sealed class FlowAttributeTests
 
     [Theory]
     [InlineData("override var Allowed: String? = null", "SILK2210 2:23: Property 'Allowed' must have type 'String' like 'FlowBase.Allowed', because it has a setter")]
-    [InlineData("override func Join(first: String, second: String): String = \"\"", "SILK2125 2:15: 'Join(String, String)' overrides nothing; 'FlowBase' declares 'Join(String?, String)'")]
-    [InlineData("override func Join(first: String?, second: String?): String = \"\"", "SILK2125 2:15: 'Join(String?, String?)' overrides nothing; 'FlowBase' declares 'Join(String?, String)'")]
+    [InlineData("override func Join(first: String, second: String): String = \"\"", "SILK2376 2:27: Parameter 'first' must accept null like that of 'FlowBase.Join'")]
     public void OverrideWithAnotherType_IsAnError(string member, string expected)
         => AssertDiagnostics(WithLibrary, $"class Own : FlowBase() {{\n{member}\n}}\nfunc Main() {{ }}", expected);
 

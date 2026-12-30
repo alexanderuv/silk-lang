@@ -238,7 +238,7 @@ public sealed class MemberFitTests
         class D : B(), J { override var Slot: String = "d" }
         func Main() { }
         """,
-        "SILK2198 7:44: 'B' does not implement 'IGappedTextSlot.Slot: String?'");
+        "SILK2210 7:50: Property 'Slot' must have type 'String?' like 'IGappedTextSlot.Slot', because it has a setter");
 
     private static void AssertRuns(string source, string output, CompilationOptions options) => AssertRunsAsync(source, output, options).GetAwaiter().GetResult();
 
