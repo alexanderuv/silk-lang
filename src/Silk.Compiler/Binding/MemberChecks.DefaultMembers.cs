@@ -283,17 +283,17 @@ internal sealed partial class MemberChecks
     private void CheckBodiesOfDotNet(DeclaredTypeSymbol type)
     {
         ImmutableArray<NamedTypeSymbol> ofBase = [.. type.InterfacesOfDotNetBase, .. type.InterfacesOfBaseClass];
-        var overridden = ofBase.Union(type.AllInterfaces).OfType<MetadataTypeSymbol>()
-            .SelectMany(inherited => UnnamedOverridesOf(type, inherited))
-            .Select(static other => other.Overridden)
+        var overridden = type.InterfacesOfObject.OfType<MetadataTypeSymbol>()
+            .SelectMany(static inherited => inherited.ExplicitImplementations)
+            .Select(static own => own.Overridden)
             .Distinct();
         foreach (var method in overridden)
         {
             // Those of the base class come first, so the last one is new if any is.
             var overrides = OverridesInInterfacesOf(type, method).OrderByDescending(other => ofBase.Contains(other.Interface)).ToList();
-            if (overrides is not [var (first, _), .., var (second, _)]
+            if (overrides is not [{ Interface: var first }, .., { Interface: var second }]
                 || overrides.TrueForAll(static other => other.IsAbstract)
-                || !overrides.Exists(other => HasUnnamedOverrides(type, other.Interface)))
+                || overrides.TrueForAll(static other => other.IsNamed))
             {
                 continue;
             }

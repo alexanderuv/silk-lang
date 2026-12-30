@@ -301,4 +301,8 @@ internal sealed partial class MemberChecks
                 && FindOverridingInSilk(type, slot) is { } overriding
                 && inheritedMembers.DiffersInNull(type, slot, overriding, slot.IsNeverNull))
             && inheritedMembers.MembersLike(type, member).FirstOrDefault()?.ContainingType != type;
+
+    /// <summary>Finds the first interface of Silk among those of <paramref name="type"/> that overrides <paramref name="slot"/>, a method or accessor of a .NET one.</summary>
+    private static NamedTypeSymbol? FindOverridingInSilk(NamedTypeSymbol type, MetadataMethod slot)
+        => type.AllInterfaces.FirstOrDefault(inherited => inherited.IsFromSilk && inherited.FindOverrideOf(slot) is not null);
 }

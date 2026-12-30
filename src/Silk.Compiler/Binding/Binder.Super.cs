@@ -6,10 +6,10 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.SimilarNameNotes;
 using static Silk.Compiler.Binding.WrittenNames;
-using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -226,20 +226,8 @@ internal sealed partial class Binder
     /// Gets whether another .NET interface has a body instead of <paramref name="method"/>, one of a .NET interface, that no
     /// program can call on <paramref name="super"/>.
     /// </summary>
-    private bool IsReplacedOnSuper(MetadataMethod method, BoundSelfExpression super)
-    {
-        return super switch
-        {
-            { InheritingType: { } inheriting }
-                => inheriting.InterfacesOfDotNetBase.Concat(inheriting.AllInterfaces).Any(type => UnnamedOverridesOf(inheriting, type).Any(IsOfMethod)),
-            // The overrides in an interface of a Silk assembly are members that the program names itself.
-            { SuperType: MetadataTypeSymbol listed }
-                => listed.AllInterfaces.OfType<MetadataTypeSymbol>().Prepend(listed).Any(type => !type.IsSilkInterface && type.ExplicitImplementations.Any(IsOfMethod)),
-            _ => false,
-        };
-
-        bool IsOfMethod((MetadataMethod Overridden, bool IsAbstract) other) => other.Overridden == method;
-    }
+    private static bool IsReplacedOnSuper(MetadataMethod method, BoundSelfExpression super)
+        => InterfacesOnSuperOf(super) is { } type && OverridesInInterfacesOf(type, method).Exists(static other => !other.IsNamed);
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of the member <paramref name="name"/> of <paramref name="owner"/> on

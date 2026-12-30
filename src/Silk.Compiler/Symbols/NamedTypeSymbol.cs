@@ -145,6 +145,10 @@ internal abstract class NamedTypeSymbol : TypeSymbol
     /// </summary>
     public virtual bool HasDotNetInterface(NamedTypeSymbol? other) => false;
 
+    /// <summary>Finds the member of this interface of Silk that overrides <paramref name="method"/>, a method or accessor of another interface.</summary>
+    public MemberSymbol? FindOverrideOf(FunctionSymbol method)
+        => DeclaredMembers.FirstOrDefault(own => own.Implemented.Any(other => other.Methods.Contains(method)));
+
     /// <summary>
     /// Finds the one of <see cref="InstanceMembers"/> that is the property <paramref name="name"/>.
     /// </summary>

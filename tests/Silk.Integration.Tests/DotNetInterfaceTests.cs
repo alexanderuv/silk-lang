@@ -1194,6 +1194,27 @@ public sealed class DotNetInterfaceTests
             "SILK2015 8:77: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler");
 
     /// <summary>
+    /// The same holds if an interface that the program cannot see takes the body away again.
+    /// </summary>
+    [Fact]
+    public void PropertyWithoutASetterOnSuper_IsAbstractWhereAHiddenInterfaceTakesItsBodyAway()
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            """
+            import System
+            internal interface Quiet : ILoudGreeter { override let Greeting: String }
+            public abstract class Base : Quiet { override let Target: String = "b" }
+            func Main() { }
+            """,
+            WithLibrary);
+        AssertDiagnostics(
+            library.Options,
+            "import System\nabstract class C : Base(), ILoudGreeter { func Use() { super.Greeting = \"c\" } }\nfunc Main() { }",
+            "SILK2234 2:62: Cannot call 'IGreeter.Greeting' with 'super' because it is abstract");
+    }
+
+    /// <summary>
     /// The type must also override a member that Silk cannot declare, so it cannot have both interfaces.
     /// One that may be null can be overridden.
     /// The types that inherit from it are not reported again.
