@@ -3,6 +3,7 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using static Silk.Compiler.Binding.UnusableMembers;
 using static Silk.Compiler.Binding.VisibilityRules;
@@ -201,6 +202,12 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> declares a subscript. It has been reported.
+    /// </summary>
+    private static bool DeclaresSubscript(DeclaredTypeSymbol type)
+        => type.Declaration.Members.Any(static member => member is SubscriptDeclaration);
 
     /// <summary>
     /// Gets the indexers that the code in <paramref name="scope"/> can mean by a subscript of <paramref name="value"/>, and the type that

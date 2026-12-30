@@ -239,4 +239,20 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindPropertyRead(Expression syntax, PropertySymbol property, BoundExpression? receiver, BindingContext context)
         => property.Type == TypeSymbol.Error ? new BoundErrorExpression(syntax) : SmartCast(syntax, ReadMember(syntax, StorageOf(property, receiver, context), receiver), context);
+
+    /// <summary>
+    /// Gets what the code at <paramref name="context"/> uses <paramref name="property"/> through:
+    /// its backing field in the body of the struct that declares it, on any value of the struct, if
+    /// it has no custom accessor, and otherwise the property itself, whose
+    /// accessors are called. So are those of a struct in an object, <paramref name="receiver"/>, as before the test.
+    /// </summary>
+    /// <remarks>
+    /// That struct is used through the address that <c>unbox</c> gives, which IL verification accepts for a call, but not for
+    /// assigning a field or taking the address of one.
+    /// </remarks>
+    private static ValueMemberSymbol StorageOf(PropertySymbol property, BoundExpression? receiver, BindingContext context)
+        => property is { DeclaringType: StructSymbol type, HasCustomAccessor: false }
+            && context.EnclosingType == type
+            && receiver is not BoundCastExpression { Kind: CastKind.InPlace }
+                ? property.BackingField : property;
 }

@@ -3,7 +3,9 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
@@ -201,4 +203,17 @@ internal sealed partial class Binder
             or BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual;
 
     private static bool IsNativeInteger(TypeSymbol type) => type == TypeSymbol.NInt || type == TypeSymbol.NUInt;
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is a type of the program that declares or inherits an
+    /// <c>operator</c> method, or a class or interface that may inherit one that is not known. The method, or the type that it
+    /// would come from, has been reported.
+    /// </summary>
+    private bool MayHaveOperators(TypeSymbol type)
+        => type is DeclaredTypeSymbol declared
+            && (type is not StructSymbol && declared.HasUnknownSupertypes
+                || _types.SelfAndSupertypesOf(declared)
+                    .SelectMany(static declaring => declaring.Declaration.Members)
+                    .OfType<FunctionDeclaration>()
+                    .Any(static method => method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator)));
 }
