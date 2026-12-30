@@ -721,13 +721,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="modifiers"/>, those of a class or of one of its members, can be combined and fit
-    /// the class, or reports those that do not.
+    /// the class, or reports those that do not. An <c>open</c> member of a class that cannot be extended is not known
+    /// from here on, and is reported by <see cref="CheckFinalClasses"/>.
     /// </summary>
     /// <param name="modifiers">The modifiers, each once.</param>
     /// <param name="target">What they are on.</param>
     /// <param name="type">The class.</param>
     /// <param name="member">The name of the method or property, or <see langword="null"/> for the class itself or a subscript.</param>
-    /// <returns>The modifiers without those that have been reported.</returns>
+    /// <returns>The modifiers without those that are reported.</returns>
     private List<Modifier> CheckInheritanceModifiers(List<Modifier> modifiers, ModifierTarget target, ClassSymbol type, string? member)
     {
         List<Modifier> valid = [];
@@ -753,8 +754,10 @@ internal sealed partial class Binder
 
         if (valid.Find(static modifier => modifier.Kind == ModifierKind.Open) is { } open && !type.MayBeExtended)
         {
-            var advice = type.IsMarkedFinal ? $"'open'{ModifierAdvice.InsteadOnClass(type, ModifierKind.Open)}" : "'open' or 'abstract'";
-            AddErrorOfFinalClass(type, _diagnostics.Report(DiagnosticDescriptors.Binder.OpenMemberOfFinalClass, open.Span, member, type.Name, advice));
+            if (!_openMembersOfFinalClasses.TryGetValue(type, out var openMembers))
+                _openMembersOfFinalClasses.Add(type, openMembers = []);
+            openMembers.Add((member, open.Span));
+            _unknownMembers.Add(type, member);
             valid.Remove(open);
         }
 
