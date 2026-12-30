@@ -19,10 +19,10 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesPastLeftOut(ClassSymbol type, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
-        FunctionSymbol[] own = [.. type.LeftOutMembers.SelectMany(MethodsOf)];
+        FunctionSymbol[] own = [.. type.LeftOutMembers.SelectMany(static other => other.Methods)];
         List<FunctionSymbol> inherited = [.. type.DotNetBaseClass?.LeftOutMethods ?? []];
         for (var current = type.BaseClass; current is not null; current = current.BaseClass)
-            inherited.AddRange(current.LeftOutMembers.SelectMany(MethodsOf));
+            inherited.AddRange(current.LeftOutMembers.SelectMany(static own => own.Methods));
 
         foreach (var (slot, @default) in _inherited.DefaultsWhere(type, IsTakenByOwn))
         {
@@ -67,11 +67,11 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsRunForUnnamed(ClassSymbol type, MemberSymbol main, ImmutableArray<MemberSymbol> alike)
         => _types.InOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
-                && _inherited.DefaultsWhere(other, slot => MethodsOf(main).Any(own => _inherited.IsMatched(other, own, slot))).Any(static found => found.Default.Body is null))
+                && _inherited.DefaultsWhere(other, slot => main.Methods.Any(own => _inherited.IsMatched(other, own, slot))).Any(static found => found.Default.Body is null))
             || type.ReimplementedInterfaces.OfType<MetadataTypeSymbol>()
                 .SelectMany(static @interface => @interface.InterfaceSlots)
-                .Any(slot => MethodsOf(main).Any(own => _inherited.IsMatched(type, own, slot))
+                .Any(slot => main.Methods.Any(own => _inherited.IsMatched(type, own, slot))
                     && _inherited.IsImplementedByDotNet(type, slot)
-                    && !alike.Any(member => MethodsOf(member)
+                    && !alike.Any(member => member.Methods
                         .Any(method => method.CalledThrough.Contains(slot) && _inherited.DiffersInNull(type, slot, member.ContainingType!, method.IsNeverNull))));
 }

@@ -46,7 +46,7 @@ internal sealed partial class InheritedMembers
 
         var first = FindFirstWith(shared, type);
         return FindClassImplementations(type, shared, includesOwn).IsEmpty
-            && !ComesBeforeDefault(type, first, member, shared, settling, MethodsOf(member))
+            && !ComesBeforeDefault(type, first, member, shared, settling, member.Methods)
             && !(first is DeclaredTypeSymbol declaring && shared.Any(other => InheritsRuntimeMatch(declaring, other)))
                 ? settling
                 : null;
@@ -67,7 +67,7 @@ internal sealed partial class InheritedMembers
             return null;
 
         NamedTypeSymbol? settling = null;
-        foreach (var slot in SlotsOf(member))
+        foreach (var slot in member.Slots)
         {
             if (RunningMembers.FindInterfaceWithBody(type, slot) is not { } declaring)
                 return null;
@@ -109,5 +109,5 @@ internal sealed partial class InheritedMembers
     /// of <paramref name="member"/>, one of an interface. The runtime does not tell a method from an accessor.
     /// </summary>
     private bool HasRuntimeMatch(MemberSymbol own, MemberSymbol member)
-        => MethodsOf(own).Any(method => MethodsOf(member).Any(slot => MemberSignatures.HaveSameSlot(method, slot)));
+        => own.Methods.Any(method => member.Methods.Any(slot => MemberSignatures.HaveSameSlot(method, slot)));
 }

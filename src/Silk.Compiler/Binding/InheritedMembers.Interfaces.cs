@@ -98,7 +98,7 @@ internal sealed partial class InheritedMembers
             return false;
 
         var isInterfaceOfBase = type.HasDotNetInterface(member.ContainingType);
-        return MethodsOf(member).All(method => method.CalledThrough is { IsEmpty: false } overridden
+        return member.Methods.All(method => method.CalledThrough is { IsEmpty: false } overridden
             ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || memberTypes.TypeOf(method) == TypeSymbol.Error || memberTypes.TypeOf(other).DotNetType == memberTypes.TypeOf(method).DotNetType) && IsRunByDotNet(dotNet, method))
             : method is MetadataMethod dotNet && IsRunByDotNet(dotNet, method));
 
@@ -106,7 +106,7 @@ internal sealed partial class InheritedMembers
         bool ComesBefore(MemberSymbol own)
             => own is MethodSymbol or PropertySymbol
                 || IsBelowDotNet(type, own)
-                    && SlotsOf(member).Any(slot => !baseClass.AllInterfaces.Contains(slot.ContainingType));
+                    && member.Slots.Any(slot => !baseClass.AllInterfaces.Contains(slot.ContainingType));
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
             => IsImplementedByDotNet(type, called)
@@ -138,7 +138,7 @@ internal sealed partial class InheritedMembers
 
         for (var current = derived; current is not null; current = current.BaseClass)
         {
-            if (current.Methods.Concat(current.Properties.SelectMany(MethodsOf)).FirstOrDefault(own => Overrides(derived, own, differing)) is { } overriding)
+            if (current.Methods.Concat(current.Properties.SelectMany(static other => other.Methods)).FirstOrDefault(own => Overrides(derived, own, differing)) is { } overriding)
                 return memberTypes.TypeOf(overriding) is NullableTypeSymbol;
         }
 
@@ -159,13 +159,13 @@ internal sealed partial class InheritedMembers
         if (!IsApartInDotNet(type, member, includesOwn))
             return null;
 
-        var slot = SlotsOf(member).First();
+        var slot = member.Slots.First();
         return MetadataTypeSymbol.FindOutsideSilk(type)!.LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(IsExplicitIn);
 
         // A class of Silk also has bridges, to defaults for example, which are no explicit implementations.
         bool IsExplicitIn(MetadataTypeSymbol declaring)
             => declaring.Assembly.IsSilk
-                ? declaring.ExplicitMembers.SelectMany(MethodsOf).Any(own => own.ExplicitlyImplemented.Contains(slot))
+                ? declaring.ExplicitMembers.SelectMany(static other => other.Methods).Any(own => own.ExplicitlyImplemented.Contains(slot))
                 : declaring.ExplicitImplementations.Any(own => own.Overridden == slot);
     }
 
@@ -182,7 +182,7 @@ internal sealed partial class InheritedMembers
     public bool IsApartInDotNet(NamedTypeSymbol type, MemberSymbol member, bool includesOwn = true)
     {
         if (MetadataTypeSymbol.FindOutsideSilk(type) is not { IsInterface: false } dotNet
-            || !SlotsOf(member).All(dotNet.Implements)
+            || !member.Slots.All(dotNet.Implements)
             || !dotNet.HasSupertype(member.ContainingType) && HasMoreSpecificTypeThanOverridden())
         {
             return false;
@@ -201,7 +201,7 @@ internal sealed partial class InheritedMembers
         // and 'CheckMembersBesideInferred' asks again. A type with an error, which has been reported, always counts as the same.
         bool HasMoreSpecificTypeThanOverridden()
             => (memberTypes.CanInfer || member.IsTypeKnown)
-                && MethodsOf(member).Any(method => memberTypes.TypeOf(method) != TypeSymbol.Error && method.CalledThrough.Any(slot => memberTypes.TypeOf(slot) != memberTypes.TypeOf(method)));
+                && member.Methods.Any(method => memberTypes.TypeOf(method) != TypeSymbol.Error && method.CalledThrough.Any(slot => memberTypes.TypeOf(slot) != memberTypes.TypeOf(method)));
 
         bool IsUnrelated(MemberSymbol own) => IsUnrelatedInDotNet(type, member, own);
     }
@@ -564,7 +564,7 @@ internal sealed partial class InheritedMembers
 
         return KeptFor(shared);
 
-        bool IsOfDotNet(MemberSymbol other) => SlotsOf(other).Any(slot => dotNet?.HasSupertype(slot.ContainingType) is true);
+        bool IsOfDotNet(MemberSymbol other) => other.Slots.Any(slot => dotNet?.HasSupertype(slot.ContainingType) is true);
 
         ImmutableArray<MemberSymbol> KeptFor(ImmutableArray<MemberSymbol> members) => [.. members.Select(kept.GetValueOrDefault).OfType<MemberSymbol>().Distinct()];
     }
@@ -604,9 +604,9 @@ internal sealed partial class InheritedMembers
     public bool CanImplement(MemberSymbol found, MemberSymbol member)
         => member.DeclarationObstacle is null
             && CanImplement(found)
-            && !(HasSetter(member) && found is MetadataProperty { SetMethod: { } setter } && !CanImplement(setter))
+            && !(member.HasSetter && found is MetadataProperty { SetMethod: { } setter } && !CanImplement(setter))
             && (comparison.Fits(found, member, ignored: Misfits.None)
-                || !HasSetter(member)
+                || !member.HasSetter
                     && (comparison.Fits(found, member, ignored: Misfits.SetterNull) && IsImplementedOutsideSilk(found.ContainingType!, member)
                         || comparison.Fits(found, member, ignored: Misfits.SetterType | Misfits.SetterNull) && OverridesImplementation(found, member)));
 
@@ -716,7 +716,7 @@ internal sealed partial class InheritedMembers
     public bool IsLeftOutByDotNet(DeclaredTypeSymbol type, MemberSymbol member)
         => type.HasDotNetInterface(member.ContainingType)
             && member.DeclarationObstacle is null
-            && SlotsInLibraryOf(member)
+            && MetadataMethod.SlotsOf(member)
                 .Any(method => IsAbstractIn(type, method) ? !IsImplementedByDotNet(type, method) : ((ClassSymbol)type).DotNetBaseClass!.DiffersInNull(method));
 
     /// <summary>

@@ -16,7 +16,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public IEnumerable<(FunctionSymbol Slot, InterfaceDefault Default)> DefaultsWhere(ClassSymbol type, Func<FunctionSymbol, bool> isIncluded)
         => type.InterfacesOfDotNetBase.Union(type.AllInterfaces)
-            .SelectMany(static inherited => inherited is MetadataTypeSymbol dotNet ? dotNet.InterfaceSlots : PublicMembersOf(inherited).SelectMany(MethodsOf).Where(static slot => slot.CalledThrough.IsEmpty))
+            .SelectMany(static inherited => inherited is MetadataTypeSymbol dotNet ? dotNet.InterfaceSlots : PublicMembersOf(inherited).SelectMany(static own => own.Methods).Where(static slot => slot.CalledThrough.IsEmpty))
             .Where(isIncluded)
             .Select(slot => (slot, Default: FindDefault(type, slot)))
             .Where(static found => found.Default is not null)
@@ -134,7 +134,7 @@ internal sealed partial class InheritedMembers
                 ? !inheriting.AllInterfaces.Where(inheriting.CanUse).SelectMany(PublicMembersOf).Where(other => MemberSignatures.AreLike(other, member))
                     // Another type may be being inferred from this use. It is not needed if one that is known says enough.
                     .OrderByDescending(static own => own.IsTypeKnown)
-                    .Any(other => comparison.SaysAtLeast(other, member) || SlotsOf(other).Intersect(SlotsFor(member)).Any() && IsOnlyInInterface(inheriting, other))
+                    .Any(other => comparison.SaysAtLeast(other, member) || other.Slots.Intersect(SlotsFor(member)).Any() && IsOnlyInInterface(inheriting, other))
                 : !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => MemberSignatures.AreLike(other, member)
                     && comparison.SaysAtLeast(other, member)
                     && !comparison.SaysTheSame(other, member)
@@ -160,12 +160,12 @@ internal sealed partial class InheritedMembers
     {
         if (type is not ClassSymbol { DotNetBaseClass: { LeftOutInterfaces.IsEmpty: false } baseClass }
             || baseClass.AllInterfaces.Contains(member.ContainingType)
-            || !SlotsOf(member).All(baseClass.Implements))
+            || !member.Slots.All(baseClass.Implements))
         {
             return false;
         }
 
-        HashSet<NamedTypeSymbol> own = [.. SlotsOf(member).Select(static slot => slot.ContainingType).OfType<NamedTypeSymbol>(), member.ContainingType!];
+        HashSet<NamedTypeSymbol> own = [.. member.Slots.Select(static slot => slot.ContainingType).OfType<NamedTypeSymbol>(), member.ContainingType!];
         for (var current = type as DeclaredTypeSymbol; current is not null; current = current.BaseClass)
         {
             if (current.Interfaces.Any(listed => own.Contains(listed) || own.Overlaps(listed.AllInterfaces)))
@@ -183,7 +183,7 @@ internal sealed partial class InheritedMembers
         => type.DotNetBaseClass is not { LeftOutInterfaces.IsEmpty: false } ? [] : type.AllInterfaces
             .SelectMany(PublicMembersOf)
             .Where(member => IsKeptFromLibrary(type, member))
-            .SelectMany(SlotsInLibraryOf)
+            .SelectMany(MetadataMethod.SlotsOf)
             .Where(slot => FindMethodLike(type, slot) is not null)
             .Distinct();
 
@@ -205,7 +205,7 @@ internal sealed partial class InheritedMembers
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
             return false;
 
-        HashSet<FunctionSymbol> known = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => MemberSignatures.AreLike(member, leftOut) && IsKnownTo(type, member)).SelectMany(SlotsOf)];
+        HashSet<FunctionSymbol> known = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => MemberSignatures.AreLike(member, leftOut) && IsKnownTo(type, member)).SelectMany(static own => own.Slots)];
         List<MetadataMethod> slots = [.. SlotsFor(leftOut)];
         return slots.Where(baseClass.LeavesToSubclasses).All(known.Contains)
             && !(slots.TrueForAll(baseClass.Implements) && baseClass.StillLeavesOut(leftOut));
@@ -217,12 +217,12 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public IEnumerable<MetadataMethod> SlotsFor(MemberSymbol leftOut)
     {
-        var declaring = MethodsOf(leftOut).OfType<MetadataMethod>().First().DeclaringType;
+        var declaring = leftOut.Methods.OfType<MetadataMethod>().First().DeclaringType;
         return declaring.Supertypes.Types
             .Where(static supertype => supertype.IsInterface)
             .SelectMany(PublicMembersOf)
             .Where(member => MemberSignatures.AreLike(member, leftOut))
-            .SelectMany(SlotsInLibraryOf)
+            .SelectMany(MetadataMethod.SlotsOf)
             .Where(declaring.LeavesToSubclasses)
             .Distinct();
     }
@@ -258,7 +258,7 @@ internal sealed partial class InheritedMembers
     /// signature.
     /// </summary>
     public bool StandsInDotNetFor(MemberSymbol leftOut, MemberSymbol member)
-        => HasRuntimeMatch(leftOut, member) || MethodsOf(member).Intersect(SlotsFor(leftOut)).Any();
+        => HasRuntimeMatch(leftOut, member) || member.Methods.Intersect(SlotsFor(leftOut)).Any();
 
     /// <summary>
     /// Finds what runs for <paramref name="member"/>, one of an interface that <paramref name="type"/> has, on the objects of

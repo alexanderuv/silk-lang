@@ -842,14 +842,14 @@ internal sealed partial class Binder : IMemberCheckContext
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, syntax.Span, function.DisplayName, function.ReturnType.Name);
             }
 
-            if (LacksReturnType(function))
+            if (function.LacksReturnType)
                 BindReturnWithoutType(null, function);
             return new BoundReturnExpression(syntax, null);
         }
 
         var returnType = function.ReturnType;
         var value = BindExpression(syntax.Value, context, ExpressionUse.Expecting(returnType));
-        return new BoundReturnExpression(syntax, LacksReturnType(function) ? BindReturnWithoutType(value, function) : BindConversion(value, returnType));
+        return new BoundReturnExpression(syntax, function.LacksReturnType ? BindReturnWithoutType(value, function) : BindConversion(value, returnType));
     }
 
     private BoundVariableDeclaration BindVariableDeclaration(LocalDeclarationStatement syntax, BindingContext context)

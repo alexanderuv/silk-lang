@@ -523,7 +523,7 @@ internal sealed partial class MemberChecks
             return false;
 
         // The annotation helps only where it makes the value of the body or initializer fit. A body in braces needs one in any case.
-        var withoutReturnType = member is FunctionSymbol declared && LacksReturnType(declared) ? declared : null;
+        var withoutReturnType = member is FunctionSymbol { LacksReturnType: true } declared ? declared : null;
         if (withoutReturnType is not null)
             _overridesWithoutReturnType.Add(withoutReturnType);
 
@@ -535,7 +535,7 @@ internal sealed partial class MemberChecks
         var (expected, owner) = (memberTypes.TypeOf(overridden), NamedOwnerOf(overridden));
         var names = new TypeNames([actual, expected, owner]);
         var notes = NotesAt(DeclaredAtOf(overridden), names.Of(owner), overridden.Name);
-        if (HasSetter(member) || HasSetter(overridden))
+        if (member.HasSetter || overridden.HasSetter)
         {
             diagnostics.Report(DiagnosticDescriptors.Binder.OverridePropertyTypeMismatch, span, notes, overridden.Name, InCode(types, expected, types.BodyOf(type)), names.Of(owner));
             return false;
@@ -710,7 +710,7 @@ internal sealed partial class MemberChecks
         // A member of .NET would implement this one, but a member of Silk overrides one of the two.
         DiagnosticNote? NoteOnNull(MemberSymbol member)
         {
-            foreach (var slot in member.ContainingType is { IsInterface: true } ? SlotsInLibraryOf(member) : [])
+            foreach (var slot in member.ContainingType is { IsInterface: true } ? MetadataMethod.SlotsOf(member) : [])
             {
                 if ((type as ClassSymbol)?.DotNetBaseClass?.FindMatchFor(slot) is not { } match
                     || inheritedMembers.FindRunningFor(type, match, slot) is var running && !MemberSignatures.RefusesNull(running, slot) && !MayReturnNullUnlike(running, slot)
@@ -724,7 +724,7 @@ internal sealed partial class MemberChecks
 
             // An explicit implementation of C#, or a member that another one hides.
             if (MetadataTypeSymbol.FindOutsideSilk(type) is { } dotNet
-                && SlotsInLibraryOf(member).FirstOrDefault(slot => slot.IsNeverNull
+                && MetadataMethod.SlotsOf(member).FirstOrDefault(slot => slot.IsNeverNull
                     && dotNet.Implements(slot)
                     && FindOverridingInSilk(type, slot) is { } overriding
                     && dotNet.FindDifferingInNull(slot, overriding, isNeverNull: true) is { } differing
@@ -771,7 +771,7 @@ internal sealed partial class MemberChecks
             ? membersOfTypes.InheritedPropertiesOf(type, missing.Name)
             : inheritedMembers.InheritedMethodsOf(type, missing.Name).Where(own => MemberSignatures.AreAlikeButForNull(own, method)).AsEnumerable<MemberSymbol>();
         if ((declared ?? FindUnlike(inherited)) is not { } found
-            || HasSetter(missing) && !HasSetter(found))
+            || missing.HasSetter && !found.HasSetter)
         {
             return null;
         }

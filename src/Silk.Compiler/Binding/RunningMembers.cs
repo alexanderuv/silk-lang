@@ -89,7 +89,7 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
 
     private static RunningMember.Default? FindDefault(DeclaredTypeSymbol type, MemberSymbol member)
     {
-        if (SlotsOf(member).Select(slot => FindInterfaceWithBody(type, slot)).FirstOrDefault(static declaring => declaring is not null) is { } unnamed)
+        if (member.Slots.Select(slot => FindInterfaceWithBody(type, slot)).FirstOrDefault(static declaring => declaring is not null) is { } unnamed)
             return IsAbstractIn(type, member) ? null : new RunningMember.Default(unnamed, Member: null);
 
         return FindDefaultAmong([.. type.AllInterfaces], member) is { } running && !(running == member && IsAbstractIn(type, member))
@@ -118,6 +118,6 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
 
     /// <summary>Gets whether the .NET base class implements what <paramref name="member"/> overrides.</summary>
     private bool RunsWhatItOverrides(DeclaredTypeSymbol type, MemberSymbol member)
-        => MethodsOf(member).Any(method => method.CalledThrough.Any(overridden
+        => member.Methods.Any(method => method.CalledThrough.Any(overridden
             => overridden is MetadataMethod dotNet && type.HasDotNetInterface(dotNet.DeclaringType) && inherited.IsImplementedByDotNet(type, dotNet)));
 }

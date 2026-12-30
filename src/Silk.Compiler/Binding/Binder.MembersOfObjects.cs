@@ -76,10 +76,10 @@ internal sealed partial class Binder
 
         IEnumerable<FunctionSymbol?> UsedOf(MemberSymbol used)
         {
-            if (PropertyOf(used) is not ValueMemberSymbol property)
-                return [(FunctionSymbol)used];
+            if (used is FunctionSymbol { GetMethod: null, SetMethod: null } function)
+                return [function];
 
-            return new[] { (IsUsed: isRead, Accessor: property.GetMethod), (IsUsed: isAssigned, Accessor: property.SetMethod) }
+            return new[] { (IsUsed: isRead, Accessor: used.GetMethod), (IsUsed: isAssigned, Accessor: used.SetMethod) }
                 .Where(static accessor => accessor.IsUsed).Select(static accessor => accessor.Accessor);
         }
     }
@@ -94,7 +94,7 @@ internal sealed partial class Binder
             .SelectMany(static other => other.AllInterfaces.Prepend(other))
             .SelectMany(static @interface => PublicMembersOf(@interface).Concat(IndexersIn(@interface)))
             .Where(declared => declared.Name == member.Name)
-            .SelectMany(SlotsInLibraryOf);
+            .SelectMany(MetadataMethod.SlotsOf);
 
     /// <summary>
     /// Gets the reference types that <paramref name="value"/>, one of a struct, has because it comes from an object, or nothing if it comes

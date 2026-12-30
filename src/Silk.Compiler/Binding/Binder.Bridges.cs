@@ -37,7 +37,7 @@ internal sealed partial class Binder
         // Another assembly may need one, and finds the explicit implementations of an interface by them.
         foreach (var type in _types.InOrder.Where(static type => type is InterfaceSymbol or ClassSymbol { CanBeExtended: true }))
         {
-            foreach (var own in type.ExplicitMembers.SelectMany(MethodsOf).Where(static own => !own.ExplicitlyImplemented.IsEmpty))
+            foreach (var own in type.ExplicitMembers.SelectMany(static other => other.Methods).Where(static own => !own.ExplicitlyImplemented.IsEmpty))
                 _ = ForwarderTo(own, forwarders);
         }
 

@@ -258,15 +258,15 @@ public sealed class SharedAnswersTests : IDisposable
         var library = TypeOf(_library.Options, "", "Base");
         foreach (var (method, property) in new (MemberSymbol, MemberSymbol)[] { (FunctionOf("Base", "Open"), DeclaredType("Base").Properties[0]), (library.Methods.Single(static method => method.Name == "Open"), library.Properties[0]) })
         {
-            Assert.Same(method, Assert.Single(MemberQuestions.MethodsOf(method)));
-            Assert.Equal(["get_Size", "set_Size"], MemberQuestions.MethodsOf(property).Select(static accessor => accessor.Name));
-            Assert.True(MemberQuestions.HasGetter(property));
-            Assert.False(MemberQuestions.HasGetter(method));
+            Assert.Same(method, Assert.Single(method.Methods));
+            Assert.Equal(["get_Size", "set_Size"], property.Methods.Select(static accessor => accessor.Name));
+            Assert.True(property.HasSetter);
+            Assert.False(method.HasSetter);
         }
 
         var indexer = Assert.Single(TypeOf(TestReferences.WithLibrary, "System", "Signatures").Indexers);
-        Assert.Same(indexer.Property, MemberQuestions.PropertyOf(indexer));
-        Assert.Equal("get_Item", MemberQuestions.MethodsOf(indexer).First().Name);
+        Assert.Equal(indexer.Property.Methods, indexer.Methods);
+        Assert.Equal("get_Item", indexer.GetMethod?.Name);
     }
 
     /// <summary>

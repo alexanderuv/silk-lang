@@ -17,7 +17,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public bool IsTakenOfOtherKind(DeclaredTypeSymbol type, MemberSymbol member)
         => type.InterfacesOfDotNetBase.Except(type.AllInterfaces).Contains(member.ContainingType)
-            && MethodsOf(member).OfType<MetadataMethod>().Any(slot => FindTakenOfOtherKind(type, slot) is not null);
+            && member.Methods.OfType<MetadataMethod>().Any(slot => FindTakenOfOtherKind(type, slot) is not null);
 
     /// <summary>
     /// Finds the member that the runtime takes for <paramref name="slot"/>, a method or accessor of an interface that
@@ -64,7 +64,7 @@ internal sealed partial class InheritedMembers
     public (FunctionSymbol Slot, FunctionSymbol Found)? FindMatchOfOtherKind(DeclaredTypeSymbol type, MemberSymbol member)
     {
         // Those of an override in an interface are called through what it overrides.
-        foreach (var slot in MethodsOf(member).Where(static slot => slot.CalledThrough.IsEmpty))
+        foreach (var slot in member.Methods.Where(static slot => slot.CalledThrough.IsEmpty))
         {
             if (FindClosestOfOtherKind(type, slot) is { } found)
                 return IsKeptFromLibrary(type, member) || IsImplementedByItsKind(type, member) || IsReported() ? null : (slot, found);
@@ -96,7 +96,7 @@ internal sealed partial class InheritedMembers
     /// Gets whether the runtime would take a method for an accessor of <paramref name="member"/>, one of an interface that
     /// <paramref name="type"/> has, or an accessor for the method that it is.
     /// </summary>
-    private bool RunsOtherKind(DeclaredTypeSymbol type, MemberSymbol member) => MethodsOf(member).Any(slot => FindRunningOfOtherKind(type, slot) is not null);
+    private bool RunsOtherKind(DeclaredTypeSymbol type, MemberSymbol member) => member.Methods.Any(slot => FindRunningOfOtherKind(type, slot) is not null);
 
     /// <summary>
     /// Finds the method that the runtime would take for <paramref name="slot"/>, a method or accessor of an interface that

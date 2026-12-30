@@ -283,7 +283,7 @@ internal sealed partial class Binder
                     continue;
 
                 pending.Push(declaring);
-                foreach (var method in MethodsOf(member).OfType<MetadataMethod>())
+                foreach (var method in member.Methods.OfType<MetadataMethod>())
                 {
                     foreach (var (overriding, _) in OverridesInInterfacesOf(type, method))
                         pending.Push(overriding);

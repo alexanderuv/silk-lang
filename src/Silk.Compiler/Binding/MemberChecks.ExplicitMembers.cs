@@ -154,7 +154,7 @@ internal sealed partial class MemberChecks
         }
 
         // One that implements the property for several members has a setter if any of them has. One with a body in an interface is computed.
-        var keyword = member is FunctionSymbol ? "func" : type is InterfaceSymbol || FindSharedMembersWithBase(member, type).Any(HasSetter) ? "var" : "let";
+        var keyword = member is FunctionSymbol ? "func" : type is InterfaceSymbol || FindSharedMembersWithBase(member, type).Any(static own => own.HasSetter) ? "var" : "let";
         return (list, $"override {keyword} {TokenSpelling.InCode($"{@interface}.{member.Name}")}{parameters}");
     }
 
@@ -189,7 +189,7 @@ internal sealed partial class MemberChecks
         // What runs always fits an override that has the type of the member itself, unless the two differ in null.
         ImmutableArray<(MetadataMethod Method, bool DiffersInNull)> slots =
         [
-            .. MethodsOf(member)
+            .. member.Methods
                 .SelectMany(method => method.CalledThrough.OfType<MetadataMethod>()
                     .Where(slot => dotNet.HasSupertype(slot.DeclaringType) && dotNet.Implements(slot))
                     .Select(slot => (Slot: slot, HasOtherType: memberTypes.TypeOf(slot).DotNetType != memberTypes.TypeOf(method).DotNetType, DiffersInNull: inheritedMembers.DiffersInNull(type, slot, member.ContainingType!, method.IsNeverNull))))
@@ -239,7 +239,7 @@ internal sealed partial class MemberChecks
     private ImmutableArray<MemberSymbol> FindMembersToImplement(
         MemberSymbol member, DeclaredTypeSymbol type, MemberSymbol? overridden = null, bool canBeAssigned = true)
     {
-        ImmutableArray<MemberSymbol> inherited = [.. inheritedMembers.InterfaceMembersLike(member, type).Where(other => canBeAssigned || !HasSetter(other))];
+        ImmutableArray<MemberSymbol> inherited = [.. inheritedMembers.InterfaceMembersLike(member, type).Where(other => canBeAssigned || !other.HasSetter)];
         var again = inheritedMembers.FindMembersToImplementAgain(member, type);
         if (again.IsEmpty)
             return inherited;
@@ -266,7 +266,7 @@ internal sealed partial class MemberChecks
 
         bool MayImplement(MemberSymbol hidden)
             => hidden.DeclarationObstacle is null
-                && (canBeAssigned || !HasSetter(hidden))
+                && (canBeAssigned || !hidden.HasSetter)
                 && (!hidden.IsTypeKnown
                     || (member.IsTypeKnown ? inheritedMembers.FitsAsDeclared(member, hidden) : others.All(other => !other.IsTypeKnown || comparison.CanHaveOneImplementation(other, hidden))));
     }

@@ -220,7 +220,7 @@ internal sealed partial class MemberChecks
         // A library has a bridge to a default in one of its interfaces, also if the program cannot use that. The bridge can be for
         // the abstract member. An abstract class need not have one for a body in an interface of C#.
         bool HasUnnamedBody(ClassSymbol current, MemberSymbol member)
-            => MethodsOf(member).Any(slot => inheritedMembers.FindDefault(current, slot) is { Body: null } body
+            => member.Methods.Any(slot => inheritedMembers.FindDefault(current, slot) is { Body: null } body
                 && !(current.HasDotNetInterface(body.Declaring)
                     && (body.Declaring.IsFromSilk || dotNetBase.HasBodyFor(slot))));
     }
@@ -281,7 +281,7 @@ internal sealed partial class MemberChecks
             return;
 
         var other = taken.FirstOrDefault(hidden => !inheritedMembers.FitsAsDeclared(member, hidden)) ?? taken[0];
-        if (HasSetter(other))
+        if (other.HasSetter)
             ReportMissingSetter(member, other, type);
         else
             CheckOverrideType(member, memberTypes.TypeOf(member), other, Diagnostics);
@@ -387,14 +387,14 @@ internal sealed partial class MemberChecks
         IEnumerable<FunctionSymbol> WithTypeInferred(MemberSymbol own)
         {
             _ = memberTypes.TypeOf(own);
-            return MethodsOf(own);
+            return own.Methods;
         }
 
         bool IsImplementedExplicitly(MetadataMethod slot)
         {
             for (var current = type; current is not null; current = current.BaseClass)
             {
-                if (current.ExplicitMembers.SelectMany(MethodsOf).Any(own => own.ExplicitlyImplemented.Contains(slot)))
+                if (current.ExplicitMembers.SelectMany(static other => other.Methods).Any(own => own.ExplicitlyImplemented.Contains(slot)))
                     return true;
             }
 
@@ -410,7 +410,7 @@ internal sealed partial class MemberChecks
     /// </summary>
     private bool MayBeNullBesideExplicitOverride(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, MemberSymbol member)
         => member.IsOfOtherLanguage
-            && SlotsInLibraryOf(member).Any(slot => dotNet.Implements(slot)
+            && MetadataMethod.SlotsOf(member).Any(slot => dotNet.Implements(slot)
                 && FindOverridingInSilk(type, slot) is { } overriding
                 && inheritedMembers.DiffersInNull(type, slot, overriding, slot.IsNeverNull)
                 && !IsReplacedInSilk(type, dotNet, slot))

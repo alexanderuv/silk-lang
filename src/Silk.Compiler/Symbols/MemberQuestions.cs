@@ -45,11 +45,6 @@ internal static class MemberQuestions
         => member.ContainingType is not { } owner || type.CanUse(owner);
 
     /// <summary>
-    /// Gets the property that <paramref name="member"/> is if it is an indexer, or the member itself.
-    /// </summary>
-    public static MemberSymbol PropertyOf(MemberSymbol member) => member is MetadataIndexer { Property: var property } ? property : member;
-
-    /// <summary>
     /// Gets where the program declares <paramref name="member"/>, a type or a member of one, or <see langword="null"/> if .NET declares it.
     /// </summary>
     public static TextSpan? DeclaredAtOf(Symbol? member) => member switch
@@ -61,20 +56,10 @@ internal static class MemberQuestions
     };
 
     /// <summary>
-    /// Gets whether <paramref name="member"/> can be read.
-    /// </summary>
-    public static bool HasGetter(MemberSymbol member) => PropertyOf(member) is ValueMemberSymbol { GetMethod: not null };
-
-    /// <summary>
-    /// Gets whether <paramref name="member"/> can be assigned.
-    /// </summary>
-    public static bool HasSetter(MemberSymbol member) => PropertyOf(member) is ValueMemberSymbol { HasSetter: true };
-
-    /// <summary>
     /// Gets whether <paramref name="member"/> has a getter and a setter if <paramref name="other"/> has them. A method has neither.
     /// </summary>
     public static bool HasAccessorsOf(MemberSymbol member, MemberSymbol other)
-        => (HasGetter(member) || !HasGetter(other)) && (HasSetter(member) || !HasSetter(other));
+        => (member.GetMethod is not null || other.GetMethod is null) && (member.HasSetter || !other.HasSetter);
 
     /// <summary>
     /// Gets whether one of <paramref name="first"/> and <paramref name="second"/>, two members of interfaces, can only be
@@ -89,27 +74,10 @@ internal static class MemberQuestions
         => member == method || member is MetadataProperty { GetMethod: var getter, SetMethod: var setter } && (getter == method || setter == method);
 
     /// <summary>
-    /// Gets <paramref name="member"/> itself if it is a method, or its accessors.
-    /// </summary>
-    public static IEnumerable<FunctionSymbol> MethodsOf(MemberSymbol member)
-        => PropertyOf(member) is ValueMemberSymbol { GetMethod: var getter, SetMethod: var setter } ? new[] { getter, setter }.OfType<FunctionSymbol>() : [(FunctionSymbol)member];
-
-    /// <summary>
-    /// Gets the methods that .NET matches for <paramref name="member"/>, one of an interface: it or its accessors, or for an
-    /// override those that it overrides.
-    /// </summary>
-    public static IEnumerable<FunctionSymbol> SlotsOf(MemberSymbol member) => MethodsOf(member).SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method));
-
-    /// <summary>
-    /// Gets those of <see cref="SlotsOf"/> that another assembly declares.
-    /// </summary>
-    public static IEnumerable<MetadataMethod> SlotsInLibraryOf(MemberSymbol member) => SlotsOf(member).OfType<MetadataMethod>();
-
-    /// <summary>
     /// Gets whether <paramref name="type"/>, a .NET class, has neither an implementation nor a default for
     /// <paramref name="member"/>, one of an interface.
     /// </summary>
-    public static bool IsLeftToSubclasses(MetadataTypeSymbol type, MemberSymbol member) => SlotsOf(member).Any(type.LeavesToSubclasses);
+    public static bool IsLeftToSubclasses(MetadataTypeSymbol type, MemberSymbol member) => member.Slots.Any(type.LeavesToSubclasses);
 
     /// <summary>
     /// Gets the member of a class or struct that <paramref name="member"/>, one of an interface, is implemented by, as the
@@ -160,7 +128,7 @@ internal static class MemberQuestions
     /// </summary>
     public static NamedTypeSymbol? FindOverridingInSilk(NamedTypeSymbol type, FunctionSymbol slot)
         => type.AllInterfaces.FirstOrDefault(@interface => @interface is InterfaceSymbol declared
-            ? declared.Methods.Concat<MemberSymbol>(declared.Properties).Concat(declared.ExplicitMembers).SelectMany(MethodsOf).Any(own => own.CalledThrough.Contains(slot) || own.ExplicitlyImplemented.Contains(slot))
+            ? declared.Methods.Concat<MemberSymbol>(declared.Properties).Concat(declared.ExplicitMembers).SelectMany(static own => own.Methods).Any(own => own.CalledThrough.Contains(slot) || own.ExplicitlyImplemented.Contains(slot))
             : @interface is MetadataTypeSymbol { Assembly.IsSilk: true } dotNet && dotNet.ExplicitImplementations.Any(own => own.Overridden == slot));
 
     /// <summary>
@@ -196,9 +164,4 @@ internal static class MemberQuestions
     /// </summary>
     public static PropertyDeclaration DeclarationOf(PropertySymbol property)
         => property.Declaration ?? throw new UnreachableException($"Property '{property.Name}' is a constructor parameter.");
-
-    /// <summary>
-    /// Gets whether <paramref name="function"/> has a body in braces and no return type, so that it returns nothing.
-    /// </summary>
-    public static bool LacksReturnType(FunctionSymbol function) => function.Declaration is { ReturnType: null, Body: BlockFunctionBody };
 }

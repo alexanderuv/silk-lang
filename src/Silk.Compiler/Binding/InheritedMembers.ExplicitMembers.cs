@@ -212,7 +212,7 @@ internal sealed partial class InheritedMembers
 
         bool IsRunByDotNet(MemberSymbol other) => first is DeclaredTypeSymbol declared
             ? declared.HasDotNetInterface(other.ContainingType) && IsImplementedByDotNet(declared, other)
-            : dotNetBase.ClosestOutsideSilk is { } dotNet && SlotsOf(other).Any(dotNet.Implements);
+            : dotNetBase.ClosestOutsideSilk is { } dotNet && other.Slots.Any(dotNet.Implements);
     }
 
     /// <summary>
@@ -343,7 +343,7 @@ internal sealed partial class InheritedMembers
         {
             // The type can also have a member that fits only some of them, and so implements none.
             if (FindExplicitImplementation(type, member) is not null)
-                return ofDotNet.SelectMany(SlotsOf).Any(dotNet.Implements);
+                return ofDotNet.SelectMany(static own => own.Slots).Any(dotNet.Implements);
 
             implementing = [.. shared.Where(HasSlotOfSilk).Select(other => FindFittingMember(type, other)).OfType<MemberSymbol>().Distinct()];
         }
@@ -352,7 +352,7 @@ internal sealed partial class InheritedMembers
             .Where(own => !IsBelowDotNet(type, own))
             .Any(own => ofDotNet.Any(other => RunsAnother(dotNet, other, own)));
 
-        bool HasSlotOfSilk(MemberSymbol other) => SlotsOf(other).Any(slot => !dotNet.HasSupertype(slot.ContainingType));
+        bool HasSlotOfSilk(MemberSymbol other) => other.Slots.Any(slot => !dotNet.HasSupertype(slot.ContainingType));
     }
 
     /// <summary>
@@ -440,7 +440,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public bool FitsAsDeclared(MemberSymbol member, MemberSymbol implemented)
         => comparison.Fits(member, implemented, ignored: Misfits.Visibility)
-            || !HasSetter(implemented)
+            || !implemented.HasSetter
                 && comparison.Fits(member, implemented, ignored: Misfits.Visibility | Misfits.SetterNull)
                 && IsRunOutsideSilk(member.ContainingType!, implemented);
 
@@ -462,7 +462,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     private static bool IsImplementedOutsideSilk(NamedTypeSymbol type, MemberSymbol member)
         => MetadataTypeSymbol.FindOutsideSilk(type) is { } dotNet
-            && SlotsOf(member).Any(slot => slot.ContainingType == member.ContainingType && dotNet.Implements(slot));
+            && member.Slots.Any(slot => slot.ContainingType == member.ContainingType && dotNet.Implements(slot));
 
     /// <summary>
     /// Looks up a member <paramref name="name"/>, used on a <paramref name="type"/>, that the type has only through an interface, or
@@ -535,7 +535,7 @@ internal sealed partial class InheritedMembers
 
         // The implementation in a class of .NET is for what the member overrides, if it overrides one.
         if (FindDotNetClassWithExplicit(type, member, includesOwn) is { } implementing)
-            return new(member, SlotsOf(member).First().ContainingType!, implementing);
+            return new(member, member.Slots.First().ContainingType!, implementing);
 
         return FindSettlingInterface(type, member, includesOwn) is { } settling ? OfSettled(settling, member) : null;
     }

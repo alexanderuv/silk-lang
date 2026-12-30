@@ -23,7 +23,7 @@ internal sealed partial class Binder
     private readonly List<(PropertySymbol Used, PropertySymbol Initialized, Diagnostic Error)> _earlyUses = [];
 
     /// <summary>
-    /// Binds <paramref name="value"/>, or nothing, as what <paramref name="function"/>, which <see cref="LacksReturnType"/>, returns. In an
+    /// Binds <paramref name="value"/>, or nothing, as what <paramref name="function"/>, which <see cref="FunctionSymbol.LacksReturnType"/>, returns. In an
     /// override that has been reported for that, any value is right.
     /// </summary>
     private BoundExpression? BindReturnWithoutType(BoundExpression? value, FunctionSymbol function)
