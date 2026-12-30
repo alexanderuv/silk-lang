@@ -7,27 +7,22 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Lowering;
 
 /// <summary>
-/// Turns values into their text forms with calls of .NET methods. <c>Print</c>,
-/// string templates and <c>String + value</c> all go through here, so they always agree.
+/// Turns values into text. <c>Print</c>, string templates and <c>String + value</c> all use it, so that they always
+/// agree.
 /// </summary>
-/// <param name="core">The .NET types whose methods it calls.</param>
 internal sealed class TextConversion(CoreTypes core)
 {
     private readonly CoreTypes _core = core;
 
-    // The methods it calls, each once a value needs it. Convert.ToString has an overload for each type.
     private readonly Dictionary<TypeSymbol, MetadataMethod> _convertToString = [];
     private MetadataMethod? _invariantCulture;
     private MetadataMethod? _toString;
     private MetadataMethod? _format;
 
     /// <summary>
-    /// Returns the text of <paramref name="value"/>, which is already lowered, as a <c>String</c>
-    /// that is not null. An expression without a value, such as a <c>return</c>, is
-    /// returned as it is, and so is a <c>String</c> that cannot be null.
+    /// Returns the text of a lowered value as a <c>String</c> that is not null. An expression without a value, such as
+    /// a <c>return</c>, stays as it is.
     /// </summary>
-    /// <param name="value">The value.</param>
-    /// <param name="syntax">The syntax of the nodes that the conversion adds.</param>
     public BoundExpression ToText(BoundExpression value, SyntaxNode syntax)
     {
         switch (value)
@@ -38,8 +33,8 @@ internal sealed class TextConversion(CoreTypes core)
             case BoundTypedConstantExpression { Value: null, Type: NullableTypeSymbol }:
                 return Literal("null", syntax);
 
-            // The text does not depend on the type that the value has been converted to, so it is
-            // found without the conversion, which would box a number. EarlyReads.Code.AddTextOf finds the same values.
+            // The text does not depend on the type that the value has been converted to, so it is found without the
+            // conversion, which would box a number. EarlyReads.Code.AddTextOf finds the same values.
             case BoundConversionExpression { Type.IsValueType: false } conversion:
                 return ToText(conversion.Operand, syntax);
             case BoundIfExpression { Else: { } @else } conditional when EndsInObjectConversion(conditional):
@@ -76,8 +71,7 @@ internal sealed class TextConversion(CoreTypes core)
     }
 
     /// <summary>
-    /// Gets whether a value that <paramref name="value"/> gives is converted to <c>Any</c>, a base
-    /// class or an interface there, as in the branches of a conditional whose type is <c>Any</c>.
+    /// Gets whether the value, or that of a branch in it, is converted to <c>Any</c>, a base class or an interface.
     /// </summary>
     private static bool EndsInObjectConversion(BoundExpression value) => value switch
     {
@@ -88,14 +82,12 @@ internal sealed class TextConversion(CoreTypes core)
     };
 
     /// <summary>
-    /// Gets whether <paramref name="text"/>, a <c>String</c> or <c>String?</c>, may be null. No text form is,
-    /// but a <c>String?</c> can be, and .NET members can return a null string without saying so.
+    /// Gets whether a <c>String</c> may be null. .NET members can return a null one without saying so.
     /// </summary>
     private bool MayBeNull(BoundExpression text) => text switch
     {
         BoundLiteralExpression or BoundConcatenationExpression or BoundCoalesceExpression or BoundNotNullExpression => false,
         BoundCallExpression { Function: MetadataMethod method } => !IsConvertToString(method),
-        // The generated ToString.
         BoundCallExpression { Function: MethodSymbol { IsGenerated: true } } => false,
         BoundIfExpression { Else: { } @else } conditional => MayBeNull(conditional.Then) || MayBeNull(@else),
         BoundBlockExpression { Value: { } last } => MayBeNull(last),
@@ -103,22 +95,15 @@ internal sealed class TextConversion(CoreTypes core)
     };
 
     /// <summary>
-    /// Gets whether <paramref name="method"/> is a <c>Convert.ToString</c> of a number or a
-    /// <c>Char</c>, which never returns null.
+    /// Gets whether this is a <c>Convert.ToString</c> of a number or a <c>Char</c>, which never returns null.
     /// </summary>
     private bool IsConvertToString(MetadataMethod method)
         => method.DeclaringType == _core.Convert
             && method is { Name: "ToString", Parameters: [{ Type.ToStringConversion: ToStringConversion.InvariantCulture }, ..] };
 
-    /// <summary>
-    /// Returns <c>value ? "true" : "false"</c>.
-    /// </summary>
     private static BoundIfExpression Keyword(BoundExpression value, SyntaxNode syntax)
         => new(syntax, value, Literal("true", syntax), Literal("false", syntax), TypeSymbol.String);
 
-    /// <summary>
-    /// Returns <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c> for a number or a <c>Char</c>.
-    /// </summary>
     private BoundCallExpression ConvertToString(BoundExpression value, SyntaxNode syntax)
     {
         if (!_convertToString.TryGetValue(value.Type, out var method))
@@ -131,9 +116,8 @@ internal sealed class TextConversion(CoreTypes core)
     }
 
     /// <summary>
-    /// Returns the text of <paramref name="value"/>, a struct that the program declares and that is not
-    /// formattable: what <paramref name="toString"/>, its <c>ToString</c>, returns, or nothing if that is null.
-    /// The method changes nothing, so it needs no copy of a struct that has an address.
+    /// Returns the text of a struct that the program declares and that is not formattable. Its <c>ToString</c> changes
+    /// nothing, so a struct that has an address needs no copy.
     /// </summary>
     private BoundExpression TextOfDeclaredStruct(BoundExpression value, MethodSymbol toString, SyntaxNode syntax)
     {
@@ -152,10 +136,8 @@ internal sealed class TextConversion(CoreTypes core)
     }
 
     /// <summary>
-    /// Returns the text of <paramref name="value"/>, a .NET struct or enum, or a formattable struct
-    /// that the program declares. Its method runs on a copy, unless the type says that it changes
-    /// nothing. A .NET struct that may be formattable through an interface that is not referenced is
-    /// boxed, to find out when the program runs.
+    /// Returns the text of any other struct or enum. Its method runs on a copy, unless the type says that it changes
+    /// nothing.
     /// </summary>
     private BoundExpression TextOfStruct(BoundExpression value, SyntaxNode syntax)
     {
@@ -172,10 +154,7 @@ internal sealed class TextConversion(CoreTypes core)
             OwnText(new BoundVariableExpression(syntax, variable), isFormattable, syntax));
     }
 
-    /// <summary>
-    /// Gets whether the method that gives the text of a value of <paramref name="type"/> may change the value, as far as the type says:
-    /// that of a primitive type or an enum does not, and neither does the <c>ToString()</c> of a struct that the program declares.
-    /// </summary>
+    /// <summary>Gets whether the method that gives the text may change the value, as far as the type says.</summary>
     private bool MayChangeForText(TypeSymbol type) => type switch
     {
         StructSymbol @struct => !@struct.IsReadOnly && _core.IsSubtype(@struct, _core.Formattable),
@@ -183,10 +162,6 @@ internal sealed class TextConversion(CoreTypes core)
         _ => false,
     };
 
-    /// <summary>
-    /// Returns the text of <paramref name="value"/>, of the nullable value type <c>T?</c>, where <c>T</c> is
-    /// <paramref name="underlying"/>: <c>{ let v = value; if v is T { text(v as T) } else { "null" } }</c>.
-    /// </summary>
     private BoundBlockExpression TextOfNullable(BoundExpression value, TypeSymbol underlying, SyntaxNode syntax)
     {
         var variable = new VariableSymbol("<value>", value.Type);
@@ -204,24 +179,9 @@ internal sealed class TextConversion(CoreTypes core)
     }
 
     /// <summary>
-    /// Returns the text of the object <paramref name="value"/> refers to, which may be a boxed
-    /// value or null:
-    /// <code>
-    /// {
-    ///     let v = value
-    ///     if v is Any {
-    ///         if v is Bool { v ? "true" : "false" }
-    ///         else if v is IFormattable { v.ToString(null, CultureInfo.InvariantCulture) ?? "" }
-    ///         else { v.ToString() ?? "" }
-    ///     } else { "null" }
-    /// }
-    /// </code>
-    /// A test that the type of <paramref name="value"/> answers is left out.
+    /// Returns the text of an object, which may be a boxed value or null. <c>Convert.ToString(object)</c> gives another
+    /// text for some objects, because it prefers <c>IConvertible</c> to <c>IFormattable</c>.
     /// </summary>
-    /// <remarks>
-    /// <c>Convert.ToString(object)</c> would not do: it prefers <c>IConvertible</c> to <c>IFormattable</c>, and so gives another
-    /// text for an object that has both.
-    /// </remarks>
     private BoundBlockExpression TextOfObject(BoundExpression value, SyntaxNode syntax)
     {
         // Null is tested for below, also where the type says that there is none.
@@ -246,8 +206,8 @@ internal sealed class TextConversion(CoreTypes core)
     }
 
     /// <summary>
-    /// Gets whether no value of <paramref name="type"/>, which is not known to be formattable, is:
-    /// no other type derives from it, and all its base types and interfaces are known.
+    /// Gets whether it is certain that no value of the type is formattable: no other type derives from it, and all its
+    /// base types and interfaces are known.
     /// </summary>
     private static bool IsKnownNotFormattable(TypeSymbol type)
         => type is ArrayTypeSymbol
@@ -255,10 +215,7 @@ internal sealed class TextConversion(CoreTypes core)
             or MetadataTypeSymbol { IsSealed: true, Supertypes.Missing: null };
 
     /// <summary>
-    /// Returns the text that a method of <paramref name="value"/>, which is not null, gives: that of
-    /// <c>IFormattable</c> with the default format and the invariant culture if
-    /// <paramref name="isFormattable"/>, and otherwise <c>ToString()</c>. When the method returns
-    /// null, the text is empty.
+    /// Returns the text that a method of the value gives, or an empty one if the method returns null.
     /// </summary>
     private BoundCoalesceExpression OwnText(BoundExpression value, bool isFormattable, SyntaxNode syntax)
     {
@@ -278,9 +235,6 @@ internal sealed class TextConversion(CoreTypes core)
         return new BoundCoalesceExpression(syntax, call, Literal("", syntax));
     }
 
-    /// <summary>
-    /// Returns <c>CultureInfo.InvariantCulture</c> as an <c>IFormatProvider</c>.
-    /// </summary>
     private BoundConversionExpression InvariantCulture(SyntaxNode syntax)
     {
         _invariantCulture ??= _core.CultureInfo.GetRequiredMethod("get_InvariantCulture", isStatic: true);

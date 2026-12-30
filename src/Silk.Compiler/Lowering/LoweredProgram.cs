@@ -3,19 +3,9 @@ using Silk.Compiler.Binding;
 namespace Silk.Compiler.Lowering;
 
 /// <summary>
-/// A program the <see cref="Lowerer"/> rewrote into the lowered node set, which is
-/// what the emitter takes.
+/// A program in the form that the emitter takes. The type does not check that every node has been lowered: visiting one
+/// that hasn't fails.
 /// </summary>
-/// <remarks>
-/// Only <see cref="Lowerer.Lower"/> and the passes that use <see cref="RewriteWith"/>
-/// build one outside tests. The type does not check its nodes: a node of a kind the lowerer
-/// rewrites fails when a <see cref="LoweredTreeVisitor"/> visits it.
-/// </remarks>
-/// <param name="types">Each type that the program declares, with the code that creates its objects lowered, in source order.</param>
-/// <param name="properties">The properties at the top level, with their initializers lowered.</param>
-/// <param name="functions">Every function and generated method, with its body and defaults lowered.</param>
-/// <param name="mainFunction">The lowered Main function, if the program has one.</param>
-/// <param name="namespace">The namespace of the program, or an empty string for the root one.</param>
 internal sealed class LoweredProgram(
     IReadOnlyList<BoundDeclaredType> types,
     BoundTopLevelProperties properties,
@@ -23,36 +13,20 @@ internal sealed class LoweredProgram(
     BoundFunction? mainFunction,
     string @namespace)
 {
-    /// <summary>
-    /// Gets each type that the program declares, in source order, with its initializers,
-    /// the bodies of its constructors and their parameter defaults lowered.
-    /// </summary>
     public IReadOnlyList<BoundDeclaredType> Types { get; } = types;
 
-    /// <summary>
-    /// Gets the properties at the top level, with their initializers lowered.
-    /// </summary>
     public BoundTopLevelProperties Properties { get; } = properties;
 
     /// <summary>
-    /// Gets every function, with its body and parameter defaults lowered: those that the program
-    /// declares, in source order, and then the <see cref="GeneratedMethods"/> of its types.
+    /// Gets the functions that the program declares, in source order, and then the <see cref="GeneratedMethods"/> of
+    /// its types.
     /// </summary>
     public IReadOnlyList<BoundFunction> Functions { get; } = functions;
 
-    /// <summary>
-    /// Gets the Main function, if found.
-    /// </summary>
     public BoundFunction? MainFunction { get; } = mainFunction;
 
-    /// <summary>
-    /// Gets the namespace the program is emitted in, or an empty string for the root one.
-    /// </summary>
     public string Namespace { get; } = @namespace;
 
-    /// <summary>
-    /// Returns the program with every body, initializer and parameter default rewritten by <paramref name="rewriter"/>.
-    /// </summary>
     public LoweredProgram RewriteWith(BoundTreeRewriter rewriter)
     {
         var functions = new List<BoundFunction>(Functions.Count);
