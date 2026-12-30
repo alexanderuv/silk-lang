@@ -113,7 +113,6 @@ internal sealed class PrettyPrinter
             case PropertyAccessor each: VisitPropertyAccessor(each); break;
             case SetterParameter each: VisitSetterParameter(each); break;
             case TypeDeclaration each: VisitTypeDeclaration(each); break;
-            case ObjectDeclaration each: VisitObjectDeclaration(each); break;
             case ExtensionDeclaration each: VisitExtensionDeclaration(each); break;
             case EnumDeclaration each: VisitEnumDeclaration(each); break;
             case EnumMember each: VisitEnumMember(each); break;
@@ -935,28 +934,6 @@ internal sealed class PrettyPrinter
         {
             Append(" ");
             Visit(constraint);
-        }
-        if (node.OpenBrace.HasValue)
-        {
-            Append(" { ");
-            for (int i = 0; i < node.Members.Length; i++)
-            {
-                if (i > 0) Append("; ");
-                Visit(node.Members[i]);
-            }
-            Append(" }");
-        }
-    }
-
-    private void VisitObjectDeclaration(ObjectDeclaration node)
-    {
-        PrintModifiers(node.Modifiers);
-        Append("object ");
-        Append(node.Name.Value?.ToString() ?? "");
-        if (node.DelegationSpecifiers.Count > 0)
-        {
-            Append(": ");
-            PrintSeparatedList(node.DelegationSpecifiers, ", ");
         }
         if (node.OpenBrace.HasValue)
         {

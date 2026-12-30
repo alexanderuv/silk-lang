@@ -109,7 +109,7 @@ internal sealed partial class Binder
             if (nested is not null || member is ExtensionDeclaration)
             {
                 // It has members of its own, which are bound like those of any other type.
-                if (type is ClassSymbol && member is TypeDeclaration)
+                if (type is ClassSymbol && member is TypeDeclaration inner && TypeDeclarations.IsSupported(inner))
                     continue;
 
                 if (type is ClassSymbol)
@@ -553,7 +553,7 @@ internal sealed partial class Binder
     private static string DescribeNestedDeclaration(SyntaxNode declaration) => declaration switch
     {
         EnumDeclaration => "A nested enum",
-        ObjectDeclaration => "A nested object",
+        TypeDeclaration type => $"A nested {type.Keyword.Value}",
         ExtensionDeclaration => "A nested extension block",
         _ => throw new UnreachableException($"The body of a class has no {declaration.Description}."),
     };

@@ -81,10 +81,13 @@ internal sealed class TypeDeclarations
     public static Token? NameOf(SyntaxNode syntax) => syntax switch
     {
         TypeDeclaration type => type.Name,
-        ObjectDeclaration type => type.Name,
         EnumDeclaration type => type.Name,
         _ => null,
     };
+
+    /// <summary>Gets whether types of this kind are supported.</summary>
+    public static bool IsSupported(TypeDeclaration type)
+        => type.Keyword.Kind is TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword;
 
     /// <summary>
     /// Declares the types among <paramref name="declarations"/>, and those nested in each class. Any other type, which is not supported,
@@ -98,7 +101,7 @@ internal sealed class TypeDeclarations
         Dictionary<string, TypeSymbol> types = new(StringComparer.Ordinal);
         foreach (var syntax in declarations)
         {
-            if (syntax is not TypeDeclaration { HasBrokenMember: false } declaration)
+            if (syntax is not TypeDeclaration { HasBrokenMember: false } declaration || !IsSupported(declaration))
             {
                 if (NameOf(syntax)?.Value is string failed)
                     types[failed] = TypeSymbol.Error;

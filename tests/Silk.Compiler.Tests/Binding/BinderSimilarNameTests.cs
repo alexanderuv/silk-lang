@@ -213,9 +213,11 @@ public sealed class BinderSimilarNameTests
         Assert.Empty(error.Notes);
     }
 
-    [Fact]
-    public void NameOfWhatHasAnError_IsNoted()
-        => Assert.Equal("Did you mean 'Eight'?", Assert.Single(ErrorsIn("class C { let Eight: Foo = 1 }\nfunc F(c: C) { Print(c.Eigth) }")[^1].Notes).Message);
+    [Theory]
+    [InlineData("class C { let Eight: Foo = 1 }\nfunc F(c: C) { Print(c.Eigth) }")]
+    [InlineData("class C { object Eight }\nfunc F(c: C.Eigth) { }")]
+    public void NameOfWhatHasAnError_IsNoted(string source)
+        => Assert.Equal("Did you mean 'Eight'?", Assert.Single(ErrorsIn(source)[^1].Notes).Message);
 
     /// <summary>
     /// The value has the name of a type that has the member, which the error says: the name is right.

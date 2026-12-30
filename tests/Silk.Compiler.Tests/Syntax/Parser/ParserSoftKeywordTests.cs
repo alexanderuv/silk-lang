@@ -90,7 +90,7 @@ public sealed class ParserSoftKeywordTests
             d => AssertDeclares(d, TokenKind.ClassKeyword),
             d => AssertDeclares(d, TokenKind.StructKeyword),
             d => AssertDeclares(d, TokenKind.InterfaceKeyword),
-            d => Assert.Equal(keyword, Assert.IsType<ObjectDeclaration>(d).Name.Value),
+            d => AssertDeclares(d, TokenKind.ObjectKeyword),
             d =>
             {
                 var type = Assert.IsType<EnumDeclaration>(d);

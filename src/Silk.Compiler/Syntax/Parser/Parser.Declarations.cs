@@ -168,8 +168,7 @@ internal sealed partial class Parser
         return Current.Kind switch
         {
             TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers, isMember),
-            TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword => ParseTypeDeclaration(modifiers),
-            TokenKind.ObjectKeyword => ParseObjectDeclaration(modifiers),
+            TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword or TokenKind.ObjectKeyword => ParseTypeDeclaration(modifiers),
             TokenKind.ExtensionKeyword => ParseExtensionDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers, isMember),

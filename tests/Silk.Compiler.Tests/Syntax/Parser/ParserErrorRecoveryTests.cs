@@ -658,7 +658,7 @@ public sealed class ParserErrorRecoveryTests
         var type = Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations));
         Assert.Collection(type.Members,
             member => Assert.IsType<ErrorNode>(member),
-            member => Assert.True(member is ObjectDeclaration or ExtensionDeclaration));
+            member => Assert.True(member is TypeDeclaration or ExtensionDeclaration));
     }
 
     [Fact]

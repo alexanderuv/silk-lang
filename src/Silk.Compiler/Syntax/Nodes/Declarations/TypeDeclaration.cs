@@ -6,7 +6,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
 /// <summary>
-/// A class, struct or interface, as its keyword says. The binder reports the parts that an interface can't have.
+/// A class, struct, interface or object, as its keyword says. The binder reports the parts that a kind can't have.
 /// </summary>
 internal sealed class TypeDeclaration(
     ImmutableArray<Modifier> modifiers,

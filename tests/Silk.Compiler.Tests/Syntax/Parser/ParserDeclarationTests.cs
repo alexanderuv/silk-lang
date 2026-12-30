@@ -492,123 +492,66 @@ public sealed class ParserDeclarationTests
 
     #endregion
 
-    #region T128: Class Declaration Tests
+    #region Type Declaration Tests
 
-    private static TypeDeclaration ParseClass(string source)
+    private static TypeDeclaration ParseType(string source)
     {
         var unit = Parse(source);
         Assert.Single(unit.Declarations);
         return Assert.IsType<TypeDeclaration>(unit.Declarations[0]);
     }
 
-    [Fact]
-    public void Parse_SimpleClass_Empty()
+    [Theory]
+    [InlineData("class")]
+    [InlineData("struct")]
+    [InlineData("interface")]
+    [InlineData("object")]
+    public void Parse_Type_WithEveryPart(string keyword)
     {
-        var cls = ParseClass("class Person { }");
+        var type = ParseType($"public local {keyword} S<T, U>(let a: T) : I, J(1) where T : K, U : L & M {{ func F() {{ }} }}");
 
-        Assert.Equal("Person", cls.Name.Value);
-        Assert.Empty(cls.Modifiers);
-        Assert.Null(cls.TypeParameters);
-        Assert.Null(cls.PrimaryConstructor);
-        Assert.Empty(cls.DelegationSpecifiers.Items);
-        Assert.Empty(cls.Constraints);
-        Assert.Empty(cls.Members);
-    }
-
-    [Fact]
-    public void Parse_Class_WithModifiers()
-    {
-        var cls = ParseClass("public abstract class Base { }");
-
-        Assert.Equal(2, cls.Modifiers.Length);
-        Assert.Equal(ModifierKind.Public, cls.Modifiers[0].Kind);
-        Assert.Equal(ModifierKind.Abstract, cls.Modifiers[1].Kind);
-    }
-
-    [Fact]
-    public void Parse_Class_WithTypeParameters()
-    {
-        var cls = ParseClass("class Container<T> { }");
-
-        Assert.NotNull(cls.TypeParameters);
-        Assert.Single(cls.TypeParameters.Parameters);
-        Assert.Equal("T", cls.TypeParameters.Parameters[0].Name.Value);
-    }
-
-    [Fact]
-    public void Parse_Class_NoBody()
-    {
-        var cls = ParseClass("class Marker");
-
-        Assert.Equal("Marker", cls.Name.Value);
-        Assert.Null(cls.OpenBrace);
-        Assert.Null(cls.CloseBrace);
-    }
-
-    #endregion
-
-    #region T129: Struct Declaration Tests
-
-    private static TypeDeclaration ParseStruct(string source)
-    {
-        var unit = Parse(source);
-        Assert.Single(unit.Declarations);
-        return Assert.IsType<TypeDeclaration>(unit.Declarations[0]);
-    }
-
-    [Fact]
-    public void Parse_SimpleStruct_Empty()
-    {
-        var str = ParseStruct("struct Point { }");
-
-        Assert.Equal("Point", str.Name.Value);
-        Assert.Empty(str.Modifiers);
-        Assert.Null(str.TypeParameters);
-        Assert.Null(str.PrimaryConstructor);
-        Assert.Empty(str.DelegationSpecifiers.Items);
-        Assert.Empty(str.Members);
-    }
-
-    [Fact]
-    public void Parse_Struct_WithModifiers()
-    {
-        var str = ParseStruct("public struct Vector { }");
-
-        Assert.Single(str.Modifiers);
-        Assert.Equal(ModifierKind.Public, str.Modifiers[0].Kind);
-    }
-
-    [Fact]
-    public void Parse_Struct_NoBody()
-    {
-        var str = ParseStruct("struct Empty");
-
-        Assert.Equal("Empty", str.Name.Value);
-        Assert.Null(str.OpenBrace);
-        Assert.Null(str.CloseBrace);
-    }
-
-    [Fact]
-    public void Parse_Struct_WithEveryPartOfItsHeader()
-    {
-        var str = ParseStruct("public local struct S<T, U>(let a: T) : I, J<T> where T : K, U : L & M { func F() { } }");
-
-        Assert.Equal([ModifierKind.Public, ModifierKind.Local], str.Modifiers.Select(static modifier => modifier.Kind));
-        Assert.Equal(["T", "U"], str.TypeParameters!.Parameters.Select(static parameter => parameter.Name.Value));
-        Assert.Equal("a", Assert.Single(str.PrimaryConstructor!.Parameters).Name.Value);
-        Assert.Equal(["I", "J"], str.DelegationSpecifiers.Select(static specifier =>
-            Assert.IsType<SimpleTypeSyntax>(Assert.IsType<InterfaceDelegation>(specifier).Type).Name.Value));
+        Assert.Equal([ModifierKind.Public, ModifierKind.Local], type.Modifiers.Select(static modifier => modifier.Kind));
+        Assert.Equal(keyword, type.Keyword.Value);
+        Assert.Equal("S", type.Name.Value);
+        Assert.NotNull(type.Colon);
+        Assert.Equal(["T", "U"], type.TypeParameters!.Parameters.Select(static parameter => parameter.Name.Value));
+        Assert.Equal("a", Assert.Single(type.PrimaryConstructor!.Parameters).Name.Value);
+        Assert.Collection(
+            type.DelegationSpecifiers,
+            static specifier => Assert.Equal("I", Assert.IsType<SimpleTypeSyntax>(Assert.IsType<InterfaceDelegation>(specifier).Type).Name.Value),
+            static specifier => Assert.Single(Assert.IsType<ConstructorDelegation>(specifier).Arguments));
         Assert.Equal(
             ["T : K", "U : L & M"],
-            Assert.Single(str.Constraints).Constraints.Select(static constraint =>
+            Assert.Single(type.Constraints).Constraints.Select(static constraint =>
                 $"{constraint.TypeParameter.Value} : {string.Join(" & ", constraint.TypeBounds.Select(static bound => Assert.IsType<SimpleTypeSyntax>(bound).Name.Value))}"));
-        Assert.Equal("F", Assert.IsType<FunctionDeclaration>(Assert.Single(str.Members)).Name.Value);
+        Assert.Equal("F", Assert.IsType<FunctionDeclaration>(Assert.Single(type.Members)).Name.Value);
+    }
+
+    [Theory]
+    [InlineData("class S", false)]
+    [InlineData("struct S { }", true)]
+    [InlineData("interface S", false)]
+    [InlineData("object S { }", true)]
+    public void Parse_Type_WithOnlyItsName(string source, bool hasBody)
+    {
+        var type = ParseType(source);
+
+        Assert.Equal("S", type.Name.Value);
+        Assert.Empty(type.Modifiers);
+        Assert.Null(type.TypeParameters);
+        Assert.Null(type.PrimaryConstructor);
+        Assert.Null(type.Colon);
+        Assert.Empty(type.DelegationSpecifiers.Items);
+        Assert.Empty(type.Constraints);
+        Assert.Empty(type.Members);
+        Assert.Equal(hasBody, type.OpenBrace is not null);
+        Assert.Equal(hasBody, type.CloseBrace is not null);
     }
 
     [Fact]
     public void Parse_Struct_WithEveryKindOfMember()
     {
-        var str = ParseStruct("""
+        var str = ParseType("""
             struct S {
                 public mutating func F(n: Int = 1): Int = n
                 func G<T>(x: T) { }
@@ -644,8 +587,8 @@ public sealed class ParserDeclarationTests
 
         Assert.Collection(
             type.Members,
-            static member => Assert.Equal("First", Assert.IsType<ObjectDeclaration>(member).Name.Value),
-            static member => Assert.Single(Assert.IsType<ObjectDeclaration>(member).Members),
+            static member => Assert.Equal("First", Assert.IsType<TypeDeclaration>(member).Name.Value),
+            static member => Assert.Single(Assert.IsType<TypeDeclaration>(member).Members),
             static member => Assert.IsType<PropertyDeclaration>(member),
             static member => Assert.Single(Assert.IsType<ExtensionDeclaration>(member).Members),
             static member => Assert.Single(Assert.IsType<ExtensionDeclaration>(member).Conformances));
@@ -658,7 +601,7 @@ public sealed class ParserDeclarationTests
     [Fact]
     public void Parse_Struct_PrimaryConstructor_Simple()
     {
-        var str = ParseStruct("struct Point(x: Int, y: Int)");
+        var str = ParseType("struct Point(x: Int, y: Int)");
 
         Assert.NotNull(str.PrimaryConstructor);
         Assert.Equal(2, str.PrimaryConstructor.Parameters.Count);
@@ -669,7 +612,7 @@ public sealed class ParserDeclarationTests
     [Fact]
     public void Parse_Struct_PrimaryConstructor_WithProperties()
     {
-        var str = ParseStruct("struct Point(let X: Int, let Y: Int)");
+        var str = ParseType("struct Point(let X: Int, let Y: Int)");
 
         Assert.NotNull(str.PrimaryConstructor);
         Assert.Equal(2, str.PrimaryConstructor.Parameters.Count);
@@ -688,7 +631,7 @@ public sealed class ParserDeclarationTests
     [Fact]
     public void Parse_Struct_PrimaryConstructor_VarProperty()
     {
-        var str = ParseStruct("struct MutablePoint(var x: Int, var y: Int)");
+        var str = ParseType("struct MutablePoint(var x: Int, var y: Int)");
 
         Assert.NotNull(str.PrimaryConstructor);
         var param = str.PrimaryConstructor.Parameters[0];
@@ -699,7 +642,7 @@ public sealed class ParserDeclarationTests
     [Fact]
     public void Parse_Struct_PrimaryConstructor_WithDefault()
     {
-        var str = ParseStruct("struct Config(let value: Int = 10)");
+        var str = ParseType("struct Config(let value: Int = 10)");
 
         Assert.NotNull(str.PrimaryConstructor);
         Assert.Single(str.PrimaryConstructor.Parameters);
@@ -712,7 +655,7 @@ public sealed class ParserDeclarationTests
     [Fact]
     public void Parse_Struct_PrimaryConstructor_WithoutParameters()
     {
-        var str = ParseStruct("struct Empty()");
+        var str = ParseType("struct Empty()");
 
         Assert.NotNull(str.PrimaryConstructor);
         Assert.Empty(str.PrimaryConstructor.Parameters);
@@ -723,7 +666,7 @@ public sealed class ParserDeclarationTests
     {
         const string source = "class C(private vararg let items: Int, vararg b: Int)";
 
-        var parameters = ParseClass(source).PrimaryConstructor!.Parameters;
+        var parameters = ParseType(source).PrimaryConstructor!.Parameters;
 
         Assert.Equal(ModifierKind.Private, Assert.Single(parameters[0].Modifiers).Kind);
         Assert.Equal(ModifierKind.Vararg, parameters[0].VarargModifier?.Kind);
@@ -736,7 +679,7 @@ public sealed class ParserDeclarationTests
     [Fact]
     public void Parse_Class_PrimaryConstructor()
     {
-        var cls = ParseClass("class Person(let name: String, var age: Int)");
+        var cls = ParseType("class Person(let name: String, var age: Int)");
 
         Assert.NotNull(cls.PrimaryConstructor);
         Assert.Equal(2, cls.PrimaryConstructor.Parameters.Count);
@@ -747,131 +690,15 @@ public sealed class ParserDeclarationTests
     #region T131: Inheritance/Delegation Tests
 
     [Fact]
-    public void Parse_Class_ExtendsBase()
-    {
-        var cls = ParseClass("class Dog: Animal { }");
-
-        Assert.NotNull(cls.Colon);
-        Assert.Single(cls.DelegationSpecifiers);
-        var spec = Assert.IsType<InterfaceDelegation>(cls.DelegationSpecifiers[0]);
-        var baseType = Assert.IsType<SimpleTypeSyntax>(spec.Type);
-        Assert.Equal("Animal", baseType.Name.Value);
-    }
-
-    [Fact]
-    public void Parse_Class_ExtendsWithConstructorArgs()
-    {
-        var cls = ParseClass("class Dog(let name: String): Animal(name) { }");
-
-        Assert.NotNull(cls.PrimaryConstructor);
-        Assert.Single(cls.DelegationSpecifiers);
-        var spec = Assert.IsType<ConstructorDelegation>(cls.DelegationSpecifiers[0]);
-        Assert.Single(spec.Arguments);
-    }
-
-    [Fact]
-    public void Parse_Class_MultipleInterfaces()
-    {
-        var cls = ParseClass("class MyClass: InterfaceA, InterfaceB { }");
-
-        Assert.Equal(2, cls.DelegationSpecifiers.Count);
-    }
-
-    [Fact]
     public void Parse_Class_DelegationBy()
     {
-        var cls = ParseClass("class Wrapper(let inner: Printable): Printable by inner { }");
+        var cls = ParseType("class Wrapper(let inner: Printable): Printable by inner { }");
 
         Assert.NotNull(cls.PrimaryConstructor);
         Assert.Single(cls.DelegationSpecifiers);
         var spec = Assert.IsType<InterfaceDelegation>(cls.DelegationSpecifiers[0]);
         Assert.NotNull(spec.ByKeyword);
         Assert.NotNull(spec.DelegateTarget);
-    }
-
-    #endregion
-
-    #region T132: Interface Declaration Tests
-
-    private static TypeDeclaration ParseInterface(string source)
-    {
-        var unit = Parse(source);
-        Assert.Single(unit.Declarations);
-        return Assert.IsType<TypeDeclaration>(unit.Declarations[0]);
-    }
-
-    [Fact]
-    public void Parse_Interface_Empty()
-    {
-        var iface = ParseInterface("interface Printable { }");
-
-        Assert.Equal("Printable", iface.Name.Value);
-        Assert.Empty(iface.Modifiers);
-        Assert.Null(iface.TypeParameters);
-        Assert.Empty(iface.DelegationSpecifiers.Items);
-        Assert.Empty(iface.Members);
-    }
-
-    [Fact]
-    public void Parse_Interface_WithTypeParameter()
-    {
-        var iface = ParseInterface("interface Container<T> { }");
-
-        Assert.NotNull(iface.TypeParameters);
-        Assert.Single(iface.TypeParameters.Parameters);
-        Assert.Equal("T", iface.TypeParameters.Parameters[0].Name.Value);
-    }
-
-    [Fact]
-    public void Parse_Interface_ExtendsInterfaces()
-    {
-        var iface = ParseInterface("interface AdvancedPrintable: Printable, Serializable { }");
-
-        Assert.Equal(2, iface.DelegationSpecifiers.Count);
-        Assert.All(iface.DelegationSpecifiers, static specifier => Assert.IsType<InterfaceDelegation>(specifier));
-    }
-
-    /// <summary>
-    /// A primary constructor and constructor arguments parse, so that the binder can say that an interface has none.
-    /// </summary>
-    [Fact]
-    public void Parse_Interface_WithConstructorParts()
-    {
-        var iface = ParseInterface("interface Named(let Name: String): Printable() { func F() }");
-
-        Assert.NotNull(iface.PrimaryConstructor);
-        Assert.IsType<ConstructorDelegation>(Assert.Single(iface.DelegationSpecifiers));
-        Assert.Single(iface.Members);
-    }
-
-    #endregion
-
-    #region T133: Object Declaration Tests
-
-    private static ObjectDeclaration ParseObject(string source)
-    {
-        var unit = Parse(source);
-        Assert.Single(unit.Declarations);
-        return Assert.IsType<ObjectDeclaration>(unit.Declarations[0]);
-    }
-
-    [Fact]
-    public void Parse_Object_Simple()
-    {
-        var obj = ParseObject("object Singleton { }");
-
-        Assert.Equal("Singleton", obj.Name.Value);
-        Assert.Empty(obj.Modifiers);
-        Assert.Empty(obj.DelegationSpecifiers.Items);
-        Assert.Empty(obj.Members);
-    }
-
-    [Fact]
-    public void Parse_Object_WithInterface()
-    {
-        var obj = ParseObject("object Logger: Printable { }");
-
-        Assert.Single(obj.DelegationSpecifiers);
     }
 
     #endregion
@@ -949,7 +776,7 @@ public sealed class ParserDeclarationTests
     [Fact]
     public void Parse_Class_WithProperty()
     {
-        var cls = ParseClass("class Container { let value: Int = 0 }");
+        var cls = ParseType("class Container { let value: Int = 0 }");
 
         Assert.Single(cls.Members);
         var prop = Assert.IsType<PropertyDeclaration>(cls.Members[0]);
@@ -960,7 +787,7 @@ public sealed class ParserDeclarationTests
     [Fact]
     public void Parse_Class_VarProperty()
     {
-        var cls = ParseClass("class Container { var mutable: String }");
+        var cls = ParseType("class Container { var mutable: String }");
 
         Assert.Single(cls.Members);
         var prop = Assert.IsType<PropertyDeclaration>(cls.Members[0]);
@@ -984,7 +811,7 @@ public sealed class ParserDeclarationTests
     [Fact]
     public void Parse_Class_LocalStructMember_KeepsLocalModifier()
     {
-        var cls = ParseClass("class Outer { local struct Inner(let x: Int) }");
+        var cls = ParseType("class Outer { local struct Inner(let x: Int) }");
 
         var inner = Assert.IsType<TypeDeclaration>(Assert.Single(cls.Members));
         Assert.Equal(ModifierKind.Local, Assert.Single(inner.Modifiers).Kind);

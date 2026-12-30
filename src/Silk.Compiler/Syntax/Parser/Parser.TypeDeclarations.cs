@@ -12,7 +12,8 @@ namespace Silk.Compiler.Syntax;
 internal sealed partial class Parser
 {
     /// <summary>
-    /// Parses a class, struct or interface. A constructor is parsed for an interface too, and the binder reports it.
+    /// Parses a class, struct, interface or object. A constructor is parsed for each of them, and the binder reports the
+    /// type or the constructor where there can be none.
     /// </summary>
     private TypeDeclaration ParseTypeDeclaration(ImmutableArray<Modifier> modifiers)
     {
@@ -47,35 +48,6 @@ internal sealed partial class Parser
         return new TypeDeclaration(
             modifiers, keyword, name, typeParameters, primaryConstructor,
             colon, delegationSpecifiers, constraints, openBrace, members, semicolons, closeBrace);
-    }
-
-    private ObjectDeclaration ParseObjectDeclaration(ImmutableArray<Modifier> modifiers)
-    {
-        var objectKeyword = Advance();
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "object");
-
-        Token? colon = null;
-        var delegationSpecifiers = SeparatedList<DelegationSpecifier>.Empty;
-        if (Check(TokenKind.Colon))
-        {
-            colon = Advance();
-            delegationSpecifiers = ParseDelegationSpecifiers(TokenKind.ObjectKeyword);
-        }
-
-        Token? openBrace = null;
-        ImmutableArray<SyntaxNode> members = [];
-        ImmutableArray<Token> semicolons = [];
-        Token? closeBrace = null;
-        if (Check(TokenKind.OpenBrace))
-        {
-            openBrace = Advance();
-            (members, semicolons) = ParseTypeMembers(objectKeyword.Kind);
-            closeBrace = ExpectCloseBrace();
-        }
-
-        return new ObjectDeclaration(
-            modifiers, objectKeyword, name, colon, delegationSpecifiers,
-            openBrace, members, semicolons, closeBrace);
     }
 
     private ExtensionDeclaration ParseExtensionDeclaration(ImmutableArray<Modifier> modifiers)
