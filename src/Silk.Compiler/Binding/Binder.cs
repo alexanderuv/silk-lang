@@ -1420,8 +1420,8 @@ internal sealed partial class Binder : IMemberCheckContext
     /// <returns>The function and its arguments, or <see langword="null"/> after reporting why there are none.</returns>
     private ChosenCall? BindArguments(ArgumentList list, Candidates candidates, BindingContext context)
     {
-        if (candidates.Levels.Any(level => level.Any(HasErrorInDeclaration))
-            || candidates is { CalledOn: { } calledOn, Levels: [[var first, ..], ..] } && _inherited.HasUnfittingMember(calledOn, first.Name))
+        if (candidates.Functions.Any(HasErrorInDeclaration)
+            || candidates is { CalledOn: { } calledOn, Levels: [[var first, ..], ..] } && _inherited.HasUnfittingMember(calledOn, first.Function.Name))
         {
             BindArgumentsOfFailed(list.Arguments, context);
             return null;
@@ -1435,7 +1435,7 @@ internal sealed partial class Binder : IMemberCheckContext
             return null;
         }
 
-        var (function, mapping, namedBy, defaults) = fit;
+        var (candidate, function, mapping, namedBy, defaults) = fit;
 
         // The call's type is the callee's return type, so a callee that depends on its
         // caller's inferred return type is a cycle even when the call fails below.
@@ -1486,7 +1486,7 @@ internal sealed partial class Binder : IMemberCheckContext
 
         // Whether the function implements the method with the default values can depend on a type that is not known yet.
         // The binding that keeps a trial's result chooses again, so a trial assumes nothing.
-        if (defaults is not null && !_body.IsTrial && _inference.Current is not null && candidates.CalledOn is { } type && candidates.FindInheritedDefaults(function) == defaults)
+        if (defaults is not null && !_body.IsTrial && _inference.Current is not null && candidates.CalledOn is { } type && candidate.InheritedDefaults == defaults)
             _assumedDefaults.AddRange(function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0).Select(omitted => (list.Close.Span, function, omitted, defaults, type)));
 
         return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet

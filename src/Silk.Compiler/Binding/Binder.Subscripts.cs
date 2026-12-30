@@ -151,7 +151,7 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<(BoundExpression Value, FunctionSymbol Indexer)> IndexersOnEachType(BoundExpression value, Scope scope)
         => value.Type is NullableTypeSymbol || value.Type == TypeSymbol.Error ? []
-            : AsEachType(value).SelectMany(typed => IndexersOf(typed, scope).Candidates.Levels.SelectMany(static level => level).Select(indexer => (typed, indexer)));
+            : AsEachType(value).SelectMany(typed => IndexersOf(typed, scope).Candidates.Functions.Select(indexer => (typed, indexer)));
 
     /// <summary>
     /// Finds what the arguments of <paramref name="syntax"/> refer to in <paramref name="receiver"/>, whose type is not

@@ -1419,6 +1419,19 @@ public sealed class BinderInterfaceTests
             "SILK2009 7:23: Cannot convert type 'Int' to 'Bool'",
             "SILK2009 8:23: Cannot convert type 'Int' to 'Bool'");
 
+    /// <summary>To compare the declarations of a method takes their types, and one may be being inferred from the body with the call.</summary>
+    [Fact]
+    public void CallThatNeverChooses_InfersNoTypeOfACandidate()
+        => AssertErrors(
+            """
+            interface A { func F(x: Int = 1) = H(x, null) }
+            interface B { func F(x: Int = 2): Int }
+            interface J : A, B
+            func H(x: Int, j: J?) = if (j != null) { j.F(x) { 1 } } else { 1 }
+            """ + Main,
+            "SILK2015 4:49: A trailing lambda is not yet supported by the compiler",
+            "SILK2267 3:18: 'J' inherits 'F' from both 'A' and 'B'; override it to choose one\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
+
     private const string Conflict =
         "SILK2225 3:21: 'C' cannot inherit both 'A.F' and 'I.F' because no return type fits both\n2:26: 'A.F' is declared here\n1:20: 'I.F' is declared here";
 
