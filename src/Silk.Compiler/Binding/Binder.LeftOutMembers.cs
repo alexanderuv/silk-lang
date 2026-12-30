@@ -367,7 +367,7 @@ internal sealed partial class Binder
         }
 
         var method = MethodSymbol.CreateLeftOut(type, (FunctionSymbol)main);
-        _checks.Implement(method, type, alike, compared: null);
+        _checks.Implement(method, type, alike, ofBase: null);
         return method;
     }
 

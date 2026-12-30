@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
@@ -98,45 +97,10 @@ internal sealed partial class MemberChecks
         ImmutableArray<InterfaceSymbol> interfaces = [.. types.InOrder.OfType<InterfaceSymbol>()];
         var order = StronglyConnectedComponents<InterfaceSymbol>.Find(interfaces, static type => type.Interfaces.OfType<InterfaceSymbol>());
         foreach (var type in interfaces.OrderBy(type => order[type]))
-            CheckInterfaceMembers(type);
-    }
-
-    /// <summary>
-    /// Checks the members of <paramref name="type"/> against those that it inherits from the interfaces that it extends, or
-    /// reports what is wrong: one that needs <c>override</c> or does not fit what it overrides, one that overrides nothing,
-    /// or one that has the name of a member of another kind.
-    /// </summary>
-    private void CheckInterfaceMembers(InterfaceSymbol type)
-    {
-        BindExplicitMembers(type);
-
-        // Another overload is still checked, so the names fail only at the end.
-        MemberSymbol[] failed = [.. type.Methods.Concat<MemberSymbol>(type.Properties).Where(member => !CheckAgainstInherited(type, member, () => CheckInterfaceMember(member, type)))];
-        foreach (var member in failed)
-            unknown.Add(type, member.Name);
-    }
-
-    /// <returns>Whether nothing is reported. An inferred type is checked when it is inferred.</returns>
-    private bool CheckInterfaceMember(MemberSymbol member, InterfaceSymbol type)
-    {
-        var span = member.DeclaredAt!.Value;
-        var isOverride = member.IsMarkedOverride;
-        var overridden = FindMembersToImplement(member, type);
-        if (!overridden.IsEmpty)
         {
-            // An override of a member that another one hides would hide that one in turn.
-            var hidesOther = overridden.Any(hidden => inheritedMembers.IsHiddenInDotNet(type, hidden)) && ReportHidingMember(type, member, span);
-            return !hidesOther && BindOverrideInInterface(member, overridden, type);
+            BindExplicitMembers(type);
+            BindOverridesIn(type, [.. type.Properties, .. type.Methods]);
         }
-
-        if (!isOverride)
-            return !ReportHidingMember(type, member, span);
-
-        if (member is MethodSymbol method)
-            ReportOverrideOfNothing(method, span);
-        else
-            ReportNothingToOverride(member, type, span);
-        return false;
     }
 
     /// <summary>
@@ -517,32 +481,12 @@ internal sealed partial class MemberChecks
         => !member.IsTypeKnown || !inherited.IsTypeKnown || (comparison.MisfitsOf(member, inherited) & (Misfits.Type | Misfits.SetterType)) == Misfits.None;
 
     /// <summary>
-    /// Checks that <paramref name="member"/>, a method or property of the class or struct <paramref name="type"/> that
-    /// overrides none of a base class, fits every interface member that it implements, or reports why not.
+    /// Checks that <paramref name="member"/>, if its type is written, fits the interface members that it implements, or reports the
+    /// first that it does not fit. An inferred type is checked when it is inferred, and that of an override of a member with an
+    /// inferred type after that (see <see cref="TryCheckOverridesUpTo"/>).
     /// </summary>
-    /// <returns>Whether nothing is reported. An inferred type is checked when it is inferred.</returns>
-    private bool CheckImplementation(MemberSymbol member, IReadOnlyList<Modifier> modifiers, DeclaredTypeSymbol type)
+    private bool CheckTypeAgainstImplemented(MemberSymbol member)
     {
-        var implemented = member.Implemented;
-        var hasRightVisibility = CheckOverrideVisibility(modifiers, implemented.First(), Visibility.Public, type);
-        return CheckTypeAgainst(implemented, member) && hasRightVisibility;
-    }
-
-    /// <summary>
-    /// Checks that <paramref name="member"/> has the setter and, if it is written, the type that each of
-    /// <paramref name="implemented"/> needs, or reports the first that it does not fit. An inferred type is checked when it is
-    /// inferred, and that of an override of a member with an inferred type after that (see <see cref="TryCheckOverridesUpTo"/>).
-    /// </summary>
-    private bool CheckTypeAgainst(IEnumerable<MemberSymbol> implemented, MemberSymbol member)
-    {
-        if (member is PropertySymbol { HasSetter: false, DeclaringType: { } type } property
-            && property.Overridden is not { HasSetter: true }
-            && implemented.OfType<ValueMemberSymbol>().FirstOrDefault(other => other.HasSetter && !IsCheckedInBaseClass(property, other)) is { } withSetter)
-        {
-            ReportMissingSetter(property, withSetter, type);
-            return false;
-        }
-
         if (member.Implemented.Any(IsCheckedOnceInferred))
             _overridesOfInferred.TryAdd(member, null);
         if (member.IsTypeKnown)

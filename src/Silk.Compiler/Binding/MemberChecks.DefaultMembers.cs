@@ -16,50 +16,23 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class MemberChecks
 {
     /// <summary>
-    /// Checks <paramref name="member"/>, one of the interface <paramref name="type"/>, against those of the interfaces that
-    /// it extends which it overrides, and links it to them, or reports why it does not fit.
+    /// Links <paramref name="member"/> of <paramref name="type"/> to <paramref name="implemented"/>, the interface members that it
+    /// implements or overrides. A method has their default values (see <see cref="DefaultsOf"/>).
     /// </summary>
     /// <param name="member">The method or property.</param>
-    /// <param name="overridden">What it overrides.</param>
-    /// <param name="type">Its interface.</param>
-    /// <returns>Whether nothing is reported.</returns>
-    private bool BindOverrideInInterface(MemberSymbol member, ImmutableArray<MemberSymbol> overridden, InterfaceSymbol type)
-    {
-        // One without 'override', which is an error, is linked too, so that nothing more is reported about the two.
-        var span = member.DeclaredAt!.Value;
-        if (ReportUndeclarableDefault(member, overridden, span, type))
-            return false;
-        if (member is PropertySymbol overriding)
-            overriding.Implement([.. overridden.Cast<ValueMemberSymbol>()]);
-        else
-            Implement((MethodSymbol)member, type, overridden, compared: null);
-
-        if (!member.IsMarkedOverride)
-        {
-            ReportMissingOverride(member, overridden[0], type);
-            return false;
-        }
-
-        var hasDefaults = member is MethodSymbol method && ReportDefaultValues(method.GetDeclaration(), overridden[0], type);
-        if (member is MethodSymbol withDefaults)
-            CheckDefaultValues(withDefaults);
-        var hasRightVisibility = CheckOverrideVisibility(member.Modifiers, overridden[0], Visibility.Public, type);
-        return CheckTypeAgainst(overridden, member) && hasRightVisibility && !hasDefaults;
-    }
-
-    /// <summary>
-    /// Makes <paramref name="method"/>, one of <paramref name="type"/>, an implementation or override of
-    /// <paramref name="implemented"/>, methods of interfaces, and gives it their default values (see
-    /// <see cref="DefaultsOf"/>).
-    /// </summary>
-    /// <param name="method">The method.</param>
     /// <param name="type">Its type.</param>
     /// <param name="implemented">What it implements.</param>
-    /// <param name="compared">The method of the base class that it overrides, or <see langword="null"/>.</param>
-    public void Implement(MethodSymbol method, DeclaredTypeSymbol type, IEnumerable<MemberSymbol> implemented, FunctionSymbol? compared)
+    /// <param name="ofBase">The member of the base class that it overrides, or <see langword="null"/>.</param>
+    public void Implement(MemberSymbol member, DeclaredTypeSymbol type, IEnumerable<MemberSymbol> implemented, MemberSymbol? ofBase)
     {
+        if (member is PropertySymbol property)
+        {
+            property.Implement([.. implemented.Cast<ValueMemberSymbol>()]);
+            return;
+        }
+
         ImmutableArray<FunctionSymbol> methods = [.. implemented.Cast<FunctionSymbol>()];
-        method.Implement(methods, [.. DefaultsOf(type, methods, compared).Distinct()]);
+        ((MethodSymbol)member).Implement(methods, [.. DefaultsOf(type, methods, (FunctionSymbol?)ofBase).Distinct()]);
     }
 
     /// <summary>

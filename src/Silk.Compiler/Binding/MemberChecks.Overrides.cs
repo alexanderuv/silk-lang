@@ -4,7 +4,6 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
-using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.InheritedMembers;
@@ -16,9 +15,8 @@ using static Silk.Compiler.Symbols.MemberQuestions;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The methods that those of a class or struct override, the types of the overriding methods and properties, and the abstract
-/// members that a class or struct leaves out. The other rules for properties are in
-/// <c>MemberChecks.PropertyOverrides.cs</c>.
+/// What the methods and properties of a type override and implement, and the abstract members that a class or struct leaves out.
+/// What only a property has, such as a setter, is in <c>MemberChecks.PropertyOverrides.cs</c>.
 /// </summary>
 internal sealed partial class MemberChecks
 {
@@ -87,27 +85,22 @@ internal sealed partial class MemberChecks
             {
                 BindExplicitMembers(current);
                 CheckInheritedInterfaceMembers(current);
-
-                // Another overload is still checked, so the names fail only at the end.
-                HashSet<string> failed = [];
-                foreach (var property in current.Properties)
-                    Check(property, () => BindPropertyOverride(property, current));
-                foreach (var method in _methodsToAdd.GetValueOrDefault(current, []))
-                    Check(method, () => current is ClassSymbol @class ? BindOverride(method, @class) : BindOverrideInStruct(method, current));
-
-                CheckHidingMembers(current, failed);
-                foreach (var name in failed)
-                    unknown.Add(current, name);
+                BindOverridesIn(current, [.. current.Properties, .. _methodsToAdd.GetValueOrDefault(current, [])]);
                 CheckHashCode(current);
                 types.DeclareMethodsOfAny(current);
-
-                void Check(MemberSymbol member, Func<bool> check)
-                {
-                    if (!CheckAgainstInherited(current, member, check))
-                        failed.Add(member.Name);
-                }
             }
         }
+    }
+
+    /// <summary>Binds <paramref name="members"/>, those that <paramref name="type"/> declares, to what they override and implement.</summary>
+    private void BindOverridesIn(DeclaredTypeSymbol type, ImmutableArray<MemberSymbol> members)
+    {
+        // Another overload is still checked, so the names fail only at the end.
+        HashSet<MemberSymbol> failed = [.. members.Where(member => !CheckAgainstInherited(type, member, () => BindOverride(member, type)))];
+        var added = members.Where(member => !member.IsMarkedOverride && !failed.Contains(member));
+        string[] names = [.. failed.Select(static member => member.Name), .. CheckHidingMembers(type, added)];
+        foreach (var name in names)
+            unknown.Add(type, name);
     }
 
     /// <summary>
@@ -144,132 +137,193 @@ internal sealed partial class MemberChecks
     }
 
     /// <summary>
-    /// Finds what <paramref name="method"/> overrides, and adds it to <paramref name="type"/>, its class.
+    /// Finds what <paramref name="member"/> of <paramref name="type"/> overrides and implements, and checks that it may and fits.
     /// </summary>
-    /// <returns>Whether nothing is reported about that. An inferred type is checked when it is inferred.</returns>
-    private bool BindOverride(MethodSymbol method, ClassSymbol type)
-    {
-        var overridden = inheritedMembers.InheritedMethodsOf(type, method.Name).FirstOrDefault(other => MemberSignatures.AreSame(other, method, LookupLevels.Of(type)));
-
-        // One that inherits another visibility from its base class implements nothing.
-        ImmutableArray<MemberSymbol> toImplement = overridden is null or { Visibility: Visibility.Public } ? FindMembersToImplement(method, type, overridden) : [];
-        Implement(method, type, toImplement.Where(static other => other.DeclarationObstacle is null), overridden);
-        var isValid = !ReportUndeclarableDefault(method, inheritedMembers.InterfaceMembersLike(method, type).Concat(toImplement), method.GetDeclaration().Name.Span, type)
-            && CheckOverride(method, type, overridden);
-        CheckDefaultValues(method);
-        if (method.IsMarkedOverride)
-            CheckShownTypes(Diagnostics, unknown, method, method.GetDeclaration());
-
-        // Whether a call means this method or the one that every class has is not known.
-        if (!core.HidesMethodOfAny(method) && !core.HasSignatureOfAny(method) || isValid && !unknown.IsUnchecked(type, method.Name))
-            type.AddMethod(method, replaced: null);
-        return isValid;
-    }
-
-    /// <summary>
-    /// Finds what <paramref name="method"/> implements or replaces, and adds it to <paramref name="type"/>, its struct.
-    /// </summary>
-    /// <returns><inheritdoc cref="BindOverride" path="/returns"/></returns>
-    private bool BindOverrideInStruct(MethodSymbol method, DeclaredTypeSymbol type)
-    {
-        var toImplement = FindMembersToImplement(method, type);
-        Implement(method, type, toImplement.Where(static other => other.DeclarationObstacle is null), compared: null);
-        var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && MemberSignatures.HaveSameParameters(common, method));
-        var isValid = !ReportUndeclarableDefault(method, inheritedMembers.InterfaceMembersLike(method, type).Concat(toImplement), method.GetDeclaration().Name.Span, type)
-            && CheckOverrideInStruct(method, method.GetDeclaration(), replaced);
-        CheckDefaultValues(method);
-
-        // Whether a call means this method or the one that every type of the kind has is not known.
-        if (!core.HidesMethodOfAny(method) && replaced is null || isValid && !unknown.IsUnchecked(type, method.Name))
-            type.AddMethod(method, replaced);
-        return isValid;
-    }
-
-    /// <summary>
-    /// Checks that <paramref name="method"/>, one of the class <paramref name="type"/>, is marked <c>override</c>
-    /// exactly when a base class or an interface has a method that it overrides or implements, and that it can and fits, or
-    /// reports why not.
-    /// </summary>
-    /// <param name="method">The method, which has what it implements already.</param>
-    /// <param name="type">Its class.</param>
-    /// <param name="overridden">The closest method of a base class with its name and parameters, if there is one.</param>
-    /// <returns>Whether nothing is reported. An inferred return type is checked when it is inferred.</returns>
-    private bool CheckOverride(MethodSymbol method, ClassSymbol type, FunctionSymbol? overridden)
-    {
-        var declaration = method.GetDeclaration();
-        var span = declaration.Name.Span;
-        if (!method.IsMarkedOverride)
-        {
-            if (core.HidesMethodOfAny(method))
-            {
-                Diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, method.Name, "method", TypeSymbol.Any.Name);
-                return false;
-            }
-
-            if (overridden is null && method.Implemented is [var implemented, ..])
-            {
-                ReportMissingOverride(method, implemented, type);
-                return false;
-            }
-
-            if (overridden is null || overridden.ReasonNotToOverride is not null)
-                return !ReportHidingMember(type, method, span);
-
-            ReportMissingOverride(method, overridden, type);
-            method.Override(overridden);
-            return false;
-        }
-
-        if (overridden is null)
-        {
-            if (method.Implemented.Count > 0)
-                return CheckImplementation(method, declaration, type);
-
-            ReportOverrideOfNothing(method, span);
-            return false;
-        }
-
-        if (overridden.ReasonNotToOverride is { } reason)
-        {
-            ImmutableArray<DiagnosticNote> notes = [.. NotesAt(overridden, type), .. NotesOnMemberLikeOfAny(method, overridden, span)];
-            Diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, notes, OwnerNameOf(overridden, type), method.Name, reason);
-            return false;
-        }
-
-        // The defaults are those of the overridden method, whatever the static type of the receiver is.
-        var hasDefaults = ReportDefaultValues(declaration, overridden, type);
-
-        method.Override(overridden);
-        var hasRightVisibility = CheckOverrideVisibility(declaration.Modifiers, overridden, overridden.Visibility, type);
-        return CheckOverrideTypeOnceKnown(method, overridden)
-            && CheckTypeAgainst(method.Implemented, method)
-            && hasRightVisibility
-            && !hasDefaults;
-    }
-
-    /// <summary>
-    /// Checks <paramref name="method"/>, an <c>override</c> of the class or struct <paramref name="type"/> that only
-    /// implements interface methods, or reports what is wrong with it.
-    /// </summary>
-    /// <param name="method">The method.</param>
-    /// <param name="declaration">Its declaration.</param>
-    /// <param name="type">Its type.</param>
     /// <returns>Whether nothing is reported. An inferred type is checked when it is inferred.</returns>
-    private bool CheckImplementation(MethodSymbol method, FunctionDeclaration declaration, DeclaredTypeSymbol type)
+    private bool BindOverride(MemberSymbol member, DeclaredTypeSymbol type)
     {
-        var hidesMember = ReportHidingMember(type, method, declaration.Name.Span);
-        return CheckImplementation(method, declaration.Modifiers, type) & !ReportDefaultValues(declaration, method.Implemented[0], type) && !hidesMember;
+        var ofBase = FindInBaseClass(member, type);
+
+        // One that inherits another visibility from its base class implements nothing, and one that inherits another only for its
+        // setter implements none that has a setter.
+        var canImplement = ofBase is not { Visibility: not Visibility.Public };
+        ImmutableArray<MemberSymbol> toImplement = canImplement
+            ? FindMembersToImplement(member, type, ofBase, canBeAssigned: ofBase is not ValueMemberSymbol { HasSetter: true, SetterVisibility: not Visibility.Public })
+            : [];
+        Implement(member, type, toImplement.Where(static other => other.DeclarationObstacle is null), ofBase);
+        var isUndeclarable = canImplement && ReportUndeclarableDefault(member, inheritedMembers.InterfaceMembersLike(member, type).Concat(toImplement), member.DeclaredAt!.Value, type);
+        var isValid = !isUndeclarable && CheckOverride(member, type, ofBase);
+        if (member.IsMarkedOverride)
+            isValid &= CheckInheritedVisibility(member);
+
+        if (member is MethodSymbol method)
+        {
+            CheckDefaultValues(method);
+            // Whether a call means this method or the one that every type of the kind has is not known. Those of interfaces are there already.
+            var isLikeCommon = core.HidesMethodOfAny(method) || core.HasSignatureOfAny(method) || type is StructSymbol && ofBase is not null;
+            if (type is not InterfaceSymbol && (!isLikeCommon || isValid && !unknown.IsUnchecked(type, method.Name)))
+                type.AddMethod(method, replaced: type is StructSymbol ? (FunctionSymbol?)ofBase : null);
+        }
+
+        return isValid;
     }
 
     /// <summary>
-    /// Reports the default values that <paramref name="declaration"/>, an override in <paramref name="type"/>, declares
+    /// Finds the closest member of a base class that <paramref name="member"/> of <paramref name="type"/> would override. In a struct,
+    /// that is one of the methods that every struct has.
+    /// </summary>
+    private MemberSymbol? FindInBaseClass(MemberSymbol member, DeclaredTypeSymbol type)
+    {
+        if (type is InterfaceSymbol)
+            return null;
+        if (member is not MethodSymbol method)
+            return membersOfTypes.InheritedPropertiesOf(type, member.Name).FirstOrDefault();
+
+        var inherited = inheritedMembers.InheritedMethodsOf(type, method.Name);
+        return (type is StructSymbol ? type.CommonMethods.Where(common => common.Name == method.Name).Concat(inherited) : inherited)
+            .FirstOrDefault(other => MemberSignatures.AreSame(other, method, LookupLevels.Of(type)));
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="member"/> is marked <c>override</c> exactly when it overrides or implements something, and that
+    /// it may and fits. One without <c>override</c> that only hides another is reported later (see <see cref="CheckHidingMembers"/>).
+    /// </summary>
+    /// <param name="member">The member, which has what it implements already.</param>
+    /// <param name="type">Its type.</param>
+    /// <param name="ofBase">What <see cref="FindInBaseClass"/> finds for it.</param>
+    /// <returns><inheritdoc cref="BindOverride" path="/returns"/></returns>
+    private bool CheckOverride(MemberSymbol member, DeclaredTypeSymbol type, MemberSymbol? ofBase)
+    {
+        var span = member.DeclaredAt!.Value;
+        if (member is MethodSymbol method && IsLikeGenerated(method, ofBase))
+        {
+            Diagnostics.Report(DiagnosticDescriptors.Binder.CommonMemberDeclared, span, SignatureInItsType(method));
+            return false;
+        }
+
+        var isMarked = member.IsMarkedOverride;
+        if (!isMarked && member is MethodSymbol hiding && core.HidesMethodOfAny(hiding))
+        {
+            Diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, member.Name, "method", TypeSymbol.Any.Name);
+            return false;
+        }
+
+        if (ofBase?.ReasonNotToOverride is { } reason)
+        {
+            if (isMarked)
+                ReportCannotOverride(member, ofBase, reason, type);
+            return !isMarked;
+        }
+
+        if ((ofBase ?? member.Implemented.FirstOrDefault()) is not { } overridden)
+        {
+            if (isMarked)
+                ReportOverrideOfNothing(member, type, span);
+            return !isMarked;
+        }
+
+        // An override in an interface is no new member of it, unless another one hides what it overrides.
+        if (ofBase is null
+            && (type is not InterfaceSymbol || member.Implemented.Any(hidden => inheritedMembers.IsHiddenInDotNet(type, hidden)))
+            && ReportHidingMember(type, member, span))
+        {
+            return false;
+        }
+
+        // One without 'override', which is an error, is linked too, so that nothing more is reported about the two.
+        Override(member, ofBase);
+        if (!isMarked)
+        {
+            ReportMissingOverride(member, overridden, type);
+            return false;
+        }
+
+        var isValid = !ReportDefaultValues(member, overridden, type)
+            & CheckOverrideVisibility(member.Modifiers, overridden, ofBase?.Visibility ?? Visibility.Public, type)
+            & CheckNotMutating(member, ofBase)
+            & CheckHasSetter(member, ofBase, type);
+        return (ofBase is null || CheckOverrideTypeOnceKnown(member, ofBase)) && CheckTypeAgainstImplemented(member) && isValid;
+    }
+
+    /// <summary>
+    /// Links <paramref name="member"/> to <paramref name="ofBase"/>, what it overrides in a base class. A method of a struct
+    /// overrides none: it takes the place of the generated one.
+    /// </summary>
+    private static void Override(MemberSymbol member, MemberSymbol? ofBase)
+    {
+        if (ofBase is null || member.ContainingType is StructSymbol)
+            return;
+        if (member is PropertySymbol property)
+            property.Override((ValueMemberSymbol)ofBase);
+        else
+            ((MethodSymbol)member).Override((FunctionSymbol)ofBase);
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="member"/>, an <c>override</c>, is not more visible than its types, and that its setter is
+    /// less visible than it. It has its visibility from what it overrides.
+    /// </summary>
+    private bool CheckInheritedVisibility(MemberSymbol member)
+    {
+        if (member is PropertySymbol property)
+        {
+            CheckWrittenType(Diagnostics, unknown, property);
+            return CheckSetterVisibility(Diagnostics, property) && CheckVisibilityOfOverridingSetter(property);
+        }
+
+        var method = (MethodSymbol)member;
+        CheckShownTypes(Diagnostics, unknown, method, method.GetDeclaration());
+        return true;
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="member"/>, an <c>override</c>, is not <c>mutating</c> if it takes the place of
+    /// <paramref name="ofBase"/>, a method that every struct has.
+    /// </summary>
+    private bool CheckNotMutating(MemberSymbol member, MemberSymbol? ofBase)
+    {
+        if (ofBase is null
+            || member.ContainingType is not StructSymbol
+            || member.Modifiers.FirstOrDefault(static modifier => modifier.Kind == ModifierKind.Mutating) is not { } mutating)
+        {
+            return true;
+        }
+
+        Diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOverride, mutating.Span, member.Name);
+        return false;
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="member"/>, an <c>override</c> in <paramref name="type"/>, cannot override
+    /// <paramref name="ofBase"/> because of <paramref name="reason"/>.
+    /// </summary>
+    private void ReportCannotOverride(MemberSymbol member, MemberSymbol ofBase, string reason, DeclaredTypeSymbol type)
+    {
+        var span = member.DeclaredAt!.Value;
+        var error = Diagnostics.Report(
+            DiagnosticDescriptors.Binder.CannotOverride,
+            span,
+            [.. NotesAt(ofBase, type), .. NotesOnMemberLikeOfAny(member, ofBase, type, span)],
+            OwnerNameOf(ofBase, type),
+            member.Name,
+            reason);
+        if (ofBase is PropertySymbol { DeclaringType: { } owner, HasBackingField: true, Declaration.Initializer: null } declared
+            && reason == ModifierAdvice.NotOpen
+            && !MayAssignInConstruction(owner, declared.Name))
+        {
+            _overridesOfUnassigned.Add((declared, error));
+        }
+    }
+
+    /// <summary>
+    /// Reports the default values that <paramref name="member"/>, an override in <paramref name="type"/>, declares
     /// instead of leaving them to <paramref name="overridden"/>, what it overrides or implements.
     /// </summary>
     /// <returns>Whether it declares any.</returns>
-    private bool ReportDefaultValues(FunctionDeclaration declaration, MemberSymbol overridden, DeclaredTypeSymbol type)
+    private bool ReportDefaultValues(MemberSymbol member, MemberSymbol overridden, DeclaredTypeSymbol type)
     {
         var hasDefaults = false;
-        foreach (var parameter in declaration.Parameters)
+        foreach (var parameter in (member as MethodSymbol)?.GetDeclaration().Parameters ?? [])
         {
             if (parameter.DefaultValue is not { } value)
                 continue;
@@ -282,15 +336,14 @@ internal sealed partial class MemberChecks
     }
 
     /// <summary>
-    /// Gets a note for the error that <paramref name="method"/>, an <c>override</c> named at <paramref name="span"/>, cannot override
-    /// <paramref name="overridden"/>, if that is a method of <c>Any</c> and a listed interface has a member like it, which is meant then. Only
-    /// an explicit implementation can be one of that.
+    /// Gets a note at <paramref name="span"/> for the error that <paramref name="own"/> of <paramref name="type"/> cannot override
+    /// <paramref name="overridden"/>, if that is a method of <c>Any</c> and an interface has a member like it. Only an explicit
+    /// implementation can be one of that.
     /// </summary>
-    private ImmutableArray<DiagnosticNote> NotesOnMemberLikeOfAny(MethodSymbol method, FunctionSymbol overridden, TextSpan span)
+    private ImmutableArray<DiagnosticNote> NotesOnMemberLikeOfAny(MemberSymbol own, MemberSymbol overridden, DeclaredTypeSymbol type, TextSpan span)
     {
-        var type = method.DeclaringType;
         if (overridden.Owner != TypeSymbol.Any
-            || inheritedMembers.InterfaceMembersLike(method, type).FirstOrDefault(CanImplement) is not { } member
+            || inheritedMembers.InterfaceMembersLike(own, type).FirstOrDefault(CanImplement) is not { } member
             || FindNameIn(types, member.ContainingType!, types.BodyScopeOf(type)) is not { } @interface)
         {
             return [];
@@ -303,12 +356,17 @@ internal sealed partial class MemberChecks
     }
 
     /// <summary>
-    /// Reports that <paramref name="method"/>, an <c>override</c> named at <paramref name="span"/>, overrides nothing. The error
-    /// names the inherited method that is most like it.
+    /// Reports that <paramref name="member"/>, an <c>override</c> of <paramref name="type"/> named at <paramref name="span"/>,
+    /// overrides nothing. For a method, the error names the inherited one that is most like it.
     /// </summary>
-    private void ReportOverrideOfNothing(MethodSymbol method, TextSpan span)
+    private void ReportOverrideOfNothing(MemberSymbol member, DeclaredTypeSymbol type, TextSpan span)
     {
-        var type = method.DeclaringType;
+        if (member is not MethodSymbol method)
+        {
+            ReportNothingToOverride(member, type, span);
+            return;
+        }
+
         ImmutableArray<FunctionSymbol> inherited = [.. inheritedMembers.InheritedMethodsOf(type, method.Name), .. inheritedMembers.InterfaceMembersOf(type, method.Name).OfType<FunctionSymbol>()];
 
         // It cannot be declared like a .NET one with a 'ref' parameter, a type parameter or the like.
@@ -759,81 +817,14 @@ internal sealed partial class MemberChecks
             .OrderBy(static member => member.DeclaredAt?.Start);
 
     /// <summary>
-    /// Checks that <paramref name="method"/>, one of a struct, is marked <c>override</c> exactly when it implements an
-    /// interface method or replaces a method that a struct may declare itself, and that it can and
-    /// fits, or reports why not.
+    /// Gets whether <paramref name="method"/> is like one that every struct has and that a program cannot replace:
+    /// <paramref name="ofBase"/>, or the operator <c>==</c> or <c>!=</c>, which no program can call by its .NET name.
     /// </summary>
-    /// <param name="method">The method, which has what it implements already.</param>
-    /// <param name="declaration">Its declaration.</param>
-    /// <param name="replaced">The method with the same signature that every struct has, or <see langword="null"/>.</param>
-    /// <returns>Whether nothing is reported. An inferred return type is checked when it is inferred.</returns>
-    private bool CheckOverrideInStruct(MethodSymbol method, FunctionDeclaration declaration, FunctionSymbol? replaced)
-    {
-        var type = method.DeclaringType;
-        var span = declaration.Name.Span;
-
-        if (IsGeneratedOperator(method) || replaced is not null and not MethodSymbol { IsOverride: true })
-        {
-            Diagnostics.Report(DiagnosticDescriptors.Binder.CommonMemberDeclared, span, SignatureInItsType(method));
-        }
-        else if (!method.IsMarkedOverride)
-        {
-            if (core.HidesMethodOfAny(method))
-                Diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, method.Name, "method", TypeSymbol.Any.Name);
-            else if (method.Implemented is [var implemented, ..])
-                ReportMissingOverride(method, implemented, type);
-            else if (replaced is null)
-                return !ReportHidingMember(type, method, span);
-            else
-                ReportMissingOverride(method, replaced, type);
-        }
-        else if (replaced is not null)
-        {
-            var mutating = declaration.Modifiers.FirstOrDefault(static modifier => modifier.Kind == ModifierKind.Mutating);
-            if (mutating is not null)
-                Diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOverride, mutating.Span, method.Name);
-
-            var isValid = CheckOverrideVisibility(declaration.Modifiers, replaced, replaced.Visibility, type)
-                & !ReportDefaultValues(declaration, replaced, type)
-                && mutating is null;
-            if (!method.IsTypeInferred)
-                return CheckOverrideType(method, method.ReturnType, replaced, Diagnostics) && isValid;
-            _overrides.Add(method, replaced);
-            return isValid;
-        }
-        else if (inheritedMembers.InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => MemberSignatures.HaveSameParameters(inherited, method)) is { } inherited)
-        {
-            // Those that it can override are among the methods that every struct has.
-            Diagnostics.Report(
-                DiagnosticDescriptors.Binder.CannotOverride,
-                span,
-                NotesOnMemberLikeOfAny(method, inherited, span),
-                TypeSymbol.Any.Name,
-                method.Name,
-                inherited.ReasonNotToOverride ?? throw new UnreachableException($"A struct can override '{method.Name}'."));
-        }
-        else if (method.Implemented.Count > 0)
-        {
-            return CheckImplementation(method, declaration, type);
-        }
-        else
-        {
-            ReportOverrideOfNothing(method, span);
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="method"/> has the .NET name and parameters of the generated
-    /// <c>==</c> or <c>!=</c> of its struct. Those are not among the
-    /// <see cref="DeclaredTypeSymbol.CommonMethods"/>, because no program can call them by these names.
-    /// </summary>
-    private static bool IsGeneratedOperator(MethodSymbol method)
-        => method is { DeclaringType: StructSymbol, Name: "op_Equality" or "op_Inequality" }
-            && method.Parameters.Count == 2
-            && method.Parameters.All(
-                parameter => parameter.Type == method.DeclaringType && parameter is { IsVararg: false, ReferenceKind: ReferenceKind.None });
+    private static bool IsLikeGenerated(MethodSymbol method, MemberSymbol? ofBase)
+        => method.DeclaringType is StructSymbol type
+            && (ofBase is not null && type.CommonMethods.Contains(ofBase) && ofBase is not MethodSymbol { IsOverride: true }
+                || method is { Name: "op_Equality" or "op_Inequality", Parameters.Count: 2 }
+                    && method.Parameters.All(parameter => parameter.Type == type && parameter is { IsVararg: false, ReferenceKind: ReferenceKind.None }));
 
     /// <summary>
     /// Runs <paramref name="check"/>, which links <paramref name="member"/> of <paramref name="type"/> to what it overrides or

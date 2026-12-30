@@ -90,12 +90,15 @@ public sealed class BinderInterfaceTests
     public void InterfaceThatIsLessVisible_CanBeImplemented_ButNotExtended(string declaration, params string[] errors)
         => AssertErrors($"{declaration}\ninternal interface Hidden{Main}", errors);
 
-    [Fact]
-    public void MemberThatShowsALessVisibleType_IsAnError()
+    [Theory]
+    [InlineData("I", "func F(): Hidden", "2:11: 'F'")]
+    [InlineData("I", "let P: Hidden", "2:8: 'P'")]
+    [InlineData("I : J", "override func F(): Hidden", "2:20: 'F'")]
+    [InlineData("I : J", "override let P: Hidden", "2:17: 'P'")]
+    public void MemberThatShowsALessVisibleType_IsAnError(string type, string member, string at)
         => AssertErrors(
-            $"public interface I {{\nfunc F(): Hidden\nlet P: Hidden }}\ninternal class Hidden{Main}",
-            "SILK2160 2:11: 'F' is 'public' but shows the type 'Hidden', which is 'internal'",
-            "SILK2160 3:8: 'P' is 'public' but shows the type 'Hidden', which is 'internal'");
+            $"public interface {type} {{\n{member} }}\ninternal class Hidden\npublic interface J {{ func F(): Any; let P: Any }}{Main}",
+            $"SILK2160 {at} is 'public' but shows the type 'Hidden', which is 'internal'");
 
     // ---- What an interface can contain ----
 
@@ -251,6 +254,7 @@ public sealed class BinderInterfaceTests
     [InlineData("var P: Int", "override var P: Int = 1\ninternal set", "SILK2213 5:1: The setter of 'P' must be 'public' like that of 'I.P'; remove 'internal'\n2:5: 'I.P' is declared here")]
     [InlineData("var P: Int", "override let P: Int = 1", "SILK2211 4:14: Property 'P' must be declared with 'var' because 'I.P' has a setter\n2:5: 'I.P' is declared here")]
     [InlineData("var P: Int", "override var P: Int get() = 1", "SILK2211 4:14: Property 'P' must have a setter because 'I.P' has one\n2:5: 'I.P' is declared here")]
+    [InlineData("var P: Any", "override let P: Int = 1", "SILK2211 4:14: Property 'P' must be declared with 'var' because 'I.P' has a setter\n2:5: 'I.P' is declared here", "SILK2210 4:17: Property 'P' must have type 'Any' like 'I.P', because it has a setter\n2:5: 'I.P' is declared here")]
     [InlineData("func F(): Int", "override func F(): String = \"\"", $"SILK2126 4:20: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}\n2:6: 'I.F' is declared here")]
     [InlineData("func F(): Int", "override func F() = \"\"", $"SILK2126 4:15: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}\n2:6: 'I.F' is declared here")]
     [InlineData("func F(): Any", "override func F(): Int = 1", $"SILK2126 4:20: 'F' returns 'Int', but 'I.F' returns 'Any'; {Returns}\n2:6: 'I.F' is declared here")]
@@ -371,6 +375,7 @@ public sealed class BinderInterfaceTests
     [InlineData("let F: Int", "var F: Int", "override var F: Int = 1")]
     [InlineData("func F(): Any", "func F(): String", "override func F(): Any = \"\"", $"SILK2126 4:20: 'F' returns 'Any', but 'J.F' returns 'String'; {Returns}\n2:6: 'J.F' is declared here")]
     [InlineData("let F: Int", "var F: Int", "override let F: Int = 1", "SILK2211 4:14: Property 'F' must be declared with 'var' because 'J.F' has a setter\n2:5: 'J.F' is declared here")]
+    [InlineData("func F()", "let F: Int", "func F() { }", "SILK2129 4:6: 'F' would hide the inherited property 'J.F'\n2:5: 'J.F' is declared here\n4:6: To have both, implement 'J.F' explicitly, as 'override let J.F: Int'")]
     public void OneMember_CanImplementThoseOfTwoInterfaces(string first, string second, string inClass, params string[] errors)
         => AssertErrors($"interface I {{ {first} }}; interface J {{\n{second} }}\nclass C : I, J {{\n{inClass} }}{Main}", errors);
 

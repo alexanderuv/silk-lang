@@ -595,6 +595,25 @@ public sealed class DotNetInterfaceTests
             "SILK2226 11:15: 'J' cannot implement 'ISignals.Rang' because Silk cannot declare events yet",
             "SILK2226 12:20: 'K' cannot implement 'ISignals.Rang' because Silk cannot declare events yet");
 
+    /// <summary>An override that is not public implements nothing, so the body of the interface stays, also if Silk cannot declare the member.</summary>
+    [Theory]
+    [InlineData("protected")]
+    [InlineData("internal")]
+    public Task OverrideThatIsNotPublic_LeavesTheBodyOfAnUndeclarableMember(string visibility)
+        => AssertRunsAsync(
+            $$"""
+            import System
+            open class A { {{visibility}} open let Rank: Int = 1; {{visibility}} open func Peek(value: Int): Int = 2 }
+            class B : A(), IInitRank, IDefaultIn {
+                override let Rank: Int = 3
+                override func Peek(value: Int): Int = 4
+                func Show() = "$Rank ${Peek(5)} ${(self as IInitRank).Rank} ${(self as IDefaultIn).Peek(5)}"
+            }
+            func Main() { Print(B().Show()) }
+            """,
+            "3 4 9 5\n",
+            WithLibrary);
+
     /// <summary>
     /// A type cannot have an interface that requires a member which Silk cannot declare yet, and the error names the member and
     /// the reason. Nothing more is reported about the type.
