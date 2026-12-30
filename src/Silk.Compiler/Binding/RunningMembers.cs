@@ -14,6 +14,8 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
     {
         if (unknown.IsInConflict(type, member))
             return new RunningMember.Unknown();
+        if (!type.AllInterfaces.Contains(member.ContainingType))
+            return FindForDotNetBase(type, member);
         if (inherited.FindExplicitImplementation(type, member) is { } @explicit)
         {
             if (@explicit.ContainingType is not { IsInterface: true } declaring)
@@ -21,8 +23,8 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
             if (declaring == type)
                 return new RunningMember.Default(declaring, @explicit);
             // What the .NET base class implements for an interface of its own comes before every body in an interface.
-            if (inherited.IsKeptByDotNet(type, member))
-                return new RunningMember.FromDotNet();
+            if (inherited.IsKeptByDotNet(type, member) || RunsWhatItOverrides(type, member))
+                return type.HasDotNetInterface(member.ContainingType) ? new RunningMember.FromDotNet(Member: null) : new RunningMember.None(ReasonNotToRun.KeptByDotNet);
             return FindSeveral(type, member) ?? (RunningMember)new RunningMember.Default(declaring, @explicit);
         }
 
@@ -32,18 +34,33 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
         var like = inherited.FindMemberLike(type, member);
         var fitting = like is not null && inherited.CanImplement(like, member) ? like : null;
         var unusable = fitting is null ? null : inherited.FindMethodThatNeedsGenericTypes(type, member, fitting);
-        if (inherited.IsImplementedByDotNet(type, member))
+        if (inherited.IsLeftToDotNet(type, member))
         {
             if ((fitting is null || unusable is not null) && FindKeptInLibrary(type, member) is { } kept)
                 return new RunningMember.None(ReasonNotToRun.KeptInLibrary, kept);
             if (!DiffersInNothing(type, member, like))
-                return new RunningMember.FromDotNet();
+                return new RunningMember.FromDotNet(unusable is null ? fitting : null);
         }
 
         if (unusable is not null)
             return new RunningMember.None(ReasonNotToRun.NeedsGenericTypes, like, unusable);
+        if (fitting is not null)
+            return new RunningMember.OfClass(fitting);
+
+        // A base class keeps what it implements, unless the type lists the interface again. An override of the kept member runs instead,
+        // even if it doesn't fit.
+        if (!type.OwnInterfaces.Contains(member.ContainingType)
+            && !HasDefaultInBase(type, member)
+            && inherited.FindKeptImplementations(type, member) is [var keptInBase]
+            && inherited.CanImplement(keptInBase, member))
+        {
+            return like is null || like.Methods.Any(own => keptInBase.Methods.Any(own.Overrides))
+                ? new RunningMember.None(ReasonNotToRun.DoesNotFit, like)
+                : new RunningMember.OfClass(keptInBase);
+        }
+
         if (like is not null)
-            return fitting is not null ? new RunningMember.OfClass(fitting) : new RunningMember.None(ReasonNotToRun.DoesNotFit, like);
+            return new RunningMember.None(ReasonNotToRun.DoesNotFit, like);
         if (inherited.MembersLike(type, member).Any())
             return new RunningMember.None(ReasonNotToRun.NotPublic, inherited.FindMemberLikeThatIsNotPublic(type, member));
         if (RunsWhatItOverrides(type, member))
@@ -51,6 +68,17 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
 
         return (RunningMember?)FindSeveral(type, member) ?? FindDefault(type, member) ?? (RunningMember)new RunningMember.None(ReasonNotToRun.Missing);
     }
+
+    /// <summary>
+    /// Finds what runs for an interface that only the .NET base class has. What that class runs stays, or an override of it, and a member of
+    /// the type doesn't implement the interface.
+    /// </summary>
+    private RunningMember FindForDotNetBase(DeclaredTypeSymbol type, MemberSymbol member)
+        => inherited.IsImplementedByDotNet(type, member) || type is ClassSymbol { DotNetBaseClass: { } library } && member.Slots.All(library.HasBodyFor)
+            ? new RunningMember.FromDotNet(Member: null)
+            : !inherited.IsLeftOutByDotNet(type, member) && FindDefaultApart([.. type.InterfacesOfDotNetBase], member) is { } running
+                ? new RunningMember.Default(running.ContainingType!, running)
+            : new RunningMember.None(ReasonNotToRun.Missing);
 
     /// <summary>
     /// Finds the default for a member among the interfaces of a type. There is none if an override without a body leaves open a member
@@ -115,6 +143,11 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
             && !type.HasDotNetInterface(@interface)
             && like is MetadataMethod
             && (memberTypes.TypeOf(like) == TypeSymbol.Nothing) != (memberTypes.TypeOf(member) == TypeSymbol.Nothing);
+
+    /// <summary>Gets whether the base class of <paramref name="type"/> runs a default for <paramref name="member"/>.</summary>
+    private bool HasDefaultInBase(DeclaredTypeSymbol type, MemberSymbol member)
+        => type.BaseClass is { } baseClass ? baseClass.IsOrImplements(member.ContainingType!) && Find(baseClass, member) is RunningMember.Default
+            : type is ClassSymbol { DotNetBaseClass: { } library } && library.InheritedBridges.Intersect(member.Slots).Any();
 
     /// <summary>Gets whether the .NET base class implements what <paramref name="member"/> overrides.</summary>
     private bool RunsWhatItOverrides(DeclaredTypeSymbol type, MemberSymbol member)

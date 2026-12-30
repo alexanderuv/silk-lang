@@ -10,6 +10,15 @@ internal abstract record RunningMember
     {
     }
 
+    /// <summary>The member that runs, or <see langword="null"/> if none does, it is not known, or no program can name it.</summary>
+    public MemberSymbol? Symbol => this switch
+    {
+        OfClass(var member) => member,
+        Default(_, var member) => member,
+        FromDotNet(var member) => member,
+        _ => null,
+    };
+
     /// <summary>A member of the type or of a base class, which can be explicit or abstract.</summary>
     public sealed record OfClass(MemberSymbol Member) : RunningMember;
 
@@ -23,7 +32,7 @@ internal abstract record RunningMember
     public sealed record Several(MemberSymbol First, MemberSymbol Second) : RunningMember;
 
     /// <summary>What the .NET base class implements, which the runtime finds by itself. No program may be able to name it.</summary>
-    public sealed record FromDotNet : RunningMember;
+    public sealed record FromDotNet(MemberSymbol? Member) : RunningMember;
 
     /// <summary>
     /// Nothing that fits, so a class that can be created has to implement the member. <paramref name="Rejected"/> comes closest, and

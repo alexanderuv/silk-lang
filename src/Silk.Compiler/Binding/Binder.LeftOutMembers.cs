@@ -88,7 +88,7 @@ internal sealed partial class Binder
 
         members.RemoveAll(static member => member.Methods.IsEmpty);
         if (type.IsAbstract && CanBeExtendedOutside(type))
-            AddLeftOutMembers(type, members, bridges);
+            AddLeftOutMembers(type, members, bridges, forwarders);
         ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> past = [.. BridgesPastLeftOut(type, forwarders)];
         type.LeftOutBridges = [.. bridges, .. past.Where(added => !type.Bridges.Concat(bridges).Any(bridge => bridge.Member == added.Member))];
         // A subclass that has another default for one of these needs a bridge of its own.
@@ -240,7 +240,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the method that a bridge in <paramref name="type"/> calls to run <paramref name="implementation"/>.
     /// </summary>
-    private static FunctionSymbol CalledIn(ClassSymbol type, FunctionSymbol implementation, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
+    private static FunctionSymbol CalledIn(DeclaredTypeSymbol type, FunctionSymbol implementation, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
         => implementation.EnclosingType == type || implementation.ExplicitlyImplemented.IsEmpty ? implementation : ForwarderTo(implementation, forwarders);
 
     private static bool IsPublicMemberOfClass(MemberSymbol member) => !member.IsExplicit && member.ContainingType is { IsInterface: false };
@@ -252,7 +252,8 @@ internal sealed partial class Binder
     /// <param name="type">The abstract class.</param>
     /// <param name="members">Those that it has from its base class, to which the new ones are added or whose place they take.</param>
     /// <param name="bridges">The bridges of the class.</param>
-    private void AddLeftOutMembers(ClassSymbol type, List<LeftOutMember> members, List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges)
+    private void AddLeftOutMembers(
+        ClassSymbol type, List<LeftOutMember> members, List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
         List<MemberSymbol> remaining =
         [
@@ -345,7 +346,7 @@ internal sealed partial class Binder
             if (together.All(other => _inherited.CanImplement(hiding, other) && _inherited.FindMethodThatNeedsGenericTypes(type, other, hiding) is null))
             {
                 remaining.RemoveAll(together.Contains);
-                bridges.AddRange(overridden.SelectMany(other => BridgesTo(type, other, hiding)));
+                bridges.AddRange(overridden.SelectMany(other => BridgesTo(type, other, hiding, forwarders)));
             }
             else
             {

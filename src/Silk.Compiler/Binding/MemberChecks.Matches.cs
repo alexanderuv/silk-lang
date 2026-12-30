@@ -418,8 +418,7 @@ internal sealed partial class MemberChecks
             && !IsReportedForNullInBaseClass(type, member);
 
     /// <summary>
-    /// Reports the defaults that <see cref="Binder.BridgesPastMethodsLikeDefaults"/> would keep in <paramref name="type"/>, if no bridge
-    /// can call their bodies.
+    /// Reports the defaults of <paramref name="type"/> that .NET would replace with a method of the class, if no bridge can call them.
     /// </summary>
     public void CheckMethodsLikeDefaults(DeclaredTypeSymbol type)
     {

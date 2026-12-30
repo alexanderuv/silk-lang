@@ -478,12 +478,8 @@ internal sealed partial class InheritedMembers
             .Concat<ValueMemberSymbol>(type is ClassSymbol { DotNetBaseClass: { } baseClass } ? baseClass.FindProperties(name).Where(static property => !property.IsLeftOut) : []);
 
     /// <summary>
-    /// Finds which of <paramref name="alike"/>, the methods or properties of <paramref name="baseClass"/> with the name and
-    /// parameters of <paramref name="member"/>, one of an interface of <paramref name="type"/>, is the one for it.
-    /// It is the closest if that belongs to a class of Silk below every class that is not. Otherwise it is the closest
-    /// with exactly the type of <paramref name="member"/>, as in C#, or else the closest with a more specific one. If there is
-    /// none, it is the closest. The first of <paramref name="kept"/>, which <see cref="FindKeptImplementations"/> finds if that
-    /// is <see langword="null"/>, comes before those of the classes that are not from Silk, whether it fits or not.
+    /// Finds which of <paramref name="alike"/>, members of <paramref name="baseClass"/>, the closest first, stands for
+    /// <paramref name="member"/>, one of an interface. As in C#, the closest with exactly its type comes before other ones.
     /// </summary>
     private MemberSymbol FindDotNetMemberLike(
         NamedTypeSymbol type, MemberSymbol member, ImmutableArray<MemberSymbol> alike, MetadataTypeSymbol baseClass, ImmutableArray<MemberSymbol>? kept)
@@ -510,19 +506,7 @@ internal sealed partial class InheritedMembers
             ?? alike.FirstOrDefault(own => own.IsPublicInstance && CanImplement(own, typed));
         return found is null ? closest : alike.First(closer => closer == found || IsOverriddenBy(found, closer));
 
-        bool IsOverriddenBy(MemberSymbol other, MemberSymbol closer)
-        {
-            if (other is MetadataMethod method)
-                return baseClass.RunTheSame(method, (MetadataMethod)closer);
-
-            for (var overridden = (closer as ValueMemberSymbol)?.Overridden; overridden is not null; overridden = overridden.Overridden)
-            {
-                if (overridden == other)
-                    return true;
-            }
-
-            return false;
-        }
+        static bool IsOverriddenBy(MemberSymbol other, MemberSymbol closer) => closer.Methods.Any(own => other.Methods.Any(own.Overrides));
     }
 
     /// <summary>
@@ -587,7 +571,7 @@ internal sealed partial class InheritedMembers
     /// The member, or <see langword="null"/> if there is none, if it does not fit, or if it needs generic types (see
     /// <see cref="FindMethodThatNeedsGenericTypes"/>).
     /// </returns>
-    public MemberSymbol? FindImplementation(DeclaredTypeSymbol type, MemberSymbol member)
+    private MemberSymbol? FindImplementation(DeclaredTypeSymbol type, MemberSymbol member)
         => FindFittingMember(type, member) is { } found && FindMethodThatNeedsGenericTypes(type, member, found) is null ? found : null;
 
     /// <summary>
@@ -656,11 +640,10 @@ internal sealed partial class InheritedMembers
         && (obstacle is null || obstacle == MemberObstacle.GenericTypes && member.ContainingType is { Arity: > 0 });
 
     /// <summary>
-    /// Gets whether <paramref name="type"/>, a class or struct, needs a bridge because .NET would not match
-    /// <paramref name="member"/>, a method or accessor of an interface, with <paramref name="implementation"/> (see
-    /// <see cref="Binder.DefineBridges"/>). An override in an interface is called through what it overrides, which is matched itself.
+    /// Gets whether .NET would not match <paramref name="member"/>, a method or accessor of an interface, with
+    /// <paramref name="implementation"/>.
     /// </summary>
-    public bool NeedsBridge(DeclaredTypeSymbol type, FunctionSymbol member, FunctionSymbol implementation)
+    private bool NeedsBridge(DeclaredTypeSymbol type, FunctionSymbol member, FunctionSymbol implementation)
         => member.CalledThrough.IsEmpty
             && (!implementation.IsVirtual
                 || implementation.ReturnType.DotNetType != member.ReturnType.DotNetType

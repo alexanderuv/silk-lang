@@ -88,6 +88,13 @@ internal sealed partial class Binder : IMemberCheckContext
         set;
     }
 
+    // What the types run for the members of their interfaces, set with the types.
+    private RunningMembers _running
+    {
+        get => field ?? throw new UnreachableException("Members are not looked up before the types are declared.");
+        set;
+    }
+
     // The checks of the members, set with the types.
     private MemberChecks _checks
     {
@@ -160,8 +167,8 @@ internal sealed partial class Binder : IMemberCheckContext
         _inherited = new InheritedMembers(_types, _unknownMembers, _inference, _comparison, _core);
         _members = new MembersOfTypes(_types, _unknownMembers, _inherited, _core, _topLevelScope);
         _writtenTypes = new WrittenTypes(_types, _members, _unknownUses, _core);
-        var running = new RunningMembers(_unknownMembers, _inherited, _inference);
-        _checks = new MemberChecks(this, _programDiagnostics, _source, _types, _unknownMembers, _inherited, running, _members, _inference, _comparison, _core);
+        _running = new RunningMembers(_unknownMembers, _inherited, _inference);
+        _checks = new MemberChecks(this, _programDiagnostics, _source, _types, _unknownMembers, _inherited, _running, _members, _inference, _comparison, _core);
         _finalClasses = new FinalClasses(_programDiagnostics, _types, _core);
         var headers = new HeaderChecks(_programDiagnostics, _types, _writtenTypes, _core);
         headers.CheckTypeNames();

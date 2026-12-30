@@ -8,18 +8,13 @@ using static Silk.Compiler.Symbols.MemberQuestions;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The methods that a class or struct needs for .NET to run the member that implements one of an interface in Silk, because .NET would
-/// match none or another one with it.
+/// The bridges: methods that a class or struct has only so that .NET runs the right member for one of an interface.
 /// </summary>
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Finds the interface members that .NET would not match with the members of each class or struct that implement them,
-    /// once the type of every member is known: .NET finds only a virtual method with exactly the same signature, in the
-    /// closest class that has one, and none in a base class for an interface that the .NET base class has too.
-    /// In an interface, it has a method apart for everything that is overridden. Others keep .NET from
-    /// matching a member that implements nothing (see <see cref="BridgesToDefaultsOfDotNetBase"/> and
-    /// <see cref="BridgesPastMethodsLikeDefaults"/>).
+    /// Adds a bridge to each class and struct for every member of an interface for which .NET might run another member than the one
+    /// that is meant. The type of every member must be known.
     /// </summary>
     private void DefineBridges()
     {
@@ -47,122 +42,116 @@ internal sealed partial class Binder
         {
             if (type is ClassSymbol @class)
                 @class.InterfacesLeftToLibrary = FindInterfacesLeftToLibrary(@class);
+            if (hasErrors)
+                continue;
+
+            // Below an abstract class, .NET looks again for every member that no class implements.
+            var interfaces = type is ClassSymbol { HasAbstractBaseClass: true } ? type.AllInterfaces.Union(type.InterfacesOfDotNetBase) : type.ReimplementedInterfaces;
             ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges =
             [
-                .. type.ReimplementedInterfaces
-                    .Union(InterfacesMatchedAgain(type))
-                    .SelectMany(PublicMembersOf)
-                    // An abstract class leaves out what another of its interfaces overrides with a type that is too specific.
-                    .Where(member => type is not ClassSymbol { IsAbstract: true }
-                        || (_inherited.FindExplicitImplementation(type, member) ?? _inherited.FindImplementation(type, member)) is not { } running
-                        || FindSharedMembers(member, type).All(shared => _comparison.Fits(running, shared, MisfitsOfBridge(running)) || _inherited.CanImplement(running, shared)))
-                    .SelectMany(member => _inherited.FindExplicitImplementation(type, member) is { } known
-                        // An abstract class can leave a member to its subclasses because the implementation does not fit.
-                        ? _comparison.Fits(known, member, MisfitsOfBridge(known)) ? BridgesToExplicit(type, member, known, forwarders) : []
-                        : !_inherited.IsLeftToDotNet(type, member) && _inherited.FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
-                        : BridgesToKept(type, member)),
-                .. BridgesToDefaultsOfDotNetBase(type),
+                .. interfaces.SelectMany(PublicMembersOf)
+                    .Where(member => IsKnownTo(type, member))
+                    .SelectMany(member => BridgesFor(type, member, forwarders))
+                    .DistinctBy(static bridge => bridge.Member),
             ];
-            // An explicit implementation in an interface has its bridge already.
-            bridges = [.. bridges, .. BridgesPastMethodsLikeDefaults(type, forwarders).ExceptBy(bridges.Select(static bridge => bridge.Member), static bridge => bridge.Member)];
             // No other assembly can call a method of an interface that it cannot use, but .NET lets it implement one.
             type.Bridges = [.. bridges.Where(bridge => CanUseOwnerOf(type, bridge.Implementation))];
-            if (!hasErrors && bridges.Except(type.Bridges).Select(static bridge => bridge.Member).FirstOrDefault(member => CanUseOwnerOf(type, member)) is { } needed)
+            if (bridges.Except(type.Bridges).Select(static bridge => bridge.Member).FirstOrDefault(member => CanUseOwnerOf(type, member)) is { } needed)
                 ReportNeedForHidden(type, needed);
         }
 
         DefineLeftOutMembers(forwarders);
         DefineHiddenBridges(forwarders);
+    }
 
-        // What may be null keeps its bridge for the subclasses in C#, unless the abstract member can override it. An explicit
-        // implementation has been compared with what it is written for, and runs for the others whatever they say about null.
-        Misfits MisfitsOfBridge(MemberSymbol running)
+    /// <summary>Finds the methods of <paramref name="member"/>, one of an interface, for which .NET might run something else than Silk means.</summary>
+    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesFor(
+        DeclaredTypeSymbol type, MemberSymbol member, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
+    {
+        var found = _running.Find(type, member);
+        if (found is RunningMember.FromDotNet || found.Symbol is not { } running)
+            yield break;
+
+        // An abstract class leaves out what does not fit, also for another of its interfaces.
+        if (type is ClassSymbol { IsAbstract: true }
+            && !FindSharedMembers(member, type).All(shared => _comparison.Fits(running, shared, MisfitsOfBridge(running)) || _inherited.CanImplement(running, shared)))
+        {
+            yield break;
+        }
+
+        foreach (var bridge in BridgesTo(type, member, running, forwarders))
+            yield return bridge;
+
+        // An abstract member can override what differs in null, so a member that nothing overrides keeps its bridge.
+        static Misfits MisfitsOfBridge(MemberSymbol running)
             => running.IsExplicit ? Misfits.Visibility | Misfits.Null | Misfits.SetterNull
-                : IsOverridable(running) ? Misfits.Visibility
+                : running.ReasonNotToOverride is null ? Misfits.Visibility
                 : Misfits.Visibility | Misfits.Null;
-
-        bool IsOverridable(MemberSymbol running)
-            => running.ReasonNotToOverride is null;
     }
 
     private void ReportNeedForHidden(DeclaredTypeSymbol type, FunctionSymbol needed)
         => ReportUnsupported(type.Declaration.Name.Span, $"Having '{(needed.IsSpecialName ? needed.Name[4..] : needed.Name)}' in '{type.Name}' beside the one of an interface that it cannot use");
 
-    /// <summary>
-    /// Finds what .NET would not match with <paramref name="implementation"/>, the public member of the class or struct
-    /// <paramref name="type"/> that implements <paramref name="member"/>, one of an interface. Where a base class runs an
-    /// implementation for that interface only, .NET would keep that one unless the type declares the public member itself.
-    /// </summary>
-    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesTo(DeclaredTypeSymbol type, MemberSymbol member, MemberSymbol implementation)
-        => MethodsToMatch(member, implementation)
-            .Where(pair => _inherited.NeedsBridge(type, pair.Member, pair.Implementation)
-                || pair.Member.CalledThrough.IsEmpty
-                && implementation.ContainingType != type
-                && type.BaseClass is { } baseClass
-                && baseClass.IsOrImplements(member.ContainingType!)
-                && _inherited.IsOnlyInInterface(baseClass, member))
-            .Select(pair => (pair.Member, _inherited.FindCalledByBridge(type, pair.Member, pair.Implementation)
-                ?? throw new UnreachableException($"A bridge can call '{pair.Implementation.Name}'.")));
-
-    /// <summary>
-    /// Finds what .NET would match with a member of <paramref name="type"/> that does not fit <paramref name="member"/>, one of
-    /// an interface, although a base class of Silk implements that with another, which the type keeps: the two
-    /// return arrays that differ in null, so for .NET they have the same type.
-    /// </summary>
-    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToKept(DeclaredTypeSymbol type, MemberSymbol member)
-        => _inherited.FindMemberLike(type, member) is { } own
-            && _inference.TypeOf(own).DotNetType is ArrayTypeSymbol actual
-            && _inference.TypeOf(member).DotNetType is ArrayTypeSymbol expected
-            && !expected.Accepts(actual)
-            && _inherited.FindKeptImplementations(type, member) is [var kept]
-            ? MethodsToMatch(member, kept)
-                .Where(pair => pair.Member.CalledThrough.IsEmpty && _inherited.HasVirtualMethodLike(type, pair.Member, until: null))
-                .Select(pair => (pair.Member, Implementation: _inherited.FindCalledByBridge(type, pair.Member, pair.Implementation)))
-                .Where(static pair => pair.Implementation is not null)
-                .Select(static pair => (pair.Member, pair.Implementation!))
-            : [];
-
-    /// <summary>
-    /// Finds what .NET would not match with <paramref name="implementation"/>, the explicit implementation of
-    /// <paramref name="member"/> that the objects of the class or struct <paramref name="type"/> run.
-    /// An override in an interface is called through what it overrides, which is matched itself.
-    /// </summary>
-    /// <param name="type">The type.</param>
-    /// <param name="member">The interface member.</param>
-    /// <param name="implementation">Its implementation, in the type, a base class or an interface.</param>
-    /// <param name="forwarders">The methods that call the <c>private</c> implementations from other types, to which one can be added.</param>
-    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToExplicit(
-        DeclaredTypeSymbol type, MemberSymbol member, MemberSymbol implementation, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
+    /// <summary>Finds the bridges that <paramref name="type"/> needs to run <paramref name="running"/> for <paramref name="member"/>.</summary>
+    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesTo(
+        DeclaredTypeSymbol type, MemberSymbol member, MemberSymbol running, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
-        // What a class of C# runs for an interface of its own comes before a default, whatever members classes of Silk below it have.
-        var outside = implementation.ContainingType is { IsInterface: true } ? (type as ClassSymbol)?.DotNetBaseClass?.ClosestOutsideSilk : null;
-        foreach (var (slot, running) in MethodsToMatch(member, implementation).Where(static pair => pair.Member.CalledThrough.IsEmpty))
+        foreach (var (slot, implementation) in MethodsToMatch(member, running).Where(static pair => pair.Member.CalledThrough.IsEmpty))
         {
-            if (outside?.Implements(slot) is true)
+            if (IsTakenByDotNet(type, member, slot, implementation))
                 continue;
 
-            if (running.EnclosingType == type)
-            {
-                // It has a 'MethodImpl' for the first one itself.
-                if (running.ExplicitlyImplemented[0] != slot)
-                    yield return (slot, running);
-            }
-            else if (!running.ExplicitlyImplemented.Contains(slot) || _inherited.HasVirtualMethodLike(type, slot, implementation.ContainingType as DeclaredTypeSymbol)
-                || _inherited.HasVirtualMethodInDotNet(type, slot, implementation.ContainingType)
-                || IsBridgedInBase(slot))
-            {
-                // .NET would find nothing in a base class that lacks the interface which joins the two members, would take the
-                // public method of the class for the interface member, or would keep the bridge of an abstract base class to a
-                // member that fits only this one of the members.
-                yield return (slot, ForwarderTo(running, forwarders));
-            }
+            var called = _inherited.FindCalledByBridge(type, slot, implementation) ?? throw new UnreachableException($"A bridge can call '{implementation.Name}'.");
+            yield return (slot, CalledIn(type, called, forwarders));
+        }
+    }
+
+    /// <summary>
+    /// Gets whether .NET certainly takes <paramref name="implementation"/> for <paramref name="slot"/> in <paramref name="type"/>.
+    /// If in doubt, it doesn't, because a needless bridge only does harm where it can't call a default of an <c>internal</c> interface.
+    /// </summary>
+    private bool IsTakenByDotNet(DeclaredTypeSymbol type, MemberSymbol member, FunctionSymbol slot, FunctionSymbol implementation)
+    {
+        if (implementation.ExplicitlyImplemented is [var first, ..] && implementation.EnclosingType == type)
+            return first == slot;
+
+        var closest = _inherited.FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual);
+        if (implementation.ContainingType is { IsInterface: true } @interface)
+        {
+            if (!IsBodyOf(slot))
+                return false;
+            if (!type.HasDotNetInterface(@interface))
+                return closest is null && !IsRunByClass(type.ExtendedClass);
+
+            // What a base class from a library runs stays, unless the type lists the interface again.
+            var library = type.ReimplementedInterfaces.Contains(slot.ContainingType) ? null : ((ClassSymbol)type).DotNetBaseClass;
+            return closest is null
+                // .NET prefers the bridge of a class to its public method, also for a subclass that lists the interface again.
+                || (closest.ContainingType as MetadataTypeSymbol)?.FindBodyOf(slot) is not null
+                || library is not null && (closest.IsFromLibrary || library.HasBodyFor(slot));
         }
 
-        bool IsBridgedInBase(FunctionSymbol slot) => implementation.ContainingType is { IsInterface: true } && type.ExtendedClass switch
+        if (!implementation.ExplicitlyImplemented.IsEmpty)
+            return implementation.ExplicitlyImplemented.Contains(slot) && closest is null;
+
+        return implementation == closest
+            && implementation.ReturnType.DotNetType == slot.ReturnType.DotNetType
+            // .NET looks in the base classes only if none of them has the interface.
+            && (implementation.ContainingType == type
+                || IsRunIn(type.BaseClass)
+                || !type.InterfacesOfBaseClass.Contains(slot.ContainingType) && !type.HasDotNetInterface(slot.ContainingType));
+
+        bool IsBodyOf(FunctionSymbol slot)
+            => implementation == slot || implementation.ExplicitlyImplemented.Contains(slot) || implementation.CalledThrough.Contains(slot);
+
+        bool IsRunIn(DeclaredTypeSymbol? baseClass)
+            => baseClass?.IsOrImplements(slot.ContainingType!) is true
+                && _running.Find(baseClass, member).Symbol is { } same
+                && MethodsToMatch(member, same).Any(pair => pair.Implementation == implementation);
+
+        bool IsRunByClass(NamedTypeSymbol? baseClass) => baseClass switch
         {
-            DeclaredTypeSymbol baseClass => baseClass.IsOrImplements(slot.ContainingType!)
-                && _inherited.FindExplicitImplementation(baseClass, member) is null
-                && _inherited.FindImplementation(baseClass, member) is not null,
+            DeclaredTypeSymbol declared => declared.IsOrImplements(slot.ContainingType!) && _running.Find(declared, member).Symbol is { ContainingType.IsInterface: false },
             MetadataTypeSymbol library => library.Implements(slot),
             _ => false,
         };
@@ -186,49 +175,4 @@ internal sealed partial class Binder
 
         return forwarder;
     }
-
-    /// <summary>
-    /// Gets the interfaces whose members .NET matches with those of the class <paramref name="type"/> although neither lists
-    /// nor implements them again. If the base class is <c>abstract</c>, .NET looks again for each member that no class
-    /// implements, also for one that an interface implements explicitly, and would take a public method of the class for it.
-    /// </summary>
-    private IEnumerable<NamedTypeSymbol> InterfacesMatchedAgain(DeclaredTypeSymbol type)
-        => type is not ClassSymbol { HasAbstractBaseClass: true, DotNetBaseClass: var dotNetBase }
-            ? []
-            : type.AllInterfaces.Where(inherited => PublicMembersOf(inherited).Any(member => member.Implemented.Count == 0
-                && _inherited.FindExplicitImplementation(type, member) is { } implementation
-                && implementation.ContainingType is { IsInterface: true }
-                && MethodsToMatch(member, implementation).Any(pair => _inherited.HasVirtualMethodLike(type, pair.Member, until: null)
-                    && dotNetBase?.HasBodyFor(pair.Member) is not true)));
-
-    /// <summary>
-    /// Gets the bridges that <paramref name="type"/>, a class, needs because .NET would take its public methods for members of
-    /// interfaces that only its .NET base class has. They do not implement them, but if the base class is
-    /// <c>abstract</c>, .NET looks again for each member that no class implements. The bridge runs the default of the interfaces.
-    /// </summary>
-    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToDefaultsOfDotNetBase(DeclaredTypeSymbol type)
-    {
-        if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase, HasAbstractBaseClass: true })
-            return [];
-
-        ImmutableArray<NamedTypeSymbol> interfaces = [.. type.InterfacesOfDotNetBase];
-        return interfaces.Except(type.AllInterfaces)
-            .SelectMany(PublicMembersOf)
-            .Where(member => member.Implemented.Count == 0 && member.DeclarationObstacle is null)
-            .SelectMany(member => RunningMembers.FindDefaultApart(interfaces, member) is { } running ? MethodsToMatch(member, running) : [])
-            .Where(pair => pair.Implementation is { IsAbstract: false }
-                && pair.Member is MetadataMethod slot
-                && _inherited.HasVirtualMethodLike(type, slot, until: null)
-                && !dotNetBase.HasBodyFor(slot)
-                // No program can name the other body that an interface of C# gives it.
-                && !interfaces.Any(other => UnnamedOverridesOf(type, other).Any(own => own.Overridden == slot) && !other.IsFromSilk));
-    }
-
-    /// <summary>
-    /// Finds the defaults that <paramref name="type"/> has beside a method of a class that .NET would take for an implementation of
-    /// them, although a reference type is nullable in only one of the two. A bridge keeps the default.
-    /// </summary>
-    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesPastMethodsLikeDefaults(
-        DeclaredTypeSymbol type, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
-        => _inherited.DefaultsLikeMethods(type).Where(static found => found.Body is not null).Select(found => (found.Slot, CalledIn((ClassSymbol)type, found.Body!, forwarders)));
 }
