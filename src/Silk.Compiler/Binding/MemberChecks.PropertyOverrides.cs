@@ -15,10 +15,15 @@ namespace Silk.Compiler.Binding;
 /// The properties that those of a class or struct override or implement, and what an <c>abstract</c>
 /// one cannot have.
 /// </summary>
-internal sealed partial class Binder
+internal sealed partial class MemberChecks
 {
     // What BoundProgram.OverridesOfUnassigned has.
     private readonly List<(PropertySymbol Property, Diagnostic Error)> _overridesOfUnassigned = [];
+
+    /// <summary>
+    /// Gets the properties without a first value that another one cannot override, each with that error.
+    /// </summary>
+    public IReadOnlyList<(PropertySymbol Property, Diagnostic Error)> OverridesOfUnassigned => _overridesOfUnassigned;
 
     /// <summary>
     /// Finds what <paramref name="property"/>, one of the class or struct <paramref name="type"/>, overrides, and checks what
@@ -31,8 +36,8 @@ internal sealed partial class Binder
         if (!property.IsOverride)
             return isValid;
 
-        CheckWrittenType(_diagnostics, _unknownMembers, property);
-        if (!CheckSetterVisibility(_diagnostics, property))
+        CheckWrittenType(Diagnostics, unknown, property);
+        if (!CheckSetterVisibility(Diagnostics, property))
             return false;
 
         ValueMemberSymbol[] inherited = overridden is null ? [.. property.Implemented] : [overridden, .. property.Implemented];
@@ -60,7 +65,7 @@ internal sealed partial class Binder
     {
         overridden = null;
         var span = property.DeclaredAt;
-        var inherited = _members.InheritedPropertiesOf(type, property.Name).FirstOrDefault();
+        var inherited = membersOfTypes.InheritedPropertiesOf(type, property.Name).FirstOrDefault();
 
         // One that inherits another visibility from its base class implements nothing, and one that inherits
         // another only for its setter implements none that has a setter.
@@ -68,7 +73,7 @@ internal sealed partial class Binder
         {
             var canBeAssigned = inherited is not { HasSetter: true, SetterVisibility: not Visibility.Public };
             var toImplement = FindMembersToImplement(property, type, inherited, canBeAssigned);
-            if (ReportUndeclarableDefault(property, _inherited.InterfaceMembersLike(property, type).Concat(toImplement), span, type))
+            if (ReportUndeclarableDefault(property, inheritedMembers.InterfaceMembersLike(property, type).Concat(toImplement), span, type))
                 return false;
 
             property.Implement([.. toImplement.Cast<ValueMemberSymbol>()]);
@@ -102,7 +107,7 @@ internal sealed partial class Binder
 
         if (FindReasonNotToOverride(inherited) is { } reason)
         {
-            var error = _diagnostics.Report(
+            var error = Diagnostics.Report(
                 DiagnosticDescriptors.Binder.CannotOverride, span, NotesAt(inherited, type), OwnerNameOf(inherited, type), property.Name, reason);
             if (inherited is PropertySymbol { DeclaringType: { } owner, HasBackingField: true, Declaration.Initializer: null } declared
                 && reason == ModifierAdvice.NotOpen
@@ -132,23 +137,23 @@ internal sealed partial class Binder
     /// Checks that the property that <paramref name="syntax"/> declares, one of a class with the modifier
     /// <paramref name="abstract"/>, has no initializer and no accessor with a body, or reports each.
     /// </summary>
-    private void CheckAbstractProperty(PropertyDeclaration syntax, Modifier @abstract)
+    public void CheckAbstractProperty(PropertyDeclaration syntax, Modifier @abstract)
     {
         var name = syntax.Name.Value as string ?? "";
         if (syntax.Initializer is not null)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberWithPart, @abstract.Span, name, "an initializer");
+            Diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberWithPart, @abstract.Span, name, "an initializer");
         if (syntax.Accessors is { Getter.Body: not null } or { Setter.Body: not null })
-            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberWithPart, @abstract.Span, name, "a body");
+            Diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberWithPart, @abstract.Span, name, "a body");
     }
 
     /// <summary>
     /// Reports a <c>private</c> setter of <paramref name="property"/>, which a subclass can override because of
     /// <paramref name="modifier"/>, but not its setter. That of a <c>let</c> has been reported.
     /// </summary>
-    private void CheckSetterIsNotPrivate(PropertySymbol property, Modifier modifier)
+    public void CheckSetterIsNotPrivate(PropertySymbol property, Modifier modifier)
     {
         if (property.Declaration is { IsVar: true } && FindSetterVisibility(property) is { Kind: ModifierKind.Private, Span: var span })
-            _diagnostics.Report(DiagnosticDescriptors.Binder.PrivateSetterOfOverridableProperty, span, _source.GetText(modifier.Span), property.Name);
+            Diagnostics.Report(DiagnosticDescriptors.Binder.PrivateSetterOfOverridableProperty, span, source.GetText(modifier.Span), property.Name);
     }
 
     /// <summary>
@@ -161,7 +166,7 @@ internal sealed partial class Binder
         if (FindSetterVisibility(property) is not { Kind.Visibility: { } visibility } modifier || visibility == overridden.SetterVisibility)
             return true;
 
-        _diagnostics.Report(
+        Diagnostics.Report(
             DiagnosticDescriptors.Binder.OverrideSetterVisibilityMismatch,
             modifier.Span,
             NotesAt(overridden, type),
@@ -179,7 +184,7 @@ internal sealed partial class Binder
     private void ReportMissingSetter(ValueSymbol member, ValueSymbol overridden, DeclaredTypeSymbol type)
     {
         var (missing, given) = member is PropertySymbol { IsMutable: false } ? ("be declared with 'var'", "a setter") : ("have a setter", "one");
-        _diagnostics.Report(
+        Diagnostics.Report(
             DiagnosticDescriptors.Binder.OverrideWithoutSetter, DeclaredAtOf(member)!.Value, NotesAt(overridden, type), overridden.Name, missing, OwnerNameOf(overridden, type), given);
     }
 
@@ -196,7 +201,7 @@ internal sealed partial class Binder
         bool IsAssignment(SyntaxNode syntax) => syntax is AssignmentStatement { Kind: AssignmentOperatorKind.Assign, Target: var assigned } && assigned switch
         {
             IdentifierExpression identifier => identifier.Name == name,
-            MemberAccessExpression { Name: var member, Target: var target } => member == name && WithoutParentheses(target) is SelfExpression,
+            MemberAccessExpression { Name: var member, Target: var target } => member == name && target.WithoutParentheses() is SelfExpression,
             _ => false,
         };
     }

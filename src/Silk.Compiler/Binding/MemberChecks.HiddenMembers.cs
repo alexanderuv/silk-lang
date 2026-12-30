@@ -11,7 +11,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// The members of a type that would hide an inherited one, which is an error.
 /// </summary>
-internal sealed partial class Binder
+internal sealed partial class MemberChecks
 {
     // The members that hide an inherited one only if its type, which is inferred, is not that of what it overrides, with their
     // types and where they are named.
@@ -33,8 +33,8 @@ internal sealed partial class Binder
         {
             // A nested type with the name of the class or of a method of 'Any' has been reported.
             if (member.Name != type.Name
-                && !_core.IsNameOfMethodOfAny(member.Name)
-                && (_unknownMembers.IsUnchecked(type, member.Name) ? _inherited.FindMemberHiddenBy(type, member) is not null : ReportHidingMember(type, member, span)))
+                && !core.IsNameOfMethodOfAny(member.Name)
+                && (unknown.IsUnchecked(type, member.Name) ? inheritedMembers.FindMemberHiddenBy(type, member) is not null : ReportHidingMember(type, member, span)))
             {
                 failed.Add(member.Name);
             }
@@ -49,9 +49,9 @@ internal sealed partial class Binder
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHidingMember(DeclaredTypeSymbol type, Symbol member, TextSpan span)
     {
-        if (_inherited.FindMemberHiddenBy(type, member) is not var (declaring, hidden, kind))
+        if (inheritedMembers.FindMemberHiddenBy(type, member) is not var (declaring, hidden, kind))
         {
-            if (!_inference.CanInfer && _inherited.InterfaceMembersOf(type, member.Name).Any(inherited => !IsTypeKnown(inherited) && _inherited.IsHiddenInInterface(inherited, member) && _inherited.IsApartInDotNet(type, inherited)))
+            if (!memberTypes.CanInfer && inheritedMembers.InterfaceMembersOf(type, member.Name).Any(inherited => !IsTypeKnown(inherited) && inheritedMembers.IsHiddenInInterface(inherited, member) && inheritedMembers.IsApartInDotNet(type, inherited)))
                 _membersBesideInferred.TryAdd(member, (type, span));
             return false;
         }
@@ -67,13 +67,13 @@ internal sealed partial class Binder
         var notes = NotesAt(DeclaredAtOf(hidden), owner, name);
         if (hidden is ValueMemberSymbol and not IFieldSymbol && member is PropertySymbol { Declaration: null, TypeSyntax: { } parameterType } property)
         {
-            _diagnostics.Report(
+            Diagnostics.Report(
                 DiagnosticDescriptors.Binder.ConstructorPropertyHidesInherited,
                 span,
                 notes,
                 name,
                 owner,
-                $"{TokenSpelling.InCode(name)}: {_source.GetText(parameterType.Span)}",
+                $"{TokenSpelling.InCode(name)}: {source.GetText(parameterType.Span)}",
                 ModifierAdvice.RemoveFromParameter(property));
         }
         else
@@ -81,11 +81,11 @@ internal sealed partial class Binder
             // An 'override' is meant to implement the member itself.
             if (hidden is ValueSymbol { ContainingType.IsInterface: true } && !(member is ValueSymbol own && IsMarkedOverride(own)))
             {
-                ValueSymbol[] all = [.. _inherited.InheritedFromInterfaces(type, name).Where(inherited => _inherited.IsHiddenInInterface(inherited, member))];
+                ValueSymbol[] all = [.. inheritedMembers.InheritedFromInterfaces(type, name).Where(inherited => inheritedMembers.IsHiddenInInterface(inherited, member))];
                 notes = [.. notes, .. NotesOnExplicitMembers(type, all, all.Length + 1, span)];
             }
 
-            _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, notes, name, kind, owner);
+            Diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, notes, name, kind, owner);
         }
 
         return true;
@@ -115,23 +115,23 @@ internal sealed partial class Binder
             notes.Add(new DiagnosticNote(span, $"To have both, {advice}"));
         }
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.OverloadsDifferOnlyInNull, span, [.. notes], NameOf(inherited, new TypeNames(TypesIn(inherited))));
+        Diagnostics.Report(DiagnosticDescriptors.Binder.OverloadsDifferOnlyInNull, span, [.. notes], NameOf(inherited, new TypeNames(TypesIn(inherited))));
     }
 
     /// <summary>
     /// Reports the members that hide an inherited one whose type had to be inferred to tell, once that is possible (see
     /// <see cref="InheritedMembers.IsApartInDotNet"/>).
     /// </summary>
-    private void CheckMembersBesideInferred()
+    public void CheckMembersBesideInferred()
     {
         foreach (var (member, (type, span)) in _membersBesideInferred)
         {
             // An override of nothing has failed for that only, and is no longer one if it hides the inherited member.
             var isOverrideOfNothing = member is ValueSymbol value && _overridesOfNothing.ContainsKey(value);
-            if (!isOverrideOfNothing && _unknownMembers.IsUnchecked(type, member.Name) || !ReportHidingMember(type, member, span))
+            if (!isOverrideOfNothing && unknown.IsUnchecked(type, member.Name) || !ReportHidingMember(type, member, span))
                 continue;
 
-            _unknownMembers.Add(type, member.Name);
+            unknown.Add(type, member.Name);
             if (isOverrideOfNothing)
                 _overridesOfNothing.Remove((ValueSymbol)member);
         }

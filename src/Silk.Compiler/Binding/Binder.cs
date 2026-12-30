@@ -20,7 +20,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Performs semantic analysis on the syntax tree to produce a bound tree.
 /// </summary>
-internal sealed partial class Binder
+internal sealed partial class Binder : IMemberCheckContext
 {
     // The diagnostics of the program that are not in _bodies: those about declarations.
     private readonly DiagnosticBag _programDiagnostics = new();
@@ -70,6 +70,13 @@ internal sealed partial class Binder
     private InheritedMembers _inherited
     {
         get => field ?? throw new UnreachableException("Members are not looked up before the types are declared.");
+        set;
+    }
+
+    // The checks of the members, set with the types.
+    private MemberChecks _checks
+    {
+        get => field ?? throw new UnreachableException("Nothing is checked before the types are declared.");
         set;
     }
 
@@ -130,6 +137,7 @@ internal sealed partial class Binder
         _unknownMembers = new UnknownMembers(_types, _core);
         _inherited = new InheritedMembers(_types, _unknownMembers, _inference, _core);
         _members = new MembersOfTypes(_types, _unknownMembers, _inherited, _core, _topLevelScope);
+        _checks = new MemberChecks(this, _programDiagnostics, _source, _types, _unknownMembers, _inherited, _members, _inference, _core);
         DeclareMembersNamedLikeTypes();
         _types.Resolve(unit.Imports, _members);
         CheckImports();
@@ -139,8 +147,8 @@ internal sealed partial class Binder
         // is reported here, and declared after them (see DeclareGenericFunction).
         foreach (var type in _types.InOrder)
             BindTypeMembers(type);
-        CheckInterfaces();
-        BindOverrides();
+        _checks.CheckInterfaces();
+        _checks.BindOverrides();
 
         // Properties come before functions, as in a type (see IsNameFree).
         foreach (var property in unit.Declarations.OfType<PropertyDeclaration>())
@@ -165,25 +173,24 @@ internal sealed partial class Binder
 
         // These infer the types of methods and properties, which may use any declaration.
         _inference.Allow();
-        CheckMembersBesideInferred();
-        InferMembersBesideExplicit();
-        CheckInheritedDefaults();
-        InferOverriddenTypes();
+        _checks.CheckMembersBesideInferred();
+        _checks.InferMembersBesideExplicit();
+        _checks.CheckInheritedDefaults();
+        _checks.InferOverriddenTypes();
         foreach (var type in _types.InOrder.Where(static type => type is not InterfaceSymbol))
         {
-            CheckMembersOfOtherKind(type);
-            CheckDefaultsLikeLeftOut(type);
-            CheckAbstractMembers(type);
-            CheckMethodsLikeDefaults(type);
-            CheckOverridesUnlikeInterfaces(type);
+            _checks.CheckMembersOfOtherKind(type);
+            _checks.CheckDefaultsLikeLeftOut(type);
+            _checks.CheckAbstractMembers(type);
+            _checks.CheckMethodsLikeDefaults(type);
+            _checks.CheckOverridesUnlikeInterfaces(type);
         }
 
         ForgetErrorsOfClassesMeantToBeAbstract();
         ForgetErrorsOfUndecidedMembers();
-        InferOverridesOfWritten();
+        _checks.InferOverridesOfWritten();
 
-        foreach (var errors in _overridesOfNothing.Values)
-            _diagnostics.AddRange(errors);
+        _checks.ReportOverridesOfNothing();
         ReportSetterClashes();
         foreach (var (property, path) in StructCycles.Find([.. _types.InOrder.OfType<StructSymbol>()]))
         {
@@ -205,7 +212,7 @@ internal sealed partial class Binder
             .. BindAccessors(type: null),
             .. _declaredFunctions.Select(GetOrBindFunction),
         ];
-        CheckMembersBesideExplicit();
+        _checks.CheckMembersBesideExplicit();
         CheckAssumedDefaults();
         CheckDefaultValuesOnStructs(types, properties, boundFunctions);
         ReportInferenceCycles();
@@ -237,7 +244,7 @@ internal sealed partial class Binder
             properties: properties,
             functions: boundFunctions,
             mainFunction: mainFunction,
-            overridesOfUnassigned: _overridesOfUnassigned,
+            overridesOfUnassigned: _checks.OverridesOfUnassigned,
             earlyUses: _earlyUses,
             unknownUses: _unknownUses.Starts,
             usesOfInferred: _unknownUses.OfInferred,
@@ -556,7 +563,7 @@ internal sealed partial class Binder
             }
 
             CheckShownType(body.Diagnostics, symbol.Name, KnownVisibilityOf(_unknownMembers, symbol, declaration.Modifiers), symbol.EnclosingType, type, declaration.Name.Span);
-            return FitsOverridden(symbol, type, body.Diagnostics) ? type : TypeSymbol.Error;
+            return _checks.FitsOverridden(symbol, type, body.Diagnostics) ? type : TypeSymbol.Error;
         }
     }
 
@@ -661,6 +668,25 @@ internal sealed partial class Binder
             // The return type of one with an expression as its body may still be being inferred.
             MissingReturn = declaration.Body is BlockFunctionBody ? FindMissingReturn(boundBody, symbol.ReturnType) : null,
         };
+    }
+
+    /// <inheritdoc/>
+    DiagnosticBag IMemberCheckContext.Diagnostics => _diagnostics;
+
+    /// <inheritdoc/>
+    bool IMemberCheckContext.PassesUnreported(Func<bool> check) => _body.Try(check) is { Value: true, Diagnostics.HasErrors: false };
+
+    /// <inheritdoc/>
+    bool IMemberCheckContext.CanValueBe(ValueSymbol member, TypeSymbol type)
+    {
+        // A body in braces has no such value.
+        var value = member switch
+        {
+            FunctionSymbol { IsReturnTypeInferred: true } method => _boundFunctions.GetValueOrDefault(method) is { } inferred ? ReturnedValueOf(inferred) : null,
+            PropertySymbol { IsTypeInferred: true } initialized => _boundInitializers.GetValueOrDefault(initialized),
+            _ => null,
+        };
+        return value is not null && CanConvert(value, type);
     }
 
     /// <summary>

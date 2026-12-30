@@ -13,7 +13,7 @@ namespace Silk.Compiler.Binding;
 /// The checks of interface members with a body and of the default values of interface methods: what a type cannot inherit together
 /// because of them, and what .NET would not match with them.
 /// </summary>
-internal sealed partial class Binder
+internal sealed partial class MemberChecks
 {
     /// <summary>
     /// Checks <paramref name="member"/>, one of the interface <paramref name="type"/>, against those of the interfaces that
@@ -58,7 +58,7 @@ internal sealed partial class Binder
     /// <param name="type">Its type.</param>
     /// <param name="implemented">What it implements.</param>
     /// <param name="compared">The method of the base class that it overrides, or <see langword="null"/>.</param>
-    private void Implement(MethodSymbol method, DeclaredTypeSymbol type, IEnumerable<ValueSymbol> implemented, FunctionSymbol? compared)
+    public void Implement(MethodSymbol method, DeclaredTypeSymbol type, IEnumerable<ValueSymbol> implemented, FunctionSymbol? compared)
     {
         ImmutableArray<FunctionSymbol> methods = [.. implemented.Cast<FunctionSymbol>()];
         method.Implement(methods, [.. DefaultsOf(type, methods, compared).Distinct()]);
@@ -116,10 +116,10 @@ internal sealed partial class Binder
     /// <returns>The methods, or none if <paramref name="type"/> has no such member.</returns>
     private FunctionSymbol[] FindDefaultsTogether(DeclaredTypeSymbol type, FunctionSymbol method)
     {
-        if (_inherited.FindMemberLike(type, method) is not FunctionSymbol member)
+        if (inheritedMembers.FindMemberLike(type, method) is not FunctionSymbol member)
             return [];
 
-        var ofInterfaces = DefaultsOf(type, _inherited.InterfaceMembersLike(method, type).OfType<FunctionSymbol>(), member);
+        var ofInterfaces = DefaultsOf(type, inheritedMembers.InterfaceMembersLike(method, type).OfType<FunctionSymbol>(), member);
         return [.. member.DefaultsDeclarations.Concat(ofInterfaces.Where(declared => !IsUnrelatedInDotNet(type, declared, member))).Distinct()];
     }
 
@@ -169,7 +169,7 @@ internal sealed partial class Binder
     /// or none if it declares its own. It is one of a Silk class that overrides none with default values.
     /// </summary>
     private IEnumerable<FunctionSymbol> DefaultsRepeatedBy(MetadataMethod method)
-        => _inherited.InterfaceMembersLike(method, method.DeclaringType).OfType<FunctionSymbol>().SelectMany(static implemented => implemented.DefaultsDeclarations);
+        => inheritedMembers.InterfaceMembersLike(method, method.DeclaringType).OfType<FunctionSymbol>().SelectMany(static implemented => implemented.DefaultsDeclarations);
 
     /// <summary>
     /// Reports at <paramref name="span"/> that the member <paramref name="name"/> of <paramref name="type"/> has the default values
@@ -180,7 +180,7 @@ internal sealed partial class Binder
         (first, second) = (FindDeclarationOfDefaults(type, first), FindDeclarationOfDefaults(type, second));
         var names = new TypeNames([OwnerOf(first), OwnerOf(second)]);
         var (one, other) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
-        _diagnostics.Report(
+        Diagnostics.Report(
             DiagnosticDescriptors.Binder.SeveralDefaultValues,
             span,
             [.. NotesAt(DeclaredAtOf(first), one, name), .. NotesAt(DeclaredAtOf(second), other, name)],
@@ -192,17 +192,17 @@ internal sealed partial class Binder
     /// <summary>
     /// Infers the types that tell whether a member of a class or struct implements a method with default values which another
     /// type implements explicitly, or is unrelated to it. A call that is bound to infer another type then has the
-    /// right default values, unless the types depend on one another (see <see cref="CheckAssumedDefaults"/>).
+    /// right default values, unless the types depend on one another (see <see cref="Binder.CheckAssumedDefaults"/>).
     /// </summary>
-    private void InferMembersBesideExplicit()
+    public void InferMembersBesideExplicit()
     {
-        foreach (var type in _types.InOrder.Where(static type => type is not InterfaceSymbol && !type.HasUnknownSupertypes))
+        foreach (var type in types.InOrder.Where(static type => type is not InterfaceSymbol && !type.HasUnknownSupertypes))
         {
             foreach (var method in type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member is FunctionSymbol { HasDefaults: true } && HasExplicitMember(type, member.Name)))
             {
                 // An override comes after what it overrides (see 'InferOverriddenTypes').
-                foreach (var member in _inherited.MembersLike(type, method).Reverse().Concat(FindSharedMembers(method, type)))
-                    _ = _inference.TypeOf(member);
+                foreach (var member in inheritedMembers.MembersLike(type, method).Reverse().Concat(FindSharedMembers(method, type)))
+                    _ = memberTypes.TypeOf(member);
             }
         }
     }
@@ -211,10 +211,10 @@ internal sealed partial class Binder
     /// Checks what every class and interface inherits from its interfaces, once every declaration is known, so that the
     /// types of members can be inferred. A type comes after those that it inherits from, which are not reported again.
     /// </summary>
-    private void CheckInheritedDefaults()
+    public void CheckInheritedDefaults()
     {
         HashSet<DeclaredTypeSymbol> seen = [];
-        Stack<(DeclaredTypeSymbol Type, bool AreSupertypesChecked)> pending = new(_types.InOrder.Reverse().Select(static type => (type, false)));
+        Stack<(DeclaredTypeSymbol Type, bool AreSupertypesChecked)> pending = new(types.InOrder.Reverse().Select(static type => (type, false)));
         while (pending.TryPop(out var next))
         {
             var (type, areSupertypesChecked) = next;
@@ -248,11 +248,11 @@ internal sealed partial class Binder
 
         // One that a base class or an interface implements explicitly conflicts with no other. If the type implements it again,
         // only the type of that member is wrong.
-        var inherited = _inherited.WithoutOverridden(_inherited.InterfaceMembersOf(type)
-                .Where(member => !_inherited.IsOnlyInInterface(type, member, includesOwn: false) && !_inherited.IsApartInDotNet(type, member, includesOwn: false)))
+        var inherited = inheritedMembers.WithoutOverridden(inheritedMembers.InterfaceMembersOf(type)
+                .Where(member => !inheritedMembers.IsOnlyInInterface(type, member, includesOwn: false) && !inheritedMembers.IsApartInDotNet(type, member, includesOwn: false)))
             .OrderByDescending(ofBaseClass.Contains)
             .ThenByDescending(member => type.HasDotNetInterface(member.ContainingType));
-        foreach (var named in inherited.GroupBy(static member => member.Name).Where(named => !_unknownMembers.MayMeanFailed(type, named.Key)))
+        foreach (var named in inherited.GroupBy(static member => member.Name).Where(named => !unknown.MayMeanFailed(type, named.Key)))
         {
             List<ValueSymbol> remaining = [.. named];
             while (remaining is [var first, ..])
@@ -261,13 +261,13 @@ internal sealed partial class Binder
                 remaining.RemoveAll(same.Contains);
 
                 // The members of the base class come first, so the last one is new if any is.
-                if (ofBaseClass.Contains(same[^1]) || _unknownMembers.IsInConflict(type, first))
+                if (ofBaseClass.Contains(same[^1]) || unknown.IsInConflict(type, first))
                     continue;
 
                 CheckInheritedTogether(type, same);
                 if (type is not InterfaceSymbol
                     && first is FunctionSymbol method
-                    && _inherited.FindMemberLike(type, method) is FunctionSymbol member
+                    && inheritedMembers.FindMemberLike(type, method) is FunctionSymbol member
                     && !type.Methods.Contains(member)
                     && FindDefaultsTogether(type, method) is [var one, var other, ..]
                     && !HasSeveralDefaultsInBaseClass(type, method))
@@ -294,9 +294,9 @@ internal sealed partial class Binder
         {
             var unmatched = inherited.InterfaceSlots
                 .Where(dotNetBase.HasUnmatchedMethodFor)
-                .Where(method => !PublicMembersOf(inherited).Any(member => IsOrHasAccessor(member, method) && _unknownMembers.IsInConflict(type, member)))
+                .Where(method => !PublicMembersOf(inherited).Any(member => IsOrHasAccessor(member, method) && unknown.IsInConflict(type, member)))
                 .Select(inherited.DescribeMemberOf)
-                .Where(member => member is { Obstacle: not null } or { IsAccessible: false } && !_unknownMembers.IsInConflict(type, member))
+                .Where(member => member is { Obstacle: not null } or { IsAccessible: false } && !unknown.IsInConflict(type, member))
                 .DistinctBy(static member => member.Name);
             foreach (var member in unmatched)
                 ReportUndeclarableMember(type, inherited, member.Name, member.Obstacle ?? "it is not accessible", SpanOfListed(type, inherited));
@@ -331,31 +331,31 @@ internal sealed partial class Binder
             if (PublicMembersOf(method.DeclaringType).FirstOrDefault(member => IsOrHasAccessor(member, method)) is not { } member)
             {
                 var unnamed = method.DeclaringType.DescribeMemberOf(method);
-                if (!_inherited.IsImplementedByDotNet(type, unnamed, method)
-                    && !_unknownMembers.IsInConflict(type, unnamed))
+                if (!inheritedMembers.IsImplementedByDotNet(type, unnamed, method)
+                    && !unknown.IsInConflict(type, unnamed))
                 {
-                    _unknownMembers.AddConflict(type, unnamed);
+                    unknown.AddConflict(type, unnamed);
                     ReportUndeclarableMember(type, unnamed.DeclaringType, unnamed.Name, unnamed.Obstacle ?? "it is not accessible", SpanOfListed(type, second));
                 }
 
                 continue;
             }
 
-            if (_inherited.HasMemberInstead(type, member)
-                || _unknownMembers.IsInConflict(type, member)
-                || _inherited.IsKeptByDotNet(type, member)
-                || _inherited.FindExplicitImplementation(type, member)?.ContainingType is { } implementing && (implementing == type || !implementing.IsInterface)
+            if (inheritedMembers.HasMemberInstead(type, member)
+                || unknown.IsInConflict(type, member)
+                || inheritedMembers.IsKeptByDotNet(type, member)
+                || inheritedMembers.FindExplicitImplementation(type, member)?.ContainingType is { } implementing && (implementing == type || !implementing.IsInterface)
                 || OnlyLacksOverride(type, member))
             {
                 continue;
             }
 
-            _unknownMembers.AddConflict(type, member);
-            if (_unknownMembers.IsUnchecked(type, member.Name) || _inherited.IsReportedInBaseClass(type, member) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
+            unknown.AddConflict(type, member);
+            if (unknown.IsUnchecked(type, member.Name) || inheritedMembers.IsReportedInBaseClass(type, member) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
                 continue;
 
             var names = new TypeNames([type, first, second]);
-            _diagnostics.Report(
+            Diagnostics.Report(
                 DiagnosticDescriptors.Binder.SeveralDefaults, SpanOfListed(type, second), names.Of(type), member.Name, names.Of(first), names.Of(second), AdviceToChooseOne(type, member, member));
         }
     }
@@ -374,31 +374,31 @@ internal sealed partial class Binder
         // CheckInheritedInterfaceMembers).
         foreach (var (i, member) in members.Index())
         {
-            if (members.Take(i).FirstOrDefault(other => !_inherited.CanHaveOneImplementation(other, member) && !AreOfDotNetBase(type, other, member)) is not { } other)
+            if (members.Take(i).FirstOrDefault(other => !inheritedMembers.CanHaveOneImplementation(other, member) && !AreOfDotNetBase(type, other, member)) is not { } other)
                 continue;
 
             if (type is not InterfaceSymbol)
             {
                 ReportConflict(type, other, member, SpanOfListed(type, OwnerOf(members[^1])));
-                _unknownMembers.AddConflict(type, members[0]);
+                unknown.AddConflict(type, members[0]);
             }
 
             return;
         }
 
         // Each is checked, because the .NET base class can implement one for an interface of its own and not the others.
-        var unimplemented = members.FindAll(member => !_inherited.HasMemberLike(type, member));
+        var unimplemented = members.FindAll(member => !inheritedMembers.HasMemberLike(type, member));
         if (unimplemented.Count < 2 || unimplemented.Find(member => !IsAbstractIn(type, member)) is not { } @default)
             return;
 
         // One that is named like an accessor is reported, or an accessor that is named like it.
-        if (type is not InterfaceSymbol && unimplemented.Exists(member => _inherited.FindMatchOfOtherKind(type, member) is not null))
+        if (type is not InterfaceSymbol && unimplemented.Exists(member => inheritedMembers.FindMatchOfOtherKind(type, member) is not null))
             return;
 
         var (first, second) = @default == unimplemented[0] ? (@default, unimplemented[1]) : (unimplemented[0], @default);
         if (!ReportUndeclarableDefault(first, unimplemented, SpanOfListed(type, OwnerOf(second)), type))
             ReportSeveralImplementations(type, first, first, second);
-        _unknownMembers.AddConflict(type, members[0]);
+        unknown.AddConflict(type, members[0]);
     }
 
     /// <summary>
@@ -407,12 +407,12 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportSeveralImplementations(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol first, ValueSymbol second)
     {
-        if (_unknownMembers.IsUnchecked(type, member.Name))
+        if (unknown.IsUnchecked(type, member.Name))
             return;
 
         var names = new TypeNames([type, OwnerOf(first), OwnerOf(second)]);
         var (one, other) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
-        _diagnostics.Report(
+        Diagnostics.Report(
             DiagnosticDescriptors.Binder.SeveralDefaults,
             SpanOfListed(type, OwnerOf(second)),
             [.. NotesAt(DeclaredAtOf(first), one, first.Name), .. NotesAt(DeclaredAtOf(second), other, second.Name)],
@@ -432,11 +432,11 @@ internal sealed partial class Binder
     /// <returns>The advice with what comes before it, or an empty string if the type cannot use the interface that it would name.</returns>
     private string AdviceToChooseOne(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol other)
     {
-        var isTaken = _inherited.HasMemberLike(type, member)
+        var isTaken = inheritedMembers.HasMemberLike(type, member)
             || (member is FunctionSymbol ? type.FindProperty(member.Name) is not null : type.Methods.Any(own => own.Name == member.Name))
-            || _types.BodyOf(type).LookupLocalType(member.Name) is not null
-            || _inherited.FindMemberHiddenBy(type, member) is not null
-            || _inherited.InterfaceMembersLike(member, type).Any(inherited => _inherited.IsHiddenInDotNet(type, inherited) || !_inherited.CanHaveOneImplementation(inherited, member));
+            || types.BodyOf(type).LookupLocalType(member.Name) is not null
+            || inheritedMembers.FindMemberHiddenBy(type, member) is not null
+            || inheritedMembers.InterfaceMembersLike(member, type).Any(inherited => inheritedMembers.IsHiddenInDotNet(type, inherited) || !inheritedMembers.CanHaveOneImplementation(inherited, member));
         if (!isTaken)
             return "; override it to choose one";
 
@@ -453,14 +453,14 @@ internal sealed partial class Binder
     /// interface, but is not marked <c>override</c>. That is reported, and says all that is left to do.
     /// </summary>
     private bool OnlyLacksOverride(DeclaredTypeSymbol type, ValueSymbol member)
-        => _inherited.MembersLike(type, member).FirstOrDefault() is { } own && own.ContainingType == type && _inherited.LacksOverride(own, member);
+        => inheritedMembers.MembersLike(type, member).FirstOrDefault() is { } own && own.ContainingType == type && inheritedMembers.LacksOverride(own, member);
 
     /// <summary>
     /// Gets where the header of <paramref name="type"/> lists <paramref name="inherited"/>, an interface, or one that extends
     /// it, or the name of the type if only its base class has it.
     /// </summary>
     private TextSpan SpanOfListed(DeclaredTypeSymbol type, TypeSymbol inherited)
-        => type.Interfaces.LastOrDefault(listed => _core.IsSubtype(listed, inherited)) is { } listed
-            ? _types.WhereListed(type, listed).Span
+        => type.Interfaces.LastOrDefault(listed => core.IsSubtype(listed, inherited)) is { } listed
+            ? types.WhereListed(type, listed).Span
             : type.Declaration.Name.Span;
 }

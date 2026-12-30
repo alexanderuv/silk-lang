@@ -27,7 +27,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression? BindReturnWithoutType(BoundExpression? value, FunctionSymbol function)
     {
-        if (_overridesWithoutReturnType.Contains(function))
+        if (_checks.IsReportedWithoutReturnType(function))
             return value?.Syntax is { } syntax ? new BoundErrorExpression(syntax) : value;
 
         var count = _diagnostics.Count;

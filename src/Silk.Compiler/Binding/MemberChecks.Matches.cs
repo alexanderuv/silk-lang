@@ -15,7 +15,7 @@ namespace Silk.Compiler.Binding;
 /// take although they are one: accessors and methods of the same name, members that a class leaves out, and members that say something
 /// else about null.
 /// </summary>
-internal sealed partial class Binder
+internal sealed partial class MemberChecks
 {
     // What 'CheckOverridesUnlikeInterfaces' reports at each class that it has looked at.
     private readonly Dictionary<ClassSymbol, List<(ValueSymbol Member, TextSpan Reported, string Note)>> _overridesUnlikeInterfaces = [];
@@ -25,7 +25,7 @@ internal sealed partial class Binder
     /// match with a member of the other kind which the type declares or inherits. Those of its base class have
     /// been reported there.
     /// </summary>
-    private void CheckMembersOfOtherKind(DeclaredTypeSymbol type)
+    public void CheckMembersOfOtherKind(DeclaredTypeSymbol type)
     {
         if (type.HasUnknownSupertypes)
             return;
@@ -36,7 +36,7 @@ internal sealed partial class Binder
         {
             foreach (var member in PublicMembersOf(inherited))
             {
-                if (_inherited.FindMatchOfOtherKind(type, member) is not { } match)
+                if (inheritedMembers.FindMatchOfOtherKind(type, member) is not { } match)
                     continue;
 
                 // One explicit implementation is for all that .NET cannot implement apart.
@@ -54,7 +54,7 @@ internal sealed partial class Binder
 
         bool IsReportedInBaseClass(ValueSymbol member)
             => baseClass is not null
-                && (baseClass.IsOrImplements(member.ContainingType!) ? _inherited.FindMatchOfOtherKind(baseClass, member) is not null : _inherited.IsTakenOfOtherKind(baseClass, member));
+                && (baseClass.IsOrImplements(member.ContainingType!) ? inheritedMembers.FindMatchOfOtherKind(baseClass, member) is not null : inheritedMembers.IsTakenOfOtherKind(baseClass, member));
     }
 
     /// <summary>
@@ -70,9 +70,9 @@ internal sealed partial class Binder
             // Where a .NET base class has one, it is reported with the others that would need a bridge (see 'CheckUnmatchedByDotNet').
             if (FindNamedMember(@interface, slot) is null
                 && dotNetBase?.HasUnmatchedMethodFor(slot) is not true
-                && _inherited.FindRunningOfOtherKind(type, slot) is { EnclosingType: not null } found
+                && inheritedMembers.FindRunningOfOtherKind(type, slot) is { EnclosingType: not null } found
                 && (baseClass is null
-                    || (baseClass.IsOrImplements(@interface) ? _inherited.FindRunningOfOtherKind(baseClass, slot) : _inherited.FindTakenOfOtherKind(baseClass, slot)) is not { EnclosingType: not null }))
+                    || (baseClass.IsOrImplements(@interface) ? inheritedMembers.FindRunningOfOtherKind(baseClass, slot) : inheritedMembers.FindTakenOfOtherKind(baseClass, slot)) is not { EnclosingType: not null }))
             {
                 ReportOtherKind(type, slot, found, member: null);
             }
@@ -92,12 +92,12 @@ internal sealed partial class Binder
             foreach (var slot in inherited.InterfaceSlots)
             {
                 // The runtime does not look again for one that it has found in a base class, which has been reported there.
-                if (_inherited.FindTakenOfOtherKind(type, slot) is not { } found || found.EnclosingType != type)
+                if (inheritedMembers.FindTakenOfOtherKind(type, slot) is not { } found || found.EnclosingType != type)
                     continue;
 
                 // The class cannot list a hidden interface to implement the member explicitly. Otherwise, that is for all accessors.
                 var member = inherited.IsPublicType ? FindNamedMember(inherited, slot) : null;
-                if (member is null || reported.Add(member) && !(type.BaseClass is { } baseClass && _inherited.IsTakenOfOtherKind(baseClass, member)))
+                if (member is null || reported.Add(member) && !(type.BaseClass is { } baseClass && inheritedMembers.IsTakenOfOtherKind(baseClass, member)))
                     ReportOtherKind(type, slot, found, member);
             }
         }
@@ -117,16 +117,16 @@ internal sealed partial class Binder
     private void ReportOtherKind(DeclaredTypeSymbol type, FunctionSymbol slot, FunctionSymbol found, ValueSymbol? member)
     {
         var (own, ofInterface) = (found.AccessedMember, slot.AccessedMember);
-        if (_unknownMembers.IsUnchecked(type, own.Name) || _unknownMembers.IsUnchecked(type, ofInterface.Name))
+        if (unknown.IsUnchecked(type, own.Name) || unknown.IsUnchecked(type, ofInterface.Name))
             return;
 
         var owner = TypeNames.Of(OwnerOf(own), OwnerOf(ofInterface)).First;
-        var @interface = NameIn(_types, slot.ContainingType!, _types.BodyOf(type));
+        var @interface = NameIn(types, slot.ContainingType!, types.BodyOf(type));
         var isDeclaredHere = OwnerOf(own) == type;
         var advice = (member is null ? null : AdviceToImplementExplicitly(type, member, member is FunctionSymbol ? "it" : "the property"))
             // Under another name, a class that must have the member would only be reported because it has none.
             ?? (member is not null && IsAbstractIn(type, member) && type is not ClassSymbol { IsAbstract: true } ? null : $"give the {(found.IsSpecialName ? "property" : "method")} another name");
-        _diagnostics.Report(
+        Diagnostics.Report(
             DiagnosticDescriptors.Binder.AccessorForMethod,
             isDeclaredHere && DeclaredAtOf(own) is { } declaredAt ? declaredAt : SpanOfListed(type, OwnerOf(ofInterface)),
             [.. isDeclaredHere ? [] : NotesAt(DeclaredAtOf(own), owner, own.Name), .. NotesAt(DeclaredAtOf(ofInterface), @interface, ofInterface.Name)],
@@ -149,7 +149,7 @@ internal sealed partial class Binder
     /// no program can name. Those of the base class have been reported there, and see <see cref="FindMissingLikeLeftOut"/> for
     /// the rest.
     /// </summary>
-    private void CheckDefaultsLikeLeftOut(DeclaredTypeSymbol type)
+    public void CheckDefaultsLikeLeftOut(DeclaredTypeSymbol type)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase } @class)
             return;
@@ -166,14 +166,14 @@ internal sealed partial class Binder
             var member = FindNamedMember(@interface, slot);
             var described = @interface.DescribeMemberOf(slot);
             // .NET takes a member of the class itself first. One of the other kind has been reported.
-            if ((member is not null ? _unknownMembers.IsInConflict(type, member) || _inherited.FindMatchOfOtherKind(type, member) is not null : _inherited.FunctionsLike(type, slot).Any(static own => own.IsVirtual))
+            if ((member is not null ? unknown.IsInConflict(type, member) || inheritedMembers.FindMatchOfOtherKind(type, member) is not null : inheritedMembers.FunctionsLike(type, slot).Any(static own => own.IsVirtual))
                 || !reported.Add((@interface, described.Name)))
             {
                 continue;
             }
 
             if (member is not null)
-                ReportOtherKind(type, slot, FindOverrideOf(Array.Find(leftOut, own => _inherited.IsMatchedOfOtherKind(@class, own, slot))!), member);
+                ReportOtherKind(type, slot, FindOverrideOf(Array.Find(leftOut, own => inheritedMembers.IsMatchedOfOtherKind(@class, own, slot))!), member);
             else
                 ReportUndeclarableMember(type, @interface, described.Name, described.Obstacle ?? "it is not accessible", SpanOfListed(type, @interface));
         }
@@ -184,15 +184,15 @@ internal sealed partial class Binder
             var leftOutMember = abstractMethod.AccessedMember;
             var overriding = leftOutMember is FunctionSymbol method
                 ? type.Methods.Where(own => own.Name == method.Name)
-                    .Concat(_inherited.InheritedMethodsOf(type, method.Name))
+                    .Concat(inheritedMembers.InheritedMethodsOf(type, method.Name))
                     .FirstOrDefault(own => !IsLeftOut(own) && MemberSignatures.AreSame(own, method, LookupLevels.Of(type)))
-                : (ValueSymbol?)type.FindProperty(leftOutMember.Name) ?? _inherited.PropertiesToInheritOf(type, leftOutMember.Name).FirstOrDefault();
+                : (ValueSymbol?)type.FindProperty(leftOutMember.Name) ?? inheritedMembers.PropertiesToInheritOf(type, leftOutMember.Name).FirstOrDefault();
             return overriding is null ? abstractMethod
                 : MethodsToMatch(leftOutMember, overriding).FirstOrDefault(pair => pair.Member == abstractMethod).Implementation ?? abstractMethod;
         }
 
         IEnumerable<MetadataMethod> WithoutBridge(ClassSymbol current)
-            => _inherited.DefaultsWhere(current, slot => Array.Exists(leftOut, own => _inherited.IsMatched(current, own, slot)
+            => inheritedMembers.DefaultsWhere(current, slot => Array.Exists(leftOut, own => inheritedMembers.IsMatched(current, own, slot)
                     && (own.IsSpecialName != slot.IsSpecialName || slot is MetadataMethod method && FindNamedMember(method.DeclaringType, method) is null)))
                 .Where(other => other.Default.Body is null && !current.HasDotNetInterface(other.Default.Declaring))
                 .Select(static other => (MetadataMethod)other.Slot);
@@ -210,17 +210,17 @@ internal sealed partial class Binder
 
         var checkedBase = type.CreatableBaseClass;
         return type.AllInterfaces.SelectMany(PublicMembersOf)
-            .Where(member => dotNetBase.LeftOutMembers.Any(leftOut => leftOut is FunctionSymbol == member is FunctionSymbol && _inherited.StandsInDotNetFor(leftOut, member))
+            .Where(member => dotNetBase.LeftOutMembers.Any(leftOut => leftOut is FunctionSymbol == member is FunctionSymbol && inheritedMembers.StandsInDotNetFor(leftOut, member))
                 // One that no class can implement is reported itself.
                 && member.DeclarationObstacle is null
-                && !_unknownMembers.IsInConflict(type, member)
+                && !unknown.IsInConflict(type, member)
                 && HasUnnamedBody(@class, member)
                 && !(checkedBase is not null && HasUnnamedBody(checkedBase, member)));
 
         // A library has a bridge to a default in one of its interfaces, also if the program cannot use that. The bridge can be for
         // the abstract member. An abstract class need not have one for a body in an interface of C#.
         bool HasUnnamedBody(ClassSymbol current, ValueSymbol member)
-            => MethodsOf(member).Any(slot => _inherited.FindDefault(current, slot) is { Body: null } body
+            => MethodsOf(member).Any(slot => inheritedMembers.FindDefault(current, slot) is { Body: null } body
                 && !(current.HasDotNetInterface(body.Declaring)
                     && (body.Declaring.IsFromSilk || dotNetBase.HasBodyFor(slot))));
     }
@@ -235,26 +235,26 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } @class)
             return;
 
-        var kept = _inherited.KeptWithMethodLike(@class).ToLookup(static slot => slot.DeclaringType);
+        var kept = inheritedMembers.KeptWithMethodLike(@class).ToLookup(static slot => slot.DeclaringType);
         if (kept.Count == 0)
             return;
 
-        HashSet<MetadataMethod> represented = [.. baseClass.LeftOutMembers.SelectMany(_inherited.SlotsFor)];
+        HashSet<MetadataMethod> represented = [.. baseClass.LeftOutMembers.SelectMany(inheritedMembers.SlotsFor)];
         foreach (var slots in kept)
         {
             // One that the class does not implement either is reported for that.
             if (slots.Key.Methods.FirstOrDefault(method => method is { IsVirtual: true, IsStatic: false }
                 && baseClass.LeavesToSubclasses(method)
                 && !represented.Contains(method)
-                && !(FindNamedMember(slots.Key, method) is { } named && _inherited.FindRunning(type, named) is null)) is not { } leftOut)
+                && !(FindNamedMember(slots.Key, method) is { } named && inheritedMembers.FindRunning(type, named) is null)) is not { } leftOut)
             {
                 continue;
             }
 
             var replaced = slots.First();
-            var own = _inherited.FindMethodLike(@class, replaced)!;
+            var own = inheritedMembers.FindMethodLike(@class, replaced)!;
             var (implementing, owner) = TypeNames.Of(type, slots.Key);
-            _diagnostics.Report(
+            Diagnostics.Report(
                 DiagnosticDescriptors.Binder.CannotImplement,
                 type.Declaration.Name.Span,
                 implementing,
@@ -280,16 +280,16 @@ internal sealed partial class Binder
         if (ReportUndeclarableDefault(member, taken, span, type))
             return;
 
-        var other = taken.FirstOrDefault(hidden => !_inherited.FitsAsDeclared(member, hidden)) ?? taken[0];
+        var other = taken.FirstOrDefault(hidden => !inheritedMembers.FitsAsDeclared(member, hidden)) ?? taken[0];
         if (HasSetter(other))
             ReportMissingSetter(member, other, type);
         else
-            CheckOverrideType(member, TypeOf(member), other, _diagnostics);
+            CheckOverrideType(member, memberTypes.TypeOf(member), other, Diagnostics);
 
         // One that is not virtual is no match for the runtime. It is still reported beside a member that Silk cannot declare,
         // because it looks like an implementation.
         bool IsTaken(ValueSymbol hidden)
-            => _inherited.FindSettlingInterface(type, hidden) is not null
+            => inheritedMembers.FindSettlingInterface(type, hidden) is not null
                 && MethodsToMatch(hidden, member).Any(pair => MemberSignatures.HaveSameSlot(pair.Implementation, pair.Member)
                     && (hidden.DeclarationObstacle is not null || pair.Implementation.IsVirtual && IsMatchedIn(hidden.ContainingType!)));
 
@@ -304,7 +304,7 @@ internal sealed partial class Binder
     /// never does.
     /// </summary>
     private bool MayReturnNullUnlike(FunctionSymbol own, MetadataMethod implemented)
-        => _inference.TypeOf(own).MayBeNullReference && implemented.IsNeverNull;
+        => memberTypes.TypeOf(own).MayBeNullReference && implemented.IsNeverNull;
 
     /// <summary>
     /// Gets what a message says about <paramref name="own"/>, which says something else about null than <paramref name="implemented"/>.
@@ -325,7 +325,7 @@ internal sealed partial class Binder
     /// never does: null would come through the interface. An explicit implementation prevents that. So does an override
     /// of the member in an interface of Silk that the type has, which is either its default or missing.
     /// </summary>
-    private void CheckOverridesUnlikeInterfaces(DeclaredTypeSymbol type)
+    public void CheckOverridesUnlikeInterfaces(DeclaredTypeSymbol type)
     {
         foreach (var (member, reported, note) in type is ClassSymbol @class ? OverridesUnlikeInterfacesOf(@class) : [])
             ReportNotImplemented(type, [member], reported, [new DiagnosticNote(reported, note)], toList: null, implementing: []);
@@ -364,10 +364,10 @@ internal sealed partial class Binder
                     // The default of an interface of Silk comes before a public method of the C# class, but not before an explicit one.
                     && !IsReplacedInSilk(type, settling, slot)
                     && FindNamedMember(slot.DeclaringType, slot) is { } member
-                    && !_unknownMembers.MayMeanFailed(type, member.Name)
+                    && !unknown.MayMeanFailed(type, member.Name)
                     && !IsImplementedExplicitly(slot)
                     && !IsReportedForNullInBaseClass(type, member)
-                    && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(_types, member, type)) is { } advice
+                    && AdviceToImplementExplicitly(type, member, "the member", ParametersOrTypeInCode(types, member, type)) is { } advice
                     && reported.Add(member))
                 {
                     var names = new TypeNames([type, settling, slot.DeclaringType, .. TypesIn(own), .. TypesIn(slot)]);
@@ -386,7 +386,7 @@ internal sealed partial class Binder
 
         IEnumerable<FunctionSymbol> WithTypeInferred(ValueSymbol own)
         {
-            _ = _inference.TypeOf(own);
+            _ = memberTypes.TypeOf(own);
             return MethodsOf(own);
         }
 
@@ -412,18 +412,18 @@ internal sealed partial class Binder
         => IsOfOtherLanguage(member)
             && SlotsInLibraryOf(member).Any(slot => dotNet.Implements(slot)
                 && FindOverridingInSilk(type, slot) is { } overriding
-                && _inherited.DiffersInNull(type, slot, overriding, slot.IsNeverNull)
+                && inheritedMembers.DiffersInNull(type, slot, overriding, slot.IsNeverNull)
                 && !IsReplacedInSilk(type, dotNet, slot))
-            && _inherited.MembersLike(type, member).FirstOrDefault()?.ContainingType != type
+            && inheritedMembers.MembersLike(type, member).FirstOrDefault()?.ContainingType != type
             && !IsReportedForNullInBaseClass(type, member);
 
     /// <summary>
-    /// Reports the defaults that <see cref="BridgesPastMethodsLikeDefaults"/> would keep in <paramref name="type"/>, if no bridge
+    /// Reports the defaults that <see cref="Binder.BridgesPastMethodsLikeDefaults"/> would keep in <paramref name="type"/>, if no bridge
     /// can call their bodies.
     /// </summary>
-    private void CheckMethodsLikeDefaults(DeclaredTypeSymbol type)
+    public void CheckMethodsLikeDefaults(DeclaredTypeSymbol type)
     {
-        foreach (var (slot, method, body) in _inherited.DefaultsLikeMethods(type))
+        foreach (var (slot, method, body) in inheritedMembers.DefaultsLikeMethods(type))
         {
             if (body is not null)
                 continue;

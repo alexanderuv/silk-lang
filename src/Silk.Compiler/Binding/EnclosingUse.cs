@@ -12,7 +12,7 @@ internal readonly record struct EnclosingUse(Expression Syntax, UseKind Kind)
     /// <summary>
     /// Gets the member, element or variable that it assigns, passes or calls.
     /// </summary>
-    public Expression Part => this is { Kind: UseKind.Call, Syntax: CallExpression { Callee: var callee } } ? callee : Binder.WithoutParentheses(Syntax);
+    public Expression Part => this is { Kind: UseKind.Call, Syntax: CallExpression { Callee: var callee } } ? callee : Syntax.WithoutParentheses();
 }
 
 /// <summary>How a member or element is used, if it is not read.</summary>

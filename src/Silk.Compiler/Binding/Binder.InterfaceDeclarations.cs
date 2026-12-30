@@ -6,6 +6,7 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.MemberChecks;
 
 namespace Silk.Compiler.Binding;
 
@@ -81,7 +82,7 @@ internal sealed partial class Binder
 
         var method = (MethodSymbol)BindSignature(declaration, type, target.Name);
         _declaredFunctions.Add(method);
-        AddExplicitMember(type, method, target);
+        _checks.AddExplicitMember(type, method, target);
     }
 
     /// <summary>
@@ -101,7 +102,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Adds <paramref name="method"/> to its interface, and reports what is wrong with it there. What it overrides is found
-    /// once every interface has its members (see <see cref="CheckInterfaceMembers"/>).
+    /// once every interface has its members (see <see cref="MemberChecks.CheckInterfaceMembers"/>).
     /// </summary>
     private void BindInterfaceMethod(MethodSymbol method, FunctionDeclaration declaration, bool isNameFree)
     {

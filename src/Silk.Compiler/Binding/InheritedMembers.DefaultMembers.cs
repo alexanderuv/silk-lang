@@ -278,7 +278,7 @@ internal sealed partial class InheritedMembers
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class or struct, has a member like <paramref name="member"/>, one of its
     /// interfaces, that cannot implement it, because of its type or because it is not <c>public</c>. That is reported (see
-    /// <see cref="Binder.FindMissingInterfaceMembers"/>), so it is never the case in an abstract class, or if a base class that can be
+    /// <see cref="MemberChecks.FindMissingInterfaceMembers"/>), so it is never the case in an abstract class, or if a base class that can be
     /// created has the interface and is not reported itself. While a type that tells is not known yet, the member counts as one
     /// that can.
     /// </summary>
