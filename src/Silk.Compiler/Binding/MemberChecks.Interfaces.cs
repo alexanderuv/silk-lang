@@ -340,7 +340,7 @@ internal sealed partial class MemberChecks
             List<MemberSymbol> leftOut =
             [
                 .. type.InterfacesOfDotNetBase.Except(type.AllInterfaces).SelectMany(static inherited => inherited.PublicMembers)
-                    .Where(member => inheritedMembers.IsLeftOutByDotNet(type, member) && !inheritedMembers.IsTakenOfOtherKind(type, member) && !IsOfDotNetClass(member)),
+                    .Where(member => inheritedMembers.IsLeftOutByDotNet(type, member) && inheritedMembers.FindMatchOfOtherKind(type, member) is null && !IsOfDotNetClass(member)),
             ];
             missing.AddRange(leftOut.Except(leftOut.SelectMany(static member => member.Implemented)));
             ReportReplacedInLibrary(type);

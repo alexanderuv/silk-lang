@@ -246,6 +246,16 @@ public interface IHasGrade
 /// <summary>An abstract class that leaves the property to its interface.</summary>
 public abstract class AbstractDefaultGrade : IHasGrade;
 
+/// <summary>An interface with a default property that Silk cannot declare.</summary>
+public interface IInitRank
+{
+    /// <summary>Gets or initializes the rank.</summary>
+    int Rank { get => 9; init { } }
+}
+
+/// <summary>An abstract class that leaves the property to its interface.</summary>
+public abstract class AbstractInitRank : IInitRank;
+
 /// <summary>Uses of these interfaces.</summary>
 public static class Ranks
 {

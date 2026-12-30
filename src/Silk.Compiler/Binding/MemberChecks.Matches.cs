@@ -17,9 +17,8 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class MemberChecks
 {
     /// <summary>
-    /// Reports the interface members that <paramref name="type"/>, a class or struct, does not implement, but that .NET could
-    /// match with a member of the other kind which the type declares or inherits. Those of its base class have
-    /// been reported there.
+    /// Reports the interface members for which .NET could take a member of the other kind that <paramref name="type"/>, a class or
+    /// struct, declares or inherits. Those of its base class have been reported there.
     /// </summary>
     public void CheckMembersOfOtherKind(DeclaredTypeSymbol type)
     {
@@ -28,73 +27,29 @@ internal sealed partial class MemberChecks
 
         var baseClass = type.BaseClass as ClassSymbol;
         HashSet<MemberSymbol> reported = [];
-        foreach (var inherited in type.AllInterfaces)
+        foreach (var inherited in type.InterfacesOfObject)
         {
-            foreach (var member in inherited.PublicMembers)
+            // A class cannot list a hidden interface to implement its members explicitly.
+            var canImplement = type.AllInterfaces.Contains(inherited) || inherited is MetadataTypeSymbol { IsPublicType: true };
+            foreach (var member in canImplement ? inherited.PublicMembers : [])
             {
                 if (inheritedMembers.FindMatchOfOtherKind(type, member) is not { } match)
                     continue;
 
                 // One explicit implementation is for all that .NET cannot implement apart.
-                var shared = FindSharedMembers(member, type);
-                if (!shared.Any(reported.Contains) && !shared.Any(IsReportedInBaseClass))
+                MemberSymbol[] shared = [member, .. FindSharedMembers(member, type)];
+                if (!shared.Any(reported.Contains) && !shared.Any(other => baseClass is not null && inheritedMembers.FindMatchOfOtherKind(baseClass, other) is not null))
                     ReportOtherKind(type, match.Slot, match.Found, member);
                 reported.UnionWith(shared);
             }
 
-            if (inherited is MetadataTypeSymbol dotNet)
-                CheckUnnamedOfOtherKind(type, dotNet);
-        }
-
-        CheckInterfacesOfDotNetBase(type);
-
-        bool IsReportedInBaseClass(MemberSymbol member)
-            => baseClass is not null
-                && (baseClass.IsOrImplements(member.ContainingType!) ? inheritedMembers.FindMatchOfOtherKind(baseClass, member) is not null : inheritedMembers.IsTakenOfOtherKind(baseClass, member));
-    }
-
-    /// <summary>
-    /// Reports the methods and properties of <paramref name="type"/> that .NET would take for members of
-    /// <paramref name="interface"/> which no program can name, such as an indexer.
-    /// </summary>
-    private void CheckUnnamedOfOtherKind(DeclaredTypeSymbol type, MetadataTypeSymbol @interface)
-    {
-        var baseClass = type.BaseClass as ClassSymbol;
-        var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
-        foreach (var slot in @interface.InterfaceSlots)
-        {
-            // Where a .NET base class has one, it is reported with the others that would need a bridge (see 'CheckUnmatchedByDotNet').
-            if (@interface.FindNamedMember(slot) is null
-                && dotNetBase?.HasUnmatchedMethodFor(slot) is not true
-                && inheritedMembers.FindRunningOfOtherKind(type, slot) is { EnclosingType: not null } found
-                && (baseClass is null
-                    || (baseClass.IsOrImplements(@interface) ? inheritedMembers.FindRunningOfOtherKind(baseClass, slot) : inheritedMembers.FindTakenOfOtherKind(baseClass, slot)) is not { EnclosingType: not null }))
+            foreach (var slot in inherited is MetadataTypeSymbol dotNet ? dotNet.InterfaceSlots.Where(slot => !canImplement || dotNet.FindNamedMember(slot) is null) : [])
             {
-                ReportOtherKind(type, slot, found, member: null);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Reports the members that <paramref name="type"/> declares and that .NET would take for those of the interfaces which only
-    /// its .NET base class has. If the direct base class is <c>abstract</c>, the runtime looks again for each member that no
-    /// class implements.
-    /// </summary>
-    private void CheckInterfacesOfDotNetBase(DeclaredTypeSymbol type)
-    {
-        HashSet<MemberSymbol> reported = [];
-        foreach (var inherited in type.InterfacesOfDotNetBase.Except(type.AllInterfaces).Cast<MetadataTypeSymbol>())
-        {
-            foreach (var slot in inherited.InterfaceSlots)
-            {
-                // The runtime does not look again for one that it has found in a base class, which has been reported there.
-                if (inheritedMembers.FindTakenOfOtherKind(type, slot) is not { } found || found.EnclosingType != type)
-                    continue;
-
-                // The class cannot list a hidden interface to implement the member explicitly. Otherwise, that is for all accessors.
-                var member = inherited.IsPublicType ? inherited.FindNamedMember(slot) : null;
-                if (member is null || reported.Add(member) && !(type.BaseClass is ClassSymbol baseClass && inheritedMembers.IsTakenOfOtherKind(baseClass, member)))
-                    ReportOtherKind(type, slot, found, member);
+                if (inheritedMembers.FindUnnamedOfOtherKind(type, slot) is { } found
+                    && (baseClass is null || inheritedMembers.FindUnnamedOfOtherKind(baseClass, slot) is null))
+                {
+                    ReportOtherKind(type, slot, found, member: null);
+                }
             }
         }
     }

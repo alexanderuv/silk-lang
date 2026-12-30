@@ -220,7 +220,7 @@ internal sealed partial class InheritedMembers
             return true;
 
         return !HasInterfacesOf(type, member)
-            && !type.InterfacesOfDotNetBase.SelectMany(static inherited => inherited.PublicMembers).Any(other => MemberSignatures.AreLike(other, member) && IsTakenOfOtherKind(type, other));
+            && !type.InterfacesOfDotNetBase.SelectMany(static inherited => inherited.PublicMembers).Any(other => MemberSignatures.AreLike(other, member) && FindMatchOfOtherKind(type, other) is not null);
     }
 
     /// <summary>

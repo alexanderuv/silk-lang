@@ -11,20 +11,13 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class InheritedMembers
 {
     /// <summary>
-    /// Gets whether <paramref name="type"/> has the interface of <paramref name="member"/> only from its .NET base class, and the
-    /// runtime takes a member of the other kind for it (see <see cref="FindTakenOfOtherKind"/>), which is reported.
-    /// </summary>
-    public bool IsTakenOfOtherKind(DeclaredTypeSymbol type, MemberSymbol member)
-        => type.InterfacesOfDotNetBase.Except(type.AllInterfaces).Contains(member.ContainingType)
-            && member.Methods.OfType<MetadataMethod>().Any(slot => FindTakenOfOtherKind(type, slot) is not null);
-
-    /// <summary>
     /// Finds the method that .NET takes for an accessor, or the reverse, in an interface that <paramref name="type"/> has only from its
     /// .NET base class. There is none if the base class or a default implements <paramref name="slot"/>.
     /// </summary>
-    public FunctionSymbol? FindTakenOfOtherKind(DeclaredTypeSymbol type, MetadataMethod slot)
+    private FunctionSymbol? FindTakenOfOtherKind(DeclaredTypeSymbol type, MetadataMethod slot)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase }
+            || !type.InterfacesOfDotNetBase.Contains(slot.DeclaringType)
             || dotNetBase.Implements(slot)
             || dotNetBase.HasBodyFor(slot) && dotNetBase.FindMatchFor(slot) is not null
             || slot.DeclaringType.FindNamedMember(slot) is { } member && FindClosestOverrides(type.InterfacesOfDotNetBase, member).Exists(static own => own.IsExplicit))
@@ -46,15 +39,22 @@ internal sealed partial class InheritedMembers
     }
 
     /// <summary>
-    /// Finds a method or accessor of <paramref name="member"/>, one of an interface that <paramref name="type"/> has, for which
-    /// the type has only one of the other kind, with that one.
+    /// Finds a method or accessor of <paramref name="member"/>, one of an interface that <paramref name="type"/> or only its .NET
+    /// base class has, for which the type has only one of the other kind, with that one.
     /// </summary>
     /// <returns>
-    /// The two, or <see langword="null"/> if there are none, if the type implements <paramref name="member"/> or keeps what its
-    /// .NET base class has for it (see <see cref="IsKeptFromLibrary"/>), or if something has been reported about it.
+    /// The two, or <see langword="null"/> if there are none, or if the member is implemented or has been reported otherwise.
     /// </returns>
     public (FunctionSymbol Slot, FunctionSymbol Found)? FindMatchOfOtherKind(DeclaredTypeSymbol type, MemberSymbol member)
     {
+        if (!type.AllInterfaces.Contains(member.ContainingType))
+        {
+            return member.DeclarationObstacle is not null ? null : member.Methods.OfType<MetadataMethod>().Select(slot => (slot, Found: FindTakenOfOtherKind(type, slot)))
+                .Where(static match => match.Found is not null)
+                .Select(static match => ((FunctionSymbol, FunctionSymbol)?)(match.slot, match.Found!))
+                .FirstOrDefault();
+        }
+
         // Those of an override in an interface are called through what it overrides.
         foreach (var slot in member.Methods.Where(static slot => slot.CalledThrough.IsEmpty))
         {
@@ -66,6 +66,19 @@ internal sealed partial class InheritedMembers
 
         bool IsReported()
             => member.DeclarationObstacle is not null || unknown.IsInConflict(type, member) || unknown.MayMeanFailed(type, member.Name);
+    }
+
+    /// <summary>
+    /// Finds the member of the program that .NET takes for <paramref name="slot"/> although only one of the two is an accessor. No
+    /// program can name the slot, such as one of an indexer, so nothing else can implement it.
+    /// </summary>
+    public FunctionSymbol? FindUnnamedOfOtherKind(DeclaredTypeSymbol type, MetadataMethod slot)
+    {
+        var found = !type.AllInterfaces.Contains(slot.DeclaringType) ? FindTakenOfOtherKind(type, slot)
+            // Where a .NET base class has one, it is reported with the others that would need a bridge (see 'CheckUnmatchedByDotNet').
+            : type is ClassSymbol { DotNetBaseClass: { } dotNetBase } && dotNetBase.HasUnmatchedMethodFor(slot) ? null
+            : FindRunningOfOtherKind(type, slot);
+        return found is { EnclosingType: not null } ? found : null;
     }
 
     /// <summary>
