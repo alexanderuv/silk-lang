@@ -1167,4 +1167,19 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
         /// </summary>
         public bool NeedsPendingHeader { get; set; }
     }
+
+    /// <summary>
+    /// Declares the methods that every type of the kind has as members of <paramref name="type"/>, after its own.
+    /// </summary>
+    public void DeclareMethodsOfAny(DeclaredTypeSymbol type)
+    {
+        // A property named like a common member has been reported, and hides the methods of the name. One
+        // named like a static method, `ReferenceEquals`, has been reported too, but hides no function in
+        // a call.
+        foreach (var method in type.CommonMethods.Concat(type.StaticMethodsOfAny))
+        {
+            if (!type.IsNameOfCommonMember(method.Name) || type.FindProperty(method.Name) is null)
+                MembersOf(type).AddValueCandidate(method);
+        }
+    }
 }

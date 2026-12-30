@@ -9,7 +9,6 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
-using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.VisibilityChecks;
 using static Silk.Compiler.Symbols.MemberQuestions;
 
@@ -246,26 +245,11 @@ internal sealed partial class Binder
 
         // Those of a class or struct come after its own, which it does not have yet (see BindOverrides).
         if (type is InterfaceSymbol)
-            DeclareMethodsOfAny(type);
+            _types.DeclareMethodsOfAny(type);
 
         bool IsSupported(SyntaxNode member)
             => member is FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock
                 && DescribeUnsupportedMember(member, type) is null;
-    }
-
-    /// <summary>
-    /// Declares the methods that every type of the kind has as members of <paramref name="type"/>, after its own.
-    /// </summary>
-    private void DeclareMethodsOfAny(DeclaredTypeSymbol type)
-    {
-        // A property named like a common member has been reported, and hides the methods of the name. One
-        // named like a static method, `ReferenceEquals`, has been reported too, but hides no function in
-        // a call.
-        foreach (var method in type.CommonMethods.Concat(type.StaticMethodsOfAny))
-        {
-            if (!IsNameOfCommonMember(method.Name, type) || type.FindProperty(method.Name) is null)
-                _types.MembersOf(type).AddValueCandidate(method);
-        }
     }
 
     /// <summary>
@@ -345,88 +329,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Checks that <paramref name="method"/>, one of a struct, is marked <c>override</c> exactly when it implements an
-    /// interface method or replaces a method that a struct may declare itself, and that it can and
-    /// fits, or reports why not.
-    /// </summary>
-    /// <param name="method">The method, which has what it implements already.</param>
-    /// <param name="declaration">Its declaration.</param>
-    /// <param name="replaced">The method with the same signature that every struct has, or <see langword="null"/>.</param>
-    /// <returns>Whether nothing is reported. An inferred return type is checked when it is inferred.</returns>
-    private bool CheckOverrideInStruct(MethodSymbol method, FunctionDeclaration declaration, FunctionSymbol? replaced)
-    {
-        var type = method.DeclaringType;
-        var span = declaration.Name.Span;
-
-        if (IsGeneratedOperator(method) || replaced is not null and not MethodSymbol { IsOverride: true })
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CommonMemberDeclared, span, SignatureInItsType(method));
-        }
-        else if (replaced is not null && !MemberSignatures.AreSame(replaced, method))
-        {
-            // 'Equals(Any)', which .NET takes for 'Equals(Any?)', so it is no overload.
-            ReportOverrideOfNothing(method, span);
-        }
-        else if (!method.IsOverride)
-        {
-            if (_core.HidesMethodOfAny(method))
-                _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, method.Name, "method", TypeSymbol.Any.Name);
-            else if (method.Implemented is [var implemented, ..])
-                ReportMissingOverride(method, implemented, type);
-            else if (replaced is null)
-                return !ReportHidingMember(type, method, span);
-            else
-                ReportMissingOverride(method, replaced, type);
-        }
-        else if (replaced is not null)
-        {
-            var mutating = declaration.Modifiers.FirstOrDefault(static modifier => modifier.Kind == ModifierKind.Mutating);
-            if (mutating is not null)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOverride, mutating.Span, method.Name);
-
-            var isValid = CheckOverrideVisibility(declaration.Modifiers, replaced, replaced.Visibility, type)
-                & !ReportDefaultValues(declaration, replaced, type)
-                && mutating is null;
-            if (!method.IsReturnTypeInferred)
-                return CheckOverrideType(method, method.ReturnType, replaced, _diagnostics) && isValid;
-            _overrides.Add(method, replaced);
-            return isValid;
-        }
-        else if (_inherited.InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => MemberSignatures.HaveSameParameters(inherited, method)) is { } inherited)
-        {
-            // Those that it can override are among the methods that every struct has.
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.CannotOverride,
-                span,
-                NotesOnMemberLikeOfAny(method, inherited, span),
-                TypeSymbol.Any.Name,
-                method.Name,
-                FindReasonNotToOverride(inherited) ?? throw new UnreachableException($"A struct can override '{method.Name}'."));
-        }
-        else if (!method.Implemented.IsEmpty)
-        {
-            return CheckImplementation(method, declaration, type);
-        }
-        else
-        {
-            ReportOverrideOfNothing(method, span);
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="method"/> has the .NET name and parameters of the generated
-    /// <c>==</c> or <c>!=</c> of its struct. Those are not among the
-    /// <see cref="DeclaredTypeSymbol.CommonMethods"/>, because no program can call them by these names.
-    /// </summary>
-    private static bool IsGeneratedOperator(MethodSymbol method)
-        => method is { DeclaringType: StructSymbol, Name: "op_Equality" or "op_Inequality" }
-            && method.Parameters.Count == 2
-            && method.Parameters.All(
-                parameter => parameter.Type == method.DeclaringType && parameter is { IsVararg: false, ReferenceKind: ReferenceKind.None });
-
-    /// <summary>
     /// Finds the property beside <paramref name="function"/>, a method or a top-level function, that has an
     /// accessor with its .NET name and parameters. A setter whose type is not inferred yet is compared
     /// later, by <see cref="ReportSetterClashes"/>.
@@ -467,13 +369,6 @@ internal sealed partial class Binder
             function is MethodSymbol ? "Method" : "Function",
             function.Name,
             property.Name);
-
-    /// <summary>
-    /// Gets whether every type of the kind of <paramref name="type"/> has a generated or inherited
-    /// member <paramref name="name"/>, or will have one when structs can be destructured.
-    /// </summary>
-    private static bool IsNameOfCommonMember(string name, DeclaredTypeSymbol type)
-        => name is "Equals" or "GetHashCode" or "ToString" or "GetType" || type is StructSymbol && name is "Copy" or "Deconstruct";
 
     /// <summary>
     /// Binds <c>self</c>, which <paramref name="syntax"/> is, or uses by naming

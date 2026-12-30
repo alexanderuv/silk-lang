@@ -17,6 +17,9 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // What 'CheckOverridesUnlikeInterfaces' reports at each class that it has looked at.
+    private readonly Dictionary<ClassSymbol, List<(ValueSymbol Member, TextSpan Reported, string Note)>> _overridesUnlikeInterfaces = [];
+
     /// <summary>
     /// Reports the interface members that <paramref name="type"/>, a class or struct, does not implement, but that .NET could
     /// match with a member of the other kind which the type declares or inherits. Those of its base class have

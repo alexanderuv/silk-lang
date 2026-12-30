@@ -251,7 +251,7 @@ internal sealed partial class Binder
         if (property.Name == type.Name)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, property.DeclaredAt, type.Name);
 
-        if (IsNameOfCommonMember(property.Name, type))
+        if (type.IsNameOfCommonMember(property.Name))
             _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNamedLikeCommonMember, property.DeclaredAt, property.Name, type.KindName);
         else if (_core.IsNameOfMethodOfAny(property.Name))
             _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, property.DeclaredAt, property.Name, "method", TypeSymbol.Any.Name);
