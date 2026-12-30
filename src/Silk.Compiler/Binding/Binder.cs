@@ -285,27 +285,7 @@ internal sealed partial class Binder : IMemberCheckContext
 
     private void BindFunctionDeclaration(FunctionDeclaration declaration)
     {
-        foreach (var modifier in BindModifiers(declaration.Modifiers))
-        {
-            var text = _source.GetText(modifier.Span);
-            switch (modifier.Kind)
-            {
-                case ModifierKind.Public or ModifierKind.Private or ModifierKind.Internal:
-                    break;
-                case ModifierKind.Protected:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedOutsideClass, modifier.Span);
-                    break;
-                case ModifierKind.Mutating:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
-                    break;
-                case ModifierKind.Operator or ModifierKind.Infix:
-                    ReportUnsupported(modifier.Span, $"An '{text}' function");
-                    break;
-                default:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.ModifierDoesNotApply, modifier.Span, text, "a function");
-                    break;
-            }
-        }
+        CheckModifiers(declaration.Modifiers, DeclarationKind.Method, container: null, declaration.Name);
 
         // Its signature and body, which can use the type parameters, are not bound, as with a generic method.
         if (declaration.TypeParameters is { } typeParameters)
@@ -895,14 +875,7 @@ internal sealed partial class Binder : IMemberCheckContext
     {
         var name = syntax.Name.Value as string ?? "";
         var isMutable = syntax.IsVar;
-        foreach (var modifier in BindModifiers(syntax.Modifiers))
-        {
-            if (modifier.Kind == ModifierKind.Mutating)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
-            else
-                _diagnostics.Report(DiagnosticDescriptors.Binder.ModifierDoesNotApply, modifier.Span, _source.GetText(modifier.Span), "a local variable");
-        }
-
+        CheckModifiers(syntax.Modifiers, DeclarationKind.LocalVariable, container: null);
         if (syntax.Accessors is { } accessors)
             ReportUnsupported(accessors.Span, "A local variable with accessors");
 

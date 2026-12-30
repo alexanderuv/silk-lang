@@ -27,7 +27,7 @@ internal sealed partial class Binder
     /// </summary>
     private void BindConstructorDeclaration(ConstructorDeclaration syntax, DeclaredTypeSymbol type)
     {
-        CheckModifiers(syntax.Modifiers, ModifierTarget.Constructor, type);
+        CheckModifiers(syntax.Modifiers, DeclarationKind.Constructor, type);
         var parameters = BindParameters(syntax.Parameters, _types.BodyOf(type));
         var constructor = new ConstructorSymbol(type, parameters, [.. parameters.Select(static _ => (PropertySymbol?)null)], syntax);
         CheckShownTypes(_diagnostics, _unknownMembers, constructor, syntax.Modifiers, syntax.Parameters.Select(static parameter => parameter.Type), returnType: null);
