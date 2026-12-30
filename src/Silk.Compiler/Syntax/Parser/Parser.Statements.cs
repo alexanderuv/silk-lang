@@ -199,7 +199,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            variableType = ParseFullTypeSyntax();
+            variableType = ParseType();
         }
 
         var inKeyword = ExpectAfter(TokenKind.InKeyword, "variable");

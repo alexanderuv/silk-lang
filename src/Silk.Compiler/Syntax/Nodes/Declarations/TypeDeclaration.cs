@@ -15,7 +15,7 @@ internal sealed class TypeDeclaration(
     TypeParameterList? typeParameters,
     PrimaryConstructor? primaryConstructor,
     Token? colon,
-    SeparatedList<DelegationSpecifier> delegationSpecifiers,
+    SeparatedList<BaseTypeSpecifier> baseTypeSpecifiers,
     ImmutableArray<TypeConstraintClause> constraints,
     Token? openBrace,
     ImmutableArray<SyntaxNode> members,
@@ -30,7 +30,7 @@ internal sealed class TypeDeclaration(
     public TypeParameterList? TypeParameters { get; } = typeParameters;
     public PrimaryConstructor? PrimaryConstructor { get; } = primaryConstructor;
     public Token? Colon { get; } = colon;
-    public SeparatedList<DelegationSpecifier> DelegationSpecifiers { get; } = delegationSpecifiers;
+    public SeparatedList<BaseTypeSpecifier> BaseTypeSpecifiers { get; } = baseTypeSpecifiers;
     public ImmutableArray<TypeConstraintClause> Constraints { get; } = constraints;
     public Token? OpenBrace { get; } = openBrace;
     public ImmutableArray<SyntaxNode> Members { get; } = members;
@@ -67,7 +67,7 @@ internal sealed class TypeDeclaration(
             var start = Modifiers.Length > 0 ? Modifiers[0].Span.Start : Keyword.Span.Start;
             var end = CloseBrace?.Span.End ??
                       (Constraints.Length > 0 ? Constraints[^1].Span.End :
-                      (DelegationSpecifiers.Count > 0 ? DelegationSpecifiers[^1].Span.End :
+                      (BaseTypeSpecifiers.Count > 0 ? BaseTypeSpecifiers[^1].Span.End :
                       (PrimaryConstructor?.Span.End ?? TypeParameters?.Span.End ?? Name.Span.End)));
             return TextSpan.FromBounds(start, end);
         }

@@ -13,13 +13,13 @@ internal sealed partial class Parser
     /// Whether the parentheses that open at each token looked at so far can be the parameters of a function type, with
     /// an arrow after them.
     /// </summary>
-    private readonly Dictionary<int, bool> _haveArrow = [];
+    private readonly Dictionary<int, bool> _arrowAfterParenthesesAt = [];
 
     /// <summary>
     /// Parses a type. A <c>?</c> belongs to it only when written against it, so in <c>x is T ? a : b</c> it starts a
     /// ternary.
     /// </summary>
-    private TypeSyntax ParseFullTypeSyntax()
+    private TypeSyntax ParseType()
     {
         var outer = EnterNested("type");
         var start = _tokens.Position;
@@ -111,18 +111,18 @@ internal sealed partial class Parser
         if (!IsAtStartOfLine(1))
             return true;
 
-        if (!_haveArrow.TryGetValue(_tokens.Position + 1, out var hasArrow))
+        if (!_arrowAfterParenthesesAt.TryGetValue(_tokens.Position + 1, out var hasArrow))
         {
             LookPastParentheses(1);
-            hasArrow = _haveArrow[_tokens.Position + 1];
+            hasArrow = _arrowAfterParenthesesAt[_tokens.Position + 1];
         }
 
         return hasArrow;
     }
 
     /// <summary>
-    /// Records in <see cref="_haveArrow"/> the parentheses at <paramref name="offset"/> and all in them, so that nested
-    /// ones are looked at only once.
+    /// Records in <see cref="_arrowAfterParenthesesAt"/> the parentheses at <paramref name="offset"/> and all in them,
+    /// so that nested ones are looked at only once.
     /// </summary>
     private void LookPastParentheses(int offset)
     {
@@ -136,7 +136,7 @@ internal sealed partial class Parser
             }
             else if (kind == TokenKind.CloseParen)
             {
-                _haveArrow[open.Pop()] = IsArrowNext(offset + 1);
+                _arrowAfterParenthesesAt[open.Pop()] = IsArrowNext(offset + 1);
             }
             else if (!IsIdentifier(kind)
                 && kind is not (TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.Minus or TokenKind.Comma
@@ -145,7 +145,7 @@ internal sealed partial class Parser
             {
                 // All that are still open hold this token.
                 foreach (var position in open)
-                    _haveArrow[position] = false;
+                    _arrowAfterParenthesesAt[position] = false;
                 return;
             }
 
@@ -162,11 +162,11 @@ internal sealed partial class Parser
 
         if (!Check(TokenKind.CloseParen))
         {
-            paramTypes.Add(ParseFullTypeSyntax());
+            paramTypes.Add(ParseType());
             while (Check(TokenKind.Comma))
             {
                 separators.Add(Advance());
-                paramTypes.Add(ParseFullTypeSyntax());
+                paramTypes.Add(ParseType());
             }
         }
 
@@ -182,7 +182,7 @@ internal sealed partial class Parser
         }
 
         var arrowTokens = ExpectArrow();
-        var returnType = ParseFullTypeSyntax();
+        var returnType = ParseType();
         var paramList = new SeparatedList<TypeSyntax>(paramTypes.ToImmutable(), separators.ToImmutable());
         return new FunctionTypeSyntax(receiverType, receiverDot, openParen, paramList, closeParen, arrowTokens, returnType);
     }
@@ -191,7 +191,7 @@ internal sealed partial class Parser
     {
         var lessThan = Advance();
         var args = WithEntryBody(null, () => ParseSeparatedList(
-            ParseFullTypeSyntax,
+            ParseType,
             TokenKind.Comma,
             TokenKind.GreaterThan));
         var greaterThan = Expect(TokenKind.GreaterThan);
@@ -218,7 +218,7 @@ internal sealed partial class Parser
     }
 
     /// <summary>Parses a type that is only a name, or several separated by dots.</summary>
-    private TypeSyntax ParseTypeSyntax()
+    private TypeSyntax ParseNamedType()
     {
         var outer = EnterNested("type");
         var start = _tokens.Position;
@@ -246,12 +246,12 @@ internal sealed partial class Parser
         var types = ImmutableArray.CreateBuilder<TypeSyntax>();
         var separators = ImmutableArray.CreateBuilder<Token>();
 
-        types.Add(ParseTypeSyntax());
+        types.Add(ParseNamedType());
 
         while (Check(TokenKind.Comma))
         {
             separators.Add(Advance());
-            types.Add(ParseTypeSyntax());
+            types.Add(ParseNamedType());
         }
 
         return new SeparatedList<TypeSyntax>(types.ToImmutable(), separators.ToImmutable());

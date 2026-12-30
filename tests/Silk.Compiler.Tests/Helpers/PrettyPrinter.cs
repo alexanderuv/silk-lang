@@ -138,8 +138,8 @@ internal sealed class PrettyPrinter
             case PrimaryConstructor each: VisitPrimaryConstructor(each); break;
             case PrimaryConstructorParameter each: VisitPrimaryConstructorParameter(each); break;
             case ConstructorCall each: VisitConstructorCall(each); break;
-            case ConstructorDelegation each: VisitConstructorDelegation(each); break;
-            case InterfaceDelegation each: VisitInterfaceDelegation(each); break;
+            case BaseTypeWithArguments each: VisitBaseTypeWithArguments(each); break;
+            case BaseTypeWithoutArguments each: VisitBaseTypeWithoutArguments(each); break;
             case ErrorNode each: VisitErrorNode(each); break;
             case ErrorExpression each: VisitErrorExpression(each); break;
             default: throw new UnreachableException($"{node.GetType().Name} has no case.");
@@ -925,10 +925,10 @@ internal sealed class PrettyPrinter
         {
             Visit(node.PrimaryConstructor);
         }
-        if (node.DelegationSpecifiers.Count > 0)
+        if (node.BaseTypeSpecifiers.Count > 0)
         {
             Append(": ");
-            PrintSeparatedList(node.DelegationSpecifiers, ", ");
+            PrintSeparatedList(node.BaseTypeSpecifiers, ", ");
         }
         foreach (var constraint in node.Constraints)
         {
@@ -1245,7 +1245,7 @@ internal sealed class PrettyPrinter
         Append(")");
     }
 
-    private void VisitConstructorDelegation(ConstructorDelegation node)
+    private void VisitBaseTypeWithArguments(BaseTypeWithArguments node)
     {
         Visit(node.Type);
         Append("(");
@@ -1253,7 +1253,7 @@ internal sealed class PrettyPrinter
         Append(")");
     }
 
-    private void VisitInterfaceDelegation(InterfaceDelegation node)
+    private void VisitBaseTypeWithoutArguments(BaseTypeWithoutArguments node)
     {
         Visit(node.Type);
         if (node.DelegateTarget is not null)

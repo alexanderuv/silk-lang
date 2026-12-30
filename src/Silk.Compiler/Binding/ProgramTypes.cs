@@ -468,7 +468,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     /// </summary>
     private ImmutableArray<ListedType> ResolveHeader(DeclaredTypeSymbol type)
     {
-        ImmutableArray<ListedType> header = [.. type.Declaration.DelegationSpecifiers.Select(specifier => ResolveListedType(specifier, type))];
+        ImmutableArray<ListedType> header = [.. type.Declaration.BaseTypeSpecifiers.Select(specifier => ResolveListedType(specifier, type))];
         _headers.Add(type, header);
         return header;
     }
@@ -477,9 +477,9 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     /// Finds what the type of <paramref name="specifier"/>, in the header of <paramref name="type"/>, is. A <c>by</c> is not supported yet,
     /// and a struct has no base class whose constructor it could call. <see cref="FindListedType"/> finds what the type alone is.
     /// </summary>
-    private ListedType ResolveListedType(DelegationSpecifier specifier, DeclaredTypeSymbol type)
+    private ListedType ResolveListedType(BaseTypeSpecifier specifier, DeclaredTypeSymbol type)
     {
-        var isDelegated = specifier is InterfaceDelegation { ByKeyword: not null };
+        var isDelegated = specifier is BaseTypeWithoutArguments { ByKeyword: not null };
         if (isDelegated && type is ClassSymbol)
             return new ListedType.Delegated(specifier);
 
@@ -487,14 +487,14 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
         var listed = FindListedType(specifier, type);
         return type is not StructSymbol ? listed
             : isDelegated ? new ListedType.Delegated(specifier)
-            : specifier is ConstructorDelegation ? new ListedType.Constructed(specifier, IsInterface: listed is ListedType.Supertype)
+            : specifier is BaseTypeWithArguments ? new ListedType.Constructed(specifier, IsInterface: listed is ListedType.Supertype)
             : listed;
     }
 
     /// <summary>
     /// Finds what the type of <paramref name="specifier"/>, in the header of <paramref name="type"/>, is, whatever stands after it.
     /// </summary>
-    private ListedType FindListedType(DelegationSpecifier specifier, DeclaredTypeSymbol type)
+    private ListedType FindListedType(BaseTypeSpecifier specifier, DeclaredTypeSymbol type)
     {
         // A name with '?' is a type, but not one that another can list.
         NullableTypeSyntax? nullable = null;
@@ -560,7 +560,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     /// names in <paramref name="type"/> is then declared there or does not exist, because it could be inherited only from itself.
     /// </summary>
     private static bool IsOnlyTypeInHeaderOf(DeclaredTypeSymbol type, TypeSyntax syntax)
-        => type.Declaration.DelegationSpecifiers is [{ Type: var only }] && only == syntax;
+        => type.Declaration.BaseTypeSpecifiers is [{ Type: var only }] && only == syntax;
 
     private void AddRejectedSupertype(DeclaredTypeSymbol type, TypeSymbol rejected)
     {

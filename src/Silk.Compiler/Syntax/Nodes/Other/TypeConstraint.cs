@@ -11,8 +11,6 @@ internal sealed class TypeConstraintClause(Token whereKeyword, SeparatedList<Typ
     public Token WhereKeyword { get; } = whereKeyword;
     public SeparatedList<TypeConstraint> Constraints { get; } = constraints;
 
-    public Token TypeParameter => Constraints.Count > 0 ? Constraints[0].TypeParameter : default;
-
     public override TextSpan Span
     {
         get

@@ -58,13 +58,13 @@ internal sealed class ClassSymbol(
     /// <see cref="MetadataTypeSymbol"/> or <c>Any</c>. It is the error type when that is not known because
     /// of an error, and <see langword="null"/> until the binder has found it.
     /// </summary>
-    public TypeSymbol? BaseType { get; private set; } = declaration.DelegationSpecifiers.Count == 0 ? Any : null;
+    public TypeSymbol? BaseType { get; private set; } = declaration.BaseTypeSpecifiers.Count == 0 ? Any : null;
 
     /// <summary>
     /// Gets where the header lists <see cref="BaseType"/>, with the arguments of the base constructor, or
     /// <see langword="null"/> for a class that lists none.
     /// </summary>
-    public DelegationSpecifier? BaseSpecifier { get; private set; }
+    public BaseTypeSpecifier? BaseSpecifier { get; private set; }
 
     /// <summary>
     /// Gets the .NET class that this one extends, directly or through other classes of the program, or
@@ -126,7 +126,7 @@ internal sealed class ClassSymbol(
     /// <param name="specifier">The <see cref="BaseSpecifier"/>.</param>
     /// <param name="interfaces">The <see cref="DeclaredTypeSymbol.Interfaces"/>.</param>
     /// <param name="listsUnknownTypes">Whether the header lists another type that is an error.</param>
-    public void DefineBaseTypes(TypeSymbol baseType, DelegationSpecifier? specifier, ImmutableArray<NamedTypeSymbol> interfaces, bool listsUnknownTypes)
+    public void DefineBaseTypes(TypeSymbol baseType, BaseTypeSpecifier? specifier, ImmutableArray<NamedTypeSymbol> interfaces, bool listsUnknownTypes)
     {
         DefineInterfaces(interfaces, listsUnknownTypes);
         BaseType = baseType;

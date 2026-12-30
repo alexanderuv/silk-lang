@@ -163,10 +163,10 @@ internal sealed class HeaderChecks(DiagnosticBag diagnostics, ProgramTypes types
             case ListedType.NotUsable { Definition.LookupLevels.Missing: { } missing }:
                 diagnostics.Add(MissingTypeError(syntax.Span, missing));
                 break;
-            case ListedType.Delegated { Specifier: InterfaceDelegation { ByKeyword: { } by } }:
+            case ListedType.Delegated { Specifier: BaseTypeWithoutArguments { ByKeyword: { } by } }:
                 diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, by.Span, "Delegation with 'by'");
                 break;
-            case ListedType.Constructed { Specifier: ConstructorDelegation { OpenParen: var parenthesis }, IsInterface: var isInterface }:
+            case ListedType.Constructed { Specifier: BaseTypeWithArguments { OpenParen: var parenthesis }, IsInterface: var isInterface }:
                 diagnostics.Report(DiagnosticDescriptors.Binder.StructListsOnlyInterfaces, parenthesis.Span, isInterface ? "; remove the parentheses" : "");
                 break;
             default:
@@ -180,14 +180,14 @@ internal sealed class HeaderChecks(DiagnosticBag diagnostics, ProgramTypes types
             => diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, at.Span, written, reason);
     }
 
-    private void CheckListedInterface(NamedTypeSymbol type, DelegationSpecifier specifier, bool isRepeated)
+    private void CheckListedInterface(NamedTypeSymbol type, BaseTypeSpecifier specifier, bool isRepeated)
     {
         var span = specifier.Type.Span;
         if (isRepeated)
         {
             diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceListedTwice, span, type.Name);
         }
-        else if (specifier is ConstructorDelegation constructor)
+        else if (specifier is BaseTypeWithArguments constructor)
         {
             diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceWithParentheses, constructor.OpenParen.Span, type.Name);
         }

@@ -101,7 +101,7 @@ internal sealed partial class Parser
 
         /// <summary>
         /// Looks past the start of a type, and returns whether one can start there. The types must be those that
-        /// <see cref="ParseFullTypeSyntax"/> parses.
+        /// <see cref="ParseType"/> parses.
         /// </summary>
         private bool LookAtType()
         {

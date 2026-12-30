@@ -21,7 +21,7 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckHeaderCallsNoConstructor(ClassSymbol type)
     {
-        if (type is { PrimaryConstructor: null, BaseSpecifier: ConstructorDelegation { Type: var written }, BaseType: NamedTypeSymbol })
+        if (type is { PrimaryConstructor: null, BaseSpecifier: BaseTypeWithArguments { Type: var written }, BaseType: NamedTypeSymbol })
             _diagnostics.Report(DiagnosticDescriptors.Binder.BaseConstructorCalledInHeader, written.Span, type.Name, TokenSpelling.InCode(WrittenName(written)));
     }
 
@@ -39,7 +39,7 @@ internal sealed partial class Binder
             return null;
 
         var name = specifier.Type.Span;
-        if (specifier is not ConstructorDelegation call)
+        if (specifier is not BaseTypeWithArguments call)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.BaseConstructorNotCalled, name, NamedTypeOf(baseType).Name, TokenSpelling.InCode(WrittenName(specifier.Type)));
             return null;
@@ -89,7 +89,7 @@ internal sealed partial class Binder
 
         // Arguments in the header of the class are reported themselves, and so is a call in the body. One with a
         // syntax error may have such a call.
-        if (specifier is ConstructorDelegation || _broken.Contains(constructor.Body) || constructor.Body.Contains(node => FindBaseCall(node) is not null))
+        if (specifier is BaseTypeWithArguments || _broken.Contains(constructor.Body) || constructor.Body.Contains(node => FindBaseCall(node) is not null))
             return null;
 
         if (!constructors.Levels.SelectMany(static level => level).Concat(constructors.Unusable).Any(static candidate => ArgumentMapping.Map(candidate.Parameters, []).Succeeded))
@@ -151,7 +151,7 @@ internal sealed partial class Binder
     /// Gets where <paramref name="type"/>, which lists its base class as <paramref name="specifier"/> if it has one, calls the
     /// constructor of that class, as the message about a call at <paramref name="context"/> says it.
     /// </summary>
-    private string PlaceOfBaseCall(DeclaredTypeSymbol type, DelegationSpecifier? specifier, BindingContext context)
+    private string PlaceOfBaseCall(DeclaredTypeSymbol type, BaseTypeSpecifier? specifier, BindingContext context)
     {
         const string InHeader = "in the header of a constructor: 'init(...) : super(...)'";
         const string OnlyInHeaders = "only in the header of a constructor or a class";

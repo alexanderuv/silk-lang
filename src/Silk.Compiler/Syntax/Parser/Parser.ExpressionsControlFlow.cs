@@ -114,7 +114,7 @@ internal sealed partial class Parser
             if (Check(TokenKind.Bang))
                 bangToken = Advance();
             var isKeyword = Advance();
-            var type = ParseFullTypeSyntax();
+            var type = ParseType();
             return new IsWhenCondition(bangToken, isKeyword, type);
         }
 
@@ -183,7 +183,7 @@ internal sealed partial class Parser
         {
             name = Advance();
             colon = ExpectAfter(TokenKind.Colon, "'catch' parameter name");
-            exceptionType = ParseFullTypeSyntax();
+            exceptionType = ParseType();
         }
 
         var body = ParseBlock();
@@ -282,7 +282,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.LessThan) && (IsAttachedToPrevious() || PeekPastTypeArguments() is not null))
         {
             lessThan = Advance();
-            baseType = WithEntryBody(null, ParseFullTypeSyntax);
+            baseType = WithEntryBody(null, ParseType);
             greaterThan = Expect(TokenKind.GreaterThan);
         }
 
@@ -316,7 +316,7 @@ internal sealed partial class Parser
     private StackallocExpression ParseStackallocExpression()
     {
         var stackallocKeyword = Advance();
-        var elementType = ParseTypeSyntax();
+        var elementType = ParseNamedType();
         var openBracket = ExpectAfter(TokenKind.OpenBracket, "'stackalloc' type");
         var size = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets());
         var closeBracket = ExpectAfter(TokenKind.CloseBracket, "'stackalloc' size");
@@ -345,7 +345,7 @@ internal sealed partial class Parser
         return new KeyPathExpression(backslash, type, components.ToImmutable());
     }
 
-    private Expression ParseLambdaOrBlockExpression()
+    private LambdaExpression ParseLambdaExpression()
     {
         var openBrace = Advance();
 
@@ -412,7 +412,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            type = ParseTypeSyntax();
+            type = ParseNamedType();
         }
 
         return new LambdaParameter(name, colon, type);
