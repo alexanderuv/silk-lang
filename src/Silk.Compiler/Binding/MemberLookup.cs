@@ -19,6 +19,14 @@ internal abstract record MemberLookup
     /// </summary>
     public bool MayBeHidden { get; init; }
 
+    /// <summary>Gets what the name means, or the first of several members, which a use still has to report as ambiguous.</summary>
+    public ValueSymbol? First => this switch
+    {
+        Found { Member: var member } => member,
+        Ambiguous { Members: var members } => members[0],
+        _ => null,
+    };
+
     /// <summary>Gets <see cref="Missing"/> with <paramref name="reason"/>, or <see langword="null"/> if there is none.</summary>
     public static MemberLookup? MissingIf(MissingMember? reason) => reason is null ? null : new Missing(reason);
 

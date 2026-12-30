@@ -734,6 +734,16 @@ public sealed class ClassInheritanceTests
             "SILK2068 1:33: 'Abacus.Total' needs generic types, which is not yet supported by the compiler",
             "SILK2068 1:49: 'Abacus.Total' needs generic types, which is not yet supported by the compiler");
 
+    /// <summary>It is reported also where the type must choose between two bodies of the property.</summary>
+    [Fact]
+    public void InheritedDotNetPropertyThatAProgramCannotUse_IsReportedAsSuch()
+        => AssertDiagnostics(
+            WithLibrary,
+            "abstract class C : ILeftArchive, IRightArchive { func F() { let a = Books; let b = self.Books } }\nfunc Main() { }",
+            "SILK2226 1:34: 'C' cannot implement 'IArchive.Books' because its signature has a generic type, which is not yet supported",
+            "SILK2068 1:69: 'IArchive.Books' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 1:89: 'IArchive.Books' needs generic types, which is not yet supported by the compiler");
+
     /// <summary>
     /// A type of the header that is not known may be an interface with a default of the name, which the call then means.
     /// </summary>

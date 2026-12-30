@@ -1,34 +1,31 @@
-using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Binds names that mean an inherited member. One that is not known may hide what else the name could mean.
+/// Binds names that mean a member of the type around the code. One that is not known may hide what else the name could mean.
 /// </summary>
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Finds what <paramref name="member"/>, a .NET member that the type around <paramref name="context"/>
-    /// inherits from a class or an interface, belongs to where <paramref name="syntax"/> uses it by its name alone:
-    /// <c>self</c>, or nothing if it is static. Reports why it cannot be used there.
+    /// Finds what <paramref name="member"/>, one of the type around the code, belongs to where <paramref name="syntax"/> uses it by its name
+    /// alone: <c>self</c>, or nothing if it is static. Reports why it cannot be used there.
     /// </summary>
-    private ValueMemberMeaning? ResolveInheritedMember(MetadataValueMember member, IdentifierExpression syntax, BindingContext context)
+    /// <param name="member">The first member that <paramref name="lookup"/> found.</param>
+    /// <param name="lookup">What the name means, which can be several members.</param>
+    private ValueMemberMeaning? ResolveMemberOfSelf(ValueMemberSymbol member, MemberLookup lookup, IdentifierExpression syntax, BindingContext context)
     {
         var span = syntax.Identifier.Span;
         if (member.Obstacle is { } obstacle)
         {
-            ReportObstacle(span, member.DeclaringType, member.Name, obstacle);
+            ReportObstacle(span, member.ContainingType!, member.Name, obstacle);
             return null;
         }
 
-        var use = new MemberUse(NamedTypeOf(context.EnclosingType!), member.Name, span, member.IsStatic, context);
-        if (member.IsStatic)
-            return CheckNotAmbiguous(_members.UnlessAmbiguousStatic(context.EnclosingType!, member, context.Scope), use) ? new ValueMemberMeaning(member, null) : null;
-
-        return BindSelfExpression(syntax, context, usedByName: member) is BoundSelfExpression { Type: DeclaredTypeSymbol type } self
-            && CheckNotAmbiguous(_inherited.UnlessAmbiguous(type, member, new UseSite(context.Scope, type)), use)
+        var self = member.IsStatic ? null : BindSelfExpression(syntax, context, usedByName: member) as BoundSelfExpression;
+        return (member.IsStatic || self is not null)
+            && !Report(lookup, new MemberUse(NamedTypeOf(context.EnclosingType!), member.Name, span, member.IsStatic, context))
             && CheckDefaultOnStruct(member, self, span, context)
                 ? new ValueMemberMeaning(member, self)
                 : null;

@@ -293,17 +293,12 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// Finds <paramref name="member"/>, a static property, field or constant that <paramref name="type"/> has from an interface, unless
     /// it also has another one from an unrelated interface.
     /// </summary>
-    public MemberLookup UnlessAmbiguousStatic(NamedTypeSymbol type, ValueMemberSymbol member, Scope scope)
-        => FindAmbiguousStaticMember(type, member, scope) is { } other ? new MemberLookup.Ambiguous([member, other]) : new MemberLookup.Found(member);
-
-    /// <summary>
-    /// Finds the static member that a use of <paramref name="member"/> in <paramref name="type"/> can mean as well (see
-    /// <see cref="UnlessAmbiguousStatic"/>), or returns <see langword="null"/> if there is none.
-    /// </summary>
-    public MetadataValueMember? FindAmbiguousStaticMember(NamedTypeSymbol type, ValueMemberSymbol member, Scope scope)
-        => type.IsInterface && member is { IsStatic: true, ContainingType.IsInterface: true }
-            ? StaticValuesOf(type.AllInterfaces.Prepend(type), member.Name, scope).Find(value => value != member)
-            : null;
+    private static MemberLookup UnlessAmbiguousStatic(NamedTypeSymbol type, ValueMemberSymbol member, Scope scope)
+        => type.IsInterface
+            && member.ContainingType is { IsInterface: true }
+            && StaticValuesOf(type.AllInterfaces.Prepend(type), member.Name, scope).Find(value => value != member) is { } other
+                ? new MemberLookup.Ambiguous([member, other])
+                : new MemberLookup.Found(member);
 
     /// <summary>
     /// Finds which of <paramref name="type"/>, the classes that it extends and the interfaces that it has the member
@@ -606,12 +601,15 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             MemberSymbol member when unknown.MayMeanFailed(type, name)
                 || member.ContainingType is DeclaredTypeSymbol declaring && unknown.MayMeanFailed(declaring, name)
                 || MayUseUnknownMember(NamedTypeOf(type), name, isStatic, scope) => new MemberLookup.Unknown(),
+            // One with an obstacle is found, whichever is meant, so that its use reports the obstacle.
+            ValueMemberSymbol { Obstacle: null, IsStatic: true } member => UnlessAmbiguousStatic(type, member, scope),
+            ValueMemberSymbol { Obstacle: null } member => inherited.UnlessAmbiguous(type, member, new UseSite(scope, type)),
             var member => new MemberLookup.Found(member),
         };
 
     /// <summary>
-    /// Finds the member that <see cref="LookUpMember"/> looks up, also if another one may be meant. One that failed is a variable of the error
-    /// type.
+    /// Finds the first member that <see cref="LookUpMember"/> looks up, also if another one may be meant. One that failed is a variable of the
+    /// error type.
     /// </summary>
     private ValueSymbol? FindNamedMember(DeclaredTypeSymbol type, string name, Scope scope)
     {

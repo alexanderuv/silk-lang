@@ -397,6 +397,8 @@ public sealed class BinderInterfaceTests
         AssertErrors($"{interfaces}\nclass C : I, J { "{ }" }{Main}", error);
         AssertErrors($"{interfaces}\nabstract class C : I, J{Main}", error.Replace("3:14", "3:23", StringComparison.Ordinal));
         AssertNoDiagnostics($"{interfaces}\ninterface C : I, J{Main}");
+        // Which of them a use means is then not known.
+        AssertErrors($"{interfaces}\nabstract class C : I, J {{ func G() {{ F(); self.F() }} }}{Main}", error.Replace("3:14", "3:23", StringComparison.Ordinal));
         // It is not reported again at a class that inherits both from this one.
         AssertErrors($"{interfaces}\ninterface Both : I, J\nopen class C : Both\nclass D : C(), J{Main}", error.Replace("3:14", "4:16", StringComparison.Ordinal));
     }
@@ -1189,13 +1191,14 @@ public sealed class BinderInterfaceTests
             abstract class C : I, J { func G() {
             F()
             P
-            self.P } }
+            self.P; P() } }
             func Use(a: All) {
             a.F() }
             """ + Main,
             "SILK2227 6:1: 'F' is ambiguous between 'I.F' and 'J.F'; convert the value to one of these interfaces first\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here",
             "SILK2227 7:1: 'P' is ambiguous between 'I.P' and 'J.P'; convert the value to one of these interfaces first\n1:43: 'I.P' is declared here\n2:42: 'J.P' is declared here",
             "SILK2227 8:6: 'P' is ambiguous between 'I.P' and 'J.P'; convert the value to one of these interfaces first\n1:43: 'I.P' is declared here\n2:42: 'J.P' is declared here",
+            "SILK2227 8:9: 'P' is ambiguous between 'I.P' and 'J.P'; convert the value to one of these interfaces first\n1:43: 'I.P' is declared here\n2:42: 'J.P' is declared here",
             "SILK2227 10:3: 'F' is ambiguous between 'I.F' and 'J.F'; convert the value to one of these interfaces first\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here");
 
     /// <summary>

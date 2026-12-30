@@ -1205,7 +1205,7 @@ internal sealed partial class Binder : IMemberCheckContext
         var name = identifier.Name;
         var nameSpan = identifier.Identifier.Span;
         var named = LookUpValue(identifier, context);
-        var value = (named as MemberLookup.Found)?.Member;
+        var value = named.First;
         if (value is BackingFieldSymbol { Property: var backed } backingField)
         {
             var type = TypeOfUsed(backed, nameSpan, context);
@@ -1271,10 +1271,13 @@ internal sealed partial class Binder : IMemberCheckContext
             case ParameterSymbol parameter when SmartCastType(new(parameter), parameter.Type, context) is var type && type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "parameter", type.Name);
                 break;
+            case ValueMemberSymbol first when named is MemberLookup.Ambiguous:
+                _ = ResolveMemberOfSelf(first, named, identifier, context);
+                break;
             case PropertySymbol property when TypeOfUsed(property, nameSpan, context) is var declared && SmartCastType(new(property, property.IsStatic ? null : StableValue.Self), declared, context) is var type && type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, property.KindName, type.Name);
                 break;
-            case MetadataValueMember inherited when ResolveInheritedMember(inherited, identifier, context) is not null:
+            case MetadataValueMember inherited when ResolveMemberOfSelf(inherited, named, identifier, context) is not null:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, inherited.KindName, inherited.Type.Name);
                 break;
             case ParameterSymbol or ValueMemberSymbol:

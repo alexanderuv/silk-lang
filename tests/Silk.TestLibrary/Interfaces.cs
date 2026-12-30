@@ -1689,6 +1689,25 @@ public interface ICountedPile
     int Count { get; }
 }
 
+/// <summary>An interface with a property of a generic type.</summary>
+public interface IArchive
+{
+    /// <summary>Has two other bodies.</summary>
+    Collections.Generic.List<int> Books => [];
+}
+
+/// <summary>An interface with another body for the property.</summary>
+public interface ILeftArchive : IArchive
+{
+    Collections.Generic.List<int> IArchive.Books => [1];
+}
+
+/// <summary>An interface with a third body for the property.</summary>
+public interface IRightArchive : IArchive
+{
+    Collections.Generic.List<int> IArchive.Books => [2];
+}
+
 /// <summary>An interface with a method that is not static.</summary>
 public interface IShortReel
 {
