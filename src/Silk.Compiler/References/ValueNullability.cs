@@ -1,8 +1,6 @@
 namespace Silk.Compiler.References;
 
-/// <summary>
-/// What a .NET member says about null for the value that it gives.
-/// </summary>
+/// <summary>What a .NET member says about null for a value.</summary>
 internal enum ValueNullability
 {
     /// <summary>The value is not null, or is of a value type.</summary>

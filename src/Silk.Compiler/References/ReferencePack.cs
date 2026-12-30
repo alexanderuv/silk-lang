@@ -10,10 +10,9 @@ namespace Silk.Compiler.References;
 internal static class ReferencePack
 {
     /// <summary>
-    /// Gets the roots of the .NET installations to search, in order: the one the running
-    /// runtime belongs to, then <paramref name="configuredRoot"/>.
+    /// Gets the roots of the .NET installations to search, in order: that of the running runtime, then
+    /// <paramref name="configuredRoot"/>, the value of <c>DOTNET_ROOT</c>, if it is set.
     /// </summary>
-    /// <param name="configuredRoot">The value of <c>DOTNET_ROOT</c>, or <see langword="null"/> if it is not set.</param>
     public static ImmutableArray<string> GetInstalledRoots(string? configuredRoot)
     {
         // The runtime is in <dotnet root>/shared/Microsoft.NETCore.App/<version>/
@@ -23,26 +22,17 @@ internal static class ReferencePack
             : [.. new[] { runningRoot, Path.TrimEndingDirectorySeparator(Path.GetFullPath(configuredRoot)) }.Distinct(StringComparer.Ordinal)];
     }
 
-    /// <summary>
-    /// Gets the folder under <paramref name="root"/> that holds the installed versions of the
-    /// reference pack of <paramref name="target"/>.
-    /// </summary>
+    /// <summary>Gets the folder that has the installed versions of the reference pack.</summary>
     public static string GetFolder(string root, TargetFramework target)
         => Path.Combine(root, "packs", $"{target.RuntimeFrameworkName}.Ref");
 
     /// <summary>
-    /// Finds the reference assemblies of <paramref name="target"/>, in the first of
-    /// <paramref name="roots"/> that has any, choosing the highest patch installed there.
-    /// Preview versions are not considered.
+    /// Finds the reference assemblies of the highest patch, but no preview, in the first root that has any. They are in
+    /// the order of their file names, so that it does not depend on the file system.
     /// </summary>
-    /// <returns>
-    /// The paths of the assemblies, ordered by file name so that the order does not depend on
-    /// the file system, or an empty array when no root has the pack.
-    /// </returns>
     public static ImmutableArray<string> FindAssemblies(TargetFramework target, ImmutableArray<string> roots)
     {
-        // A folder that cannot be read is passed over, as if it did not exist, so a lower patch
-        // or a later root is used instead.
+        // A folder that cannot be read is passed over, so that a lower patch or a later root is used instead.
         var accessible = new EnumerationOptions();
         foreach (var root in roots)
         {
