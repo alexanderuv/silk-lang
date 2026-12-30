@@ -11,6 +11,8 @@ internal sealed class InterfaceSymbol(
 {
     public override string KindName => "interface";
 
+    public override string KindNameWithArticle => $"an {KindName}";
+
     public override bool IsInterface => true;
 
     public override bool MayBeExtended => true;

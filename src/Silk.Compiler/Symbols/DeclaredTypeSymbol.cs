@@ -198,6 +198,9 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// <summary>Gets what kind of type it is in messages, such as <c>struct</c>.</summary>
     public abstract string KindName { get; }
 
+    /// <summary>Gets the <see cref="KindName"/> with its article, such as <c>a struct</c>.</summary>
+    public virtual string KindNameWithArticle => $"a {KindName}";
+
     /// <summary>
     /// Gets the generated methods and those of <c>Any</c> that every type of the kind has. A struct loses those that
     /// the program declares instead, while a class overrides them.

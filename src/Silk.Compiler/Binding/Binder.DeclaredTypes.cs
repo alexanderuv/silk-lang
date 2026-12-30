@@ -1,7 +1,5 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -10,168 +8,14 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.UnusableMembers;
-using static Silk.Compiler.Binding.VisibilityChecks;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members of the classes, structs and interfaces that the program declares, and the checks of the names of these types. The
-/// members are declared before any function body is bound, so a type can be used before its declaration.
+/// What <c>self</c> means in the code of a type, and why a name there means no member that the code can use.
 /// </summary>
 internal sealed partial class Binder
 {
-    /// <summary>
-    /// Declares the members that have the name of a type nested beside them as failed, because what such a name means is not known.
-    /// </summary>
-    private void DeclareMembersNamedLikeTypes()
-    {
-        foreach (var type in _types.InOrder.OfType<ClassSymbol>())
-        {
-            foreach (var name in type.Declaration.NamesOfMembers.Intersect(type.NestedTypes.Select(static nested => nested.Name)))
-                _unknownMembers.Add(type, name);
-        }
-    }
-
-    /// <summary>
-    /// Declares the members of <paramref name="type"/>: its primary constructor, if it has one, whose
-    /// <c>let</c> and <c>var</c> parameters are properties, and the properties, methods and additional
-    /// constructors of its body. Reports what is not yet supported in the declaration.
-    /// </summary>
-    private void BindTypeMembers(DeclaredTypeSymbol type)
-    {
-        var declaration = type.Declaration;
-        _modifiers.Check(_diagnostics, declaration.Modifiers, ModifierRules.KindOf(type), type.DeclaringType);
-
-        List<ParameterSymbol> parameters = [];
-        var properties = ImmutableArray.CreateBuilder<PropertySymbol?>();
-        HashSet<string> seen = [];
-        var scope = _types.MembersOf(type);
-        if (type is InterfaceSymbol && declaration.PrimaryConstructor is { } primaryConstructor)
-        {
-            _declarations.ReportNotInInterface(primaryConstructor.Span, "a primary constructor");
-            foreach (var parameter in primaryConstructor.Parameters.Where(static parameter => parameter.IsProperty))
-                _unknownMembers.Add(type, parameter.Name.Value as string ?? "");
-        }
-
-        foreach (var syntax in type is InterfaceSymbol ? [] : declaration.PrimaryConstructor?.Parameters ?? [])
-        {
-            var reported = _diagnostics.Count;
-            if (syntax.ExplicitInterface is null)
-                _modifiers.Check(_diagnostics, syntax.Modifiers, syntax.IsProperty ? DeclarationKind.PropertyParameter : DeclarationKind.PlainParameter, type, syntax.Name);
-            else
-                ReportExplicitPropertyInConstructor(syntax, syntax.ExplicitInterface, type);
-            var parameter = _declarations.BindParameter(syntax.Name, syntax.Type, syntax.VarargModifier, refModifier: null, syntax.DefaultValue is not null, parameters.Count, seen, scope);
-            parameters.Add(parameter);
-            var property = syntax.IsProperty && syntax.ExplicitInterface is null ? new PropertySymbol(type, syntax, parameter.Type) : null;
-            properties.Add(property);
-            if (property is not null)
-            {
-                _declarations.CheckPropertyName(property, type);
-                // A second one of the name has been reported with the parameters.
-                scope.TryDeclareValue(property);
-            }
-
-            // One with a modifier is meant to be a property too.
-            if ((syntax.IsProperty || syntax.Modifiers.Any()) && (parameter.Type == TypeSymbol.Error || _diagnostics.HasErrorsAfter(reported)))
-                _unknownMembers.Add(type, syntax.Name.Value as string ?? "");
-        }
-
-        // Without any constructor, a type has one without parameters.
-        if (type is not InterfaceSymbol && (declaration.PrimaryConstructor is not null || !declaration.Members.Any(static member => member is ConstructorDeclaration)))
-        {
-            type.DefinePrimaryConstructor(parameters, properties.DrainToImmutable());
-            CheckShownTypes(_diagnostics, _unknownMembers, type.Constructors[0], modifiers: [], (declaration.PrimaryConstructor?.Parameters ?? []).Select(static parameter => parameter.Type), returnType: null);
-        }
-
-        (type as StructSymbol)?.DefineCopy();
-        foreach (var method in type.CommonMethods.Where(static method => method.HasFailedParameters))
-            _unknownMembers.Add(type, method.Name);
-
-        // Those of a generic type belong to what has been reported.
-        foreach (var constraint in declaration.TypeParameters is null ? declaration.Constraints : [])
-            ReportUnsupported(constraint.Span, $"A constraint on {DescribeKind(type)}");
-
-        // Members that failed are declared first, so that their names mean them before any other.
-        foreach (var member in declaration.Members.Where(member => !IsSupported(member)))
-        {
-            var nested = TypeDeclarations.NameOf(member);
-            if (nested is not null || member is ExtensionDeclaration)
-            {
-                // It has members of its own, which are bound like those of any other type.
-                if (type is ClassSymbol && member is TypeDeclaration inner && TypeDeclarations.IsSupported(inner))
-                    continue;
-
-                if (type is ClassSymbol)
-                    ReportUnsupported(member.Span, DescribeNestedDeclaration(member));
-                else if (nested is { Span: var nestedSpan } && type is InterfaceSymbol)
-                    _declarations.ReportNotInInterface(nestedSpan, "a nested type");
-                else if (nested is { } nestedName)
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.TypeInStruct, nestedName.Span, nestedName.Value as string ?? "");
-
-                _modifiers.CheckWithoutRules(_diagnostics, member.Children.OfType<Modifier>());
-                continue;
-            }
-
-            if (DescribeUnsupportedMember(member, type) is var (kind, span, description))
-            {
-                _modifiers.Check(_diagnostics, member.Children.OfType<Modifier>(), kind, type, (member as FunctionDeclaration)?.Name);
-                ReportUnsupported(span, description);
-            }
-
-            // One that implements a member of an interface explicitly fails by its name too.
-            Token? name = member switch
-            {
-                FunctionDeclaration function => function.Name,
-                PropertyDeclaration property => property.Name,
-                _ => null,
-            };
-            if (name?.Value is string failed)
-                _unknownMembers.Add(type, failed);
-        }
-
-        foreach (var property in declaration.Members.Where(IsSupported).OfType<PropertyDeclaration>())
-            DeclareMember(type, property.Name, () => _declarations.DeclareProperty(property, type));
-
-        foreach (var method in declaration.Members.Where(IsSupported).OfType<FunctionDeclaration>())
-            DeclareMember(type, method.Name, () => _declarations.DeclareFunction(method, type));
-
-        foreach (var constructor in declaration.Members.Where(IsSupported).OfType<ConstructorDeclaration>())
-        {
-            if (type is InterfaceSymbol)
-                _declarations.ReportNotInInterface(constructor.InitKeyword.Span, "a constructor");
-            else
-                _declarations.DeclareConstructor(constructor, type);
-        }
-
-        foreach (var block in declaration.Members.Where(IsSupported).OfType<InitializerBlock>())
-        {
-            if (type is InterfaceSymbol)
-                _declarations.ReportNotInInterface(block.InitKeyword.Span, "an 'init' block");
-            else
-                _modifiers.Check(_diagnostics, block.Modifiers, DeclarationKind.InitializerBlock, type);
-        }
-
-        // Those of a class or struct come after its own, which it does not have yet (see BindOverrides).
-        if (type is InterfaceSymbol)
-            _types.DeclareMethodsOfAny(type);
-
-        bool IsSupported(SyntaxNode member)
-            => member is FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock
-                && DescribeUnsupportedMember(member, type) is null;
-    }
-
-    /// <summary>
-    /// Reports that <paramref name="parameter"/>, a property of the primary constructor of <paramref name="type"/>, has
-    /// <paramref name="explicitInterface"/> before its name. The constructor has no name for such a parameter that a call
-    /// could use.
-    /// </summary>
-    private void ReportExplicitPropertyInConstructor(PrimaryConstructorParameter parameter, ExplicitInterface explicitInterface, DeclaredTypeSymbol type)
-    {
-        _modifiers.CheckWithoutRules(_diagnostics, parameter.Modifiers);
-        _diagnostics.Report(
-            DiagnosticDescriptors.Binder.ExplicitPropertyInConstructor, parameter.Name.Span, $"{WrittenNames.AsWritten(explicitInterface.Type, _source)}.{parameter.Name.Value}", type.Name);
-    }
-
     /// <summary>
     /// Binds <c>self</c>, which <paramref name="syntax"/> is, or uses by naming
     /// <paramref name="usedByName"/>, or reports that there is none.
@@ -396,31 +240,4 @@ internal sealed partial class Binder
                     .SelectMany(static declaring => declaring.Declaration.Members)
                     .OfType<FunctionDeclaration>()
                     .Any(static method => method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator)));
-
-    /// <summary>
-    /// Describes a member in the body of <paramref name="type"/> that is not supported yet, what its
-    /// modifiers are on, and where that is reported, or returns <see langword="null"/> for one that is
-    /// supported.
-    /// </summary>
-    private static (DeclarationKind Declaration, TextSpan Span, string Description)? DescribeUnsupportedMember(SyntaxNode member, DeclaredTypeSymbol type) => member switch
-    {
-        FunctionDeclaration { TypeParameters: { } typeParameters } => (DeclarationKind.Method, typeParameters.Span, "A generic method"),
-        FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock => null,
-        SubscriptDeclaration => (DeclarationKind.Subscript, member.Span, "A subscript"),
-        _ => throw new UnreachableException($"The body of a {type.KindName} has no {member.Description}."),
-    };
-
-    private static string DescribeKind(DeclaredTypeSymbol type) => type is InterfaceSymbol ? "an interface" : $"a {type.KindName}";
-
-    /// <summary>
-    /// Describes <paramref name="declaration"/>, in the body of a class: an enum, an object or an extension
-    /// block, which is not supported yet.
-    /// </summary>
-    private static string DescribeNestedDeclaration(SyntaxNode declaration) => declaration switch
-    {
-        EnumDeclaration => "A nested enum",
-        TypeDeclaration type => $"A nested {type.Keyword.Value}",
-        ExtensionDeclaration => "A nested extension block",
-        _ => throw new UnreachableException($"The body of a class has no {declaration.Description}."),
-    };
 }

@@ -178,41 +178,19 @@ internal sealed partial class Binder : IMemberCheckContext
             _programDiagnostics, _source, _topLevelScope, _types, _writtenTypes, _unknownMembers, _modifiers, _checks, _broken, InferType, _core);
         var headers = new HeaderChecks(_programDiagnostics, _types, _writtenTypes, _core);
         headers.CheckTypeNames();
-        DeclareMembersNamedLikeTypes();
+        _declarations.DeclareMembersNamedLikeTypes();
         _types.Resolve(unit.Imports, _members);
         new ImportChecks(_programDiagnostics, _types, _members, _writtenTypes, _topLevelScope).Check();
         headers.CheckSupertypes();
         foreach (var type in _types.InOrder)
             _checks.CheckRequiredDotNetMembers(type);
 
-        // Pass 2: Collect the members of types and the function declarations. A generic function
-        // is reported here, and declared after them (see MemberDeclarations.DeclareGenericFunction).
+        // Pass 2: Collect the members of types and the function declarations.
         foreach (var type in _types.InOrder)
-            BindTypeMembers(type);
+            _declarations.DeclareMembers(type);
         _checks.CheckInterfaces();
         _checks.BindOverrides();
-
-        // Properties come before functions, as in a type (see MemberDeclarations.IsNameFree).
-        foreach (var property in unit.Declarations.OfType<PropertyDeclaration>())
-            _declarations.DeclareProperty(property, type: null);
-        foreach (var declaration in unit.Declarations)
-        {
-            switch (declaration)
-            {
-                case PropertyDeclaration:
-                case TypeDeclaration type when TypeDeclarations.IsSupported(type):
-                    break;
-                case FunctionDeclaration funcDecl:
-                    _declarations.DeclareFunction(funcDecl, type: null);
-                    break;
-                default:
-                    ReportUnsupported(declaration.Span, $"A top-level {declaration.Description}");
-                    break;
-            }
-        }
-
-        foreach (var generic in unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function.TypeParameters is not null))
-            _declarations.DeclareGenericFunction(generic);
+        _declarations.DeclareTopLevel(unit);
 
         // These infer the types of methods and properties, which may use any declaration.
         _inference.Allow();
@@ -278,6 +256,21 @@ internal sealed partial class Binder : IMemberCheckContext
             globalScope: _topLevelScope.BuiltIns,
             @namespace: _types.Namespace,
             core: _core);
+    }
+
+    /// <summary>
+    /// Takes back what has been reported about the uses on <c>super</c> that were bound before every type was checked, if they
+    /// turn out to be undecided (see <see cref="UnknownMembers.DecideUsesOnSuper"/>).
+    /// </summary>
+    private void ForgetErrorsOfUndecidedMembers()
+    {
+        DiagnosticBag[] reported = [_programDiagnostics, .. _bodies.Select(static body => body.Diagnostics)];
+        // The uses can't wait until every type is checked, because types are inferred from them.
+        foreach (var span in _unknownMembers.DecideUsesOnSuper())
+        {
+            foreach (var diagnostics in reported)
+                diagnostics.RemoveIn(span, count: 0);
+        }
     }
 
     /// <summary>
