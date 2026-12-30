@@ -61,7 +61,6 @@ internal sealed partial class Binder
         }
 
         DefineLeftOutMembers(forwarders);
-        DefineHiddenBridges(forwarders);
     }
 
     /// <summary>Finds the methods of <paramref name="member"/>, one of an interface, for which .NET might run something else than Silk means.</summary>

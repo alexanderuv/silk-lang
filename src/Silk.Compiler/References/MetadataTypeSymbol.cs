@@ -674,16 +674,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Finds what the runtime runs for <paramref name="method"/>, a method or accessor of an interface that this class has: the
-    /// method that it finds, the one that this only calls if it is a bridge, and so on. Each stands for what overrides it.
+    /// Finds what runs in the end for <paramref name="method"/>, a method or accessor of an interface that this class has: the
+    /// method that the runtime finds, or the one that this calls if it is a bridge. It stands for what overrides it.
     /// </summary>
-    /// <returns>
-    /// The methods in the order of their calls. There is none if no class has any, so that the runtime looks again in a subclass
-    /// of an abstract one.
-    /// </returns>
-    public ImmutableArray<MetadataMethod> FindRunFor(MetadataMethod method)
+    private MetadataMethod? FindRunFor(MetadataMethod method)
     {
         ImmutableArray<MetadataTypeSymbol> classes = [.. LookupLevels.Types.SelectMany(static level => level)];
+        // The methods in the order of their calls. A subclass can replace each of them.
         List<MetadataMethod> run = [];
         for (var i = classes.Length - 1; i >= 0; i--)
         {
@@ -706,7 +703,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             }
         }
 
-        return [.. run];
+        return run is [.., var last] ? last : null;
 
         bool IsBelowAbstract(int index)
             => index + 1 < classes.Length && classes[index + 1] is { Kind: MetadataTypeKind.AbstractClass } baseClass && baseClass.Supertypes.Types.Contains(method.DeclaringType);
@@ -731,7 +728,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </summary>
     /// <returns>The closest override of it, or <see langword="null"/> if an explicit implementation does not only call one.</returns>
     public MetadataMethod? FindPublicRunFor(MetadataMethod method)
-        => FindRunFor(method) is not [.., var run] ? null
+        => FindRunFor(method) is not { } run ? null
             : LookupLevels.Types.SelectMany(static level => level).SelectMany(static type => type.Methods).FirstOrDefault(own => RunTheSame(own, run))
                 ?? (FindOnlyCalled(run) is ({ Visibility: Visibility.Public, IsStatic: false, DeclaringType.IsInterface: false } called, _) ? called : null);
 

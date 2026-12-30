@@ -867,11 +867,9 @@ public sealed class LibraryDefaultTests
         public abstract class Abstract : Hidden { func CallOwn() = Own() }
         public struct S(var N: Int) : Hidden { override mutating func Changes() { N += 1 } }
         public open class X : Explicit
-        public abstract class AbstractX : Explicit
         internal interface Declares { func G(): String; let N: Int }
         internal interface Gives : Declares { override func Declares.G() = "G"; override var N: Int get() = 1 }
         public abstract class Bodies : Gives { func CallG() = "${(self as Declares).G()} ${(self as Declares).N}" }
-        public open class Q : Both
         public open class Stores : Both { override var Q: Int = 2; func Set(value: Int) { (self as Sets).Q = value } }
         public open class Outer {
             protected interface Nested : A { override func F(): String = "N" }
@@ -952,18 +950,6 @@ public sealed class LibraryDefaultTests
     [InlineData("class C : K() { func G() = super<K>.F() }", "SILK2015 1:37: " + OnSuper)]
     [InlineData("class C : Outer.Shown(), A { func G() = super.F() }", "SILK2015 1:47: " + OnSuper)]
     [InlineData("class C : K() { func G() { super.P = super.P } }", "SILK2015 1:34: " + OnSuper, "SILK2015 1:44: " + OnSuper)]
-    [InlineData(
-        "open class C : Abstract() { open func Own() = 1.ToString() }",
-        "SILK2015 1:12: Having 'Own' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler")]
-    [InlineData(
-        "open class C : AbstractX() { open func F(): Any = 1 }",
-        "SILK2015 1:12: Having 'F' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler")]
-    [InlineData(
-        "open class C : Bodies() { open func G(): String = \"C\" }",
-        "SILK2015 1:12: Having 'G' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler")]
-    [InlineData(
-        "abstract class M : Bodies(); open class C : M() { open let N: Int = 2 }",
-        "SILK2015 1:41: Having 'N' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler")]
     [InlineData("class C : K(), A; func Use() { C().F().Length }", "SILK2065 1:40: The type 'Any' has no member named 'Length'")]
     public void HiddenInterface_CannotBeUsed(string program, params string[] errors)
     {
