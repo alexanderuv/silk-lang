@@ -3,7 +3,6 @@ using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
@@ -152,7 +151,7 @@ internal sealed partial class Binder
                 || !NamespaceHas(name, memberName)
                 || types.Types.Any(type => _members.HasVisibleMember(type, memberName, new UseSite(context.Scope, Receiver: null)))))
         {
-            return GetOnlyType(types, syntax.Span, context.Scope, context) is { } type ? UseType(type, syntax.Span) : null;
+            return _writtenTypes.GetOnlyType(_diagnostics, types, syntax.Span, context.Scope, HiddenNamesAt(context)) is { } type ? UseType(type, syntax.Span) : null;
         }
 
         if (isNamespace)
@@ -228,7 +227,7 @@ internal sealed partial class Binder
 
             ReportUnsupported(syntax.Identifier.Span, "A generic function");
         }
-        else if (GetOnlyType(lookup with { Types = lookup.Types[..1] }, syntax.Identifier.Span, _topLevelScope) is not null)
+        else if (_writtenTypes.GetOnlyType(_diagnostics, lookup with { Types = lookup.Types[..1] }, syntax.Identifier.Span, _topLevelScope) is not null)
         {
             ReportUnsupported(syntax.Identifier.Span, DescribeType(MemberObstacle.GenericTypes));
         }
@@ -269,7 +268,7 @@ internal sealed partial class Binder
             case NamespaceMeaning @namespace:
                 return ResolveInNamespace(@namespace, syntax, memberName, context);
             case NamedType type when _types.FindNestedType(type, syntax.Name, context.Scope) is { } nested:
-                return nested.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) || ReportAmbiguousNestedType(type, nested, syntax.MemberName.Span, context.Scope, context) ? null
+                return nested.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) || _writtenTypes.ReportAmbiguousNestedType(_diagnostics, type, nested, syntax.MemberName.Span, context.Scope, HiddenNamesAt(context)) ? null
                     : memberName is null ? nested
                     : UseType(nested, syntax.MemberName.Span);
             case NamedType type:
@@ -306,7 +305,7 @@ internal sealed partial class Binder
         var reportUndefined = @namespace.ReportUndefined ?? (() => _diagnostics.Report(
             DiagnosticDescriptors.Binder.UndefinedTypeInNamespace,
             syntax.MemberName.Span,
-            NotesOnSimilarIn(@namespace.Name, syntax.MemberName.Span, syntax.Name),
+            _writtenTypes.NotesOnSimilarIn(_diagnostics, @namespace.Name, syntax.MemberName.Span, syntax.Name),
             @namespace.Name,
             syntax.Name));
         if (_core.References.HasInternalType(@namespace.Name, syntax.Name))
@@ -345,41 +344,8 @@ internal sealed partial class Binder
             _diagnostics,
             span,
             written,
-            context.Scope.NamesOfValues.Concat(context.EnclosingType is { } type ? _members.NamesOf(NamedTypeOf(type)) : []).Concat(NamesOfTypesIn(context.Scope)),
+            context.Scope.NamesOfValues.Concat(context.EnclosingType is { } type ? _members.NamesOf(NamedTypeOf(type)) : []).Concat(_writtenTypes.NamesOfTypesIn(context.Scope)),
             name => LookUpName(name, context) is not MemberLookup.Missing || _unknownMembers.MayInherit(name, context) || FindTypeOrNamespace(name, context.Scope) is not null);
-
-    private ImmutableArray<DiagnosticNote> NotesOnSimilarType(TypeNameLookup.Missing missing, TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> written, Scope scope)
-    {
-        // Without a type, the names may start with those of a namespace.
-        string[] parts = [.. written.Select(static name => name.Text)];
-        var at = missing.Next;
-        while (missing.Types.IsEmpty && at < parts.Length - 1 && _types.HasNamespace(string.Join('.', parts[..(at + 1)])))
-            at++;
-
-        var names = missing.Types is [.., var outer] ? _members.NamesOf(outer)
-            : at == 0 ? NamesOfTypesIn(scope)
-            : _types.NamesIn(string.Join('.', parts[..at]));
-        return NotesOnSimilar(_diagnostics, written[at].Span, parts[at], names, LeadsFurther);
-
-        bool LeadsFurther(string name)
-        {
-            string[] others = [.. parts[..at], name, .. parts[(at + 1)..]];
-            return _types.LookUpTypeInPlaceOf(syntax, others, hasTypeArguments: false, scope) is not TypeNameLookup.Missing { Next: var next }
-                || next > at
-                || at < parts.Length - 1 && _types.HasNamespace(string.Join('.', others[..(at + 1)]));
-        }
-    }
-
-    private ImmutableArray<DiagnosticNote> NotesOnSimilarIn(string @namespace, TextSpan span, string written)
-        => NotesOnSimilar(
-            _diagnostics,
-            span,
-            written,
-            _types.NamesIn(@namespace),
-            name => _types.FindType(@namespace, name) is not null || _types.HasNamespace(@namespace.Length == 0 ? name : $"{@namespace}.{name}"));
-
-    private IEnumerable<string> NamesOfTypesIn(Scope scope)
-        => _types.NamesOfTypes(scope).Concat(scope.TypesWithNestedAround.SelectMany(around => _members.NamesOf(NamedTypeOf(around))));
 
     /// <summary>
     /// Gets whether nothing has the name <paramref name="syntax"/> at <paramref name="context"/>, neither what can be used
@@ -445,139 +411,6 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Binds a type written as a name, or as several separated by dots.
-    /// </summary>
-    /// <param name="syntax">The type.</param>
-    /// <param name="names">The names, outermost first.</param>
-    /// <param name="scope">The scope that the type is written in.</param>
-    private TypeSymbol BindTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
-    {
-        var type = UseNamedType(syntax, names, FindNamedTypes(syntax, names, scope));
-        RecordUnknown(syntax, type);
-        return type;
-    }
-
-    /// <summary>
-    /// Gets the type that <paramref name="syntax"/> names, the last of <paramref name="types"/>, a result of
-    /// <see cref="FindNamedTypes"/>. Reports why no value can have it, or what it tells a program that uses it.
-    /// </summary>
-    private TypeSymbol UseNamedType(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, ImmutableArray<NamedType> types)
-    {
-        if (types.IsEmpty)
-            return TypeSymbol.Error;
-
-        var type = types[^1];
-
-        // 'BindReturnType' does not come here with it.
-        if (type.Type == TypeSymbol.Nothing)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.NothingIsOnlyAReturnType, syntax.Span);
-            return TypeSymbol.Error;
-        }
-
-        if (type.Definition?.Obstacle is { } obstacle)
-        {
-            ReportUnsupported(syntax.Span, DescribeType(obstacle));
-            return TypeSymbol.Error;
-        }
-
-        ReportUsageNotices(types, names, types.Length);
-        return type.Type;
-    }
-
-    /// <summary>
-    /// Reports what the first <paramref name="count"/> of <paramref name="types"/>, a result of
-    /// <see cref="FindNamedTypes"/>, tell a program that uses them. The <paramref name="names"/> start
-    /// with those of the namespace, if it is written.
-    /// </summary>
-    private void ReportUsageNotices(ImmutableArray<NamedType> types, IReadOnlyList<SimpleTypeSyntax> names, int count)
-    {
-        for (var i = 0; i < count; i++)
-            ReportUsageNotices(types[i].Definition?.UsageNotices ?? [], names[names.Count - types.Length + i].Span, types[i].Name);
-    }
-
-    /// <summary>
-    /// Finds the types that a type written as a name, or as several separated by dots, names: the type
-    /// itself, after those around it that are named before it. Reports why there is none.
-    /// </summary>
-    /// <param name="syntax">The type.</param>
-    /// <param name="names">The names, outermost first.</param>
-    /// <param name="scope">The scope that the type is written in.</param>
-    /// <param name="testOperator">
-    /// The <c>is</c>, <c>!is</c>, <c>as</c> or <c>as?</c> before the type, after which a name may be meant as a member of the value, or
-    /// <see langword="null"/> if there is none.
-    /// </param>
-    /// <returns>The types, outermost first, or none after an error is reported, here or earlier.</returns>
-    private ImmutableArray<NamedType> FindNamedTypes(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator = null)
-    {
-        var lookup = _types.LookUpTypeName(syntax, names, scope);
-        if (lookup is TypeNameLookup.Found { Types: var types })
-            return types;
-
-        ReportTypeName(lookup, syntax, names, scope, testOperator);
-        return [];
-    }
-
-    /// <summary>
-    /// Reports why <paramref name="lookup"/>, the result of <see cref="ProgramTypes.LookUpTypeName"/> for the other parameters, found no type, unless
-    /// that is unknown. <paramref name="testOperator"/> is that of <see cref="FindNamedTypes"/>.
-    /// </summary>
-    private void ReportTypeName(TypeNameLookup lookup, TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator = null)
-    {
-        switch (lookup)
-        {
-            case TypeNameLookup.Unknown:
-                break;
-            case TypeNameLookup.Generic:
-                ReportUnsupported(syntax.Span, "A generic type");
-                break;
-            case TypeNameLookup.Ambiguous ambiguous:
-                _ = GetOnlyType(ambiguous.First, names[0].Span, scope);
-                break;
-            case TypeNameLookup.AmbiguousNested ambiguous:
-                ReportAmbiguousNestedType(ambiguous.Nested, ambiguous.Other, names[ambiguous.Index].Span, scope);
-                break;
-            case TypeNameLookup.Missing missing:
-                ReportMissingName(missing, syntax, names, scope, testOperator);
-                break;
-            default:
-                throw new UnreachableException($"Unexpected result '{lookup}'.");
-        }
-    }
-
-    /// <summary>
-    /// Reports why the <paramref name="names"/> of <paramref name="syntax"/>, a type in <paramref name="scope"/>, lead to no type.
-    /// <paramref name="missing"/> says how far they lead, and <paramref name="testOperator"/> is that of <see cref="FindNamedTypes"/>.
-    /// </summary>
-    private void ReportMissingName(TypeNameLookup.Missing missing, TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator)
-    {
-        string[] parts = [.. names.Select(static name => name.Text)];
-        var (types, next, isFirstMissing, hidden, isGeneric) = missing;
-        if (testOperator is not null && types is [.., var target] && !target.IsWithoutValues && _members.HasMemberOfObject(target, parts[next], scope))
-        {
-            var type = string.Join('.', parts[..next]);
-            var (cast, access) = testOperator == "as?" ? ("as?", "?.") : ("as", ".");
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.TestedTypeHasNoNestedType,
-                names[next].Span,
-                type,
-                parts[next],
-                testOperator is "as" or "as?" ? "" : $"test for '{type}' and ",
-                $"(... {cast} {TokenSpelling.InCode(type)}){access}{TokenSpelling.InCode(parts[next])}");
-            return;
-        }
-
-        if (hidden is not null)
-            _diagnostics.Add(InaccessibleError(names[next].Span, parts[next], hidden, new UseSite(scope, Receiver: null)));
-        else if (isGeneric && next == parts.Length - 1)
-            ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
-        else if ((isFirstMissing && _types.IsInternalType(parts[0]) ? 0 : _types.FindInternalType(parts)) is { } index)
-            _diagnostics.Add(InternalTypeError(names[index].Name.Span, parts[index]));
-        else
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, NotesOnSimilarType(missing, syntax, names, scope), string.Join('.', parts));
-    }
-
-    /// <summary>
     /// Reports what <paramref name="type"/>, named at <paramref name="name"/>, tells a program
     /// that uses it, and returns it.
     /// </summary>
@@ -592,4 +425,6 @@ internal sealed partial class Binder
         foreach (var notice in notices)
             _diagnostics.Add(notice.DiagnosticAt(span, name));
     }
+
+    private TypeSymbol BindType(TypeSyntax? syntax, Scope scope) => _writtenTypes.Bind(_diagnostics, syntax, scope);
 }

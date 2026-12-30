@@ -332,7 +332,7 @@ internal sealed partial class Binder
 
                 break;
             case NamedType type when _types.FindNestedType(type, callee.Name, context.Scope) is { } nested && !(type.Type.IsInterface && _members.HasStaticMethod(type, callee.Name, context.Scope)):
-                if (nested.Type != TypeSymbol.Error && CheckTypeIsNotGeneric(callee) && !ReportAmbiguousNestedType(type, nested, callee.MemberName.Span, context.Scope, context))
+                if (nested.Type != TypeSymbol.Error && CheckTypeIsNotGeneric(callee) && !_writtenTypes.ReportAmbiguousNestedType(_diagnostics, type, nested, callee.MemberName.Span, context.Scope, HiddenNamesAt(context)))
                     return BindConstructorCall(syntax, callee.MemberName.Span, nested, context, mayMeanUnknown);
                 break;
             case NamedType type:

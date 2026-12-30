@@ -21,6 +21,10 @@ internal sealed class NullableTypeSymbol : TypeSymbol
         UnderlyingType = underlyingType;
     }
 
+    /// <summary>Gets <c>T?</c>, or <paramref name="type"/> itself if it is nullable or has no values.</summary>
+    public static TypeSymbol MadeNullable(TypeSymbol type)
+        => type is NullableTypeSymbol || !type.HasValue ? type : new NullableTypeSymbol(type);
+
     /// <summary>
     /// Gets the type whose values, together with <c>null</c>, this type holds.
     /// </summary>
