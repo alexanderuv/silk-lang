@@ -231,7 +231,7 @@ internal sealed partial class Binder
 
         // What the call proves holds in the body of the constructor.
         if (_body.FindTestedArguments(list.Syntax) is not null)
-            RecordEnd(list.Syntax, EndOfCall(list.Syntax, EndOfParts(list.Syntax, context), context), context);
+            RecordEnds(list.Syntax, EndsOfCall(list.Syntax, EndOfChildren(list.Syntax, context), context), context);
 
         if (!CheckChangedProperties(call))
             return null;

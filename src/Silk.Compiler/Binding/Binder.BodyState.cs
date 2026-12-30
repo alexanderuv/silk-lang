@@ -33,15 +33,8 @@ internal sealed partial class Binder
         private readonly UndoLog.Map<(Argument Argument, ExpressionUse Use), Trial<TriedArgument>> _triedArguments = new(facts);
 
         // How code ends: each jump, conditional, block and loop, and each expression that has an error or proves something. Any other
-        // expression proves nothing.
-        private readonly UndoLog.Map<SyntaxNode, PathEnd> _ends = new(facts);
-
-        // How it ends for each value of an expression, if that makes a difference: other code has run where it is null than where it is not.
-        private readonly UndoLog.Map<SyntaxNode, ValueEnds> _valueEnds = new(facts);
-
-        // What holds after each condition that tests a value or is a literal. It is kept by the syntax, so that a test still counts where
-        // another part of the condition has an error.
-        private readonly UndoLog.Map<SyntaxNode, ConditionOutcomes> _outcomes = new(facts);
+        // expression but a literal proves nothing.
+        private readonly UndoLog.Map<SyntaxNode, ValueEnds> _ends = new(facts);
 
         // The arguments that a call proves something for, until it is recorded how the call ends.
         private readonly UndoLog.Map<SyntaxNode, List<TestedArgument>> _testedArguments = new(facts);
@@ -129,8 +122,6 @@ internal sealed partial class Binder
         public void Forget(SyntaxNode syntax, BindingContext context)
         {
             _ends.Remove(syntax);
-            _valueEnds.Remove(syntax);
-            _outcomes.Remove(syntax);
             _testedArguments.Remove(syntax);
 
             // Only an error can make other code a possible jump, and that is recorded for the innermost loop. A jump without a valid target
@@ -140,41 +131,14 @@ internal sealed partial class Binder
         }
 
         /// <summary>
-        /// Gets how <paramref name="syntax"/> ends, or <see langword="null"/> if that is not recorded.
+        /// Gets how <paramref name="syntax"/> ends for each value, or <see langword="null"/> if that is not recorded.
         /// </summary>
-        public PathEnd? FindEnd(SyntaxNode syntax) => _ends.TryGetValue(syntax, out var end) ? end : null;
+        public ValueEnds? FindEnds(SyntaxNode syntax) => _ends.TryGetValue(syntax, out var ends) ? ends : null;
 
         /// <summary>
-        /// Gets how <paramref name="syntax"/> ends for each value, or <see langword="null"/> if it is not recorded that this makes a difference.
+        /// Records that <paramref name="syntax"/> ends in <paramref name="ends"/>.
         /// </summary>
-        public ValueEnds? FindValueEnds(SyntaxNode syntax) => _valueEnds.TryGetValue(syntax, out var ends) ? ends : null;
-
-        /// <summary>
-        /// Records that <paramref name="syntax"/> ends in <paramref name="end"/>.
-        /// </summary>
-        public void RecordEnd(SyntaxNode syntax, PathEnd end) => _ends.Set(syntax, end);
-
-        /// <summary>
-        /// Records that <paramref name="syntax"/> ends in <paramref name="ends"/> for each value, if that makes a difference.
-        /// </summary>
-        public void RecordValueEnds(SyntaxNode syntax, ValueEnds ends)
-        {
-            if (ends.Differ)
-                _valueEnds.Set(syntax, ends);
-            else
-                _valueEnds.Remove(syntax);
-        }
-
-        /// <summary>
-        /// Gets what holds after the condition <paramref name="syntax"/>, or <see langword="null"/> if it is not recorded that this depends on
-        /// its result.
-        /// </summary>
-        public ConditionOutcomes? FindOutcomes(SyntaxNode syntax) => _outcomes.TryGetValue(syntax, out var outcomes) ? outcomes : null;
-
-        /// <summary>
-        /// Records that <paramref name="outcomes"/> hold after the condition <paramref name="syntax"/>.
-        /// </summary>
-        public void RecordOutcomes(SyntaxNode syntax, ConditionOutcomes outcomes) => _outcomes.Set(syntax, outcomes);
+        public void RecordEnds(SyntaxNode syntax, ValueEnds ends) => _ends.Set(syntax, ends);
 
         /// <summary>
         /// Gets the arguments that <paramref name="call"/> proves something for, or <see langword="null"/> if there are none or it is recorded

@@ -1066,9 +1066,7 @@ internal sealed partial class Binder : IMemberCheckContext
                 return new BoundLiteralExpression(syntax, ConstantValue.Create(stringValue));
 
             case LiteralKind.True or LiteralKind.False:
-                var isTrue = syntax.Kind == LiteralKind.True;
-                RecordLiteral(syntax, isTrue, context);
-                return new BoundLiteralExpression(syntax, ConstantValue.Create(isTrue));
+                return new BoundLiteralExpression(syntax, ConstantValue.Create(syntax.Kind == LiteralKind.True));
 
             case LiteralKind.Null:
                 return new BoundTypedConstantExpression(syntax, value: null, TypeSymbol.Null);
@@ -1107,10 +1105,7 @@ internal sealed partial class Binder : IMemberCheckContext
 
         var operand = BindExpression(syntax.Operand, context);
         if (syntax.Kind == UnaryOperatorKind.Not)
-        {
             RecordRejectedCondition(syntax.Operand, operand, context);
-            RecordNegation(syntax, syntax.Operand);
-        }
 
         if (operand.Type == TypeSymbol.Error || !CheckHasOwnType(operand))
             return new BoundErrorExpression(syntax);
