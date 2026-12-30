@@ -51,7 +51,7 @@ internal sealed partial class Parser
         => new(new Diagnostic(descriptor, Current.Span, [], args));
 
     /// <summary>
-    /// Creates the exception for something else that is due here. The last argument of the message is what was found.
+    /// Creates the exception that says what is due here. The last argument of the message is what was found instead.
     /// </summary>
     private AbandonedSyntaxException Expected(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
         => Error(descriptor, [.. args, DescribeCurrent()]);
@@ -159,6 +159,7 @@ internal sealed partial class Parser
     private void SkipToRecoveryPoint(int start, RecoveryScope scope)
     {
         var error = Math.Max(_tokens.Position, start + 1);
+        // From the start again, so that a bracket which the construct opened is skipped with all that is in it.
         _tokens.ReturnTo(start);
         while (!IsAtEnd && (_tokens.Position < error || !IsAtRecoveryPoint(scope)))
             _tokens.AdvancePastBrackets();

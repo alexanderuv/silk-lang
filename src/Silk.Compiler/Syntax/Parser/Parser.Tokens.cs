@@ -66,6 +66,7 @@ internal sealed partial class Parser
     private bool IsAtIdentifier(int offset = 0) => Peek(offset).Kind switch
     {
         TokenKind.InfixKeyword => !IsAtInfixOnDeclarationLine(offset),
+        // A type named 'extension' may start a line, with the 'by' of its delegation after it.
         TokenKind.ExtensionKeyword => !(IsAtStartOfLine(offset) && ExtendedTypeOffset(offset) is { } typeOffset && Peek(typeOffset).Kind != TokenKind.ByKeyword),
         var kind => IsIdentifier(kind),
     };

@@ -81,7 +81,10 @@ internal sealed class TokenCursor(ImmutableArray<Token> tokens)
     /// <summary>Gets the tokens from <paramref name="start"/> up to the current one, without it.</summary>
     public ImmutableArray<Token> TokensFrom(int start) => _tokens[start..Position];
 
-    /// <summary>Gets the span of those tokens. Without any, it is empty and at the current token.</summary>
+    /// <summary>
+    /// Gets the span of the tokens from <paramref name="start"/> up to the current one. Without any, it is empty and at
+    /// the current token.
+    /// </summary>
     public TextSpan SpanFrom(int start) => Position > start
         ? TextSpan.FromBounds(_tokens[start].Span.Start, _tokens[Position - 1].Span.End)
         : new TextSpan(Current.Span.Start, 0);

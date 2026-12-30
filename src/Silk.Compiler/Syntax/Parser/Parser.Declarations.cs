@@ -78,7 +78,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Reports what follows a directive on its line without a <c>;</c>, and skips it unless it starts a declaration.
+    /// Reports what follows a directive on its line without a <c>;</c>, and skips it unless it starts a declaration or
+    /// another directive.
     /// </summary>
     private void ParseAfterDirective(ImmutableArray<SyntaxNode>.Builder declarations)
     {

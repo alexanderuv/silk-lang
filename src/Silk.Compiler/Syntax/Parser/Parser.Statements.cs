@@ -110,15 +110,15 @@ internal sealed partial class Parser
             || IsAtDeclarationStart() || (IsAtStartOfLine() && Keywords.StartsDeclaration(PeekPastModifiers()));
 
     /// <summary>
-    /// Whether the <c>infix</c> is a modifier, because a declaration follows it on its line. Only a <c>func</c> can
-    /// have it.
+    /// Whether the <c>infix</c> is a modifier, because a declaration follows it on its line. The binder reports one
+    /// before anything but a <c>func</c>.
     /// </summary>
     private bool IsAtInfixOnDeclarationLine(int offset = 0)
         => Keywords.StartsDeclaration(PeekPastModifiers(offset)) && !IsAtStartOfLine(offset + 1);
 
     /// <summary>
-    /// Finds the offset of the type that an <c>extension</c> extends, or <see langword="null"/> if the word is a name.
-    /// So <c>extension And b</c> is a declaration, but <c>extension&lt;Int&gt;(2)</c> is a call.
+    /// Finds the offset of the type that an <c>extension</c> extends, or <see langword="null"/> if no name follows on
+    /// its line. <c>extension And b</c> is a declaration, and <c>extension&lt;Int&gt;(2)</c> a call.
     /// </summary>
     private int? ExtendedTypeOffset(int offset = 0)
     {
