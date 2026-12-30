@@ -462,22 +462,20 @@ public sealed class InterfaceMemberTests
     /// <summary>
     /// A class whose base class implements the member does not get it from an explicit default instead.
     /// </summary>
-    [Fact]
-    public Task ExplicitDefault_DoesNotReplaceAHiddenMember() => new SplitProgram(
-        """
-        public interface P { func Load(): Any }
-        public interface P2 : P { override func Load(): String }
-        public interface J : P2 { override func P2.Load() = "j" }
+    [Theory]
+    [InlineData("func Load(): Any", "func Load(): String", "func P2.Load() = \"j\"", "Load()", "Load(): String")]
+    [InlineData("let Origin: Any", "let Origin: String", "var P2.Origin: String get() = \"j\"", "Origin", "Origin: String")]
+    public Task ExplicitDefault_DoesNotReplaceAHiddenMember(string member, string overriding, string @default, string use, string missing) => new SplitProgram(
+        $$"""
+        public interface P { {{member}} }
+        public interface P2 : P { override {{overriding}} }
+        public interface J : P2 { override {{@default}} }
         public open class K : CountedTape(), P
         """,
-        """
+        $$"""
         class B : K(), J
-        func Main() { Print((B() as P2).Load()) }
-        """).AssertKnownBugAsync(
-        603,
-        expected: "SILK2198 1:7: 'B' does not implement 'P2.Load(): String'",
-        whole: "SILK2198 1:7: 'B' does not implement 'P2.Load(): String'",
-        split: "j\n");
+        func Main() { Print((B() as P2).{{use}}) }
+        """).AssertSameAsync($"SILK2198 1:7: 'B' does not implement 'P2.{missing}'");
 
     /// <summary>
     /// An override for one interface does not implement a member of another that the class does not list.
@@ -776,6 +774,27 @@ public sealed class InterfaceMemberTests
         split: "SILK2223 1:28: 'P' must be marked 'override' because it implements 'IGet.P'");
 
     /// <summary>
+    /// What a class of another language runs for an interface that only it has stays below an abstract class, although the interface has a body.
+    /// </summary>
+    [Theory]
+    [InlineData("public abstract class H : K()", "class C : H() { override func F(): Any = \"c\"; override var N: Any get() = \"c\" }", "c c")]
+    [InlineData("public abstract class H : K() { override func F(): Any = \"h\"; override var N: Any get() = \"h\" }", "class C : H()", "h h")]
+    [InlineData("public abstract class H : K() { override func F(): Any = \"h\"; override var N: Any get() = \"h\" }", "class C : H() { override func F(): Any = \"c\"; override var N: Any get() = \"c\" }", "c c")]
+    [InlineData("public abstract class H : K()", "class C : H()", "k k")]
+    [InlineData("public abstract class H : X()", "open class C : H() { open func F(): Any = \"c\"; open var N: Any get() = \"c\" }", "x x")]
+    [InlineData("public abstract class H : G()", "class C : H() { override var N: Any get() = \"c\" set(value) { }; func F(): Any = \"c\" }", "p c")]
+    public Task ImplementationOfAnotherLanguage_StaysBelowAnAbstractClass(string library, string program, string expected)
+        => new SplitProgram(library, $"{program}\nfunc Main() {{ let p = C() as P; Print(\"${{p.F()}} ${{p.N}}\") }}")
+        {
+            OtherLanguage = """
+                public interface P { func F(): Any = "p"; var N: Any get() = "p" }
+                public open class K : P { override func F(): Any = "k"; override var N: Any get() = "k" }
+                public open class G : P { override var N: Any get() = "g" }
+                public open class X : P { override func P.F(): Any = "x"; override var P.N: Any get() = "x" }
+                """,
+        }.AssertSameAsync($"{expected}\n");
+
+    /// <summary>
     /// A C# method that takes no null leaves the member open, also where an abstract class lists the interface.
     /// </summary>
     [Fact]
@@ -823,8 +842,8 @@ public sealed class InterfaceMemberTests
         """).AssertKnownBugAsync(
         1036,
         expected: "SILK2210 1:43: Property 'Name' must have type 'String?' like 'IFiler.Name', because it has a setter",
-        whole: "NullReferenceException",
-        split: "NullReferenceException");
+        whole: "1\n",
+        split: "1\n");
 
     /// <summary>
     /// A property of C# without a setter, which hides one that has it, does not implement the property of the interface. The error names that one, and not the abstract one that the class of the library has for it.

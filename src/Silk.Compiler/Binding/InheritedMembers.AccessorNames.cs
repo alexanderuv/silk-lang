@@ -20,16 +20,9 @@ internal sealed partial class InheritedMembers
             && member.Methods.OfType<MetadataMethod>().Any(slot => FindTakenOfOtherKind(type, slot) is not null);
 
     /// <summary>
-    /// Finds the member that the runtime takes for <paramref name="slot"/>, a method or accessor of an interface that
-    /// <paramref name="type"/> has only from its .NET base class: the first virtual one, from the outermost class of the program
-    /// in, that a class declares whose direct base class is <c>abstract</c>.
+    /// Finds the method that .NET takes for an accessor, or the reverse, in an interface that <paramref name="type"/> has only from its
+    /// .NET base class. There is none if the base class or a default implements <paramref name="slot"/>.
     /// </summary>
-    /// <returns>
-    /// The member, or <see langword="null"/> if there is none, if it is of the same kind as <paramref name="slot"/>, or if the
-    /// .NET base class implements that, or one of its interfaces does explicitly. A bridge then keeps the explicit
-    /// implementation (see <see cref="Binder.BridgesToDefaultsOfDotNetBase"/>). One that the base class has only because of a member
-    /// which it leaves out changes nothing, so that the class is an error as in one program.
-    /// </returns>
     public FunctionSymbol? FindTakenOfOtherKind(DeclaredTypeSymbol type, MetadataMethod slot)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase }

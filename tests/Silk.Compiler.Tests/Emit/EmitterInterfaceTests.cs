@@ -624,7 +624,7 @@ public sealed class EmitterInterfaceTests
 
     /// <summary>
     /// Each has one <c>MethodImpl</c>, for a member that overrides no other. A subclass inherits it and gets nothing, unless it
-    /// has a public method that the runtime would take for the member.
+    /// has a public method that the runtime might take for the member.
     /// </summary>
     [Fact]
     public void ExplicitImplementation_HasOneMethodImplementation()
@@ -662,8 +662,8 @@ public sealed class EmitterInterfaceTests
                 Assert.Equal(["A.F$left -> F"], ImplementationsOf(reader, "OfD"));
                 Assert.Empty(ImplementationsOf(reader, "Other"));
 
+                Assert.Equal(["A.F$left -> F"], ImplementationsOf(reader, "OfWhole"));
                 // It does not list the interface for a bridge: the runtime would match its methods with the other members, too.
-                Assert.Empty(ImplementationsOf(reader, "OfWhole"));
                 Assert.Empty(MetadataTestHelper.FindType(reader, "OfWhole").GetInterfaceImplementations());
                 Assert.Equal(["A.F$left -> F"], ImplementationsOf(reader, "OfOfW"));
                 Assert.Empty(MetadataTestHelper.FindType(reader, "OfOfW").GetInterfaceImplementations());

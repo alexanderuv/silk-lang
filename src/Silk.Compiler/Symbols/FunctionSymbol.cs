@@ -88,6 +88,9 @@ internal class FunctionSymbol(
     /// </remarks>
     public override FunctionSymbol? Overridden => null;
 
+    /// <summary>Gets whether this method or accessor overrides <paramref name="other"/>, directly or not.</summary>
+    public virtual bool Overrides(FunctionSymbol other) => Overridden is { } overridden && (overridden == other || overridden.Overrides(other));
+
     /// <summary>
     /// Gets whether the function is called without an object. One that no type declares is static in .NET.
     /// </summary>

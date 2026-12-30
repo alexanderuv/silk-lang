@@ -609,6 +609,9 @@ internal sealed class MetadataMethod : MetadataFunction
     private MetadataFunction? DefaultsSourceOf(ParameterSymbol parameter)
         => Body is null ? null : (MetadataFunction?)DefaultsDeclarations.FirstOrDefault(declaration => declaration.Parameters[parameter.Ordinal].HasDefault);
 
+    /// <inheritdoc/>
+    public override bool Overrides(FunctionSymbol other) => other != this && other is MetadataMethod method && DeclaringType.RunTheSame(this, method);
+
     /// <summary>
     /// Gets whether a method overrides one of a base type. A C# override that returns a more
     /// derived type is a new method in metadata, with an attribute that says what it is. A <c>static virtual</c> method of an
