@@ -4,37 +4,28 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// The members of an interface of a Silk assembly that override members of the interfaces that it extends, or implement them
-/// explicitly. To .NET they are no members of the interface, only other bodies for those that they
-/// override, so they are put together again from the methods that Silk emits for them.
+/// The members of an interface of a Silk assembly that override or explicitly implement members of the interfaces that
+/// it extends. In .NET they are only other bodies for those, so they are put together again from the emitted methods.
 /// </summary>
-/// <param name="Methods">The methods that override others.</param>
-/// <param name="Properties">The properties that override others.</param>
-/// <param name="ExplicitMembers">The methods and properties that implement others explicitly.</param>
 internal sealed record InterfaceOverrides(
     ImmutableArray<MetadataMethod> Methods, ImmutableArray<MetadataProperty> Properties, ImmutableArray<MemberSymbol> ExplicitMembers)
 {
     private const string GetterPrefix = "get_";
     private const string SetterPrefix = "set_";
 
-    /// <summary>
-    /// Gets those of a type that has none.
-    /// </summary>
     public static InterfaceOverrides None { get; } = new([], [], []);
 
     /// <summary>
-    /// Gets whether <paramref name="method"/>, one that an interface of a Silk assembly declares, only has the body or the
-    /// signature of an override. Its name is that of no member, because no name in Silk has a <c>$</c>.
+    /// Gets whether a method of an interface of a Silk assembly only has the body or the signature of an override. No
+    /// member has such a name, because no name in Silk has a <c>$</c>.
     /// </summary>
     public static bool IsBody(MetadataMethod method) => method.Name.EndsWith(MethodSymbol.ForwarderSuffix, StringComparison.Ordinal);
 
     /// <summary>
-    /// Finds the explicit implementations of <paramref name="type"/>, a class or struct of a Silk assembly. The name of each has
-    /// the interface in it, as in C#, and those of the methods that the compiler adds end with something else. A class that can
-    /// be extended has a method with the body of each, whose signature has the type of the declaration.
+    /// Finds the explicit implementations of a class or struct of a Silk assembly. A class that can be extended also
+    /// has a method with the body of each, whose signature has the type of the declaration.
     /// </summary>
-    /// <param name="type">The class or struct.</param>
-    /// <param name="declared">Every method that it declares in metadata, whatever its visibility is.</param>
+    /// <param name="declared">Every method that the type declares in metadata, whatever its visibility is.</param>
     public static ImmutableArray<MemberSymbol> FindExplicitInClass(MetadataTypeSymbol type, ImmutableArray<MetadataMethod> declared)
     {
         ImmutableArray<MetadataMethod> named = [.. declared.Where(static method => method.IsProtected && method.Name.Contains('.', StringComparison.Ordinal) && !method.IsConstructor)];
@@ -58,10 +49,7 @@ internal sealed record InterfaceOverrides(
         return explicitMembers.DrainToImmutable();
     }
 
-    /// <summary>
-    /// Finds the overrides of <paramref name="type"/>, an interface of a Silk assembly.
-    /// </summary>
-    /// <param name="type">The interface.</param>
+    /// <summary>Finds the overrides of an interface of a Silk assembly.</summary>
     /// <param name="declared">Every method that it declares in metadata, whatever its visibility is.</param>
     public static InterfaceOverrides Find(MetadataTypeSymbol type, ImmutableArray<MetadataMethod> declared)
     {
@@ -72,8 +60,8 @@ internal sealed record InterfaceOverrides(
         ImmutableArray<MemberSymbol> inherited = [.. type.ExtendedInterfaces.SelectMany(static extended => extended.InstanceMembers)];
         HashSet<MetadataMethod> slots = [.. type.ExplicitImplementations.Select(static own => own.Overridden)];
 
-        // The name of an explicit implementation has the interface in it. .NET gives a body for each member that belongs
-        // together with the one that it names, and all others are for the overrides.
+        // The name of an explicit implementation has the interface in it. It takes the slots of every member that
+        // belongs together with the one that it names, and those that are left are for the overrides.
         var explicitMembers = ImmutableArray.CreateBuilder<MemberSymbol>();
         foreach (var target in inherited)
         {
@@ -116,10 +104,7 @@ internal sealed record InterfaceOverrides(
 
     private static ExplicitName ExplicitNameFor(MemberSymbol target) => new(target.ContainingType!.Name, target.ContainingType.FullName, target.Name);
 
-    /// <summary>
-    /// Finds the methods with the bodies of the override of <paramref name="member"/>, whose names start with
-    /// <paramref name="prefix"/> and end with <paramref name="suffix"/>.
-    /// </summary>
+    /// <summary>Finds the methods with the bodies of the override of <paramref name="member"/>.</summary>
     private static Bodies FindBodies(MemberSymbol member, ImmutableArray<MetadataMethod> bodies, string prefix, string suffix = MethodSymbol.ForwarderSuffix)
     {
         return member is MetadataMethod method
@@ -133,7 +118,7 @@ internal sealed record InterfaceOverrides(
     }
 
     /// <summary>
-    /// Creates the member of <paramref name="type"/> that overrides or implements <paramref name="implemented"/>, of which
+    /// Creates the member that overrides or implements all of <paramref name="implemented"/>, of which
     /// <paramref name="first"/> is one.
     /// </summary>
     private static MemberSymbol Create(MetadataTypeSymbol type, MemberSymbol first, ImmutableArray<MemberSymbol> implemented, Bodies own, ExplicitName? explicitName)
@@ -173,9 +158,7 @@ internal sealed record InterfaceOverrides(
                 _ => member is ValueMemberSymbol && other is ValueMemberSymbol,
             };
 
-    /// <summary>
-    /// The methods that have the bodies of a method, or of the accessors of a property.
-    /// </summary>
+    /// <summary>The emitted methods with the body of a method, or with those of the accessors of a property.</summary>
     private readonly record struct Bodies(MetadataMethod? Method, MetadataMethod? Getter, MetadataMethod? Setter)
     {
         public bool IsEmpty => this is { Method: null, Getter: null, Setter: null };
