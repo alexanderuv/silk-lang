@@ -228,12 +228,14 @@ public sealed class BinderStructFormTests
             s == 1
             s && true
             s[nope] }
+            func Index(n: S?) { n[Main()] }
             """,
             "SILK2015 1:24: An 'operator' method is not yet supported by the compiler",
             "SILK2015 2:1: A subscript is not yet supported by the compiler",
             "SILK2020 4:3: Operator '==' cannot be applied to operands of type 'S' and 'Int'",
             "SILK2029 5:1: A condition must be of type 'Bool', not 'S'",
-            "SILK2001 6:3: The name 'nope' does not exist in the current context");
+            "SILK2001 6:3: The name 'nope' does not exist in the current context",
+            "SILK2352 7:21: Cannot index a value of type 'S?' because it may be null; use '?[', '!!' or check for null first");
 
     [Fact]
     public void UsesOfAbandonedOperatorsInitsAndSubscripts_ReportNothing()

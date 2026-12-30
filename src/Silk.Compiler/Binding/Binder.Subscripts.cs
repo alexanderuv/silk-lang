@@ -89,6 +89,9 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckCanIndex(BoundExpression present, IndexExpression syntax, BindingContext context)
     {
+        if (_members.MayMeanUnknownIndexer(present.Type))
+            return;
+
         // Without an indexer to choose, the arguments are not bound.
         if (!HasIndexer(present, context.Scope))
             _ = ResolveSubscriptOf(present, syntax, context);
@@ -167,7 +170,7 @@ internal sealed partial class Binder
 
         if (_members.MayMeanUnknownIndexer(receiver.Type))
         {
-            BindArgumentsOfUnknown(_diagnostics.Count, syntax.Arguments, context);
+            CheckHaveValues(BindArgumentsOfFailed(syntax.Arguments, context));
             return null;
         }
 

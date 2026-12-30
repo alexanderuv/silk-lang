@@ -269,13 +269,12 @@ internal sealed partial class InheritedMembers
 
     /// <summary>
     /// Gets whether a use means <paramref name="property"/>, one of an interface, rather than <paramref name="other"/>, a property of the
-    /// same name in another interface: only that one can be read, or else it says more.
+    /// same name in another interface: only the first has a type that Silk supports, or else it says more.
     /// </summary>
     private bool IsPreferred(ValueMemberSymbol property, ValueMemberSymbol other)
-        => CanBeRead(property) == CanBeRead(other) ? comparison.HasMoreAccessorsOrMoreSpecificType(property, other) : CanBeRead(property);
+        => HasSupportedType(property) == HasSupportedType(other) ? comparison.HasMoreAccessorsOrMoreSpecificType(property, other) : HasSupportedType(property);
 
-    /// <summary>Gets whether Silk supports the type of <paramref name="property"/>.</summary>
-    private static bool CanBeRead(ValueMemberSymbol property) => property.Obstacle is null;
+    private static bool HasSupportedType(ValueMemberSymbol property) => property.Obstacle is null;
 
     /// <summary>
     /// Finds the properties <paramref name="name"/> that a use on a value of <paramref name="type"/>, an interface of another

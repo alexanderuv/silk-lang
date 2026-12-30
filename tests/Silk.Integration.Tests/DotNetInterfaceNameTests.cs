@@ -141,6 +141,15 @@ public sealed class DotNetInterfaceNameTests
         $"interface I : {interfaces} {{ func T() {{ Print(Points) }} }}\nfunc Use(i: I) {{ Print(i.Points); i.Points = 1 }}\nfunc Main() {{ }}",
         "SILK2085 2:37: Cannot assign to 'IScore.Points' because it has no setter");
 
+    /// <summary>A setter is for one of the two, so the use is ambiguous, in whichever order the interfaces are listed.</summary>
+    [Theory]
+    [InlineData("Settable, IPointerScore")]
+    [InlineData("IPointerScore, Settable")]
+    public void PropertyWithASetterBesideOneThatNoProgramCanUse_IsAmbiguous(string interfaces) => AssertDiagnostics(
+        WithLibrary,
+        $"interface Settable {{ var Points: Int }}\ninterface I : {interfaces}\nfunc Use(i: I) {{ i.Points }}\nfunc Main() {{ }}",
+        "SILK2227 3:20: 'Points' is ambiguous between 'Settable.Points' and 'IPointerScore.Points'; convert the value to one of these interfaces first");
+
     [Fact]
     public Task MethodThatHidesAProperty_IsUsed() => AssertRunsAsync(
         """

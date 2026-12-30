@@ -407,7 +407,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// Finds the member <paramref name="name"/> of <paramref name="type"/>, its own or an inherited one, that is not visible to the code at
     /// <paramref name="site"/>, which can use no other one of the name, or returns <see langword="null"/> if there is none.
     /// </summary>
-    public MissingMember.Inaccessible? FindInaccessible(DeclaredTypeSymbol type, string name, UseSite site)
+    private MissingMember.Inaccessible? FindInaccessible(DeclaredTypeSymbol type, string name, UseSite site)
         => FindHiddenMember(type, name, site) is { } hidden ? new(hidden, site) : null;
 
     /// <inheritdoc/>
@@ -592,7 +592,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// that is not known. That is so if a supertype that is not known may have it, unless a type that has that supertype declares the
     /// member itself. On <c>super</c>, what the code's own type lists beside the base class counts only if that has no such member.
     /// </summary>
-    public bool MayUseUnknownMember(NamedType type, string name, bool isStatic, Scope scope)
+    private bool MayUseUnknownMember(NamedType type, string name, bool isStatic, Scope scope)
     {
         var site = UseSite.Of(type, isStatic, scope);
         return type.PlainSuperOf is { } user && !HasMemberOrType(type with { PlainSuperOf = null }, name, site) ? unknown.MayInherit(user, name, isStatic)
