@@ -4,41 +4,21 @@ using Silk.Compiler.Lexer;
 
 namespace Silk.Compiler.Syntax;
 
-/// <summary>
-/// Represents a list of nodes separated by tokens (e.g., comma-separated arguments).
-/// </summary>
-/// <typeparam name="T">The type of elements in the list.</typeparam>
-/// <param name="items">The items in the list.</param>
-/// <param name="separators">The separator tokens between the items.</param>
+/// <summary>Nodes with the tokens that separate them, such as the arguments of a call and their commas.</summary>
 internal readonly struct SeparatedList<T>(ImmutableArray<T> items, ImmutableArray<Token> separators)
     : IEnumerable<T> where T : SyntaxNode
 {
     private readonly ImmutableArray<T> _items = items;
     private readonly ImmutableArray<Token> _separators = separators;
 
-    /// <summary>
-    /// Gets an empty separated list.
-    /// </summary>
     public static SeparatedList<T> Empty => new([], []);
 
-    /// <summary>
-    /// Gets the items in this list.
-    /// </summary>
     public ImmutableArray<T> Items => _items.IsDefault ? [] : _items;
 
-    /// <summary>
-    /// Gets the separator tokens between items.
-    /// </summary>
     public ImmutableArray<Token> Separators => _separators.IsDefault ? [] : _separators;
 
-    /// <summary>
-    /// Gets the number of items in this list.
-    /// </summary>
     public int Count => Items.Length;
 
-    /// <summary>
-    /// Gets the item at the specified index.
-    /// </summary>
     public T this[int index] => Items[index];
 
     public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)Items).GetEnumerator();

@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a stackalloc expression.
-/// </summary>
 internal sealed class StackallocExpression(
     Token stackallocKeyword,
     TypeSyntax type,

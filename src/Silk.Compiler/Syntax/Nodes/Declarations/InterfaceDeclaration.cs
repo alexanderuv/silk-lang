@@ -4,9 +4,6 @@ using Silk.Compiler.Syntax.Nodes.Other;
 
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
-/// <summary>
-/// Represents an interface declaration.
-/// </summary>
 internal sealed class InterfaceDeclaration(
     ImmutableArray<Modifier> modifiers,
     Token interfaceKeyword,

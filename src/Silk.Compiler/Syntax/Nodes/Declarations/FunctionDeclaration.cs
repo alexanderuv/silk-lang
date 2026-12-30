@@ -6,9 +6,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
-/// <summary>
-/// Represents a function declaration.
-/// </summary>
 internal sealed class FunctionDeclaration(
     ImmutableArray<Modifier> modifiers,
     Token funcKeyword,
@@ -26,7 +23,6 @@ internal sealed class FunctionDeclaration(
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
     public Token FuncKeyword { get; } = funcKeyword;
 
-    /// <summary>Gets the interface whose member this one implements explicitly, or <see langword="null"/> if the program names none.</summary>
     public ExplicitInterface? ExplicitInterface { get; } = explicitInterface;
     public Token Name { get; } = name;
     public TypeParameterList? TypeParameters { get; } = typeParameters;
@@ -38,7 +34,7 @@ internal sealed class FunctionDeclaration(
     public ImmutableArray<TypeConstraintClause> Constraints { get; } = constraints;
     public FunctionBody? Body { get; } = body;
 
-    /// <summary>Gets the number of levels in the function, itself included (see <see cref="Nesting.MaxDepth"/>).</summary>
+    /// <summary>Gets the number of levels in the function, itself included.</summary>
     public int NestingDepth { get; init; }
 
     public override TextSpan Span

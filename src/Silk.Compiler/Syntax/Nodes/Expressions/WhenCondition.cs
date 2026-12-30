@@ -4,16 +4,11 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Base class for when condition types.
-/// </summary>
 internal abstract class WhenCondition : SyntaxNode
 {
 }
 
-/// <summary>
-/// A when condition that is an expression (e.g., when { x > 0 -> ... }).
-/// </summary>
+/// <summary>The <c>x > 0</c> in <c>when { x > 0 -> ... }</c>.</summary>
 internal sealed class ExpressionWhenCondition(Expression expression) : WhenCondition
 {
     public Expression Expression { get; } = expression;
@@ -23,9 +18,7 @@ internal sealed class ExpressionWhenCondition(Expression expression) : WhenCondi
     public override string Description => "'when' value condition";
 }
 
-/// <summary>
-/// A when condition using 'in' (e.g., when (x) { in 1..10 -> ... }).
-/// </summary>
+/// <summary>The <c>in 1..10</c> in <c>when (x) { in 1..10 -> ... }</c>.</summary>
 internal sealed class InWhenCondition(Token? bangToken, Token inKeyword, Expression range) : WhenCondition
 {
     public Token? BangToken { get; } = bangToken;
@@ -45,9 +38,7 @@ internal sealed class InWhenCondition(Token? bangToken, Token inKeyword, Express
     public override string Description => IsNegated ? "'!in' condition" : "'in' condition";
 }
 
-/// <summary>
-/// A when condition using 'is' (e.g., when (x) { is String -> ... }).
-/// </summary>
+/// <summary>The <c>is String</c> in <c>when (x) { is String -> ... }</c>.</summary>
 internal sealed class IsWhenCondition(Token? bangToken, Token isKeyword, TypeSyntax type) : WhenCondition
 {
     public Token? BangToken { get; } = bangToken;

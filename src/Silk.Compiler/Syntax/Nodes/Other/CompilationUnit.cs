@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Other;
 
-/// <summary>
-/// Represents a complete compilation unit (source file).
-/// </summary>
 internal sealed class CompilationUnit(
     SourceText source,
     NamespaceDirective? namespaceDirective,
@@ -15,23 +12,18 @@ internal sealed class CompilationUnit(
     ImmutableArray<SyntaxNode> declarations,
     Token endOfFile) : SyntaxNode
 {
-    /// <summary>
-    /// Gets the text that was parsed, which the spans of all nodes are positions in.
-    /// </summary>
     public SourceText Source { get; } = source;
 
     public NamespaceDirective? NamespaceDirective { get; } = namespaceDirective;
     public ImmutableArray<ImportDirective> Imports { get; } = imports;
 
-    /// <summary>
-    /// Gets the <c>;</c> written after the directives and the declarations, in source order.
-    /// </summary>
     public ImmutableArray<Token> Semicolons { get; } = semicolons;
 
     public ImmutableArray<SyntaxNode> Declarations { get; } = declarations;
 
     /// <summary>
-    /// Gets whether the parser abandoned a declaration or directive, so that it is not known what else the file declares.
+    /// Gets whether the parser abandoned a declaration or directive, so that it is not known what else the file
+    /// declares.
     /// </summary>
     public bool HasBrokenDeclaration => Declarations.Any(static declaration => declaration is ErrorNode);
 

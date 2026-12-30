@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents an interpolated string expression.
-/// </summary>
 internal sealed class InterpolatedStringExpression(
     Token stringStart,
     ImmutableArray<InterpolatedStringPart> parts,
@@ -21,16 +18,10 @@ internal sealed class InterpolatedStringExpression(
     public override string Description => "interpolated string";
 }
 
-/// <summary>
-/// Base class for parts of an interpolated string.
-/// </summary>
 internal abstract class InterpolatedStringPart : SyntaxNode
 {
 }
 
-/// <summary>
-/// Represents a text portion of an interpolated string.
-/// </summary>
 internal sealed class InterpolatedStringText(Token textToken) : InterpolatedStringPart
 {
     public Token TextToken { get; } = textToken;
@@ -41,9 +32,6 @@ internal sealed class InterpolatedStringText(Token textToken) : InterpolatedStri
     public override string Description => "string text";
 }
 
-/// <summary>
-/// Represents an interpolation (expression) within an interpolated string.
-/// </summary>
 internal sealed class InterpolatedStringInterpolation(
     Token? interpolationStart,
     Expression expression,

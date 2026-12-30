@@ -6,9 +6,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a try expression with catch and finally clauses.
-/// </summary>
 internal sealed class TryExpression(
     Token tryKeyword,
     Block body,
@@ -20,9 +17,7 @@ internal sealed class TryExpression(
     public ImmutableArray<CatchClause> CatchClauses { get; } = catchClauses;
     public FinallyClause? FinallyClause { get; } = finallyClause;
 
-    /// <summary>
-    /// Gets whether it has a <c>catch</c> or <c>finally</c>. One without either is an error.
-    /// </summary>
+    /// <summary>Gets whether it has a <c>catch</c> or <c>finally</c>. One without either is an error.</summary>
     public bool HasHandler => CatchClauses.Length > 0 || FinallyClause is not null;
 
     public override TextSpan Span
@@ -38,9 +33,6 @@ internal sealed class TryExpression(
     public override string Description => "'try' expression";
 }
 
-/// <summary>
-/// Represents a catch clause in a try expression.
-/// </summary>
 internal sealed class CatchClause(
     Token catchKeyword,
     Token? name,
@@ -59,9 +51,6 @@ internal sealed class CatchClause(
     public override string Description => "'catch' clause";
 }
 
-/// <summary>
-/// Represents a finally clause in a try expression.
-/// </summary>
 internal sealed class FinallyClause(Token finallyKeyword, Block body) : SyntaxNode
 {
     public Token FinallyKeyword { get; } = finallyKeyword;

@@ -3,18 +3,12 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a return expression (<c>return</c>, <c>return value</c>,
-/// <c>return@label</c> or <c>return@label value</c>).
-/// </summary>
 internal sealed class ReturnExpression(Token returnKeyword, Token? atToken, Token? label, Expression? value) : Expression
 {
     public Token ReturnKeyword { get; } = returnKeyword;
     public Token? AtToken { get; } = atToken;
 
-    /// <summary>
-    /// Gets the label of the lambda or function to return from, if any.
-    /// </summary>
+    /// <summary>Gets the label of the lambda or function to return from.</summary>
     public Token? Label { get; } = label;
 
     public Expression? Value { get; } = value;
@@ -31,9 +25,6 @@ internal sealed class ReturnExpression(Token returnKeyword, Token? atToken, Toke
     public override string Description => "'return' expression";
 }
 
-/// <summary>
-/// Represents a break expression.
-/// </summary>
 internal sealed class BreakExpression(Token breakKeyword, Token? atToken, Token? label) : Expression
 {
     public Token BreakKeyword { get; } = breakKeyword;
@@ -52,9 +43,6 @@ internal sealed class BreakExpression(Token breakKeyword, Token? atToken, Token?
     public override string Description => "'break' expression";
 }
 
-/// <summary>
-/// Represents a continue expression.
-/// </summary>
 internal sealed class ContinueExpression(Token continueKeyword, Token? atToken, Token? label) : Expression
 {
     public Token ContinueKeyword { get; } = continueKeyword;
@@ -73,15 +61,13 @@ internal sealed class ContinueExpression(Token continueKeyword, Token? atToken, 
     public override string Description => "'continue' expression";
 }
 
-/// <summary>
-/// Represents a throw expression.
-/// </summary>
 internal sealed class ThrowExpression(Token throwKeyword, Expression? expression) : Expression
 {
     public Token ThrowKeyword { get; } = throwKeyword;
 
     /// <summary>
-    /// Gets the exception, or <see langword="null"/> for a <c>throw</c> alone, which throws again the one that a <c>catch</c> got.
+    /// Gets the exception, or <see langword="null"/> for a <c>throw</c> alone, which throws again the one that a
+    /// <c>catch</c> got.
     /// </summary>
     public Expression? Expression { get; } = expression;
 

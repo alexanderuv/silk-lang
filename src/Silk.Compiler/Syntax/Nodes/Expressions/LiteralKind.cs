@@ -1,8 +1,5 @@
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Kinds of literal values.
-/// </summary>
 internal enum LiteralKind
 {
     Integer,

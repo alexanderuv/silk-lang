@@ -8,10 +8,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Statements;
 
-/// <summary>
-/// Represents a local variable declared in a block (<c>let x = 1</c>, <c>var y: Int</c>).
-/// The grammar spells it as a property declaration, so it keeps the same parts.
-/// </summary>
+/// <summary>A local <c>let</c> or <c>var</c>, which has the same parts as a property.</summary>
 internal sealed class LocalDeclarationStatement(
     ImmutableArray<Modifier> modifiers,
     Token keyword,

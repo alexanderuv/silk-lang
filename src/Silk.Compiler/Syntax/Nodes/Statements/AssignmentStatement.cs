@@ -5,10 +5,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Statements;
 
-/// <summary>
-/// Represents an assignment statement (<c>x = 1</c>, <c>y += 2</c>). Assignments are
-/// statements, not expressions, so one never appears inside another expression.
-/// </summary>
+/// <summary>An assignment, which is no expression and so never appears in one.</summary>
 internal sealed class AssignmentStatement(
     Expression target,
     ImmutableArray<Token> operatorTokens,
@@ -17,10 +14,7 @@ internal sealed class AssignmentStatement(
 {
     public Expression Target { get; } = target;
 
-    /// <summary>
-    /// Gets the tokens that spell the operator: one for <c>=</c>, two for a compound
-    /// operator such as <c>+=</c>.
-    /// </summary>
+    /// <summary>Gets the tokens of the operator, of which <c>+=</c> has two.</summary>
     public ImmutableArray<Token> OperatorTokens { get; } = operatorTokens;
 
     public AssignmentOperatorKind Kind { get; } = kind;

@@ -3,9 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents an if expression (e.g., if x > 0 { x } else { -x }).
-/// </summary>
 internal sealed class IfExpression(
     Token ifKeyword,
     Expression condition,

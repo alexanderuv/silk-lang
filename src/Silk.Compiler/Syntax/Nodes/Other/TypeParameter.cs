@@ -3,9 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Other;
 
-/// <summary>
-/// Represents a type parameter in a generic declaration.
-/// </summary>
 internal sealed class TypeParameter(Token? inKeyword, Token? outKeyword, Token name) : SyntaxNode
 {
     public Token? InKeyword { get; } = inKeyword;

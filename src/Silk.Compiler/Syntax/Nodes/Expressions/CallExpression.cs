@@ -3,9 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a function or method call expression.
-/// </summary>
 internal sealed class CallExpression(
     Expression callee,
     Token openParen,
@@ -31,21 +28,14 @@ internal sealed class CallExpression(
     public override string Description => "call";
 }
 
-/// <summary>
-/// Represents an argument in a call expression.
-/// </summary>
 internal sealed class Argument(Token? name, Token? colon, Token? ampersand, Expression expression) : SyntaxNode
 {
-    /// <summary>Gets the parameter name of a named argument (<c>name: value</c>), if any.</summary>
     public Token? Name { get; } = name;
     public Token? Colon { get; } = colon;
 
-    /// <summary>
-    /// Gets the <c>&amp;</c> before an argument that passes a variable instead of a value, if any.
-    /// </summary>
+    /// <summary>Gets the <c>&amp;</c> before an argument that passes a variable instead of a value.</summary>
     public Token? Ampersand { get; } = ampersand;
 
-    /// <summary>Gets the value, or the variable after <c>&amp;</c>.</summary>
     public Expression Expression { get; } = expression;
 
     public override TextSpan Span

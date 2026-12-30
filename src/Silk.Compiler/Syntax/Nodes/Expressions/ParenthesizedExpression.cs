@@ -3,9 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a parenthesized expression.
-/// </summary>
 internal sealed class ParenthesizedExpression(Token openParen, Expression expression, Token closeParen) : Expression
 {
     public Token OpenParen { get; } = openParen;

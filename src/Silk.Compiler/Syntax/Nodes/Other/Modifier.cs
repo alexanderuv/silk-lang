@@ -3,9 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Other;
 
-/// <summary>
-/// Represents a modifier on a declaration.
-/// </summary>
 internal sealed class Modifier(Token token, ModifierKind kind) : SyntaxNode
 {
     public Token Token { get; } = token;

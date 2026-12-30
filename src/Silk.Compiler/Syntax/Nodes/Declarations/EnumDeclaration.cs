@@ -7,9 +7,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
-/// <summary>
-/// Represents an enum declaration.
-/// </summary>
 internal sealed class EnumDeclaration(
     ImmutableArray<Modifier> modifiers,
     Token enumKeyword,
@@ -41,9 +38,6 @@ internal sealed class EnumDeclaration(
     public override string Description => "enum declaration";
 }
 
-/// <summary>
-/// Represents a member of an enum.
-/// </summary>
 internal sealed class EnumMember(Token name, Token? equalsToken, Expression? value) : SyntaxNode
 {
     public Token Name { get; } = name;

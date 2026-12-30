@@ -6,9 +6,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
-/// <summary>
-/// Represents an extension declaration.
-/// </summary>
 internal sealed class ExtensionDeclaration(
     ImmutableArray<Modifier> modifiers,
     Token extensionKeyword,
@@ -30,9 +27,6 @@ internal sealed class ExtensionDeclaration(
     public Token OpenBrace { get; } = openBrace;
     public ImmutableArray<SyntaxNode> Members { get; } = members;
 
-    /// <summary>
-    /// Gets the <c>;</c> written after the members, in source order.
-    /// </summary>
     public ImmutableArray<Token> Semicolons { get; } = semicolons;
 
     public Token CloseBrace { get; } = closeBrace;

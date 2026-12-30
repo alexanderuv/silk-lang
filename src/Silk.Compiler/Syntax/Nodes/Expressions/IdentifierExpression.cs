@@ -4,14 +4,10 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents an identifier reference, which may have type arguments (e.g., x, List&lt;Int&gt;).
-/// </summary>
 internal sealed class IdentifierExpression(Token identifier, TypeArgumentList? typeArguments) : Expression
 {
     public Token Identifier { get; } = identifier;
 
-    /// <summary>Gets the type arguments written after the name, if any.</summary>
     public TypeArgumentList? TypeArguments { get; } = typeArguments;
     public string Name => Identifier.Value as string ?? string.Empty;
 

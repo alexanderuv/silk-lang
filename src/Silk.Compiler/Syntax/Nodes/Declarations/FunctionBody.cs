@@ -5,16 +5,10 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
-/// <summary>
-/// Base class for function body types.
-/// </summary>
 internal abstract class FunctionBody : SyntaxNode
 {
 }
 
-/// <summary>
-/// Represents a function body that is a block of statements.
-/// </summary>
 internal sealed class BlockFunctionBody(Block block) : FunctionBody
 {
     public Block Block { get; } = block;
@@ -24,9 +18,6 @@ internal sealed class BlockFunctionBody(Block block) : FunctionBody
     public override string Description => "function body";
 }
 
-/// <summary>
-/// Represents a function body that is a single expression (= expr).
-/// </summary>
 internal sealed class ExpressionFunctionBody(Token equalsToken, Expression expression) : FunctionBody
 {
     public Token EqualsToken { get; } = equalsToken;

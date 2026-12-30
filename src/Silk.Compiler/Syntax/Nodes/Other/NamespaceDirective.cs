@@ -3,9 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Other;
 
-/// <summary>
-/// Represents a namespace directive (e.g., namespace Foo.Bar).
-/// </summary>
 internal sealed class NamespaceDirective(Token namespaceKeyword, QualifiedName name) : SyntaxNode
 {
     public Token NamespaceKeyword { get; } = namespaceKeyword;

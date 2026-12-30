@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a range expression (e.g., 1...10, 0..&lt;n).
-/// </summary>
 internal sealed class RangeExpression(
     Expression start,
     ImmutableArray<Token> operatorTokens,

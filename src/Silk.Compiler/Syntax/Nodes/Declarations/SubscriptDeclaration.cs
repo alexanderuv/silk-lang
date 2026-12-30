@@ -6,9 +6,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
-/// <summary>
-/// Represents a subscript declaration.
-/// </summary>
 internal sealed class SubscriptDeclaration(
     ImmutableArray<Modifier> modifiers,
     Token subscriptKeyword,

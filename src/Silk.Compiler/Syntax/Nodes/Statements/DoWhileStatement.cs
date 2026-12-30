@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Statements;
 
-/// <summary>
-/// Represents a do-while loop statement (do { ... } while condition).
-/// </summary>
 internal sealed class DoWhileStatement(
     Token? label,
     Token? atToken,

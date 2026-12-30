@@ -2,9 +2,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents a binary operation (e.g., a + b, x &amp;&amp; y).
-/// </summary>
 internal sealed class BinaryExpression(Expression left, BinaryOperator @operator, Expression right) : Expression
 {
     public Expression Left { get; } = left;

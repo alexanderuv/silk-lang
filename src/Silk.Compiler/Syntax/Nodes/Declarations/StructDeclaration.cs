@@ -4,9 +4,6 @@ using Silk.Compiler.Syntax.Nodes.Other;
 
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
-/// <summary>
-/// Represents a struct declaration.
-/// </summary>
 internal sealed class StructDeclaration(
     ImmutableArray<Modifier> modifiers,
     Token structKeyword,

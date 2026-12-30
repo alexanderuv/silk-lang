@@ -4,9 +4,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
-/// <summary>
-/// Represents member access (e.g., a.b, a?.b, a.b&lt;Int&gt;).
-/// </summary>
 internal sealed class MemberAccessExpression(
     Expression target,
     Token operatorToken,
@@ -15,13 +12,10 @@ internal sealed class MemberAccessExpression(
 {
     public Expression Target { get; } = target;
 
-    /// <summary>Gets the <c>.</c> or <c>?.</c> token.</summary>
     public Token OperatorToken { get; } = operatorToken;
 
-    /// <inheritdoc/>
     public override Token MemberName { get; } = memberName;
 
-    /// <inheritdoc/>
     public override TypeArgumentList? TypeArguments { get; } = typeArguments;
     public bool IsSafeNavigation => OperatorToken.Kind == TokenKind.QuestionDot;
 

@@ -3,9 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Other;
 
-/// <summary>
-/// Represents a list of type parameters (e.g., &lt;T, U&gt;).
-/// </summary>
 internal sealed class TypeParameterList(
     Token lessThan,
     SeparatedList<TypeParameter> parameters,

@@ -3,9 +3,6 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Other;
 
-/// <summary>
-/// Represents an import directive (e.g., import Foo.Bar).
-/// </summary>
 internal sealed class ImportDirective(
     Token importKeyword,
     QualifiedName name,
@@ -17,9 +14,7 @@ internal sealed class ImportDirective(
     public Token? AsKeyword { get; } = asKeyword;
     public Token? Alias { get; } = alias;
 
-    /// <summary>
-    /// Gets the token with the name that it makes available.
-    /// </summary>
+    /// <summary>Gets the token with the name that the import makes available.</summary>
     public Token DeclaredName => Alias ?? Name.Parts[^1];
 
     public override TextSpan Span
