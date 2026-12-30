@@ -28,15 +28,11 @@ internal sealed partial class Binder
     private readonly Dictionary<DeclaredTypeSymbol, List<PropertySymbol>> _bodyProperties = [];
     // Those that the top level declares.
     private readonly List<PropertySymbol> _topLevelProperties = [];
-    // The properties that have an error which hides how they get their value.
-    private readonly HashSet<PropertySymbol> _propertiesWithUnknownValues = [];
     // The initializers bound to infer the types of properties, kept for the constructors.
     private readonly Dictionary<PropertySymbol, BoundExpression> _boundInitializers = [];
     // The methods and functions named like the setter of a property whose type is inferred, which is
     // known only once every declaration is.
     private readonly List<(FunctionSymbol Function, PropertySymbol Property)> _possibleSetterClashes = [];
-    // The setters that change their struct and are not 'mutating'.
-    private readonly HashSet<AccessorSymbol> _settersMissingMutating = [];
 
     /// <summary>
     /// Declares the property <paramref name="syntax"/> in the body of <paramref name="type"/>, or at the
@@ -89,8 +85,7 @@ internal sealed partial class Binder
 
         // What a declared 'field' would have been meant for is not known, nor is whether a property that only
         // such code or an accessor with a syntax error may store needs a value.
-        if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || mayBeStored || !CheckInitializer(syntax, property))
-            _propertiesWithUnknownValues.Add(property);
+        property.HasUnknownInitialization = fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || mayBeStored || !CheckInitializer(syntax, property);
 
         BodyPropertiesOf(type).Add(property);
         if (explicitTarget is { } target)
@@ -505,7 +500,7 @@ internal sealed partial class Binder
         }
 
         var body = BindFunctionBodyStatements(syntax, syntax.Body, context, out _);
-        if (_settersMissingMutating.Contains(accessor))
+        if (_body.LacksMutating)
             _diagnostics.Report(DiagnosticDescriptors.Binder.SetterMissingMutating, syntax.Keyword.Span, accessor.Property.Name);
 
         return CreateFunction(accessor, body);
@@ -559,7 +554,7 @@ internal sealed partial class Binder
         if (context.InitializerOf is not { DeclaringType: null } initialized
             || !property.HasBackingField
             || property.Type == TypeSymbol.Error
-            || _propertiesWithUnknownValues.Contains(property)
+            || property.HasUnknownInitialization
             || property.DeclaredAt.Start < initialized.DeclaredAt.Start)
         {
             return true;

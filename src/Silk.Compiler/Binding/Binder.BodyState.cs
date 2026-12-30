@@ -106,6 +106,11 @@ internal sealed partial class Binder
         public int NestingDepth { get; private set; } = nestingDepth;
 
         /// <summary>
+        /// Gets whether the body is that of a setter that changes its struct and is not <c>mutating</c>.
+        /// </summary>
+        public bool LacksMutating { get; private set; }
+
+        /// <summary>
         /// Gets the reads bound so far of values whose types are not known, each with the declared type.
         /// </summary>
         public IReadOnlyList<BoundExpression> UnknownReads => _unknownReads.Values;
@@ -373,6 +378,11 @@ internal sealed partial class Binder
         /// Records that the function, which has no return type, returns <paramref name="value"/>, and the <paramref name="error"/> of that.
         /// </summary>
         public void RecordReturnWithoutType(BoundExpression? value, Diagnostic? error) => _returnsWithoutType.Add((value, error));
+
+        /// <summary>
+        /// Records that the setter whose body this is changes its struct and is not <c>mutating</c>. A trial that finds it is enough.
+        /// </summary>
+        public void RecordMissingMutating() => LacksMutating = true;
 
         /// <summary>
         /// Records that <paramref name="name"/>, a <c>this</c> or <c>base</c> in a call, cannot be meant as <c>self</c> or <c>super</c>, because
