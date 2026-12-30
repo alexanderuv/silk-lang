@@ -102,12 +102,13 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     public override bool IsReadOnly => AllProperties.All(static property => !property.HasMutatingSetter) && Methods.Concat(ExplicitMethods).All(static method => !method.IsMutating);
 
     /// <summary>
-    /// Gets the <c>mutating</c> implementations of interface members. Only these can change the struct inside an object
+    /// Gets the <c>mutating</c> implementations of interface members in source order. Only these can change the struct inside an object
     /// that holds it.
     /// </summary>
     public IEnumerable<MemberSymbol> ChangingImplementations
         => Methods.Concat(ExplicitMethods).Where(static method => method.IsMutating && method.Implemented.Count > 0)
-            .Concat<MemberSymbol>(AllProperties.Where(static property => property.HasMutatingSetter && property.Implemented.Any(static implemented => implemented.HasSetter)));
+            .Concat<MemberSymbol>(AllProperties.Where(static property => property.HasMutatingSetter && property.Implemented.Any(static implemented => implemented.HasSetter)))
+            .OrderBy(static member => member.DeclaredAt?.Start);
 
     /// <summary>
     /// Gets whether one of the <see cref="ChangingImplementations"/> can replace the struct inside an object, with its

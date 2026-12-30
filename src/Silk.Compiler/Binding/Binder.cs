@@ -236,7 +236,7 @@ internal sealed partial class Binder : IMemberCheckContext
         ];
         _checks.CheckMembersBesideExplicit();
         CheckAssumedDefaults();
-        CheckDefaultValuesOnStructs(types, properties, boundFunctions);
+        new DefaultValuesOnStructs(_programDiagnostics, _running, boundFunctions).Check(types, properties);
         ReportInferenceCycles();
         DefineBridges();
         FindTypesNeededInAssembly();

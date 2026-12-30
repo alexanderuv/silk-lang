@@ -6,7 +6,9 @@ using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
-/// <summary>Decides which member the objects of a class or struct run for each member of an interface.</summary>
+/// <summary>
+/// Decides which member the objects of a class or struct run for each member of an interface, and which of them can change the struct.
+/// </summary>
 internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers inherited, IMemberTypes memberTypes)
 {
     /// <summary>Finds what the objects of <paramref name="type"/> run for <paramref name="member"/>, one of an interface that it has.</summary>
@@ -81,6 +83,80 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
             null when !inherited.HasMemberLike(type, member) || inherited.FindSettlingInterface(type, member) is not null => FindDefault(type, member),
             _ => null,
         };
+
+    /// <summary>
+    /// Finds the member that changes <paramref name="type"/> when <paramref name="function"/>, a method or getter of an interface, is called on
+    /// an object that holds the struct. That is what runs if it is <c>mutating</c>, or one that the default which runs may call.
+    /// </summary>
+    /// <param name="type">The struct.</param>
+    /// <param name="function">The method or getter.</param>
+    /// <param name="property">The .NET property that the call reads, if it reads one.</param>
+    public MemberSymbol? FindChangeByCall(StructSymbol type, FunctionSymbol function, MetadataProperty? property)
+    {
+        MemberSymbol member = function is AccessorSymbol accessor ? accessor.Property : property is null ? function : property;
+        if (member.ContainingType is not { IsInterface: true } owner)
+            return null;
+
+        // Nothing implements or overrides a 'private' method.
+        if (function.Visibility == Visibility.Private)
+            return FindChangeFrom(type, owner);
+
+        return Find(type, member) switch
+        {
+            RunningMember.Default(var declaring, _) => FindChangeFrom(type, declaring),
+            RunningMember.OfClass(MethodSymbol { IsMutating: true } own) => own,
+            _ => null, // A getter of a struct never changes it.
+        };
+    }
+
+    /// <summary>
+    /// Finds the first <c>mutating</c> member of <paramref name="type"/> that a default in <paramref name="start"/> may call. The default reaches
+    /// the members of that interface, of those it extends, and of those that override one of these members with a default.
+    /// </summary>
+    public MemberSymbol? FindChangeFrom(NamedTypeSymbol type, NamedTypeSymbol start)
+    {
+        List<MemberSymbol> changing = [.. ChangingImplementationsOf(type)];
+        if (changing.Count == 0)
+            return null;
+
+        HashSet<NamedTypeSymbol> reached = [];
+        Stack<NamedTypeSymbol> pending = new([start]);
+        while (pending.TryPop(out var next))
+        {
+            if (!reached.Add(next))
+                continue;
+
+            foreach (var extended in next.AllInterfaces)
+                pending.Push(extended);
+            foreach (var member in next.PublicMembers)
+            {
+                if (FindDefaultOn(type, member) is not { } running)
+                    continue;
+
+                pending.Push(running.Declaring);
+                foreach (var method in member.Methods.OfType<MetadataMethod>())
+                {
+                    foreach (var overriding in OverridesInInterfacesOf(type, method))
+                        pending.Push(overriding.Interface);
+                }
+            }
+        }
+
+        return changing.Find(member => inherited.ImplementedIn(type, member)
+            .Any(implemented => implemented is not ValueMemberSymbol { HasSetter: false } && reached.Contains(implemented.ContainingType!)));
+    }
+
+    /// <summary>
+    /// Gets what <see cref="StructSymbol.ChangingImplementations"/> does, also for a struct of another assembly.
+    /// </summary>
+    private IEnumerable<MemberSymbol> ChangingImplementationsOf(NamedTypeSymbol type) => type switch
+    {
+        StructSymbol declared => declared.ChangingImplementations,
+        { IsValueType: true } => type.DeclaredMembers.Where(member
+            => (member is ValueMemberSymbol { SetMethod: var setter } ? setter : (FunctionSymbol)member) is { IsMutating: true }
+                && inherited.ImplementedIn(type, member).Any(implemented => implemented is not ValueMemberSymbol { HasSetter: false })),
+        _ => [],
+    };
 
     /// <summary>
     /// Finds what runs for an interface that only the .NET base class has. What that class runs stays, or an override of it, and a member of
