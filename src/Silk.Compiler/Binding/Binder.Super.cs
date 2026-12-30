@@ -122,8 +122,8 @@ internal sealed partial class Binder
     /// </summary>
     private Diagnostic AmbiguousSuperError(NamedType type, string name, IReadOnlyList<MemberSymbol> defaults, TextSpan span, UseSite site)
     {
-        var names = new TypeNames(defaults.Select(OwnerOf));
-        string[] members = [.. defaults.Select(member => $"'{names.Of(OwnerOf(member))}.{name}'")];
+        var names = new TypeNames(defaults.Select(static member => member.Owner));
+        string[] members = [.. defaults.Select(member => $"'{names.Of(member.Owner)}.{name}'")];
         ImmutableArray<string> advice = type.PlainSuperOf is { } user
             ? [.. defaults
                 .Select(member => FindListedWith(user, member, site))
@@ -133,7 +133,7 @@ internal sealed partial class Binder
         return new(
             DiagnosticDescriptors.Binder.AmbiguousSuperMember,
             span,
-            [.. defaults.SelectMany(member => NotesAt(DeclaredAtOf(member), names.Of(OwnerOf(member)), name))],
+            [.. defaults.SelectMany(member => NotesAt(DeclaredAtOf(member), names.Of(member.Owner), name))],
             name,
             ListOf([.. members], "or"),
             advice is [] ? "" : $"; name one with {ListOf(advice, "or")}");
@@ -157,7 +157,7 @@ internal sealed partial class Binder
             if (inheriting.IsInterface)
                 members = _inherited.WithoutOverridden(members.Union(PublicMembersOf(inheriting).Where(own => own.Name == @default.Name)));
             return members
-                .Where(member => !IsAbstract(member) && MemberSignatures.AreSameMember(member, @default))
+                .Where(member => !member.IsAbstract && MemberSignatures.AreSameMember(member, @default))
                 .Select(member => _inherited.NamedOnSuper(member, site))
                 .Distinct()
                 .ToArray() is [var only] && only == @default;
@@ -259,7 +259,7 @@ internal sealed partial class Binder
     private void ReportHiddenOnSuper(FunctionSymbol running, MemberSymbol named, BoundSelfExpression super, TextSpan name)
     {
         if (running.IsAbstract)
-            ReportAbstractOnSuper(super, OwnerOf(named).Name, named.Name, name);
+            ReportAbstractOnSuper(super, named.Owner.Name, named.Name, name);
         else
             ReportUnsupported(name, "Using a member on 'super' that an interface which the program cannot use overrides");
     }

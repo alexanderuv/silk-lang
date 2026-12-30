@@ -51,8 +51,8 @@ internal sealed class MetadataProperty : MetadataValueMember
         ExplicitName = explicitName;
     }
 
-    /// <inheritdoc cref="MetadataMethod.OwnObstacle"/>
-    public MemberObstacle? OwnObstacle { get; }
+    /// <inheritdoc/>
+    public override MemberObstacle? OwnObstacle { get; }
 
     /// <summary>Gets whether the property has parameters, and so is used through a <see cref="MetadataIndexer"/>.</summary>
     public bool IsIndexer { get; }
@@ -92,8 +92,8 @@ internal sealed class MetadataProperty : MetadataValueMember
     /// <inheritdoc/>
     public override bool IsAbstract => Getter?.Method is { IsAbstract: true } || Setter?.Method is { IsAbstract: true };
 
-    /// <inheritdoc cref="MetadataMethod.IsLeftOut"/>
-    public bool IsLeftOut => (Getter ?? Setter)?.Method is { IsLeftOut: true } accessor && accessor.DeclaringType == DeclaringType;
+    /// <inheritdoc/>
+    public override bool IsLeftOut => (Getter ?? Setter)?.Method is { IsLeftOut: true } accessor && accessor.DeclaringType == DeclaringType;
 
     /// <inheritdoc/>
     /// <remarks>It is one of <see cref="UndeclarableMember"/>.</remarks>

@@ -123,7 +123,7 @@ internal static class MemberSignatures
     /// language that does not count.
     /// </summary>
     public static bool TakeSameNulls(FunctionSymbol first, FunctionSymbol second)
-        => MemberQuestions.IsOfOtherLanguage(first) && MemberQuestions.IsOfOtherLanguage(second) || !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first);
+        => first.IsOfOtherLanguage && second.IsOfOtherLanguage || !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first);
 
     /// <summary>
     /// Gets whether <paramref name="member"/> takes null for a parameter for which <paramref name="other"/>, one with as many, does not.

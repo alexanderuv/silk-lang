@@ -53,21 +53,6 @@ internal class FunctionSymbol(
     public bool HasDefaults => Parameters.Any(static parameter => parameter.HasDefault);
 
     /// <summary>
-    /// Gets whether the function says that it never returns a null reference (see <see cref="TypeSymbol.IsNeverNullReference"/>), so
-    /// that one that may does not fit it.
-    /// </summary>
-    public virtual bool IsNeverNull => ReturnType.IsNeverNullReference;
-
-    /// <summary>
-    /// Gets whether the function returns a reference that may be null (see <see cref="TypeSymbol.MayBeNullReference"/>).
-    /// </summary>
-    /// <param name="returnType">
-    /// Its return type, which for a function of the program may only just have been inferred. One of a library knows more than the
-    /// type says, and does not need it.
-    /// </param>
-    public virtual bool MayBeNull(TypeSymbol returnType) => returnType.MayBeNullReference;
-
-    /// <summary>
     /// Gets whether this is a <c>mutating</c> method or setter of a struct, or a generated setter, which
     /// counts as one, so that it is called only on a struct that may change. It is <see langword="false"/>
     /// for a method of any other .NET struct, which may change it without saying so.
@@ -83,7 +68,7 @@ internal class FunctionSymbol(
     /// <summary>
     /// Gets where the function can be used. A built-in or .NET function that is found is always <c>public</c>.
     /// </summary>
-    public virtual Visibility Visibility { get; } = declaration is null ? Visibility.Public : Visibility.Of(declaration.Modifiers, declaringType: null);
+    public override Visibility Visibility { get; } = declaration is null ? Visibility.Public : Visibility.Of(declaration.Modifiers, declaringType: null);
 
     /// <summary>
     /// Gets the function of the closest base class that this one, a method or an accessor of a class, overrides, or
@@ -93,12 +78,12 @@ internal class FunctionSymbol(
     /// It is also <see langword="null"/> for a function of a library, which only says that it overrides one (see
     /// <see cref="References.MetadataFunction.IsOverride"/>). Its property does say which one that overrides.
     /// </remarks>
-    public virtual FunctionSymbol? Overridden => null;
+    public override FunctionSymbol? Overridden => null;
 
     /// <summary>
     /// Gets whether the function is called without an object. One that no type declares is static in .NET.
     /// </summary>
-    public virtual bool IsStatic => ContainingType is null;
+    public override bool IsStatic => ContainingType is null;
 
     /// <summary>
     /// Gets whether the function creates an object. Its <see cref="ReturnType"/> is then the type of that.
@@ -137,11 +122,6 @@ internal class FunctionSymbol(
     /// Gets the names of the type parameters of the function itself, <see cref="Arity"/> of them.
     /// </summary>
     public virtual ImmutableArray<string> TypeParameterNames => [];
-
-    /// <summary>
-    /// Gets whether this is an <c>abstract</c> member, which has no body.
-    /// </summary>
-    public virtual bool IsAbstract => false;
 
     /// <summary>
     /// Gets the interface methods that this one, a method, implements in the interfaces that its class or struct has, or
@@ -227,6 +207,9 @@ internal class FunctionSymbol(
     /// the body (see <see cref="InferredType"/>).
     /// </summary>
     public TypeSymbol ReturnType => ReturnTypeSource?.ReturnType ?? _inferredReturnType?.Type ?? returnType;
+
+    /// <inheritdoc/>
+    public sealed override TypeSymbol Type => ReturnType;
 
     /// <summary>
     /// Gets whether the return type is inferred from an expression body because the

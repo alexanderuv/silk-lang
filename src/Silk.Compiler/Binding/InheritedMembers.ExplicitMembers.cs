@@ -48,14 +48,14 @@ internal sealed partial class InheritedMembers
         if (FindClassImplementations(type, shared, includesOwn) is { IsEmpty: false } implementing)
         {
             if (implementing is [var only])
-                return IsExplicit(only) ? only : null;
+                return only.IsExplicit ? only : null;
 
             // None of several is for the type, which does not inherit the member either. That of the closest class stands for them.
-            var closest = implementing.FirstOrDefault(IsExplicit);
-            return implementing.FirstOrDefault(own => IsExplicit(own) && own.ContainingType == closest?.ContainingType && ImplementedBy(own).Contains(member)) ?? closest;
+            var closest = implementing.FirstOrDefault(static own => own.IsExplicit);
+            return implementing.FirstOrDefault(own => own.IsExplicit && own.ContainingType == closest?.ContainingType && ImplementedBy(own).Contains(member)) ?? closest;
         }
 
-        return FindClosestOverrides(type.AllInterfaces, member).Find(IsExplicit) is { } implementation
+        return FindClosestOverrides(type.AllInterfaces, member).Find(static own => own.IsExplicit) is { } implementation
             && !ComesBeforeDefault(type, FindFirstWith(shared, type), member, shared, implementation.ContainingType!, MethodsToMatch(member, implementation).Select(static pair => pair.Member))
                 ? implementation
                 : null;
@@ -135,7 +135,7 @@ internal sealed partial class InheritedMembers
         // infers no types.
         MemberSymbol? FindInLibrary(MetadataTypeSymbol current, ImmutableArray<MemberSymbol> members)
             => FindMemberLike(current, members[0]) is not { } like || !members.All(member => CanImplement(like, member)) ? null
-                : type is DeclaredTypeSymbol declared ? MembersLike(declared, members[0]).FirstOrDefault(IsPublicInstanceMember)
+                : type is DeclaredTypeSymbol declared ? MembersLike(declared, members[0]).FirstOrDefault(static member => member.IsPublicInstance)
                 : FindMemberLike(type, members[0]);
     }
 
@@ -243,7 +243,7 @@ internal sealed partial class InheritedMembers
     /// <returns>The implementation, or <see langword="null"/> if none is explicit.</returns>
     private static MemberSymbol? FindExplicitInLibrary(MetadataTypeSymbol? type, MemberSymbol member)
         => type is { IsInterface: true } && type.AllInterfaces.Prepend(type) is var interfaces && interfaces.Any(static own => own.ExplicitMembers.Any())
-            ? FindClosestOverrides(interfaces, member).Find(IsExplicit)
+            ? FindClosestOverrides(interfaces, member).Find(static own => own.IsExplicit)
             : null;
 
     /// <summary>
@@ -381,7 +381,7 @@ internal sealed partial class InheritedMembers
     /// <paramref name="type"/>, implements. For a public one of another assembly, .NET finds them by its name and signature.
     /// </summary>
     public IEnumerable<MemberSymbol> ImplementedIn(NamedTypeSymbol type, MemberSymbol member)
-        => type is MetadataTypeSymbol && !IsExplicit(member)
+        => type is MetadataTypeSymbol && !member.IsExplicit
             ? InterfaceMembersToRun(type, member.Name).Where(inherited => MemberSignatures.AreSameMember(inherited, member))
             : ImplementedBy(member);
 
@@ -408,7 +408,7 @@ internal sealed partial class InheritedMembers
         {
             var shared = FindSharedMembers(first, type);
             hidden.RemoveAll(shared.Contains);
-            if (shared.Any(other => listed.Contains(OwnerOf(other))) || FindSettlingInterface(type, first) is not null)
+            if (shared.Any(other => listed.Contains(other.Owner)) || FindSettlingInterface(type, first) is not null)
                 found.Add(shared);
         }
 
@@ -421,7 +421,7 @@ internal sealed partial class InheritedMembers
     /// generated method, which can have the same signature, never does.
     /// </summary>
     private ImmutableArray<ImmutableArray<MemberSymbol>> FindMembersToOverrideAgain(FunctionSymbol method)
-        => method is MethodSymbol { IsGenerated: false, IsOverride: false, DeclaringType: var type } ? FindMembersToImplementAgain(method, type) : [];
+        => method is MethodSymbol { IsGenerated: false, IsMarkedOverride: false, DeclaringType: var type } ? FindMembersToImplementAgain(method, type) : [];
 
     /// <summary>
     /// Gets whether <see cref="MemberChecks.CheckMembersBesideExplicit"/> reports that <paramref name="method"/> is not marked

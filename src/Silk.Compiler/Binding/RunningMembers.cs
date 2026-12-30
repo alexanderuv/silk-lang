@@ -60,7 +60,7 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
     {
         List<MemberSymbol> withoutBody =
         [
-            .. FindShared(member, interfaces.SelectMany(PublicMembersOf)).Where(static shared => IsAbstract(shared) && ImplementedBy(shared).Any()),
+            .. FindShared(member, interfaces.SelectMany(PublicMembersOf)).Where(static shared => shared.IsAbstract && ImplementedBy(shared).Any()),
         ];
         // One that another interface overrides again takes nothing away.
         if (withoutBody.Count > 0 && withoutBody.Except(interfaces.SelectMany(MembersOf).SelectMany(ImplementedBy)).Any())
@@ -76,9 +76,9 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
     public static MemberSymbol? FindDefaultApart(ImmutableArray<NamedTypeSymbol> interfaces, MemberSymbol member)
     {
         var overrides = FindClosestOverrides(interfaces, member);
-        return overrides.Exists(IsAbstract) ? null
+        return overrides.Exists(static own => own.IsAbstract) ? null
             : overrides is [var first, ..] ? first
-            : IsAbstract(member) ? null : member;
+            : member.IsAbstract ? null : member;
     }
 
     /// <summary>Finds the first interface of <paramref name="type"/> that gives <paramref name="method"/> a body which no program can name.</summary>
@@ -99,7 +99,7 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
 
     /// <summary>Finds two overrides that compete, if one is explicit. <see cref="MemberChecks"/> compares implicit ones itself.</summary>
     private static RunningMember.Several? FindSeveral(DeclaredTypeSymbol type, MemberSymbol member)
-        => FindClosestOverrides(type.AllInterfaces, member) is [var first, .., var second] overrides && overrides.Exists(IsExplicit)
+        => FindClosestOverrides(type.AllInterfaces, member) is [var first, .., var second] overrides && overrides.Exists(static own => own.IsExplicit)
             ? new RunningMember.Several(first, second)
             : null;
 

@@ -33,7 +33,7 @@ internal sealed partial class MemberChecks
     private bool BindPropertyOverride(PropertySymbol property, DeclaredTypeSymbol type)
     {
         var isValid = CheckPropertyOverride(property, type, out var overridden);
-        if (!property.IsOverride)
+        if (!property.IsMarkedOverride)
             return isValid;
 
         CheckWrittenType(Diagnostics, unknown, property);
@@ -81,14 +81,14 @@ internal sealed partial class MemberChecks
 
         if (inherited is null && property.Implemented is [var implemented, ..])
         {
-            if (property.IsOverride)
+            if (property.IsMarkedOverride)
                 return !ReportHidingMember(type, property, span) && CheckImplementation(property, property.Modifiers, type);
 
             ReportMissingOverride(property, implemented, type);
             return false;
         }
 
-        if (!property.IsOverride)
+        if (!property.IsMarkedOverride)
         {
             // One that hides another member is reported once the methods of the class are known (see 'CheckHidingMembers').
             if (inherited is null || FindReasonNotToOverride(inherited) is not null)

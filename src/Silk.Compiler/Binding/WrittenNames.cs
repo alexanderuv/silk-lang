@@ -92,6 +92,6 @@ internal static class WrittenNames
         var scope = types.BodyOf(type);
         return member is FunctionSymbol method
             ? $"({string.Join(", ", method.Parameters.Select(p => $"{VarargPrefix(p)}{TokenSpelling.InCode(p.Name)}: {ReferencePrefix(p)}{InCode(types, p.Type, scope)}"))})"
-            : $": {InCode(types, TypeOf(member), scope)}";
+            : $": {InCode(types, member.Type, scope)}";
     }
 }

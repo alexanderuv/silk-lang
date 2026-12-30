@@ -1845,7 +1845,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             foreach (var member in type.Assembly.IsSilk ? type.InstanceMembers : [])
             {
                 MetadataMethod?[] methods = member is MetadataProperty property ? [property.Getter?.Method, property.Setter?.Method] : [(MetadataMethod)member];
-                if (member is MetadataMethod { IsLeftOut: true } or MetadataProperty { IsLeftOut: true }
+                if (member.IsLeftOut
                     && !methods.OfType<MetadataMethod>().Any(method => closer.Exists(own => own.IsSpecialName == method.IsSpecialName && HaveSameParameters(own, method))))
                 {
                     members.Add(member);

@@ -167,7 +167,7 @@ internal sealed partial class InheritedMembers
             return type.InheritingType is { } inheriting ? DefaultsOnClass(inheriting, name) : [];
 
         return DefaultsInInterfacesOf(type with { PlainSuperOf = null }, name)
-            .Where(declared => MembersLike(user, declared, includesOwn: false).Take(1).All(IsPublicInstanceMember))
+            .Where(declared => MembersLike(user, declared, includesOwn: false).Take(1).All(static member => member.IsPublicInstance))
             .Concat(InterfaceMembersOf(user, name).OfType<FunctionSymbol>()
                 .Where(method => IsImplementedWithoutOwn(user, method))
                 .SelectMany(static method => method.DefaultsDeclarations));
@@ -226,14 +226,14 @@ internal sealed partial class InheritedMembers
         var fits = FitsShared(inherited, method, type);
         return isOnlyInInterface
             ? fits is null && inherited is FunctionSymbol own && !FindMembersToOverrideAgain(own).IsEmpty
-            : fits is not false && IsPublicInstanceMember(inherited);
+            : fits is not false && inherited.IsPublicInstance;
     }
 
     /// <summary>
     /// Gets whether <paramref name="member"/> is reported because its type does not fit what it overrides, as far as the types are known.
     /// </summary>
     private bool IsReportedOverride(MemberSymbol member)
-        => OverriddenBy(member) is { } overridden
+        => member.Overridden is { } overridden
             && memberTypes.CanCompare([member, overridden])
             && (comparison.MisfitsOf(member, overridden) & (Misfits.AnyType | Misfits.Unknown)) != Misfits.None;
 
@@ -392,12 +392,12 @@ internal sealed partial class InheritedMembers
         bool IsReportedItself()
             => MembersLike(type, member).FirstOrDefault() is { } own
                 && own.ContainingType == type
-                && !(own is PropertySymbol && OverriddenBy(own) is { } overridden && VisibilityOf(overridden) != Visibility.Public);
+                && !(own is PropertySymbol && own.Overridden is { } overridden && overridden.Visibility != Visibility.Public);
 
         // The runtime matches each accessor of a property for itself.
         bool IsMatched(FunctionSymbol slot)
             => MembersLike(type, member).Any(own => own.ContainingType != type
-                && IsPublicInstanceMember(own)
+                && own.IsPublicInstance
                 && MethodsOf(own).Any(method => method.IsVirtual && method.Visibility == Visibility.Public && MemberSignatures.HaveSameSlot(method, slot)));
 
         // The runtime keeps what it found for an interface of the .NET base class. It only looks again at the members that a class
@@ -409,7 +409,7 @@ internal sealed partial class InheritedMembers
                 if (current.HasAbstractBaseClass
                     && MembersLike(current, member).FirstOrDefault() is { } own
                     && own.ContainingType == current
-                    && IsPublicInstanceMember(own))
+                    && own.IsPublicInstance)
                 {
                     return true;
                 }

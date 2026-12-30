@@ -35,7 +35,7 @@ internal sealed partial class InheritedMembers
         if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase }
             || dotNetBase.Implements(slot)
             || dotNetBase.HasBodyFor(slot) && dotNetBase.FindMatchFor(slot) is not null
-            || FindNamedMember(slot.DeclaringType, slot) is { } member && FindClosestOverrides(type.InterfacesOfDotNetBase, member).Exists(IsExplicit))
+            || FindNamedMember(slot.DeclaringType, slot) is { } member && FindClosestOverrides(type.InterfacesOfDotNetBase, member).Exists(static own => own.IsExplicit))
         {
             return null;
         }

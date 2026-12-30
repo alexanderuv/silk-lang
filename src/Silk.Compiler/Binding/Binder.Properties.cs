@@ -80,7 +80,7 @@ internal sealed partial class Binder
         if (isInInterface)
             CheckInterfaceProperty(syntax, property, fieldInGetter.UsedAt ?? fieldInSetter.UsedAt);
         // What the setter of an override overrides is not known yet (see BindPropertyOverride).
-        else if (explicitTarget is null && !property.IsOverride && CheckSetterVisibility(_diagnostics, property) && overridable is not null)
+        else if (explicitTarget is null && !property.IsMarkedOverride && CheckSetterVisibility(_diagnostics, property) && overridable is not null)
             _checks.CheckSetterIsNotPrivate(property, overridable);
 
         // What a declared 'field' would have been meant for is not known, nor is whether a property that only
@@ -162,7 +162,7 @@ internal sealed partial class Binder
         var property = new PropertySymbol(type, syntax, shape, propertyType, explicitName);
         DeclareIfTypeUnknown(property);
         // An override has the visibility of what it overrides, which is not known yet (see BindPropertyOverride).
-        if (!property.IsOverride)
+        if (!property.IsMarkedOverride)
             CheckWrittenType(_diagnostics, _unknownMembers, property);
         return property;
     }

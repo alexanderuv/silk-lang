@@ -160,7 +160,7 @@ internal sealed partial class Binder
             { IsLeftOut: true } or { DeclaringType: InterfaceSymbol } => "is declared in an interface",
             { IsOpen: true } => "is 'open'",
             { IsAbstract: true } => "is 'abstract'",
-            { IsOverride: true } => "is 'override'",
+            { IsMarkedOverride: true } => "is 'override'",
             _ => null,
         };
         return reason is null ? null : $"'{property.Name}' {reason}";

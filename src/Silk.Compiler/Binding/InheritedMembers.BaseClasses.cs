@@ -88,7 +88,7 @@ internal sealed partial class InheritedMembers
 
         List<MemberSymbol> ofInterfaces = [.. InheritedFromInterfaces(type, name).Where(inherited => !IsHiddenInDotNet(type, inherited))];
         var ofInterface = ofInterfaces.Find(inherited => IsHiddenInInterface(inherited, member)) ?? WithoutOverridden(ofInterfaces).Find(IsLikeButForNull);
-        return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property");
+        return ofInterface is null ? null : (ofInterface.Owner, ofInterface, ofInterface is FunctionSymbol ? Method : "property");
 
         bool Hides(FunctionSymbol inherited)
             => member is not FunctionSymbol method || MemberSignatures.HaveSameParameters(inherited, method, LookupLevels.Of(type));

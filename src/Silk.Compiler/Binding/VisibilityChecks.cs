@@ -46,7 +46,7 @@ internal static class VisibilityChecks
     /// </summary>
     public static Visibility? KnownVisibilityOf(UnknownMembers unknown, FunctionSymbol function, IReadOnlyList<Modifier> modifiers)
         => Visibility.IsUnknown(modifiers, function.EnclosingType)
-            || function is MethodSymbol { IsOverride: true } && IsUncheckedOverride(unknown, function)
+            || function.IsMarkedOverride && IsUncheckedOverride(unknown, function)
                 ? null
                 : function.Visibility;
 
@@ -55,7 +55,7 @@ internal static class VisibilityChecks
     /// which one was meant, or if it has that of a member which is not known.
     /// </summary>
     public static Visibility? KnownVisibilityOf(UnknownMembers unknown, PropertySymbol property)
-        => HasUnknownVisibility(property) || property.IsOverride && IsUncheckedOverride(unknown, property) ? null : property.Visibility;
+        => HasUnknownVisibility(property) || property.IsMarkedOverride && IsUncheckedOverride(unknown, property) ? null : property.Visibility;
 
     /// <summary>
     /// Gets whether the modifiers of <paramref name="property"/> do not tell which visibility it was meant to have, because

@@ -28,7 +28,7 @@ internal sealed partial class Binder
     /// </summary>
     private void DeclareIfTypeUnknown(MemberSymbol member)
     {
-        if (member.ContainingType is DeclaredTypeSymbol type && (member is FunctionSymbol { HasFailedParameterType: true } || !IsTypeInferred(member) && TypeOf(member) == TypeSymbol.Error))
+        if (member.ContainingType is DeclaredTypeSymbol type && (member is FunctionSymbol { HasFailedParameterType: true } || !IsTypeInferred(member) && member.Type == TypeSymbol.Error))
             _unknownMembers.Add(type, member.SimpleName);
     }
 

@@ -116,16 +116,16 @@ internal sealed partial class Binder
         {
             { ContainingType.IsInterface: true } => !type.HasDotNetInterface(implementation.ContainingType),
             { EnclosingType: null } => shared.Any(other => !type.HasDotNetInterface(other.ContainingType)),
-            _ => IsExplicit(running) || shared.Any(other => IsKnownTo(type, other)) || OverridesLibrary(running),
+            _ => running.IsExplicit || shared.Any(other => IsKnownTo(type, other)) || OverridesLibrary(running),
         };
         return isNew ? slot with { Run = [implementation] } : inherited;
 
         // A setter that a property adds overrides nothing itself.
         static bool OverridesLibrary(MemberSymbol member)
         {
-            while (OverriddenBy(member) is { } overridden)
+            while (member.Overridden is { } overridden)
                 member = overridden;
-            return IsFromLibrary(member);
+            return member.IsFromLibrary;
         }
     }
 

@@ -353,7 +353,7 @@ internal sealed partial class Binder : IMemberCheckContext
 
         DeclareIfTypeUnknown(function);
         // An override in a class may have the visibility of what it overrides, which is not known yet (see BindOverrides).
-        if (function is not MethodSymbol { IsOverride: true, DeclaringType: ClassSymbol })
+        if (function is not { IsMarkedOverride: true, ContainingType: ClassSymbol })
             CheckShownTypes(_diagnostics, _unknownMembers, function, declaration);
         return function;
     }
@@ -1734,7 +1734,7 @@ internal sealed partial class Binder : IMemberCheckContext
                 ReportObstacle(name, blocked.ContainingType!, blocked.MemberName, obstacle);
             else if (resolution.Hider is { } hider)
             {
-                _diagnostics.Add(WrongKindError(hider.Name, name, NamedTypeOf(OwnerOf(hider)), isStatic: !hider.IsStatic, context));
+                _diagnostics.Add(WrongKindError(hider.Name, name, NamedTypeOf(hider.Owner), isStatic: !hider.IsStatic, context));
             }
             else if (!resolution.FollowsFromErrors)
             {

@@ -290,7 +290,7 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
         if (type.FindProperty(name) is not { } property)
             return types.BodyOf(type).LookupLocalType(name) is DeclaredTypeSymbol;
 
-        return !property.IsOverride
+        return !property.IsMarkedOverride
             || type is not InterfaceSymbol
                 && property.Overridden is null
                 && !types.SelfAndSupertypesOf(type).Any(static inherited => inherited is ClassSymbol { HasUnknownBaseClass: true });

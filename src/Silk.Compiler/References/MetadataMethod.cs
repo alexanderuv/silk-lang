@@ -148,11 +148,8 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <summary>Gets the method's definition in the assembly of <see cref="MetadataFunction.DeclaringType"/>.</summary>
     public MethodDefinitionHandle Handle { get; }
 
-    /// <summary>
-    /// Gets the <see cref="MetadataFunction.Obstacle"/> that the method has whether or not
-    /// <see cref="MetadataFunction.DeclaringType"/> is generic. Without one, only code that names that type is a problem.
-    /// </summary>
-    public MemberObstacle? OwnObstacle { get; }
+    /// <inheritdoc/>
+    public override MemberObstacle? OwnObstacle { get; }
 
     /// <summary>Gets whether only subclasses can call the method, because it is not public.</summary>
     public bool IsProtected { get; }
@@ -178,11 +175,8 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <summary>Gets whether the method has no body, so that only a call of an override can run.</summary>
     public override bool IsAbstract { get; }
 
-    /// <summary>
-    /// Gets whether this is a method or accessor that the compiler adds to an abstract class of a Silk assembly, for a member
-    /// of an interface that the class leaves to its subclasses.
-    /// </summary>
-    public bool IsLeftOut => IsAbstract && DeclaringType is { Kind: MetadataTypeKind.AbstractClass } && IsGeneratedBySilk;
+    /// <inheritdoc/>
+    public override bool IsLeftOut => IsAbstract && DeclaringType is { Kind: MetadataTypeKind.AbstractClass } && IsGeneratedBySilk;
 
     /// <summary>
     /// Gets whether this is a method of a Silk assembly that the compiler adds and the source does not declare.

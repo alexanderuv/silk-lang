@@ -135,7 +135,7 @@ internal sealed partial class Binder
         var result = leftOut with { Methods = methods };
 
         // One of another assembly is a member of a class that lacks the interfaces, which overrides it like any other.
-        if (methods.IsEmpty || IsLeftOut(leftOut.Member) && !_inherited.HasInterfacesOf(type, leftOut.Member))
+        if (methods.IsEmpty || leftOut.Member.IsFromLibrary && !_inherited.HasInterfacesOf(type, leftOut.Member))
             return result;
 
         ImmutableArray<MemberSymbol> alike = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => MemberSignatures.AreLike(member, leftOut.Member) && IsKnownTo(type, member))];
@@ -243,7 +243,7 @@ internal sealed partial class Binder
     private static FunctionSymbol CalledIn(ClassSymbol type, FunctionSymbol implementation, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
         => implementation.EnclosingType == type || implementation.ExplicitlyImplemented.IsEmpty ? implementation : ForwarderTo(implementation, forwarders);
 
-    private static bool IsPublicMemberOfClass(MemberSymbol member) => !IsExplicit(member) && member.ContainingType is { IsInterface: false };
+    private static bool IsPublicMemberOfClass(MemberSymbol member) => !member.IsExplicit && member.ContainingType is { IsInterface: false };
 
     /// <summary>
     /// Adds an abstract member to <paramref name="type"/> for each member of its interfaces that it leaves out, and that a class
@@ -422,7 +422,7 @@ internal sealed partial class Binder
             && (alike.Any(member => member.ContainingType is MetadataTypeSymbol && _inherited.HasOnlyUnnamedBody(other, member)) || _inherited.IsTakenForSettled(other, main)));
 
         bool CanOverride(MemberSymbol inherited)
-            => IsPublicInstanceMember(inherited)
+            => inherited.IsPublicInstance
                 && inherited.Obstacle is null
                 && FindReasonNotToOverride(inherited) is null
                 && inherited is not ValueMemberSymbol { HasSetter: true, SetterVisibility: not Visibility.Public }

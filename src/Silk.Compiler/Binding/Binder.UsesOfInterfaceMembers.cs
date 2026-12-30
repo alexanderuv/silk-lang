@@ -29,7 +29,7 @@ internal sealed partial class Binder
     /// </summary>
     private Diagnostic AmbiguousMemberError(MemberSymbol first, MemberSymbol second, TextSpan span, Scope scope)
     {
-        var (one, other) = (InCode(_types, OwnerOf(first), scope), InCode(_types, OwnerOf(second), scope));
+        var (one, other) = (InCode(_types, first.Owner, scope), InCode(_types, second.Owner, scope));
         return new(
             DiagnosticDescriptors.Binder.AmbiguousInterfaceMember,
             span,
