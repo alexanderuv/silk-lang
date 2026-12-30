@@ -188,7 +188,7 @@ internal sealed partial class Binder
         if (isNested && !type.Type.IsInterface)
             return true;
 
-        return _members.FindUsable(type, name, new UseSite(scope, type.Type)) switch
+        return _members.FindVisible(type, name, new UseSite(scope, type.Type)) switch
         {
             null => isNested || IsTypeKeyword(name),
             { Kind: OwnMemberKind.Method } method => isNested || method.IsStatic || _members.HasStaticMethod(type, name, scope),

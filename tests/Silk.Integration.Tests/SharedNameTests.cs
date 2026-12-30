@@ -144,6 +144,43 @@ public sealed class SharedNameTests
         AssertDiagnostics(WithLibrary, "func Main() { Print(Reprint().DayOfWeek) }", "SILK2072 1:31: 'Reprint.DayOfWeek' is static; use it through the type 'Reprint'");
     }
 
+    /// <summary>
+    /// An interface still has a member that a library class hides behind a type, and a call finds a method there.
+    /// </summary>
+    [Fact]
+    public Task MembersHiddenByTypesOfTheLibrary_AreUsedThroughAnInterfaceAndInACall() => AssertRunsAsync("""
+        interface Printed {
+            var Proof: Int get() = 1
+            func Sheet(copies: Int = 1): String = "Printed"
+        }
+        class Paper : LatePress(), Printed { func F() { Print("${Proof} ${self.Proof}") } }
+        func OfTested(value: Printed) { if value is LatePress { Print("${value.Proof} ${value.Sheet()}") } }
+        func Main() {
+            Paper().F()
+            OfTested(Paper())
+        }
+        """, "10 10\n10 Press\n", WithLibrary);
+
+    /// <summary>
+    /// An event of the base class comes before a default, and <c>super</c> doesn't run a default that the base class implements.
+    /// </summary>
+    [Fact]
+    public void MembersOfTheBaseClassThatHide_ComeBeforeDefaults() => AssertDiagnostics(
+        WithLibrary,
+        """
+        interface Printed { var Proof: Int get() = 1; var Rolled: Int get() = 2; var Folded: Int get() = 3 }
+        class Paper : LatePress(), Printed {
+            func F() { Print(Rolled); Print(self.Rolled); Print(super.Proof) }
+            func G() { Print(Folded); Print(self.Folded) }
+        }
+        func Main() { }
+        """,
+        "SILK2068 3:22: 'LatePress.Rolled' needs events, which is not yet supported by the compiler",
+        "SILK2068 3:42: 'LatePress.Rolled' needs events, which is not yet supported by the compiler",
+        "SILK2072 3:63: 'LatePress.Proof' is static; use it through the type 'LatePress'",
+        "SILK2068 4:22: 'LatePress.Folded' needs events, which is not yet supported by the compiler",
+        "SILK2068 4:42: 'LatePress.Folded' needs events, which is not yet supported by the compiler");
+
     [Fact]
     public void ValueThatMayBeNull_IsReportedWhereItIsMeant() => AssertDiagnostics(WithLibrary, """
         class Book : Edition() {
@@ -188,6 +225,12 @@ public sealed class SharedNameTests
             Print(System().Name)
         }
         """, "namespace\ntype\n");
+
+    [Fact]
+    public void TypeWithTheNameOfANamespace_AndAGenericTypeOfTheNextName_IsMeant() => AssertDiagnostics(
+        WithLibrary,
+        "import System.LatePress\nclass System : LatePress()\nfunc Main() { System.Gauge.Read(1) }",
+        "SILK2068 3:22: 'LatePress.Gauge' needs generic types, which is not yet supported by the compiler");
 
     [Fact]
     public Task ArgumentsOfSuper_CanUseAParameterOrATypeOfOneName() => AssertRunsAsync("""

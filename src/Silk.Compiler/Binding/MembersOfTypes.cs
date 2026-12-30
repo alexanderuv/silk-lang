@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Binding.VisibilityRules;
@@ -25,44 +24,48 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             return new FoundMember(OwnMember.Of(conversion, definition), IsUsable: true);
 
         FoundMember? hidden = null;
-        FoundMember? ofMethods = null;
-        // The first static member or type of interfaces where the use is on a value, or the first other one where it is through the type.
-        FoundMember? ofOtherKind = null;
+        List<OwnMember> ofInterfaces = [];
         foreach (var declaring in type.Levels.SelectMany(static level => level))
         {
             if (FindOwnMember(definition, declaring, name, site) is not { Member: var member } found)
                 continue;
-
-            if (found.IsUsableMethod)
-            {
-                ofMethods ??= found;
-                if (!definition.IsInterface)
-                    return ofMethods;
-                continue;
-            }
-
-            if (ofOtherKind?.Member.DeclaringType.AllInterfaces.Contains(declaring) is true)
-                continue;
-
-            if (found.IsUsable && declaring.IsInterface && member.IsStatic != site.IsThroughType)
-            {
-                ofOtherKind ??= found;
-                continue;
-            }
-
-            if (found.IsUsable && (ofMethods is null || member.Kind == OwnMemberKind.PropertyOrField))
+            if (found.IsUsable && !definition.IsInterface)
                 return found;
-            if (hidden is null || FindClassOfReceiver(hidden.AsHidden(), site) is null && FindClassOfReceiver(found.AsHidden(), site) is not null)
+
+            // Methods are looked up as a set, and a property that a method hides has been passed over.
+            if (!found.IsUsableMethod
+                && ofInterfaces.Exists(other => other.DeclaringType.AllInterfaces.Contains(declaring) && (other.Kind != OwnMemberKind.Method || member.Kind != OwnMemberKind.PropertyOrField)))
+            {
+                continue;
+            }
+
+            if (found.IsUsable)
+                ofInterfaces.Add(member);
+            else if (hidden is null || FindClassOfReceiver(hidden.AsHidden(), site) is null && FindClassOfReceiver(found.AsHidden(), site) is not null)
                 hidden = found;
         }
 
-        if (ofOtherKind is not null && (ofMethods is null || ofOtherKind.Member.Kind == OwnMemberKind.PropertyOrField && site.Through == UsedThrough.Either))
-            return ofOtherKind;
-
-        // Those of interfaces come after the members of every class.
-        return ofMethods
-            ?? (inherited.LeftOutMembersOf(type, name, site.IsThroughType).FirstOrDefault() is { } leftOut ? new FoundMember(OwnMember.Of(leftOut), IsUsable: true) : hidden);
+        // Those of interfaces that a class leaves out come after the members of every class.
+        var usable = ChooseOfInterfaces(ofInterfaces, site)
+            ?? (inherited.LeftOutMembersOf(type, name, site.IsThroughType).FirstOrDefault() is { } leftOut ? OwnMember.Of(leftOut) : null);
+        return usable is null ? hidden : new FoundMember(usable, IsUsable: true);
     }
+
+    /// <summary>
+    /// Chooses which of <paramref name="members"/>, those of one name that an interface has from unrelated interfaces, the use at
+    /// <paramref name="site"/> means. A value that fits what it goes through comes first, and what doesn't fit comes last.
+    /// </summary>
+    private static OwnMember? ChooseOfInterfaces(IEnumerable<OwnMember> members, UseSite site)
+        => members.MinBy(member => member.Kind switch
+        {
+            OwnMemberKind.PropertyOrField or OwnMemberKind.Event when member.IsStatic == site.IsThroughType => 0,
+            // A name alone can mean a static value too.
+            OwnMemberKind.PropertyOrField when site.Through == UsedThrough.Either => 1,
+            // Some overloads can be static and others not.
+            OwnMemberKind.Method => 2,
+            _ when member.IsStatic == site.IsThroughType => 2,
+            _ => 3,
+        });
 
     /// <summary>
     /// Finds what <paramref name="declaring"/>, one of the types whose members <paramref name="type"/> has, itself declares under
@@ -99,9 +102,8 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             .Concat(NumericConversion.NamesFor(type.Type));
 
     /// <summary>
-    /// Gets the property, field or constant that a use of <paramref name="member"/> at <paramref name="site"/> names: the first of it and
-    /// those that it overrides that a program can use and whose setter the code can. The accessors of that one run the override, but on
-    /// <c>super</c>, the member's own run.
+    /// Gets the declaration that a use of <paramref name="member"/> at <paramref name="site"/> means: the one that it overrides where the code
+    /// can't use the override or its setter. On <c>super</c> it is the member itself, whose own accessors run.
     /// </summary>
     private static ValueMemberSymbol UsableDeclarationOf(ValueMemberSymbol member, bool isSuper, UseSite site)
     {
@@ -281,32 +283,30 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
                 : new MemberLookup.Found(member);
 
     /// <summary>
-    /// Finds the innermost member <paramref name="name"/> of <paramref name="type"/> that the code at <paramref name="site"/> can use: in the
-    /// type, its base classes, its interfaces and then <c>Any</c>. Nested types are passed over, because only the name of a type means one.
+    /// Finds the innermost member <paramref name="name"/> of <paramref name="type"/> that is visible to the code at <paramref name="site"/>: in
+    /// the type, its base classes, its interfaces and then <c>Any</c>. Nested types are passed over, because a use of a value never means one.
     /// </summary>
-    public OwnMember? FindUsable(NamedType type, string name, UseSite site)
+    public OwnMember? FindVisible(NamedType type, string name, UseSite site)
         => types.HierarchyOf(type).Select(declaring => FindDeclared(declaring, name, site)).FirstOrDefault(static member => member is not null)
             ?? FindInInterfaces(type, name, site)
             ?? (type.Type is DeclaredTypeSymbol declared && declared.FindMethods(name).FirstOrDefault(method => IsVisible(method, site)) is { } ofAny ? OwnMember.Of(ofAny) : null);
 
     /// <summary>
-    /// Finds the member that <see cref="FindUsable"/> does among those that <paramref name="type"/> has only from interfaces. An interface can
-    /// have a member of an object from one of them and a static one from another.
+    /// Finds the member that <see cref="FindVisible"/> does among those that <paramref name="type"/> has only from interfaces. Only an interface
+    /// has static ones from them.
     /// </summary>
     private OwnMember? FindInInterfaces(NamedType type, string name, UseSite site)
     {
-        var ofObject = inherited.FindInterfaceWith(type, name, site) is { } declaring ? FindDeclared(NamedTypeOf(declaring), name, site) : null;
-        if (type.Type is not InterfaceSymbol extending)
-            return ofObject;
-
-        var ofType = FindStaticOfInterfaces(extending, name, site.Scope) is { } @static ? OwnMember.Of(@static) : null;
-        var (first, second) = site.IsThroughType ? (ofType, ofObject) : (ofObject, ofType);
-        // A call finds a method itself.
-        return site.Through == UsedThrough.Either && first is null or { Kind: OwnMemberKind.Method } && second is { Kind: not OwnMemberKind.Method } ? second : first ?? second;
+        List<OwnMember> members = [];
+        if (inherited.FindInterfaceWith(type, name, site) is { } declaring && FindDeclared(NamedTypeOf(declaring), name, site) is { } ofObject)
+            members.Add(ofObject);
+        if (type.Type is InterfaceSymbol extending && FindStaticOfInterfaces(extending, name, site.Scope) is { } ofType)
+            members.Add(OwnMember.Of(ofType));
+        return ChooseOfInterfaces(members, site);
     }
 
     /// <summary>
-    /// Finds the member that <see cref="FindUsable"/> does among those that <paramref name="type"/> itself declares. A .NET type also has
+    /// Finds the member that <see cref="FindVisible"/> does among those that <paramref name="type"/> itself declares. A .NET type also has
     /// those that it inherits, but only its innermost member of the name: what a library hides stays hidden.
     /// </summary>
     private OwnMember? FindDeclared(NamedType type, string name, UseSite site)
@@ -332,7 +332,9 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// <paramref name="site"/> can use, also a nested type or a member that failed.
     /// </summary>
     public bool HasMemberOrType(NamedType type, string name, UseSite site)
-        => FindUsable(type, name, site) is not null || types.FindNestedType(type, name, site.Scope) is not null || unknown.MayMeanFailed(type, name);
+        => FindVisible(type, name, site) is not null
+            || types.HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, site) || types.FindOwnNestedType(declaring, name, site.Scope) is not null)
+            || unknown.MayMeanFailed(type, name);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> itself has a member or nested type <paramref name="name"/> with an error, so that what the name
@@ -342,14 +344,15 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         => unknown.HasFailed(type, name) || type is not InterfaceSymbol && types.BodyOf(type).LookupLocalType(name) == TypeSymbol.Error;
 
     /// <summary>
-    /// Finds what <paramref name="name"/> means on an object of <paramref name="type"/> in <paramref name="scope"/>: a property, field or
-    /// method that is not static. Of a method with several overloads, one that is not static is enough.
+    /// Finds what <paramref name="name"/> means on an object of <paramref name="type"/> in <paramref name="scope"/>: a property or field that is
+    /// not static, or such a method. A call also finds a method that a library hides behind a nested type, as in C#.
     /// </summary>
     public OwnMember? FindMemberOfObject(NamedType type, string name, Scope scope)
-        => FindUsable(type, name, UseSite.Of(type, isStatic: false, scope)) switch
+        => FindVisible(type, name, UseSite.Of(type, isStatic: false, scope)) switch
         {
-            { Kind: OwnMemberKind.Method } method => MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !method.IsStatic)) ? method : null,
             { Kind: OwnMemberKind.PropertyOrField, IsStatic: false } member => member,
+            null or { Kind: OwnMemberKind.Method } when MethodsOf(type, name, isStatic: false, scope).SelectMany(static level => level).FirstOrDefault(static method => !method.IsStatic) is { } method
+                => OwnMember.Of(method),
             _ => null,
         };
 
@@ -423,24 +426,23 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// <param name="name">The name.</param>
     /// <param name="isStatic">Whether it is used through the type itself.</param>
     /// <param name="scope">The scope of the use.</param>
-    /// <param name="isCall">Whether the program calls it and the type has no method of the name, so that only what else it has is looked up.</param>
+    /// <param name="isCall">Whether the program calls it. A value of the other kind is then found, because it can't be called either way.</param>
     public MemberLookup LookUpMemberOfType(NamedType type, string name, bool isStatic, Scope scope, bool isCall = false)
     {
         if (MayMeanUnknown(type, name, isStatic, scope))
             return new MemberLookup.Unknown();
 
         var site = UseSite.Of(type, isStatic, scope);
-        switch (FindUsable(type, name, site))
+        switch (FindVisible(type, name, site))
         {
             case { Kind: OwnMemberKind.Event, DeclaringType: var declaring }:
                 return new MemberLookup.Missing(new MissingMember.Unusable(declaring, name, MemberObstacle.Events));
             case { Symbol: ValueMemberSymbol declared }:
                 var member = UsableDeclarationOf(declared, type.IsSuper, site);
                 return member.Obstacle is { } obstacle ? new MemberLookup.Missing(new MissingMember.Unusable(declared.ContainingType!, name, obstacle))
-                    // A call of one of the other kind is wrong because it is no method.
                     : member.IsStatic != isStatic && !isCall ? new MemberLookup.Missing(new MissingMember.OfOtherKind(member.IsStatic))
                     : UnlessAmbiguous(type, member, site);
-            case { Kind: OwnMemberKind.Method } when !isCall:
+            case { Kind: OwnMemberKind.Method }:
                 var method = MethodsOf(type, name, isStatic, scope).SelectMany(static level => level).FirstOrDefault(method => method.IsStatic == isStatic);
                 return method is not null ? new MemberLookup.Found(method) : new MemberLookup.Missing(new MissingMember.OfOtherKind(!isStatic));
             default:
@@ -458,12 +460,9 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         if (types.FindNestedType(type, name, site.Scope) is { Type: var nested })
             return nested == TypeSymbol.Error ? new MemberLookup.Unknown() : new MemberLookup.Missing(new MissingMember.OfOtherKind(IsStatic: true));
 
-        // The member may be one of a base type that the references do not have.
-        if (type.Definition is { LookupLevels.Missing: { } missing } definition)
-            return new MemberLookup.Missing(new MissingMember.Unusable(definition, name, missing));
-
         var declared = type.InheritingType as DeclaredTypeSymbol;
-        if (declared is not null && unknown.MayInherit(declared, name, site.IsThroughType))
+        // On 'super', what the code's own type may inherit has been considered.
+        if (declared is not null && !type.IsSuper && unknown.MayInherit(declared, name, site.IsThroughType))
             return new MemberLookup.Unknown();
         if (!site.IsThroughType && inherited.LookUpExplicit(type, name, isCall, site) is { } @explicit)
             return @explicit;
@@ -474,7 +473,8 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             {
                 { IsUsable: false } hidden => new MissingMember.Inaccessible(hidden.AsHidden(), site),
                 { Member: { Kind: OwnMemberKind.GenericNestedType, DeclaringType: var declaring } } => new MissingMember.Unusable(declaring, name, MemberObstacle.GenericTypes),
-                _ => null,
+                // The member may be one of a base type that the references do not have.
+                _ => type.Definition is { LookupLevels.Missing: { } missing } definition ? new MissingMember.Unusable(definition, name, missing) : null,
             };
         return new MemberLookup.Missing(reason ?? new MissingMember.NotFound());
     }
@@ -499,7 +499,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         var site = new UseSite(scope, type);
         if (unknown.MayMeanFailed(type, name))
             return new MemberLookup.Unknown();
-        if (FindUsable(named, name, site) is not { Symbol: MemberSymbol member })
+        if (FindVisible(named, name, site) is not { Symbol: MemberSymbol member })
             return new MemberLookup.Missing(new MissingMember.NotFound());
         if (MayUseUnknownMember(named, name, isStatic, scope))
             return new MemberLookup.Unknown();
@@ -520,7 +520,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         for (var inner = type; inner.DeclaringType is { } outer && !unknown.MayInherit(inner, name, isStatic: false); inner = outer)
         {
             var hasFailed = unknown.MayMeanFailed(outer, name);
-            if (hasFailed || FindUsable(NamedTypeOf(outer), name, new UseSite(scope, outer)) is { Symbol: MemberSymbol })
+            if (hasFailed || FindVisible(NamedTypeOf(outer), name, new UseSite(scope, outer)) is { Symbol: MemberSymbol })
                 return (outer, hasFailed);
         }
 

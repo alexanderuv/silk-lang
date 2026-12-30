@@ -13,7 +13,7 @@ namespace Silk.Compiler.Binding;
 /// </param>
 internal readonly record struct UseSite(Scope Scope, TypeSymbol? Receiver)
 {
-    /// <summary>Gets what the member is used through, which decides between a static member and another one of two interfaces.</summary>
+    /// <summary>Gets whether the member is used through a value, a type, or possibly either.</summary>
     public UsedThrough Through { get; private init; }
 
     /// <summary>Gets whether the use is through the type itself, so that it means no instance member.</summary>
@@ -31,7 +31,7 @@ internal readonly record struct UseSite(Scope Scope, TypeSymbol? Receiver)
     /// the top level if that is <see langword="null"/>.
     /// </summary>
     public static UseSite Of(BoundExpression? receiver, Scope scope)
-        => new(scope, receiver is BoundSelfExpression { SuperType: not null } ? null : receiver?.Type);
+        => new(scope, receiver is BoundSelfExpression { SuperType: not null } ? null : receiver?.Type) { Through = receiver is null ? UsedThrough.Either : UsedThrough.Value };
 
     /// <summary>Gets the same use of a member that needs no object if <paramref name="isStatic"/>.</summary>
     public UseSite ForMember(bool isStatic) => isStatic ? this with { Receiver = null } : this;

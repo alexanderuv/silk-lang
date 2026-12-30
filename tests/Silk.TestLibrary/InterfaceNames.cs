@@ -227,3 +227,6 @@ public interface IStaticMethodScore : IStaticScore
 
 /// <summary>An interface that has a static property and a method that is not static.</summary>
 public interface IBothScores : IStaticScore, IMethodScore;
+
+/// <summary>An interface that has a static method and a property that is not static.</summary>
+public interface IMixedScores : IStaticMethodScore, IScore;

@@ -100,19 +100,21 @@ public sealed class DotNetInterfaceNameTests
         interface I : IMethodScore { func T() { Points } }
         interface J : IScore, I { override let Points: Int }
         interface K : IStaticMethodScore
-        func Use(i: I, score: IMethodScore) { i.Points; score.Points }
+        func Use(i: I, score: IMethodScore, both: IBothScores) { i.Points; score.Points; both.Points }
         interface L : IEventScore { func T() { Points } }
         interface M : IBothScores { override func Points(): Int = 3; func T(M: M) { M.Points } }
-        func Main() { K.Points; IStaticMethodScore.Points }
+        func Main() { K.Points; IStaticMethodScore.Points; IMixedScores.Points }
         """,
         "SILK2084 1:41: 'IMethodScore.Points' is a method and must be called",
         "SILK2129 2:40: 'Points' would hide the inherited method 'IMethodScore.Points'",
-        "SILK2084 4:41: 'IMethodScore.Points' is a method and must be called",
-        "SILK2084 4:55: 'IMethodScore.Points' is a method and must be called",
+        "SILK2084 4:60: 'IMethodScore.Points' is a method and must be called",
+        "SILK2084 4:74: 'IMethodScore.Points' is a method and must be called",
+        "SILK2084 4:87: 'IMethodScore.Points' is a method and must be called",
         "SILK2068 5:40: 'IEventScore.Points' needs events, which is not yet supported by the compiler",
         "SILK2084 6:79: 'M.Points' is a method and must be called",
         "SILK2084 7:17: 'IStaticMethodScore.Points' is a method and must be called",
-        "SILK2084 7:44: 'IStaticMethodScore.Points' is a method and must be called");
+        "SILK2084 7:44: 'IStaticMethodScore.Points' is a method and must be called",
+        "SILK2084 7:65: 'IStaticMethodScore.Points' is a method and must be called");
 
     [Fact]
     public Task MethodThatHidesAProperty_IsUsed() => AssertRunsAsync(

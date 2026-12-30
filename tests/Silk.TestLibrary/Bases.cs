@@ -554,6 +554,38 @@ public class Edition
     protected int Random { get; } = 4;
 }
 
+/// <summary>A class with members that <see cref="LatePress"/> hides.</summary>
+public class Press
+{
+    /// <summary>Is hidden by a type.</summary>
+    public int Proof => 10;
+
+    /// <summary>Is hidden by an event.</summary>
+    public int Rolled => 20;
+
+    /// <summary>Is hidden by a type.</summary>
+    public string Sheet() => "Press";
+}
+
+/// <summary>A class that hides what it inherits with members of other kinds, and has a generic type.</summary>
+public class LatePress : Press
+{
+    /// <summary>Hides the property.</summary>
+    public new class Proof;
+
+    /// <summary>Hides the property.</summary>
+    public new event Action? Rolled { add { } remove { } }
+
+    /// <summary>Hides the method.</summary>
+    public new class Sheet;
+
+    /// <summary>Hides nothing.</summary>
+    public event Action? Folded { add { } remove { } }
+
+    /// <summary>Has the name of a type of the namespace.</summary>
+    public class Gauge<T>;
+}
+
 /// <summary>A class that hides an inherited property with a type.</summary>
 public class Reprint : Edition
 {

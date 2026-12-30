@@ -464,7 +464,7 @@ internal sealed partial class Binder
         if (callee.MemberName.Kind == TokenKind.InitKeyword
             && type.Type is DeclaredTypeSymbol created
             && !mayMeanUnknown
-            && _members.FindUsable(type, callee.Name, site) is null
+            && _members.FindVisible(type, callee.Name, site) is null
             && !_members.FindHiddenMembers(type, callee.Name, site).Any())
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, callee.MemberName.Span, AdviceToCreate(created, context));
