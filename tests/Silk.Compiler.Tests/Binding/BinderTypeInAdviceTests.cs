@@ -25,14 +25,13 @@ public sealed class BinderTypeInAdviceTests
         "SILK2197 2:31: 'F' returns the inferred type 'S', but 'A.F' returns 'I'; add the return type ': Outer.I'\n1:75: 'A.F' is declared here")]
     [InlineData(
         "class Outer { interface I { func F(); func G() { F() } } }; struct S : Outer.I { var n = 0; override mutating func F() { n = 1 } }; func H() { var s = S()\ns.G() }",
-        "SILK2285 2:3: Calling the default 'I.G' would change a copy of 'S', because its 'F' is 'mutating'; convert it to 'Outer.I' first and use that value, as in 'let i: Outer.I = s'\n1:116: 'S.F' is declared here")]
+        "SILK2285 2:3: Calling the default 'I.G' would change a copy of 'S', because its 'F' is 'mutating'; convert it to 'Outer.I' first and use that value\n1:116: 'S.F' is declared here")]
     [InlineData(
         "class Outer { interface I { func Next(): Int\nvar P: Int get() = Next() }\nstruct S : I { var n = 0; override mutating func Next(): Int { n = 1; return n }; func G() { P } } }",
-        "SILK2285 3:94: Calling the default 'I.P' would change a copy of 'S', because its 'Next' is 'mutating'; convert it to 'I' first and use that value, as in 'let i: I = self'\n3:50: 'S.Next' is declared here")]
+        "SILK2285 3:94: Calling the default 'I.P' would change a copy of 'S', because its 'Next' is 'mutating'; convert 'self' to 'I' first and use that value\n3:50: 'S.Next' is declared here")]
     [InlineData(
         "class Outer { interface I { func F() }; class C : I { override func I.F() { } } }; func G(c: Outer.C) {\nc.F() }",
-        "SILK2315 2:3: 'C' implements 'I.F' only for 'I'; use it on '(c as Outer.I)'\n1:71: 'C.I.F' is declared here")]
-    [InlineData("interface I { func F() }; class C(let N: Int) : I { override func I.F() { } }; func G() { C(\n1).F() }", "SILK2315 2:4: 'C' implements 'I.F' only for 'I'; convert the value to 'I' first\n1:69: 'C.I.F' is declared here")]
+        "SILK2315 2:3: 'C' implements 'I.F' only for 'I'; convert it to 'Outer.I' first\n1:71: 'C.I.F' is declared here")]
     public void TypeInAdvice_IsFoundWhereTheCodeGoes(string source, string error)
         => AssertErrors($"{source}\nfunc Main() {{ }}", error);
 
@@ -50,54 +49,26 @@ public sealed class BinderTypeInAdviceTests
         => AssertNoDiagnostics($"{source}\nfunc Main() {{ }}");
 
     /// <summary>
-    /// The cast is of the value as the program writes it, if that is a name, or several separated by dots, or short.
+    /// The advice to convert <c>self</c> names it if the program does not write it, and is there only where a program can use it as a value.
     /// </summary>
     [Theory]
-    [InlineData("c.F()", "c as I")]
-    [InlineData("(c).F()", "c as I")]
-    [InlineData("o . In.`is`.F()", "o.In.`is` as I")]
-    [InlineData("n?.F()", "n as I?")]
-    [InlineData("o.Maybe?.F()", "o.Maybe as I?")]
-    [InlineData("if n != null { n.F() }", "n as I")]
-    [InlineData("if v is C { v.F() }", "v as I")]
-    [InlineData("n!!.F()", "n!! as I")]
-    [InlineData("C().F()", "C() as I")]
-    [InlineData("o.Get().In.`is`.F()", "o.Get().In.`is` as I")]
-    [InlineData("(v as C).F()", "(v as C) as I")]
-    public void CastInAdvice_NamesTheValue(string statement, string cast)
-        => AssertErrors(
-            $$"""
-            interface I { func F() }
-            class C : I { override func I.F() { } }
-            class Inner(let `is`: C)
-            class Outer(let In: Inner, let Maybe: C?) { func Get(): Outer = self }
-            func Use(c: C, n: C?, v: Any, o: Outer) {
-            {{statement}} }
-            func Main() { }
-            """,
-            $"SILK2315 6:{statement.LastIndexOf("F()", StringComparison.Ordinal) + 1}: 'C' implements 'I.F' only for 'I'; use it on '({cast})'\n2:31: 'C.I.F' is declared here");
-
-    /// <summary>
-    /// The advice names <c>self</c>, written or not, and is there only where a program can use it. The one for a change needs a local too.
-    /// </summary>
-    [Theory]
-    [InlineData("func G() { F() }", 12, "self", true)]
-    [InlineData("func G(n: Int = F()) { }", 17, "self")]
-    [InlineData("var P: Int get() = F()", 20, "self", true)]
+    [InlineData("func G() { F() }", 12, "'self'")]
+    [InlineData("func G(n: Int = F()) { }", 17, "'self'")]
+    [InlineData("var P: Int get() = F()", 20, "'self'")]
     [InlineData("let P: Int = F()", 14)]
     [InlineData("init { F() }", 8)]
-    [InlineData("func G() { self.F() }", 17, "self", true)]
-    [InlineData("func G() { self@C.F() }", 19, "self@C", true)]
-    [InlineData("func G(n: Int = self.F()) { }", 22, "self")]
+    [InlineData("func G() { self.F() }", 17, "it")]
+    [InlineData("func G() { self@C.F() }", 19, "it")]
+    [InlineData("func G(n: Int = self.F()) { }", 22, "it")]
     [InlineData("let P: Int = self.F()", 19)]
     [InlineData("init { (self).F() }", 15)]
     [InlineData("init(s: String) : self(F()) { }", 24)]
     [InlineData("init(n: Int = F(), s: String) : self(n) { }", 15)]
-    public void Advice_NamesSelfWhereItCanBeUsed(string member, int column, string? value = null, bool canDeclareLocal = false)
+    public void AdviceOnSelf_IsThereWhereItCanBeConverted(string member, int column, string? value = null)
     {
         AssertErrors(
             $"interface I {{ func F(): Int }}; class C(let X: Int) : I {{ override func I.F(): Int = 1\n{member} }}\nfunc Main() {{ }}",
-            $"SILK2315 2:{column}: 'C' implements 'I.F' only for 'I'{(value is null ? "" : $"; use it on '({value} as I)'")}\n1:74: 'C.I.F' is declared here");
+            $"SILK2315 2:{column}: 'C' implements 'I.F' only for 'I'{(value is null ? "" : $"; convert {value} to 'I' first")}\n1:74: 'C.I.F' is declared here");
 
         // The default of an interface has another error where there is no 'self'.
         if (member.Contains(": self(", StringComparison.Ordinal))
@@ -105,6 +76,6 @@ public sealed class BinderTypeInAdviceTests
 
         AssertErrors(
             $"interface I {{ func N(); func F(): Int {{ N(); return 1 }} }}; struct C(var X: Int) : I {{ override mutating func N() {{ X = 1 }}\n{member} }}\nfunc Main() {{ }}",
-            $"SILK2285 2:{column}: Calling the default 'I.F' would change a copy of 'C', because its 'N' is 'mutating'{(canDeclareLocal ? $"; convert it to 'I' first and use that value, as in 'let i: I = {value}'" : "")}\n1:110: 'C.N' is declared here");
+            $"SILK2285 2:{column}: Calling the default 'I.F' would change a copy of 'C', because its 'N' is 'mutating'{(value is null ? "" : $"; convert {value} to 'I' first and use that value")}\n1:110: 'C.N' is declared here");
     }
 }

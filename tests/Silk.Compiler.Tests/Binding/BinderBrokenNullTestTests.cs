@@ -304,7 +304,7 @@ public sealed class BinderBrokenNullTestTests
         AssertInStruct("if s.HasValue && s is IHas { s.Value }");
         AssertInStruct("if s.HasValue { s as IHas; s.Value }");
         AssertInStruct("if s.HasValue { if s is IHas { s.Value } }");
-        AssertInStruct("if s.HasValue { s.Value }", "SILK2315 3:35: 'S' implements 'IHas.Value' only for 'IHas'; use it on '(s as IHas)'\n2:49: 'S.IHas.Value' is declared here");
+        AssertInStruct("if s.HasValue { s.Value }", "SILK2315 3:35: 'S' implements 'IHas.Value' only for 'IHas'; convert it to 'IHas' first\n2:49: 'S.IHas.Value' is declared here");
         AssertMarkedErrors("if y.HasValue && y is Unknown { y.Value }", NoHasValue(6, 4), "SILK2014 @23: The type 'Unknown' could not be found");
         AssertMarkedErrors("if y is Unknown { y.Value }", "SILK2014 @9: The type 'Unknown' could not be found");
         AssertMarkedErrors("y as Unknown; y.Value", "SILK2014 @6: The type 'Unknown' could not be found");

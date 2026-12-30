@@ -228,8 +228,8 @@ public sealed class DotNetInterfaceTests
                 s.Greeting
             }
             """,
-            "SILK2285 3:26: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; convert it to 'IGreeter' first and use that value, as in 'let i: IGreeter = self'",
-            "SILK2285 7:7: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; convert it to 'IGreeter' first and use that value, as in 'let i: IGreeter = s'");
+            "SILK2285 3:26: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; convert 'self' to 'IGreeter' first and use that value",
+            "SILK2285 7:7: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; convert it to 'IGreeter' first and use that value");
 
     /// <summary>
     /// The default can call the members of the .NET interface that gives it its body, and a default value can call the default.
@@ -254,8 +254,8 @@ public sealed class DotNetInterfaceTests
                 Changing("b").Text("c")
             }
             """,
-            "SILK2285 10:14: Calling the default 'IGreeter.Target' would change a copy of 'World', because its 'Greet' is 'mutating'; convert it to 'IGreeter' first and use that value, as in 'let i: IGreeter = World(1)'",
-            "SILK2285 11:18: Calling the default 'IGreeter.Greeting' would change a copy of 'Counted', because its 'Count' is 'mutating'; convert it to 'IGreeter' first and use that value, as in 'let i: IGreeter = Counted(\"a\")'",
+            "SILK2285 10:14: Calling the default 'IGreeter.Target' would change a copy of 'World', because its 'Greet' is 'mutating'; convert it to 'IGreeter' first and use that value",
+            "SILK2285 11:18: Calling the default 'IGreeter.Greeting' would change a copy of 'Counted', because its 'Count' is 'mutating'; convert it to 'IGreeter' first and use that value",
             "SILK2290 12:19: The default value of 'value' may change a copy of 'Changing', because 'Changing.Greet' is 'mutating'; pass an argument for it");
 
     /// <summary>
@@ -415,10 +415,10 @@ public sealed class DotNetInterfaceTests
                 U().Mark("ok")
             }
             """,
-            "SILK2285 10:9: Calling the default 'IWideStamp.Mark' would change a copy of 'S', because its 'Mark' is 'mutating'; convert it to 'IWideStamp' first and use that value, as in 'let i: IWideStamp = S()'",
-            "SILK2285 11:9: Calling the default 'IStamp.Mark' would change a copy of 'S', because its 'Mark' is 'mutating'; convert it to 'IStamp' first and use that value, as in 'let i: IStamp = S()'",
+            "SILK2285 10:9: Calling the default 'IWideStamp.Mark' would change a copy of 'S', because its 'Mark' is 'mutating'; convert it to 'IWideStamp' first and use that value",
+            "SILK2285 11:9: Calling the default 'IStamp.Mark' would change a copy of 'S', because its 'Mark' is 'mutating'; convert it to 'IStamp' first and use that value",
             "SILK2290 12:9: The default value of 'value' may change a copy of 'T', because 'T.Mark' is 'mutating'; pass an argument for it",
-            "SILK2285 13:9: Calling the default 'IStamp.Mark' would change a copy of 'T', because its 'Mark' is 'mutating'; convert it to 'IStamp' first and use that value, as in 'let i: IStamp = T()'");
+            "SILK2285 13:9: Calling the default 'IStamp.Mark' would change a copy of 'T', because its 'Mark' is 'mutating'; convert it to 'IStamp' first and use that value");
 
     /// <summary>
     /// A class that leaves out members of a .NET interface is an error that names them. A member that a .NET class or another
@@ -1363,7 +1363,7 @@ public sealed class DotNetInterfaceTests
             "SILK2267 9:26: 'C' inherits 'Greeting' from both 'IQuietGreeter' and 'Polite'; override it to choose one",
             "SILK2015 10:64: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler",
             "SILK2198 12:7: 'F' does not implement 'Assignable.Target: String'",
-            "SILK2315 13:59: 'Hermit' implements 'IGreeter.Target' only for 'IGreeter'; use it on '(self as IGreeter)'",
+            "SILK2315 13:59: 'Hermit' implements 'IGreeter.Target' only for 'IGreeter'; convert 'self' to 'IGreeter' first",
             "SILK2198 15:7: 'H' does not implement 'Textual.Clone(): String'",
             "SILK2267 16:20: 'I' inherits 'Target' from both 'IWorldGreeter' and 'IMarsGreeter'; override it to choose one");
 

@@ -58,7 +58,7 @@ public sealed class BinderSmartCastMemberTests
     [InlineData("c is Counter", "(b ? c as Counter : Counter(1)).Inc()", "SILK2105 7:33: Cannot call 'mutating' method 'Counter.Inc' because it belongs to a temporary copy")]
     [InlineData("c is Counter", "let l = c; l.Inc()", "SILK2105 7:14: Cannot call 'mutating' method 'Counter.Inc' because 'l' is declared with 'let'; declare it with 'var' to allow changes")]
     [InlineData("c is Counter", "let l = c; l === c", "SILK2020 7:14: Operator '===' cannot be applied to operands of type 'Counter' and 'Counter'")]
-    [InlineData("k != null", "k.Twice()", "SILK2285 7:3: Calling the default 'Counted.Twice' would change a copy of 'Counter', because its 'Inc' is 'mutating'; convert it to 'Counted' first and use that value, as in 'let c2: Counted = k'" + Note)]
+    [InlineData("k != null", "k.Twice()", "SILK2285 7:3: Calling the default 'Counted.Twice' would change a copy of 'Counter', because its 'Inc' is 'mutating'; convert it to 'Counted' first and use that value" + Note)]
     [InlineData("k != null", "k.Inc()", "SILK2105 7:3: Cannot call 'mutating' method 'Counter.Inc' because 'k' is a parameter; copy it into a 'var' first")]
     public void ValueWithoutAnObject_CannotChange(string test, string statements, string expected) => AssertErrorsIn(test, statements, expected);
 
@@ -73,8 +73,7 @@ public sealed class BinderSmartCastMemberTests
             $"{Tested}func F(p: Counter?) {{ var c: Counted? = null; var a: Any = 1; var v: Counter? = null\nif {test} {{\n{use}\n}} }}\nfunc Main() {{ }}",
             expected);
 
-    private const string ChangesCopy = "would change a copy of 'Counter', because its 'N' is 'mutating'; convert it to 'Counted?' first and use that value, as in 'let c2: Counted? =";
-    private const string NIsHere = "\n2:29: 'Counter.N' is declared here";
+    private const string ChangesCopy = "would change a copy of 'Counter', because its 'N' is 'mutating'; convert it to 'Counted?' first and use that value\n2:29: 'Counter.N' is declared here";
 
     /// <summary>
     /// A copy in a <c>let</c> holds the same object, so what changes that is fine on the copy too.
@@ -96,25 +95,25 @@ public sealed class BinderSmartCastMemberTests
     /// No check makes a default that would change a copy callable, so that is the error at once.
     /// </summary>
     [Theory]
-    [InlineData("p == null", "p.Twice()", 3, "Twice", "p")]
-    [InlineData("p == null", "p?.Twice()", 4, "Twice", "p")]
-    [InlineData("p == null", "p.Two", 3, "Two", "p")]
-    [InlineData("v != null", "v.Twice()", 3, "Twice", "v")]
-    [InlineData("v != null", "v.Two = 1", 3, "Two", "v")]
-    public void DefaultThatWouldChangeACopy_IsTheErrorAtOnce(string test, string use, int column, string member, string value)
-        => AssertInTest(test, use, $"SILK2285 5:{column}: Calling the default 'Counted.{member}' {ChangesCopy} {value}'{NIsHere}");
+    [InlineData("p == null", "p.Twice()", 3, "Twice")]
+    [InlineData("p == null", "p?.Twice()", 4, "Twice")]
+    [InlineData("p == null", "p.Two", 3, "Two")]
+    [InlineData("v != null", "v.Twice()", 3, "Twice")]
+    [InlineData("v != null", "v.Two = 1", 3, "Two")]
+    public void DefaultThatWouldChangeACopy_IsTheErrorAtOnce(string test, string use, int column, string member)
+        => AssertInTest(test, use, $"SILK2285 5:{column}: Calling the default 'Counted.{member}' {ChangesCopy}");
 
     /// <summary>
     /// The number and names of the arguments tell which of several methods is meant. That one decides whether the error is at once that it
     /// would change a copy. If only the types of the arguments tell, the error is that the value may be null.
     /// </summary>
     [Theory]
-    [InlineData("s.Go()", "A.Go", "Up", "4:54", "a")]
-    [InlineData("s.Go(1)", "B.Go", "Down", "4:94", "b2")]
-    [InlineData("s.Mix(k: 1)", "A.Mix", "Up", "4:54", "a")]
-    public void DefaultThatTheArgumentsMean_IsTheErrorAtOnce(string use, string member, string mutating, string declaredAt, string local)
+    [InlineData("s.Go()", "A.Go", "Up", "4:54")]
+    [InlineData("s.Go(1)", "B.Go", "Down", "4:94")]
+    [InlineData("s.Mix(k: 1)", "A.Mix", "Up", "4:54")]
+    public void DefaultThatTheArgumentsMean_IsTheErrorAtOnce(string use, string member, string mutating, string declaredAt)
         => AssertErrorsWithOverloads(use,
-            $"SILK2285 9:3: Calling the default '{member}' would change a copy of 'S', because its '{mutating}' is 'mutating'; convert it to '{member[0]}?' first and use that value, as in 'let {local}: {member[0]}? = s'\n{declaredAt}: 'S.{mutating}' is declared here");
+            $"SILK2285 9:3: Calling the default '{member}' would change a copy of 'S', because its '{mutating}' is 'mutating'; convert it to '{member[0]}?' first and use that value\n{declaredAt}: 'S.{mutating}' is declared here");
 
     [Theory]
     [InlineData("s.Go(1, 2)", "Go")]

@@ -1,11 +1,9 @@
 using System.Collections.Immutable;
-using System.Globalization;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
-using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
@@ -146,76 +144,21 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets what an error advises to do about <paramref name="receiver"/>, a value whose member can be used only through one of
-    /// <paramref name="interfaces"/>: cast it, or convert it first if the use <paramref name="changesStruct"/>, because a cast would copy
-    /// the struct again. The object that a value of a reference type holds is not copied. After a <c>?.</c> the value may be null, and a
-    /// cast without <c>?</c> would throw.
+    /// <paramref name="interfaces"/>. If the use <paramref name="changesStruct"/>, each conversion gives another copy, so only a use of the
+    /// same one sees the change. After a <c>?.</c> the value may be null, and a cast without <c>?</c> would throw.
     /// </summary>
-    /// <returns>The advice with what comes before it, or an empty string if no code at <paramref name="context"/> would work.</returns>
+    /// <returns>The advice as the end of the error, or nothing if no code at <paramref name="context"/> can name an interface or cast the value.</returns>
     private string AdviceToUseThrough(ImmutableArray<NamedTypeSymbol> interfaces, BoundExpression? receiver, bool changesStruct, BindingContext context)
     {
         var value = receiver is null ? null : WithoutSmartCast(receiver);
         var optional = receiver is not null && FindCopy(receiver) is not null ? "?" : "";
-        List<string> types = [.. interfaces.Select(@interface => FindNameIn(_types, @interface, context.Scope)).OfType<string>().Select(name => TokenSpelling.InCode(name) + optional)];
+        List<string> types = [.. interfaces.Select(@interface => FindNameIn(_types, @interface, context.Scope)).OfType<string>().Select(name => $"'{TokenSpelling.InCode(name)}{optional}'")];
         if (types is [] || value is BoundSelfExpression { CanBeCast: false })
             return "";
 
-        var listed = ListOf([.. types.Select(static type => $"'{type}'")], "or");
-        if (!changesStruct || value is { Type.IsValueType: false })
-        {
-            return FindShortText(value, isOperand: true) is { } operand
-                ? $"; use it on {ListOf([.. types.Select(type => $"'({operand} as {type})'")], "or")}"
-                : $"; convert the value to {listed} first";
-        }
-
-        if (!context.CanDeclareLocal)
-            return "";
-        var example = FindShortText(value, isOperand: false) is { } text ? $", as in 'let {UnusedNameFor(interfaces[0], value!.Syntax!.Span, context)}: {types[0]} = {text}'" : "";
-        return $"; convert it to {listed} first and use that value{example}";
-    }
-
-    /// <summary>
-    /// Gets a name for a local of <paramref name="type"/> in an example at <paramref name="span"/>: its first letter, with a number if
-    /// that is taken in <paramref name="context"/>, also by an inherited member, or by a local that a block around it declares later.
-    /// </summary>
-    private string UnusedNameFor(NamedTypeSymbol type, TextSpan span, BindingContext context)
-    {
-        HashSet<string> declared = [];
-        for (SyntaxNode? node = _unit; node is not null; node = node.Children.FirstOrDefault(child => child.Span.Start <= span.Start && child.Span.End >= span.End))
-            declared.UnionWith(node.Children.OfType<LocalDeclarationStatement>().Select(static local => local.Name.Value).OfType<string>());
-
-        var letter = char.IsLetter(type.Name[0]) ? char.ToLowerInvariant(type.Name[0]) : 'x';
-        var name = $"{letter}";
-        for (var number = 2; IsTaken(); number++)
-            name = string.Create(CultureInfo.InvariantCulture, $"{letter}{number}");
-        return name;
-
-        bool IsTaken() => declared.Contains(name)
-            || !context.Scope.LookupValueCandidates(name).IsEmpty
-            || context.EnclosingType is { } enclosing && _members.HasVisibleMember(NamedTypeOf(enclosing), name, new UseSite(context.Scope, enclosing));
-    }
-
-    /// <summary>
-    /// Gets how the program writes <paramref name="value"/> if that is short enough to repeat in an example, and <c>self</c> for a member
-    /// used by its name alone or on <c>super</c>, or <see langword="null"/>. Names separated by dots always are. The text has the
-    /// parentheses that it needs before an <c>as</c> if it <paramref name="isOperand"/> of one.
-    /// </summary>
-    private string? FindShortText(BoundExpression? value, bool isOperand)
-    {
-        const int LongestText = 30;
-        if (value is BoundSelfExpression self)
-            return self.Syntax is SelfExpression written ? TextOf(written) : "self";
-        if (value?.Syntax is not Expression expression)
-            return null;
-
-        expression = WithoutParentheses(expression);
-        var text = TextOf(expression);
-        if (IsNamed(expression))
-            return text;
-        if (text.Length > LongestText || IsOnSeveralLines(expression))
-            return null;
-        return !isOperand || expression is MemberAccessExpression or CallExpression or IndexExpression or LiteralExpression or UnaryExpression { Kind: UnaryOperatorKind.NotNull }
-            ? text
-            : $"({text})";
+        // In 'F()' and 'super.F()', the program does not write the value.
+        var written = value is BoundSelfExpression { Syntax: not SelfExpression } ? "'self'" : "it";
+        return $"; convert {written} to {ListOf([.. types], "or")} first{(changesStruct && value is not { Type.IsValueType: false } ? " and use that value" : "")}";
     }
 
     /// <summary>
@@ -223,13 +166,6 @@ internal sealed partial class Binder
     /// </summary>
     private static string ListOf(ImmutableArray<string> parts, string conjunction)
         => parts is [var only] ? only : $"{string.Join(", ", parts[..^1])} {conjunction} {parts[^1]}";
-
-    private static bool IsNamed(Expression syntax) => syntax switch
-    {
-        IdentifierExpression or SelfExpression => true,
-        MemberAccessExpression { IsSafeNavigation: false, Target: var target } => IsNamed(target),
-        _ => false,
-    };
 
     /// <summary>
     /// Reports the subscript at <paramref name="span"/> on <paramref name="receiver"/>, a value of <paramref name="type"/>, if the type is

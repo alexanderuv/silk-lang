@@ -91,8 +91,6 @@ internal sealed partial class Binder
     private static DiagnosticNote NoteOnNullTarget(Expression target, string type)
         => new(target.Span, $"'{type}' may be null; use '=' with '??' or '!!' instead") { IsAboutNull = true };
 
-    private bool IsOnSeveralLines(Expression syntax) => _source.GetText(syntax.Span).AsSpan().ContainsAny('\r', '\n');
-
     /// <summary>
     /// Gets a note at <paramref name="value"/>, which is used as a <c>Bool</c>, if it may be null and is no <c>Bool</c> if it is not.
     /// </summary>
