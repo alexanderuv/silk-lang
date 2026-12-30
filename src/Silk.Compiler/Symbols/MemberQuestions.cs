@@ -34,7 +34,7 @@ internal static class MemberQuestions
     /// interface that the type has, or one that the member overrides.
     /// </summary>
     public static bool IsKnownTo(NamedTypeSymbol type, MemberSymbol member)
-        => ImplementedBy(member).Prepend(member).Any(known => CanUseOwnerOf(type, known))
+        => member.Implemented.Prepend(member).Any(known => CanUseOwnerOf(type, known))
             || type is DeclaredTypeSymbol { BaseClass: { } baseClass } && IsKnownTo(baseClass, member);
 
     /// <summary>
@@ -59,39 +59,6 @@ internal static class MemberQuestions
         FunctionSymbol function => function.DeclaredAt,
         _ => null,
     };
-
-    /// <summary>
-    /// Gets the modifiers that the program writes for <paramref name="member"/>.
-    /// </summary>
-    public static IReadOnlyList<Modifier> ModifiersOf(MemberSymbol member) => member switch
-    {
-        MethodSymbol method => method.Declaration?.Modifiers ?? [],
-        PropertySymbol property => property.Modifiers,
-        _ => [],
-    };
-
-    /// <summary>
-    /// Gets why nothing in the program can override <paramref name="inherited"/>, a member of a class, or <see langword="null"/> if a
-    /// member of a subclass can.
-    /// </summary>
-    public static string? FindReasonNotToOverride(MemberSymbol inherited) => inherited switch
-    {
-        MethodSymbol { CanBeOverridden: true } or PropertySymbol { CanBeOverridden: true } => null,
-        MethodSymbol { IsFinal: true } or PropertySymbol { IsFinal: true } => ModifierAdvice.MarkedFinal,
-        MethodSymbol => ModifierAdvice.NotOpen,
-        MetadataProperty property => FindReasonNotToOverride(AccessorOf(property)) ?? property.DeclarationObstacle,
-        ValueMemberSymbol => ModifierAdvice.NotOpen,
-        MetadataMethod { Name: "Finalize", Parameters: [], IsVirtual: true } => "Silk does not support finalizers",
-        MetadataMethod { IsVirtual: true, IsFinal: false } method => method.DeclarationObstacle,
-        // A Silk compiler marks only overrides as final in a class that can be extended, and .NET knows one that only implements
-        // a member of an interface as no override.
-        MetadataMethod { IsFinal: true } method when method.IsOverride || method.DeclaringType.Assembly.IsSilk => ModifierAdvice.MarkedFinal,
-        MetadataMethod { DeclaringType.Assembly.IsSilk: true } => ModifierAdvice.NotOpen,
-        _ => UndeclarableMember.NotVirtual,
-    };
-
-    private static MetadataMethod AccessorOf(MetadataProperty property)
-        => property.Getter?.Method ?? property.Setter?.Method ?? throw new UnreachableException("A property that a class inherits has an accessor that it can use.");
 
     /// <summary>
     /// Gets whether the program leaves out the type of <paramref name="member"/>, so that it is inferred from the body.
@@ -136,17 +103,6 @@ internal static class MemberQuestions
     /// </summary>
     public static IEnumerable<FunctionSymbol> MethodsOf(MemberSymbol member)
         => PropertyOf(member) is ValueMemberSymbol { GetMethod: var getter, SetMethod: var setter } ? new[] { getter, setter }.OfType<FunctionSymbol>() : [(FunctionSymbol)member];
-
-    /// <summary>
-    /// Gets the interface members that <paramref name="member"/>, a method or property, implements, or overrides if it is one of
-    /// an interface.
-    /// </summary>
-    public static IEnumerable<MemberSymbol> ImplementedBy(MemberSymbol member) => member switch
-    {
-        FunctionSymbol function => function.Implemented,
-        ValueMemberSymbol property => property.Implemented,
-        _ => [],
-    };
 
     /// <summary>
     /// Gets the methods that .NET matches for <paramref name="member"/>, one of an interface: it or its accessors, or for an
@@ -233,7 +189,7 @@ internal static class MemberQuestions
             shared.AddRange(others.FindAll(AreShared));
             others.RemoveAll(AreShared);
 
-            bool AreShared(MemberSymbol other) => ImplementedBy(current).Contains(other) || ImplementedBy(other).Contains(current);
+            bool AreShared(MemberSymbol other) => current.Implemented.Contains(other) || other.Implemented.Contains(current);
         }
 
         return shared.DrainToImmutable();

@@ -42,7 +42,7 @@ internal sealed partial class InheritedMembers
             {
                 overrides.AddRange(UnnamedOverridesOf(type, inherited).Where(other => other.Overridden == method).Select(other => (inherited, other.IsAbstract)));
             }
-            else if (MembersOf(inherited).FirstOrDefault(own => ImplementedBy(own).Any(other => IsOrHasAccessor(other, method))) is { } declared)
+            else if (MembersOf(inherited).FirstOrDefault(own => own.Implemented.Any(other => IsOrHasAccessor(other, method))) is { } declared)
             {
                 overrides.Add((inherited, declared.IsAbstract));
             }
@@ -500,7 +500,7 @@ internal sealed partial class InheritedMembers
         // An interface can override the member with a more specific type. Both are called through it, so one member implements both.
         var typed = type.AllInterfaces
             .SelectMany(PublicMembersOf)
-            .Where(own => ImplementedBy(own).Contains(member))
+            .Where(own => own.Implemented.Contains(member))
             .Aggregate(member, (most, own) => comparison.HasMoreSpecificType(own, most) ? own : most);
 
         // One that has the type but may be null, or lacks an accessor, does not leave the member to another.
@@ -733,7 +733,7 @@ internal sealed partial class InheritedMembers
 
         bool Hides(MetadataTypeSymbol hiding) => member is FunctionSymbol
             ? hiding.Methods.Any(method => method.IsNamed(member.Name) && method.IsStatic && MemberSignatures.AreSameMember(method, member))
-            : hiding.Methods.Any(method => method.IsNamed(member.Name) && method.Implemented.IsEmpty)
+            : hiding.Methods.Any(method => method.IsNamed(member.Name) && method.Implemented.Count == 0)
                 || hiding.FindOtherMember(member.Name) is { IsPublic: true } and ({ IsStatic: true } or { Kind: MetadataMemberKind.Event });
     }
 

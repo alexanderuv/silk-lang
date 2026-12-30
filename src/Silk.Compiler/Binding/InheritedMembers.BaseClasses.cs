@@ -39,7 +39,7 @@ internal sealed partial class InheritedMembers
             {
                 if (declared.FindProperty(name) is { } property && IsInherited(property, type))
                 {
-                    return member is PropertySymbol && FindReasonNotToOverride(property) is null
+                    return member is PropertySymbol && property.ReasonNotToOverride is null
                         ? null
                         : (declared, property, property.KindName);
                 }
@@ -63,7 +63,7 @@ internal sealed partial class InheritedMembers
                     case MetadataMemberKind.Event:
                         return (owner.SilkType, null, EventKindName);
                     case MetadataMemberKind.PropertyOrField when owner.FindValueMember(name) is { } value && IsInheritedIfLeftOut(declaring, value):
-                        return member is PropertySymbol && FindReasonNotToOverride(value) is null ? null : (owner.SilkType, value, value.KindName);
+                        return member is PropertySymbol && value.ReasonNotToOverride is null ? null : (owner.SilkType, value, value.KindName);
                     case MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType when member is not TypeSymbol:
                         return (owner.SilkType, null, Type);
                 }

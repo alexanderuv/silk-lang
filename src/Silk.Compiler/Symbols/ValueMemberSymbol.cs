@@ -60,9 +60,6 @@ internal abstract class ValueMemberSymbol : MemberSymbol
     /// </summary>
     public override ValueMemberSymbol? Overridden => null;
 
-    /// <summary>
-    /// Gets the interface properties that this one implements in the interfaces that its class or struct has, or overrides
-    /// in those that its interface extends. One of a class may also override one of a base class.
-    /// </summary>
-    public virtual ImmutableArray<ValueMemberSymbol> Implemented => [];
+    /// <inheritdoc/>
+    public override IReadOnlyList<ValueMemberSymbol> Implemented => [];
 }

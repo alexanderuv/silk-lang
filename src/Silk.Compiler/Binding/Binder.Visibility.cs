@@ -31,7 +31,7 @@ internal sealed partial class Binder
         // The parameters have the types of those of the overridden member.
         static IEnumerable<DeclaredTypeSymbol> ShownByOverrides(InterfaceSymbol type)
             => type.Methods.Where(static method => method.IsOverrideInInterface).Select(static method => method.ReturnType)
-                .Concat(type.Properties.Where(static property => !property.Implemented.IsEmpty).Select(static property => property.Type))
+                .Concat(type.Properties.Where(static property => property.Implemented.Count > 0).Select(static property => property.Type))
                 .Select(static type => type.WithoutArrays)
                 .OfType<DeclaredTypeSymbol>();
     }

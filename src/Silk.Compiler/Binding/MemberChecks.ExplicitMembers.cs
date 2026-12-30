@@ -81,7 +81,7 @@ internal sealed partial class MemberChecks
             return false;
         }
 
-        if (type.ExplicitMembers.FirstOrDefault(other => ImplementedBy(other).Contains(target)) is { } earlier)
+        if (type.ExplicitMembers.FirstOrDefault(other => other.Implemented.Contains(target)) is { } earlier)
         {
             Diagnostics.Report(
                 DiagnosticDescriptors.Binder.ImplementedExplicitlyTwice, span, NotesAt(earlier, type), type.Name, earlier.Name);
@@ -355,7 +355,7 @@ internal sealed partial class MemberChecks
         if (!type.AllInterfaces.SelectMany(MembersOf).Any(static member => member.IsExplicit))
             return;
 
-        foreach (var member in type.AllInterfaces.SelectMany(PublicMembersOf).Where(static member => !ImplementedBy(member).Any()))
+        foreach (var member in type.AllInterfaces.SelectMany(PublicMembersOf).Where(static member => member.Implemented.Count == 0))
         {
             if (runningMembers.Find(type, member) is not RunningMember.Several(var first, var second) || OnlyLacksOverride(type, member))
             {

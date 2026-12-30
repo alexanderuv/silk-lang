@@ -63,7 +63,7 @@ internal sealed record LookupLevels(
         {
             var declared = members[level]
                 .Where(member => !overriddenInInterfaces.Contains(member))
-                .Select(member => new Entry<TMember>(member.Implemented.IsEmpty ? level : ExtendedInterfaces, member, member));
+                .Select(member => new Entry<TMember>(member.Implemented.Count == 0 ? level : ExtendedInterfaces, member, member));
             foreach (var entry in declared)
             {
                 // The innermost one, since a member that another hides stays before it.

@@ -141,7 +141,7 @@ internal sealed record InterfaceOverrides(
         if (own.Method is { } method)
         {
             ImmutableArray<FunctionSymbol> methods = [.. implemented.Cast<FunctionSymbol>()];
-            return MetadataMethod.CreateOverride(method, first.Name, methods, [.. methods.Where(static other => other.Implemented.IsEmpty)], explicitName, isAccessor: false);
+            return MetadataMethod.CreateOverride(method, first.Name, methods, [.. methods.Where(static other => other.Implemented.Count == 0)], explicitName, isAccessor: false);
         }
 
         ImmutableArray<ValueMemberSymbol> properties = [.. implemented.Cast<ValueMemberSymbol>()];

@@ -52,7 +52,7 @@ internal sealed partial class InheritedMembers
 
             // None of several is for the type, which does not inherit the member either. That of the closest class stands for them.
             var closest = implementing.FirstOrDefault(static own => own.IsExplicit);
-            return implementing.FirstOrDefault(own => own.IsExplicit && own.ContainingType == closest?.ContainingType && ImplementedBy(own).Contains(member)) ?? closest;
+            return implementing.FirstOrDefault(own => own.IsExplicit && own.ContainingType == closest?.ContainingType && own.Implemented.Contains(member)) ?? closest;
         }
 
         return FindClosestOverrides(type.AllInterfaces, member).Find(static own => own.IsExplicit) is { } implementation
@@ -86,8 +86,8 @@ internal sealed partial class InheritedMembers
             var inLibrary = library is null ? null : FindInLibrary(library, members);
             if (includesOwn || current != type)
             {
-                MemberSymbol[] own = [.. (library is null ? MembersOf(current) : library.ExplicitMembers).Where(own => ImplementedBy(own).Any(members.Contains))];
-                if ((Array.Find(own, own => ImplementedBy(own).Contains(members[0])) ?? own.FirstOrDefault()) is { } closest)
+                MemberSymbol[] own = [.. (library is null ? MembersOf(current) : library.ExplicitMembers).Where(own => own.Implemented.Any(members.Contains))];
+                if ((Array.Find(own, own => own.Implemented.Contains(members[0])) ?? own.FirstOrDefault()) is { } closest)
                 {
                     found.Add(closest);
                     continue;
@@ -370,7 +370,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public static List<MemberSymbol> FindClosestOverrides(IEnumerable<NamedTypeSymbol> interfaces, MemberSymbol member)
     {
-        List<MemberSymbol> overrides = [.. interfaces.SelectMany(MembersOf).Where(other => ImplementedBy(other).Contains(member))];
+        List<MemberSymbol> overrides = [.. interfaces.SelectMany(MembersOf).Where(other => other.Implemented.Contains(member))];
         NamedTypeSymbol[] declaring = [.. overrides.Select(static other => other.ContainingType!)];
         overrides.RemoveAll(overridden => declaring.Any(other => other.AllInterfaces.Contains(overridden.ContainingType)));
         return overrides;
@@ -383,7 +383,7 @@ internal sealed partial class InheritedMembers
     public IEnumerable<MemberSymbol> ImplementedIn(NamedTypeSymbol type, MemberSymbol member)
         => type is MetadataTypeSymbol && !member.IsExplicit
             ? InterfaceMembersToRun(type, member.Name).Where(inherited => MemberSignatures.AreSameMember(inherited, member))
-            : ImplementedBy(member);
+            : member.Implemented;
 
     /// <summary>
     /// Gets the interface members like <paramref name="member"/> that <paramref name="type"/> does not inherit, because a base

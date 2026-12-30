@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Symbols;
@@ -65,10 +66,11 @@ internal class FunctionSymbol(
     /// </summary>
     public virtual bool MayChangeStruct => IsMutating;
 
-    /// <summary>
-    /// Gets where the function can be used. A built-in or .NET function that is found is always <c>public</c>.
-    /// </summary>
-    public override Visibility Visibility { get; } = declaration is null ? Visibility.Public : Visibility.Of(declaration.Modifiers, declaringType: null);
+    /// <inheritdoc/>
+    public override IReadOnlyList<Modifier> Modifiers => Declaration?.Modifiers ?? [];
+
+    /// <inheritdoc/>
+    protected override Visibility DeclaredVisibility { get; } = declaration is null ? Visibility.Public : Visibility.Of(declaration.Modifiers, declaringType: null);
 
     /// <summary>
     /// Gets the function of the closest base class that this one, a method or an accessor of a class, overrides, or
@@ -123,11 +125,8 @@ internal class FunctionSymbol(
     /// </summary>
     public virtual ImmutableArray<string> TypeParameterNames => [];
 
-    /// <summary>
-    /// Gets the interface methods that this one, a method, implements in the interfaces that its class or struct has, or
-    /// overrides in those that its interface extends. One of a class may also override one of a base class.
-    /// </summary>
-    public virtual ImmutableArray<FunctionSymbol> Implemented => [];
+    /// <inheritdoc/>
+    public override IReadOnlyList<FunctionSymbol> Implemented => [];
 
     /// <summary>
     /// Gets the members that .NET calls this one through, if it is an override in an interface: those of the interfaces that
@@ -162,13 +161,6 @@ internal class FunctionSymbol(
     /// implements another.
     /// </summary>
     public virtual bool IsVirtual => false;
-
-    /// <summary>
-    /// Gets whether .NET lets a subclass override the function, or a class implement it if it is one of an interface. A program
-    /// may still have no way to declare a function like it, such as one with type parameters (see
-    /// <see cref="MemberSymbol.DeclarationObstacle"/>).
-    /// </summary>
-    public virtual bool CanBeOverridden => false;
 
     /// <summary>
     /// Gets the function of a base class that this overrides in .NET, but not in the program, because one of the two is of the

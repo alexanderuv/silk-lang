@@ -43,7 +43,7 @@ internal sealed partial class MemberChecks
         var hasDefaults = member is MethodSymbol method && ReportDefaultValues(DeclarationOf(method), overridden[0], type);
         if (member is MethodSymbol withDefaults)
             CheckDefaultValues(withDefaults);
-        var hasRightVisibility = CheckOverrideVisibility(ModifiersOf(member), overridden[0], Visibility.Public, type);
+        var hasRightVisibility = CheckOverrideVisibility(member.Modifiers, overridden[0], Visibility.Public, type);
         return CheckTypeAgainst(overridden, member) && hasRightVisibility && !hasDefaults;
     }
 
@@ -443,7 +443,7 @@ internal sealed partial class MemberChecks
         return AdviceToImplementExplicitly(type, declared, "it") is { } advice ? $"; {advice}" : "";
 
         // An interface that only overrides a member does not declare it.
-        static IEnumerable<MemberSymbol> DeclaredFor(MemberSymbol inherited) => ImplementedBy(inherited).Any() ? ImplementedBy(inherited).SelectMany(DeclaredFor) : [inherited];
+        static IEnumerable<MemberSymbol> DeclaredFor(MemberSymbol inherited) => inherited.Implemented.Count > 0 ? inherited.Implemented.SelectMany(DeclaredFor) : [inherited];
     }
 
     /// <summary>

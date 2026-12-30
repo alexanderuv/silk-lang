@@ -46,7 +46,7 @@ internal sealed partial class Binder
         var returns = _body.ReturnsWithoutType;
         if (returns.FirstOrDefault(static returned => returned.Error is not null).Error is not { } error
             || returns.Any(static returned => returned.Value is null || returned.Value.Type == TypeSymbol.Unit)
-            || function is { IsMarkedOverride: true } or { Implemented.IsEmpty: false })
+            || function is { IsMarkedOverride: true } or { Implemented.Count: > 0 })
         {
             return;
         }

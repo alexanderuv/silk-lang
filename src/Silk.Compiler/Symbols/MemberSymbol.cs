@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Silk.Compiler.Syntax.Nodes.Other;
 
 namespace Silk.Compiler.Symbols;
 
@@ -55,14 +56,41 @@ internal abstract class MemberSymbol : ValueSymbol
     /// <summary>Gets whether the member is used without an object.</summary>
     public abstract bool IsStatic { get; }
 
-    /// <summary>Gets where the member can be used. The setter of a property can have a lower visibility.</summary>
-    public virtual Visibility Visibility => Visibility.Public;
+    /// <summary>
+    /// Gets the modifiers that the program writes. A member of a library has none, and neither has a constructor, because nothing can
+    /// override it.
+    /// </summary>
+    public virtual IReadOnlyList<Modifier> Modifiers => [];
+
+    /// <summary>
+    /// Gets where the member can be used. An override has the visibility of what it overrides or implements, and any other modifier
+    /// is an error.
+    /// </summary>
+    /// <remarks>Only a <c>public</c> member implements another, unless it does so explicitly: no code can name that one.</remarks>
+    public virtual Visibility Visibility
+        => IsExplicit ? Visibility.Private : Implemented.Count > 0 ? Visibility.Public : Overridden?.Visibility ?? DeclaredVisibility;
+
+    /// <summary>Gets the visibility that the declaration gives the member.</summary>
+    protected virtual Visibility DeclaredVisibility => Visibility.Public;
 
     /// <summary>Gets whether the member is <c>public</c> and used on an object.</summary>
     public bool IsPublicInstance => Visibility == Visibility.Public && !IsStatic;
 
     /// <summary>Gets whether the member has no body, so that subclasses or implementing types supply it.</summary>
-    public virtual bool IsAbstract => false;
+    public virtual bool IsAbstract => IsMarkedInClass(ModifierKind.Abstract) || ContainingType is InterfaceSymbol && !IsExplicit && LacksBody;
+
+    /// <summary>Gets whether the declaration has no body, so that the member of an interface is abstract.</summary>
+    protected virtual bool LacksBody => false;
+
+    /// <summary>Gets whether the program marks the member with <c>open</c>, so that a subclass can override it.</summary>
+    public bool IsOpen => IsMarkedInClass(ModifierKind.Open);
+
+    /// <summary>Gets whether the member is marked <c>final</c>, or .NET marks it so.</summary>
+    /// <remarks>
+    /// In the program that only makes a difference for an override. Beside <c>open</c> or <c>abstract</c> it is an error and does not
+    /// count.
+    /// </remarks>
+    public virtual bool IsFinal => IsMarkedInClass(ModifierKind.Final) && !IsOpen && !IsAbstract;
 
     /// <summary>
     /// Gets whether the compiler adds the member to an abstract class for one of an interface that the class leaves to its
@@ -71,13 +99,35 @@ internal abstract class MemberSymbol : ValueSymbol
     public virtual bool IsLeftOut => false;
 
     /// <summary>Gets whether the program marks the member with <c>override</c>, also where it implements one of an interface.</summary>
-    public virtual bool IsMarkedOverride => false;
+    public bool IsMarkedOverride => ContainingType is not null && IsMarked(ModifierKind.Override);
+
+    /// <summary>
+    /// Gets whether a subclass can override the member, or a type implement it if it is one of an interface. The program may still
+    /// have no way to declare one like it (see <see cref="DeclarationObstacle"/>).
+    /// </summary>
+    /// <remarks>
+    /// One that overrides or implements another counts as an <c>override</c> even where that modifier is missing, which is an error.
+    /// </remarks>
+    public virtual bool CanBeOverridden
+        => (IsOpen || IsAbstract || IsMarkedOverride || Overridden is not null || Implemented.Count > 0 || IsForOthersInInterface) && !IsFinal;
+
+    /// <summary>Gets why nothing in the program can override the member, or <see langword="null"/> if a member of a subclass can.</summary>
+    public virtual string? ReasonNotToOverride => CanBeOverridden ? null : IsFinal ? ModifierAdvice.MarkedFinal : ModifierAdvice.NotOpen;
+
+    /// <summary>Gets whether this is a member of an interface that not only the interface itself uses.</summary>
+    protected virtual bool IsForOthersInInterface => ContainingType is InterfaceSymbol && Visibility != Visibility.Private;
 
     /// <summary>
     /// Gets the member of the closest base class that this one overrides, or <see langword="null"/> if there is none or it is not
     /// known.
     /// </summary>
     public virtual MemberSymbol? Overridden => null;
+
+    /// <summary>
+    /// Gets the interface members that this one implements, or overrides if it is one of an interface. One of a class may also
+    /// override one of a base class.
+    /// </summary>
+    public virtual IReadOnlyList<MemberSymbol> Implemented => [];
 
     /// <summary>Gets why a program cannot use the member, or <see langword="null"/> if it can.</summary>
     public virtual MemberObstacle? Obstacle => null;
@@ -93,4 +143,10 @@ internal abstract class MemberSymbol : ValueSymbol
     /// <see langword="null"/> if they do not.
     /// </summary>
     public virtual string? DeclarationObstacle => null;
+
+    /// <summary>Gets whether the program writes <paramref name="kind"/> for the member.</summary>
+    protected bool IsMarked(ModifierKind kind) => Modifiers.Any(modifier => modifier.Kind == kind);
+
+    // The modifiers that say what a subclass can override apply only in a class.
+    private bool IsMarkedInClass(ModifierKind kind) => ContainingType is ClassSymbol && !IsExplicit && IsMarked(kind);
 }

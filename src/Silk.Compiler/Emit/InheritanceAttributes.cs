@@ -36,7 +36,7 @@ internal static class InheritanceAttributes
         if (!method.ExplicitlyImplemented.IsEmpty)
             return OfExplicit(method);
 
-        var onlyImplements = method.Overridden is null && !method.Implemented.IsEmpty;
+        var onlyImplements = method.Overridden is null && method.Implemented.Count > 0;
         return Create(method, method.IsOverride && !onlyImplements && !method.IsReachedByBridge || method.OverriddenLeftOut is not null, method.IsAbstract, method.IsFinal || onlyImplements && !CanBeExtended(method.DeclaringType));
     }
 
@@ -48,13 +48,12 @@ internal static class InheritanceAttributes
         if (!accessor.ExplicitlyImplemented.IsEmpty)
             return OfExplicit(accessor);
 
-        var property = accessor.Property;
         var isOverride = accessor.OverriddenInDotNet is not null;
         return Create(
             accessor,
             isOverride,
-            property.IsAbstract,
-            property.IsFinal || !isOverride && accessor.ImplementsAnother && !CanBeExtended(property.DeclaringType));
+            accessor.IsAbstract,
+            accessor.IsFinal || !isOverride && accessor.ImplementsAnother && !CanBeExtended(accessor.EnclosingType));
     }
 
     private static MethodAttributes OfExplicit(FunctionSymbol function)

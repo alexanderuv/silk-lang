@@ -91,7 +91,7 @@ internal sealed partial class MemberChecks
         if (!property.IsMarkedOverride)
         {
             // One that hides another member is reported once the methods of the class are known (see 'CheckHidingMembers').
-            if (inherited is null || FindReasonNotToOverride(inherited) is not null)
+            if (inherited is null || inherited.ReasonNotToOverride is not null)
                 return true;
 
             ReportMissingOverride(property, inherited, type);
@@ -105,7 +105,7 @@ internal sealed partial class MemberChecks
             return false;
         }
 
-        if (FindReasonNotToOverride(inherited) is { } reason)
+        if (inherited.ReasonNotToOverride is { } reason)
         {
             var error = Diagnostics.Report(
                 DiagnosticDescriptors.Binder.CannotOverride, span, NotesAt(inherited, type), OwnerNameOf(inherited, type), property.Name, reason);
