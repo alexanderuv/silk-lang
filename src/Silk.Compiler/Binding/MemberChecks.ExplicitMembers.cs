@@ -97,10 +97,9 @@ internal sealed partial class MemberChecks
             Diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitMemberMissingOverride, span, NotesAt(target, type), name.Name);
 
         member.TakeTypeOf(target);
-        var implemented = FindSharedMembers(target, type);
+        Implement(member, type, FindSharedMembers(target, type), ofBase: null);
         if (member is PropertySymbol property)
         {
-            property.Implement([.. implemented.Cast<ValueMemberSymbol>()]);
             if (property is { TypeSyntax: null, DeclaringType: StructSymbol } && ((ValueMemberSymbol)target).Type is ArrayTypeSymbol)
             {
                 // Two of them would be compared by reference.
@@ -115,15 +114,9 @@ internal sealed partial class MemberChecks
                 isValid = false;
             }
         }
-        else
-        {
-            var method = (MethodSymbol)member;
-            Implement(method, type, implemented, compared: null);
-            isValid &= !ReportDefaultValues(method.GetDeclaration(), target, type);
-        }
 
         type.AddExplicitMember(member);
-        return isValid & CheckTypeAgainst(implemented, member);
+        return isValid & !ReportDefaultValues(member, target, type) & CheckHasSetter(member, ofBase: null, type) & CheckTypeAgainstImplemented(member);
     }
 
     /// <summary>

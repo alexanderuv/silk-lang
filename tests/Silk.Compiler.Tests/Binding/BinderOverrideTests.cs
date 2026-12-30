@@ -630,6 +630,15 @@ public sealed class BinderOverrideTests
             "public open class A { protected open func F(): Any = 1 }\npublic class B : A() { override func F(): Hidden = Hidden() }\nclass Hidden" + Main,
             "SILK2160 2:43: 'F' is 'protected' but shows the type 'Hidden', which is 'internal'");
 
+    [Theory]
+    [InlineData("class")]
+    [InlineData("struct")]
+    public void OverrideOfNothingThatShowsALessVisibleType_HasBothErrors(string kind)
+        => AssertErrors(
+            $"public {kind} S {{\noverride func F(): Hidden = Hidden() }}\nclass Hidden{Main}",
+            "SILK2124 2:15: 'F' overrides nothing; no base type of 'S' has a member named 'F'",
+            "SILK2160 2:20: 'F' is 'public' but shows the type 'Hidden', which is 'internal'");
+
     [Fact]
     public void CallThatFitsNoOverload_HasOneCandidateForAMethodAndItsOverrides()
     {

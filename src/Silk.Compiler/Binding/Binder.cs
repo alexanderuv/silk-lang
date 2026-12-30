@@ -358,8 +358,8 @@ internal sealed partial class Binder : IMemberCheckContext
         }
 
         DeclareIfTypeUnknown(function);
-        // An override in a class may have the visibility of what it overrides, which is not known yet (see BindOverrides).
-        if (function is not { IsMarkedOverride: true, ContainingType: ClassSymbol })
+        // An override has the visibility of what it overrides, which is not known yet (see MemberChecks.BindOverrides).
+        if (function is not MethodSymbol { IsMarkedOverride: true })
             CheckShownTypes(_diagnostics, _unknownMembers, function, declaration);
         return function;
     }

@@ -17,25 +17,26 @@ internal sealed partial class MemberChecks
     private readonly OrderedDictionary<Symbol, (DeclaredTypeSymbol Type, TextSpan Span)> _membersBesideInferred = [];
 
     /// <summary>
-    /// Reports the properties and nested types of <paramref name="type"/> that would hide an inherited member, and adds their
-    /// names to <paramref name="failed"/>. Its methods, and what its properties override, have been checked (see
-    /// <see cref="CheckOverride"/> and <see cref="CheckPropertyOverride"/>).
+    /// Reports those of <paramref name="members"/>, which <paramref name="type"/> declares and which override nothing, and of its
+    /// nested types that would hide an inherited member.
     /// </summary>
-    private void CheckHidingMembers(DeclaredTypeSymbol type, HashSet<string> failed)
+    /// <returns>Their names.</returns>
+    private List<string> CheckHidingMembers(DeclaredTypeSymbol type, IEnumerable<MemberSymbol> members)
     {
-        foreach (var property in type.Properties.Where(property => !property.IsMarkedOverride && !failed.Contains(property.Name)))
-            Check(property, property.NameSpan);
+        List<string> hiding = [];
+        foreach (var member in members)
+            Check(member, member.DeclaredAt!.Value);
         foreach (var nested in (type as ClassSymbol)?.NestedTypes.DistinctBy(static nested => nested.Name) ?? [])
             Check(nested, nested.Declaration.Name.Span);
+        return hiding;
 
         void Check(Symbol member, TextSpan span)
         {
-            // A nested type with the name of the class or of a method of 'Any' has been reported.
-            if (member.Name != type.Name
-                && !core.IsNameOfMethodOfAny(member.Name)
+            // A property or nested type with the name of the class or of a method of 'Any' has been reported.
+            if ((member is FunctionSymbol || member.Name != type.Name && !core.IsNameOfMethodOfAny(member.Name))
                 && (unknown.IsUnchecked(type, member.Name) ? inheritedMembers.FindMemberHiddenBy(type, member) is not null : ReportHidingMember(type, member, span)))
             {
-                failed.Add(member.Name);
+                hiding.Add(member.Name);
             }
         }
     }
