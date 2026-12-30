@@ -42,8 +42,6 @@ internal static class SimilarName
     /// Gets the cost of turning one name into the other, or <see cref="TooFar"/>. A mistake is a letter that is added,
     /// removed or replaced, or two neighbors that are swapped.
     /// </summary>
-    /// <param name="first">The one name.</param>
-    /// <param name="second">The other name.</param>
     /// <param name="rows">Three rows that it can write over.</param>
     private static int DistanceBetween(string first, string second, int[][] rows)
     {

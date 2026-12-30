@@ -43,8 +43,8 @@ public sealed class Compilation
 
     /// <summary>Compiles the source, and writes the assembly if no phase reports an error.</summary>
     /// <remarks>
-    /// An unexpected exception of a phase or of <paramref name="output"/> is reported as <c>SILK9001</c>. A cancellation is
-    /// not caught.
+    /// An unexpected exception of a phase or of <paramref name="output"/> is reported as <c>SILK9001</c>. A
+    /// cancellation is not caught.
     /// </remarks>
     /// <returns>The diagnostics of all phases.</returns>
     public DiagnosticBag Compile(IAssemblyOutput output)

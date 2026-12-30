@@ -13,7 +13,6 @@ public static class Program
             (source, moduleName, outputPath, options) => new Compilation(source, moduleName, options).Compile(new DiskAssemblyOutput(outputPath)));
 
     /// <summary>Runs a command line and returns the exit code.</summary>
-    /// <param name="args">The command line.</param>
     /// <param name="stdout">Where the usual output goes.</param>
     /// <param name="stderr">Where the diagnostics and errors go.</param>
     /// <param name="compile">Compiles a source to a module at an output path, and returns the diagnostics.</param>

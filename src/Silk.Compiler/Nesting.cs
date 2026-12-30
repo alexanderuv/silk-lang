@@ -1,15 +1,14 @@
 namespace Silk.Compiler;
 
 /// <summary>
-/// How deeply a program may nest, and the stack that takes, because every phase follows the nesting by recursion and a
-/// stack overflow ends the process.
+/// How deeply a program may nest, and the stack that takes. Every phase follows the nesting by recursion, and a stack
+/// overflow ends the process.
 /// </summary>
-/// <remarks>
-/// The parser enforces the limit for everything that later phases recurse into, such as the operands of <c>a + b + c</c>.
-/// Only the binder needs a check of its own, because it binds one function inside another to infer a return type.
-/// </remarks>
 internal static class Nesting
 {
+    // The parser enforces the limit for everything that later phases recurse into, such as the operands of 'a + b + c'.
+    // Only the binder needs a check of its own, because it binds one function inside another to infer a return type.
+
     /// <summary>
     /// The number of constructs that may be inside one another. It is the same on every machine, so that where a
     /// program is compiled makes no difference.
