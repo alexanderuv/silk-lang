@@ -7,6 +7,8 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
+using static Silk.Compiler.Binding.ParameterTypes;
+using static Silk.Compiler.Binding.SmartCastValues;
 
 namespace Silk.Compiler.Binding;
 
@@ -232,26 +234,6 @@ internal sealed partial class Binder
         FlexibleIf { Else: null } => false,
         PresentValue present => HasOnlyValuedBranches(present.Nullable),
         _ => value.Type != TypeSymbol.Unit && Branches(value).All(HasOnlyValuedBranches),
-    };
-
-    /// <summary>
-    /// Gets the type that an argument for <paramref name="parameter"/> of <paramref name="function"/>
-    /// converts to: that of the parameter, but a .NET one of an array that may hold nulls also takes
-    /// one that does not. <c>Print</c> takes every value, also null.
-    /// </summary>
-    private static TypeSymbol ArgumentType(FunctionSymbol function, ParameterSymbol parameter)
-        => function.Intrinsic == Intrinsic.Print ? new NullableTypeSymbol(parameter.Type) : TypeTakenBy(function, parameter.Type);
-
-    /// <summary>
-    /// Gets the type that a value converts to when <paramref name="member"/> takes it as one of type
-    /// <paramref name="type"/>, in an argument or an assignment. In Silk, that is <paramref name="type"/> itself.
-    /// </summary>
-    private static TypeSymbol TypeTakenBy(MemberSymbol member, TypeSymbol type) => type switch
-    {
-        _ when !member.IsOfOtherLanguage => type,
-        ArrayTypeSymbol array => array.ForArgument,
-        NullableTypeSymbol { UnderlyingType: ArrayTypeSymbol array } => new NullableTypeSymbol(array.ForArgument),
-        _ => type,
     };
 
     /// <summary>
@@ -979,171 +961,9 @@ internal sealed partial class Binder
     private readonly record struct FunctionLevel(LookupPosition Level, IEnumerable<FunctionSymbol> Functions);
 
     /// <summary>
-    /// The functions, methods or constructors a call may refer to, or the indexers a subscript may.
-    /// </summary>
-    /// <param name="Levels">Those that can be used, by lookup level, innermost first, without empty levels.</param>
-    /// <param name="Unusable">The .NET methods or indexers of the name that no program can use, which are not candidates.</param>
-    private readonly record struct Candidates(ImmutableArray<ImmutableArray<Candidate>> Levels, ImmutableArray<FunctionSymbol> Unusable)
-    {
-        /// <summary>Gets those of every level.</summary>
-        public IEnumerable<Candidate> All => Levels.SelectMany(static level => level);
-
-        /// <summary>Gets the functions of every level.</summary>
-        public IEnumerable<FunctionSymbol> Functions => All.Select(static candidate => candidate.Function);
-
-        /// <summary>Gets these with the result of <paramref name="change"/> for each candidate.</summary>
-        public Candidates Select(Func<Candidate, Candidate> change) => this with { Levels = [.. Levels.Select(level => level.Select(change).ToImmutableArray())] };
-
-        /// <summary>
-        /// Gets the type of the name when it is ambiguous, or when its import or declaration failed. The
-        /// call is then one of a function only if a function accepts it, and constructors are
-        /// candidates only to tell that. It is <see langword="null"/> for any other name.
-        /// </summary>
-        public TypeLookup? UnresolvedType { get; init; }
-
-        /// <summary>Gets whether the name may mean a member whose declaration failed or is not decided yet, so that none is to be chosen.</summary>
-        public bool MayMeanFailed { get; init; }
-
-        /// <summary>Gets whether nothing of the name is known, not even something that no program can use.</summary>
-        public bool IsEmpty => Levels.IsEmpty && Unusable.IsEmpty;
-
-        /// <summary>Gets whether it is certain that the call can mean nothing that a program can use.</summary>
-        public bool IsKnownToHaveNone => Levels.IsEmpty && !MayMeanFailed && !MayMissInherited && !MayMissConstructors && UnresolvedType is null;
-
-        /// <summary>
-        /// Gets whether the name may also be that of a method that a class inherits and that is not known,
-        /// because it or the type that has it has been reported. That no candidate fits is then not
-        /// reported. The same goes for a struct, which inherits the default members of its interfaces.
-        /// </summary>
-        public bool MayMissInherited { get; init; }
-
-        /// <summary>
-        /// Gets whether the name may mean something else than the type whose constructors these are, which is not known. That no
-        /// candidate fits is then not reported either.
-        /// </summary>
-        public bool MayMissConstructors { get; init; }
-
-        /// <summary>
-        /// Gets the type that a call is made on, or that the code around a call by name alone is in. It is <see langword="null"/> for any other
-        /// call or subscript.
-        /// </summary>
-        public NamedType? CalledOn { get; init; }
-
-        /// <summary>
-        /// Gets the candidate that <paramref name="hider"/>, which hides another one, is or is declared with. If there is none, because it is
-        /// static or no program can use it, it counts only for itself.
-        /// </summary>
-        public Candidate CandidateFor(FunctionSymbol hider)
-            => All.FirstOrDefault(candidate => candidate.Function == hider)
-                ?? All.FirstOrDefault(candidate => candidate.Declarations.Contains(hider))
-                ?? new(hider);
-
-        /// <summary>
-        /// Gets the candidates that a smart-cast value has through each other type, which count where those before them do not
-        /// accept the arguments, with the value as one of that type.
-        /// </summary>
-        public IReadOnlyList<(BoundExpression Receiver, Candidates Candidates)> OnOtherTypes { get; init; } = [];
-    }
-
-    /// <summary>
-    /// The answer to which overload a call refers to: one of the records below.
-    /// </summary>
-    private abstract record OverloadResolution
-    {
-        private OverloadResolution()
-        {
-        }
-
-        /// <summary>Gets the candidates that accept the arguments and that the call can mean, as far as is known.</summary>
-        public virtual ImmutableArray<Fit> Accepting => [];
-
-        /// <summary>
-        /// Gets which of <see cref="Candidates.OnOtherTypes"/> were chosen from, or <see langword="null"/> for the candidates themselves.
-        /// </summary>
-        public (BoundExpression Receiver, Candidates Candidates)? On { get; init; }
-
-        /// <summary>The call refers to one function.</summary>
-        /// <param name="Fit">The function, with the way the arguments fill its parameters.</param>
-        /// <param name="AcceptsArguments">Whether it is known to accept the arguments. If not, it is the only one that can be meant.</param>
-        public sealed record Chosen(Fit Fit, bool AcceptsArguments) : OverloadResolution
-        {
-            /// <inheritdoc/>
-            public override ImmutableArray<Fit> Accepting => AcceptsArguments ? [Fit] : [];
-        }
-
-        /// <summary>Several candidates accept the arguments, and none is more specific than the others.</summary>
-        /// <param name="Tied">The candidates.</param>
-        /// <param name="Between">The declarations that the error names.</param>
-        public sealed record Ambiguous(ImmutableArray<Fit> Tied, ImmutableArray<FunctionSymbol> Between) : OverloadResolution
-        {
-            /// <inheritdoc/>
-            public override ImmutableArray<Fit> Accepting => Tied;
-        }
-
-        /// <summary>No candidate accepts the arguments, because of a member that is not a candidate.</summary>
-        /// <param name="By">One that no program can use, or one of the other kind that hides those that would accept them.</param>
-        /// <param name="AcceptsArguments">Whether <paramref name="By"/> accepts the arguments.</param>
-        public sealed record Blocked(FunctionSymbol By, bool AcceptsArguments) : OverloadResolution;
-
-        /// <summary>No candidate accepts the arguments, and several can be meant.</summary>
-        /// <param name="IsReportedAtArguments">Whether only arguments that have an error of their own do not fit.</param>
-        public sealed record NoneFits(bool IsReportedAtArguments) : OverloadResolution;
-
-        /// <summary>The function depends on something that is not known because it has an error, which has been reported.</summary>
-        /// <param name="Possible">The candidates that it can be, or none if it can also be a function that is not known.</param>
-        public sealed record Unknown(ImmutableArray<Fit> Possible) : OverloadResolution
-        {
-            /// <inheritdoc/>
-            public override ImmutableArray<Fit> Accepting => Possible;
-        }
-
-        /// <summary>The call creates an object of <paramref name="Type"/>, which is ambiguous or not known.</summary>
-        public sealed record OfUnresolvedType(TypeLookup Type) : OverloadResolution;
-    }
-
-    /// <summary>
     /// A trial binding of a call argument, against a type or with its own.
     /// </summary>
     /// <param name="Value">The argument before it settles, whose branches, for a conditional, can each be tested against a type.</param>
     /// <param name="Bound">The argument settled on its type.</param>
     private readonly record struct TriedArgument(FlexibleValue Value, BoundExpression Bound);
-
-    /// <summary>
-    /// A candidate whose parameters a call's arguments fill, with the way they fill them.
-    /// </summary>
-    /// <param name="Candidate">The candidate.</param>
-    /// <param name="Function">The one of its declarations that is called.</param>
-    /// <param name="Mapping">The way the arguments fill its parameters.</param>
-    /// <param name="NamedBy">The declaration whose parameter names the arguments use.</param>
-    /// <param name="Defaults">
-    /// The declaration whose default values omitted arguments have, or <see langword="null"/> if they are those that
-    /// <paramref name="Function"/> has itself.
-    /// </param>
-    private readonly record struct Fit(Candidate Candidate, FunctionSymbol Function, ArgumentMapping Mapping, FunctionSymbol NamedBy, FunctionSymbol? Defaults)
-    {
-        /// <summary>Gets the declaration whose default values omitted arguments have.</summary>
-        public FunctionSymbol DefaultsFrom => Defaults ?? Function;
-
-        /// <summary>Gets whether every argument fills the same parameter as in <paramref name="other"/>.</summary>
-        public bool HasSamePlacesAs(Fit other) => Mapping.ParameterForArgument.SequenceEqual(other.Mapping.ParameterForArgument);
-
-        /// <summary>Gets the type of the parameter argument <paramref name="argument"/> fills.</summary>
-        public TypeSymbol ParameterTypeFor(int argument) => ParameterFor(argument).Type;
-
-        /// <summary>Gets the parameter argument <paramref name="argument"/> fills.</summary>
-        public ParameterSymbol ParameterFor(int argument) => Function.Parameters[Mapping.ParameterForArgument[argument]];
-
-        /// <summary>
-        /// Gets whether some parameter receives no argument, and so takes its default. A
-        /// <c>vararg</c> parameter without arguments is empty instead.
-        /// </summary>
-        public bool FillsFromADefault
-        {
-            get
-            {
-                var parameters = Function.Parameters;
-                return Mapping.ArgumentForParameter.Index().Any(filled => filled.Item < 0 && !parameters[filled.Index].IsVararg);
-            }
-        }
-    }
 }

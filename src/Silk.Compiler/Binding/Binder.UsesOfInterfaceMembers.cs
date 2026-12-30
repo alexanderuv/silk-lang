@@ -7,6 +7,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
+using static Silk.Compiler.Binding.SmartCastValues;
 using static Silk.Compiler.Binding.WrittenNames;
 
 namespace Silk.Compiler.Binding;

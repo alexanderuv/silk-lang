@@ -5,6 +5,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using static Silk.Compiler.Binding.SmartCastValues;
 using static Silk.Compiler.Binding.UnusableMembers;
 using static Silk.Compiler.Binding.VisibilityRules;
 

@@ -9,6 +9,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.SimilarNameNotes;
+using static Silk.Compiler.Binding.SmartCastValues;
 using static Silk.Compiler.Symbols.NullableTypeSymbol;
 
 namespace Silk.Compiler.Binding;

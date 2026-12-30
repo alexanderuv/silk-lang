@@ -6,6 +6,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using static Silk.Compiler.Binding.SmartCastValues;
 
 namespace Silk.Compiler.Binding;
 

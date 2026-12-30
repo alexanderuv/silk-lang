@@ -6,6 +6,8 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
+using static Silk.Compiler.Binding.ParameterTypes;
+using static Silk.Compiler.Binding.SmartCastValues;
 
 namespace Silk.Compiler.Binding;
 
@@ -171,32 +173,4 @@ internal sealed partial class Binder
 
     private void ReportNotAVariable(Expression operand, string description)
         => _diagnostics.Report(DiagnosticDescriptors.Binder.ReferenceNeedsVariable, operand.Span, description);
-
-    /// <summary>
-    /// Finds the type of <paramref name="variable"/> that keeps it from being passed for <paramref name="parameter"/>, a
-    /// <c>ref</c> or <c>out</c> one, or returns <see langword="null"/> if it can be. It is the only type that the variable has,
-    /// unless it is a .NET field of which only what is read or only what is assigned may be null. One of the two then has to be
-    /// that of the parameter, and no null may get where the other has none.
-    /// </summary>
-    private static TypeSymbol? FindMismatch(BoundExpression variable, ParameterSymbol parameter)
-    {
-        if (variable is not BoundFieldExpression { Field: MetadataField { AssignedType: var assigned } }
-            || assigned == variable.Type
-            || parameter.Type != assigned && parameter.Type != variable.Type)
-        {
-            return IsExactType(variable.Type, parameter.Type) ? null : variable.Type;
-        }
-
-        return parameter.Type is NullableTypeSymbol && assigned is not NullableTypeSymbol ? assigned
-            : parameter.IsRef && variable.Type is NullableTypeSymbol && parameter.Type is not NullableTypeSymbol ? variable.Type
-            : null;
-    }
-
-    /// <summary>
-    /// Gets whether a variable of type <paramref name="variable"/> can be passed for a <c>ref</c> or
-    /// <c>out</c> parameter of type <paramref name="parameter"/>: no conversion applies.
-    /// A type that failed to bind matches every type.
-    /// </summary>
-    private static bool IsExactType(TypeSymbol variable, TypeSymbol parameter)
-        => variable == parameter || variable == TypeSymbol.Error || parameter == TypeSymbol.Error;
 }
