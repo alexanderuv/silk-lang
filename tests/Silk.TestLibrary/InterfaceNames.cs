@@ -246,6 +246,13 @@ public interface IStaticEventScore : IMethodScore
     new static event Action Points { add { } remove { } }
 }
 
+/// <summary>An unrelated interface with a property whose type Silk does not support.</summary>
+public interface IPointerScore
+{
+    /// <summary>Has the name of the property of <see cref="IScore"/>.</summary>
+    unsafe int* Points => null;
+}
+
 /// <summary>An interface that has a static property and a method that is not static.</summary>
 public interface IBothScores : IStaticScore, IMethodScore;
 

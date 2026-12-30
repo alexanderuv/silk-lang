@@ -265,19 +265,16 @@ internal sealed partial class InheritedMembers
             && property is MetadataProperty used
             && used.DeclaringType.FindProperty(used.Name) == used
             && (FindPropertiesInInterfaces(type, used.Name) is not { Count: > 0 } remaining
-                || remaining.Aggregate((closest, other) => IsPreferredInLibrary(other, closest) ? other : closest) != used);
+                || remaining.Aggregate((closest, other) => IsPreferred(other, closest) ? other : closest) != used);
 
     /// <summary>
-    /// Gets whether a use on a value of an interface of another assembly means <paramref name="property"/> rather than
-    /// <paramref name="other"/>, a property of the same name: only that one can be read, or else it says more.
+    /// Gets whether a use means <paramref name="property"/>, one of an interface, rather than <paramref name="other"/>, a property of the
+    /// same name in another interface: only that one can be read, or else it says more.
     /// </summary>
-    private bool IsPreferredInLibrary(ValueMemberSymbol property, ValueMemberSymbol other)
+    private bool IsPreferred(ValueMemberSymbol property, ValueMemberSymbol other)
         => CanBeRead(property) == CanBeRead(other) ? comparison.HasMoreAccessorsOrMoreSpecificType(property, other) : CanBeRead(property);
 
-    /// <summary>
-    /// Gets whether a program can read <paramref name="property"/>, one of an interface of another assembly: Silk supports its
-    /// type.
-    /// </summary>
+    /// <summary>Gets whether Silk supports the type of <paramref name="property"/>.</summary>
     private static bool CanBeRead(ValueMemberSymbol property) => property.Obstacle is null;
 
     /// <summary>

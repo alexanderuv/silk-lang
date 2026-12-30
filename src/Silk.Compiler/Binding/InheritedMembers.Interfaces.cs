@@ -278,7 +278,7 @@ internal sealed partial class InheritedMembers
 
         bool SaysMoreThan(ValueMemberSymbol property, ValueMemberSymbol other)
             => isSuper && property.IsAbstract != other.IsAbstract ? other.IsAbstract
-                : comparison.HasMoreAccessorsOrMoreSpecificType(property, other);
+                : IsPreferred(property, other);
     }
 
     /// <summary>

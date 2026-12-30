@@ -132,6 +132,15 @@ public sealed class DotNetInterfaceNameTests
         "SILK2068 13:101: 'IStaticEventScore.Points' needs events, which is not yet supported by the compiler",
         "SILK2067 14:44: 'Q.Points' is not static; use it through a value of type 'Q'");
 
+    /// <summary>The property that can be used is meant, in whichever order the interfaces are listed.</summary>
+    [Theory]
+    [InlineData("IScore, IPointerScore")]
+    [InlineData("IPointerScore, IScore")]
+    public void PropertyBesideOneThatNoProgramCanUse_IsUsed(string interfaces) => AssertDiagnostics(
+        WithLibrary,
+        $"interface I : {interfaces} {{ func T() {{ Print(Points) }} }}\nfunc Use(i: I) {{ Print(i.Points); i.Points = 1 }}\nfunc Main() {{ }}",
+        "SILK2085 2:37: Cannot assign to 'IScore.Points' because it has no setter");
+
     [Fact]
     public Task MethodThatHidesAProperty_IsUsed() => AssertRunsAsync(
         """
