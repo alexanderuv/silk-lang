@@ -8,47 +8,39 @@ using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
 
-/// <summary>
-/// Emits the IL of one method body. An instance lives for one method and holds its
-/// state: the IL with its stack tracking, the types and slots of its locals, and where
-/// <c>break</c> and <c>continue</c> go in each loop.
-/// </summary>
+/// <summary>Emits the IL of one method body. An instance lives for one method.</summary>
 internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 {
     private readonly MethodBodyContext _context;
 
-    // The IL, which tracks its stack depth: a jump out of an expression pops the values
-    // enclosing expressions left below it
     private readonly StackTrackingEncoder _il;
 
-    // The types of the locals by slot, with whether each holds a reference to a variable of the
-    // type instead of a value, and the slot of each variable
+    // A local that is a reference holds the address of a variable of the type.
     private readonly List<(TypeSymbol Type, bool IsReference)> _locals = [];
     private readonly Dictionary<VariableSymbol, int> _localSlots = new();
 
-    // The slot that the zero value of each struct is made in
+    // Where the zero value of each struct is made.
     private readonly Dictionary<TypeSymbol, int> _zeroValueSlots = [];
 
-    // Where break and continue go for each loop, the stack depth at the loop, which
-    // a jump from inside an expression must restore, and the protected depth there
+    // The depths at the loop, which a jump out of an expression or block must restore.
     private readonly Dictionary<LoopTarget, (LabelHandle Break, LabelHandle Continue, int StackDepth, int ProtectedDepth)> _loops = new();
 
-    // How many 'try', 'catch' and 'finally' blocks are around the code. Only 'leave' gets out of the first two, and no jump out of the last
+    // How many 'try', 'catch' and 'finally' blocks are around the code. Only 'leave' gets out of the first two, and no
+    // jump gets out of the last.
     private int _protectedDepth;
 
-    // Where a return in such a block goes, after all other code, and the slot of its value, if the method returns one
+    // Where a return in such a block goes, after all other code, and the slot of its value, if the method returns one.
     private (LabelHandle Label, int? Slot)? _return;
 
     private readonly TypeSymbol _returnType;
 
-    // The type that an instance method is one of, or null for a static method
+    // Null for a static method.
     private readonly DeclaredTypeSymbol? _selfType;
 
-    // The index of the argument of the first parameter: argument 0 of an instance method is the
-    // object, or the address of the struct, that it is called on
+    // In an instance method, argument 0 is the object or the address of the struct.
     private readonly int _firstParameter;
 
-    // Whether the parameters that have defaults are references to variables, as in `init$default`
+    // As in 'init$default', where the defaults are stored through them.
     private readonly bool _defaultsAreReferences;
 
     private MethodBodyEmitter(MethodBodyContext context, TypeSymbol returnType, DeclaredTypeSymbol? selfType, bool defaultsAreReferences = false, bool omitsUnreachable = false)
@@ -62,19 +54,12 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits a body with code of the program. If its end can't be reached, it is emitted again without the code that never runs:
-    /// after the <c>throw</c> of a method that always throws, that would hide from the JIT that the method never returns. The JIT
-    /// could then inline the method, and stack traces would not show it.
+    /// Emits a body with code of the program. If its end can't be reached, it is emitted again without the code that
+    /// never runs, so that the JIT sees that a method always throws and doesn't inline it. Stack traces would not show
+    /// an inlined one.
     /// </summary>
-    /// <remarks>
-    /// A body whose end can be reached is emitted once, with all its code. That can include a <c>ret</c> after its end for a
-    /// <c>return</c> that never runs.
-    /// </remarks>
-    /// <param name="context">What the method bodies share.</param>
-    /// <param name="returnType">The type that the method returns.</param>
-    /// <param name="selfType">The type that an instance method is one of, or <see langword="null"/> for a static method.</param>
+    /// <param name="selfType">The type of an instance method, or <see langword="null"/> for a static one.</param>
     /// <param name="emit">Emits the code. It may run twice, each time with a new emitter.</param>
-    /// <returns>The offset of the body in the IL stream.</returns>
     private static int EmitBody(MethodBodyContext context, TypeSymbol returnType, DeclaredTypeSymbol? selfType, Action<MethodBodyEmitter> emit)
     {
         var emitter = new MethodBodyEmitter(context, returnType, selfType);
@@ -89,10 +74,9 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits the body of <paramref name="function"/>, if it has one. That of an <c>abstract</c> override in an interface
-    /// throws (see <see cref="InheritanceAttributes.DefineOverrideInInterface"/>).
+    /// Emits the body of a function and returns its offset, or -1 for an <c>abstract</c> one. An <c>abstract</c>
+    /// override in an interface has a body that throws.
     /// </summary>
-    /// <returns>The offset of the body in the IL stream, or -1 for any other <c>abstract</c> method.</returns>
     public static int EmitFunction(MethodBodyContext context, BoundFunction function)
     {
         if (function is { Body: null, Symbol.CalledThrough.IsEmpty: true })
@@ -108,11 +92,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits the body of the <see cref="DefaultStub"/> of <paramref name="function"/>: it
-    /// computes the default of each omitted parameter, in parameter order, into that
-    /// parameter, and then calls the function.
+    /// Emits the <see cref="DefaultStub"/> that computes the omitted defaults and then calls the function.
     /// </summary>
-    /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitDefaultStub(MethodBodyContext context, BoundFunction function)
     {
         var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, function.Symbol.EnclosingType);
@@ -133,15 +114,10 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         return emitter.AddMethodBody();
     }
 
-    /// <summary>
-    /// Emits the body of the <c>init$default</c> of a constructor, or of the static <c>F$default</c> of a method that
-    /// can be overridden (see <see cref="DefaultStub"/>): it computes the default of each omitted
-    /// parameter, in parameter order, into the variable that the parameter refers to.
-    /// </summary>
-    /// <param name="context">What the method bodies share.</param>
-    /// <param name="callable">The constructor or method.</param>
-    /// <param name="selfType">The type of the object that the method is called on, or <see langword="null"/> for a constructor, which has none yet.</param>
-    /// <returns>The offset of the body in the IL stream.</returns>
+    /// <summary>Emits the <see cref="DefaultStub"/> that only stores the omitted defaults through references.</summary>
+    /// <param name="selfType">
+    /// The type of the object that a method is called on, or <see langword="null"/> for a constructor.
+    /// </param>
     public static int EmitDefaultsIntoReferences(MethodBodyContext context, BoundCallable callable, DeclaredTypeSymbol? selfType)
     {
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, selfType, defaultsAreReferences: true);
@@ -151,12 +127,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits the body of a constructor without parameters that calls <paramref name="constructor"/>
-    /// with the default of every parameter.
+    /// Emits a constructor without parameters, which calls the primary one with the default of every parameter.
     /// </summary>
-    /// <param name="context">What the method bodies share.</param>
-    /// <param name="constructor">The primary constructor, whose parameters all have defaults.</param>
-    /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitParameterlessConstructor(MethodBodyContext context, ConstructorSymbol constructor)
     {
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, constructor.DeclaringType);
@@ -168,10 +140,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         return emitter.AddMethodBody();
     }
 
-    /// <summary>
-    /// Computes the default of each parameter of <paramref name="callable"/> whose bit is set in the
-    /// masks, which are the arguments after the parameters, in parameter order, and stores it in that parameter.
-    /// </summary>
+    /// <summary>Stores the default of each parameter whose bit is set in the masks, in parameter order.</summary>
     private void EmitOmittedDefaults(BoundCallable callable)
     {
         var parameters = callable.Parameters;
@@ -207,22 +176,13 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
     }
 
-    /// <summary>
-    /// Gets whether the argument of <paramref name="parameter"/> is a reference to a variable that
-    /// holds its value.
-    /// </summary>
+    /// <summary>Gets whether the argument is a reference to a variable that holds the value.</summary>
     private bool IsReference(ParameterSymbol parameter) => _defaultsAreReferences && parameter.HasDefault;
 
     /// <summary>
-    /// Emits the body of <paramref name="constructor"/>, which gives each property that it declares its
-    /// argument. That of a class then calls the constructor of its base class. The initializers
-    /// of the type run next, and then the constructor's own code. One that delegates only calls the constructor that
-    /// does the rest before its own code.
+    /// Emits a constructor, which stores the properties of the primary one before it calls the base class. One that
+    /// delegates to another leaves all but its own code to that.
     /// </summary>
-    /// <param name="context">What the method bodies share.</param>
-    /// <param name="constructor">The constructor.</param>
-    /// <param name="type">The type, with its initializers.</param>
-    /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitConstructor(MethodBodyContext context, BoundConstructor constructor, BoundDeclaredType type)
         => EmitBody(context, TypeSymbol.Unit, type.Symbol, emitter =>
         {
@@ -247,11 +207,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 emitter._il.OpCode(ILOpCode.Ret);
         });
 
-    /// <summary>
-    /// Emits the body of the static constructor of the class with the top-level properties, which runs
-    /// their <paramref name="initializers"/>.
-    /// </summary>
-    /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitStaticConstructor(MethodBodyContext context, BoundBlockStatement initializers)
         => EmitBody(context, TypeSymbol.Unit, selfType: null, emitter =>
         {
@@ -259,12 +214,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             emitter._il.OpCode(ILOpCode.Ret);
         });
 
-    /// <summary>
-    /// Emits the body of <paramref name="constructor"/>, the <see cref="StructSymbol.CopyConstructor"/>
-    /// of a struct, which stores the struct that its first argument refers to and then gives each
-    /// property its argument.
-    /// </summary>
-    /// <returns>The offset of the body in the IL stream.</returns>
+    /// <summary>Emits the constructor that copies a struct and then gives each property its argument.</summary>
     public static int EmitCopyConstructor(MethodBodyContext context, ConstructorSymbol constructor)
     {
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, constructor.DeclaringType);
@@ -281,10 +231,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         return emitter.AddMethodBody();
     }
 
-    /// <summary>
-    /// Emits the body of the generated setter of <paramref name="property"/>, which stores its argument.
-    /// </summary>
-    /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitSetter(MethodBodyContext context, PropertySymbol property)
     {
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, property.DeclaringType);
@@ -293,10 +239,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         return emitter.AddMethodBody();
     }
 
-    /// <summary>
-    /// Emits the body of the generated getter of <paramref name="property"/>, which returns its backing field.
-    /// </summary>
-    /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitGetter(MethodBodyContext context, PropertySymbol property)
     {
         var emitter = new MethodBodyEmitter(context, property.Type, property.DeclaringType);
@@ -307,9 +249,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         return emitter.AddMethodBody();
     }
 
-    /// <summary>
-    /// Stores each argument of <paramref name="constructor"/> that gives a property its value.
-    /// </summary>
     private void EmitStoresToProperties(ConstructorSymbol constructor)
     {
         foreach (var (i, property) in constructor.Properties.Index())
@@ -319,9 +258,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
     }
 
-    /// <summary>
-    /// Stores the argument of the parameter at <paramref name="parameter"/> in the backing field of <paramref name="property"/>.
-    /// </summary>
     private void EmitStoreToProperty(PropertySymbol property, int parameter)
     {
         if (!property.IsStatic)
@@ -330,9 +266,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         EmitFieldAccess(property.BackingField, property.IsStatic ? ILOpCode.Stsfld : ILOpCode.Stfld);
     }
 
-    /// <summary>
-    /// Pushes argument 0 of an instance method: the object, or the address of the struct, that it is called on.
-    /// </summary>
+    /// <summary>Pushes the object, or the address of the struct, that the method is called on.</summary>
     private void LoadSelf()
     {
         if (_selfType is StructSymbol)
@@ -341,9 +275,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.LoadArgument(0);
     }
 
-    /// <summary>
-    /// Adds the body, with the signature of its locals ordered by slot, to the IL stream.
-    /// </summary>
     private int AddMethodBody()
     {
         if (_return is { } @return)
@@ -368,27 +299,17 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         return _il.AddMethodBody(_context.Bodies, localsSignature);
     }
 
-    /// <summary>
-    /// Gives <paramref name="variable"/> the next IL slot. Every declaration gets its own
-    /// slot, so locals of sibling blocks never share one.
-    /// </summary>
+    /// <summary>Gives a variable a slot of its own, which no other one shares.</summary>
     private void DeclareLocal(VariableSymbol variable)
     {
         _localSlots.Add(variable, _locals.Count);
         _locals.Add((variable.Type, variable.IsReference));
     }
 
-    /// <summary>
-    /// The IL slot <see cref="DeclareLocal"/> gave <paramref name="variable"/>.
-    /// </summary>
     private int SlotOf(VariableSymbol variable) => _localSlots[variable];
 
-    // ---- Visitor: one method per node type of the lowered node set ----
-
-    /// <inheritdoc/>
     protected internal override void VisitBlockStatement(BoundBlockStatement node) => EmitBlockStatement(node);
 
-    /// <inheritdoc/>
     protected internal override void VisitExpressionStatement(BoundExpressionStatement node)
     {
         if (node.Expression is BoundIncrementExpression increment)
@@ -402,7 +323,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.OpCode(ILOpCode.Pop);
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitVariableDeclaration(BoundVariableDeclaration node)
     {
         DeclareLocal(node.Variable);
@@ -416,14 +336,12 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitAssignmentStatement(BoundAssignmentStatement node)
     {
         Visit(node.Value);
         _il.StoreLocal(SlotOf(node.Variable));
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node)
     {
         if (node.Receiver is not null)
@@ -432,9 +350,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         EmitFieldAccess(node.Field, node.Field.IsStatic ? ILOpCode.Stsfld : ILOpCode.Stfld);
     }
 
-    /// <summary>
-    /// Stores a struct at the address in argument 0, which is that of the struct that the method is called on.
-    /// </summary>
+    /// <summary>Replaces the struct that the method is called on.</summary>
     protected internal override void VisitSelfAssignmentStatement(BoundSelfAssignmentStatement node)
     {
         _il.LoadSelfAddress();
@@ -443,7 +359,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.Token(_context.References.GetType(node.Type));
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitElementAssignmentStatement(BoundElementAssignmentStatement node)
     {
         Visit(node.Array);
@@ -453,9 +368,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         EmitElementAccess(type, ElementInstructions(type).Store);
     }
 
-    /// <summary>
-    /// Emits <c>while</c>, testing the condition before each iteration.
-    /// </summary>
     protected internal override void VisitWhileStatement(BoundWhileStatement node)
     {
         var (end, condition) = DefineLoopLabels(node.Target);
@@ -467,10 +379,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.MarkLabel(end);
     }
 
-    /// <summary>
-    /// Emits <c>do-while</c>: the body runs first and the condition, tested after
-    /// it, branches back to the top.
-    /// </summary>
     protected internal override void VisitDoWhileStatement(BoundDoWhileStatement node)
     {
         var top = _il.DefineLabel();
@@ -483,12 +391,11 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.MarkLabel(end);
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitUnreachableStatement(BoundUnreachableStatement node) => EmitUnreachable();
 
     /// <summary>
-    /// Emits instructions that never run, for branches to land on and so that no path falls through a call of a function
-    /// that returns <c>Nothing</c>. The encoder may leave them out where no path or branch goes.
+    /// Emits instructions that never run, for branches to land on, and so that no path goes on after a call of a
+    /// function that returns <c>Nothing</c>.
     /// </summary>
     private void EmitUnreachable()
     {
@@ -496,10 +403,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.OpCode(ILOpCode.Throw);
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitLiteralExpression(BoundLiteralExpression node) => EmitConstant(node.Value);
 
-    /// <inheritdoc/>
     protected internal override void VisitTypedConstantExpression(BoundTypedConstantExpression node)
     {
         if (node.Value is null)
@@ -512,7 +417,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         EmitConversionToNativeInteger(node.Type);
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitVariableExpression(BoundVariableExpression node)
     {
         if (node.Variable.IsReference)
@@ -521,7 +425,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.LoadLocal(SlotOf(node.Variable));
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitParameterExpression(BoundParameterExpression node)
     {
         _il.LoadArgument(_firstParameter + node.Parameter.Ordinal);
@@ -532,9 +435,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
     }
 
-    /// <summary>
-    /// Pushes the object that the method is called on, or a copy of the struct, which argument 0 is the address of.
-    /// </summary>
+    /// <summary>Pushes the object that the method is called on, or a copy of the struct.</summary>
     protected internal override void VisitSelfExpression(BoundSelfExpression node)
     {
         LoadSelf();
@@ -545,9 +446,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.Token(_context.References.GetType(node.Type));
     }
 
-    /// <summary>
-    /// Emits a read of a field, or the value of a constant, which has no storage to read.
-    /// </summary>
     protected internal override void VisitFieldExpression(BoundFieldExpression node)
     {
         if (node.Field is MetadataField { Constant: { } constant })
@@ -557,8 +455,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             return;
         }
 
-        // The field of a struct is read through the struct's address where it has one, so only
-        // the field is copied.
+        // The field of a struct is read through its address where it has one, so that only the field is copied.
         if (node.Receiver is { Type.IsValueType: true, IsPlace: false } value)
             Visit(value);
         else if (node.Receiver is not null)
@@ -566,7 +463,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         EmitFieldAccess(node.Field, node.Field.IsStatic ? ILOpCode.Ldsfld : ILOpCode.Ldfld);
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitArrayCreationExpression(BoundArrayCreationExpression node)
     {
         _il.LoadConstantI4(node.Length);
@@ -574,7 +470,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.Token(_context.References.GetType(node.ElementType));
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitElementExpression(BoundElementExpression node)
     {
         Visit(node.Array);
@@ -582,7 +477,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         EmitElementAccess(node.Type, ElementInstructions(node.Type).Load);
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitCallExpression(BoundCallExpression node)
     {
         EmitCall(node);
@@ -590,14 +484,12 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             EmitUnreachable();
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitUnaryExpression(BoundUnaryExpression node)
     {
         Visit(node.Operand);
         EmitOperator(node.Operator.IL);
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitBinaryExpression(BoundBinaryExpression node)
     {
         var kind = node.Operator.Kind;
@@ -617,10 +509,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         EmitOperator(node.Operator.IL);
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitIncrementExpression(BoundIncrementExpression node) => EmitIncrement(node, valueUsed: true);
 
-    /// <inheritdoc/>
     protected internal override void VisitConversionExpression(BoundConversionExpression node)
     {
         Visit(node.Operand);
@@ -632,10 +522,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             EmitBox(node.Operand.Type);
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitConcatenationExpression(BoundConcatenationExpression node) => EmitConcatenation(node);
 
-    /// <inheritdoc/>
     protected internal override void VisitTypeTestExpression(BoundTypeTestExpression node)
     {
         EmitTestedReference(node);
@@ -646,7 +534,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.OpCode(ILOpCode.Cgt_un);
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitCastExpression(BoundCastExpression node)
     {
         if (node.Operand.Type is NullableTypeSymbol { IsValueType: true } nullable)
@@ -675,14 +562,14 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 return;
         }
 
-        // 'unbox.any' throws NullReferenceException for null itself, and makes it the null of a nullable type.
+        // For null, 'unbox.any' throws NullReferenceException itself, or makes the null of a nullable type.
         _il.OpCode(type.IsValueType ? ILOpCode.Unbox_any : ILOpCode.Castclass);
         _il.Token(_context.References.GetType(node.Type));
     }
 
     /// <summary>
-    /// Throws <c>InvalidCastException</c> if the object on top of the stack, which stays there, is not a boxed value of
-    /// exactly <paramref name="type"/>. Null passes.
+    /// Throws <c>InvalidCastException</c> if the object on the stack is no boxed value of exactly this type. Null
+    /// passes, and the object stays.
     /// </summary>
     private void EmitTypeCheck(TypeSymbol type)
     {
@@ -698,9 +585,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.MarkLabel(matches);
     }
 
-    /// <summary>
-    /// Throws <c>NullReferenceException</c> if the object on top of the stack, which stays there, is null.
-    /// </summary>
+    /// <summary>Throws <c>NullReferenceException</c> if the object on the stack is null. The object stays.</summary>
     private void EmitNullCheck()
     {
         _il.OpCode(ILOpCode.Dup);
@@ -709,8 +594,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits a value that throws for null. That of a nullable value type is read from its address, without the getter of
-    /// its <c>Value</c>, which throws another exception.
+    /// Emits a value that throws for null. A nullable value type is not read with <c>Value</c>, which throws another
+    /// exception.
     /// </summary>
     protected internal override void VisitNotNullExpression(BoundNotNullExpression node)
     {
@@ -742,7 +627,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitCoalesceExpression(BoundCoalesceExpression node)
     {
         var end = _il.DefineLabel();
@@ -755,10 +639,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits <c>if</c>: the condition branches to the else branch (or past the then
-    /// branch) when false. As an expression, both branches leave their value on the
-    /// stack at the join point, or, when it is an interface, in a local: where objects of
-    /// different classes meet on the stack, IL sees only the base class that they share.
+    /// Emits an <c>if</c>. An interface goes through a local, because where different classes meet on the stack, IL
+    /// sees only the base class that they share.
     /// </summary>
     protected internal override void VisitIfExpression(BoundIfExpression node)
     {
@@ -782,7 +664,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.StoreLocal(slot.Value);
         }
 
-        // A then branch that never completes needs no jump over the else branch.
+        // A branch that never completes needs no jump over the other one.
         if (node.Then.Type != TypeSymbol.Nothing)
             _il.Branch(ILOpCode.Br, end);
         _il.MarkLabel(elseLabel);
@@ -794,7 +676,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.LoadLocal(loaded);
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitBlockExpression(BoundBlockExpression node)
     {
         foreach (var statement in node.Statements)
@@ -805,10 +686,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits <c>return</c>. The values enclosing expressions left on the stack are
-    /// dropped first, since <c>ret</c> requires a stack holding only the return value.
-    /// In a <c>try</c> or <c>catch</c> block, the value is stored in a local, and the method returns
-    /// after the block has been left.
+    /// Emits a <c>return</c>. The stack may only hold its value, so what enclosing expressions left there is dropped
+    /// first.
     /// </summary>
     protected internal override void VisitReturnExpression(BoundReturnExpression node)
     {
@@ -841,15 +720,12 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits a <c>try</c>. Every block ends in a <c>leave</c>, also where its end cannot be reached, so that a label at
-    /// its end is at an instruction inside it. A <c>finally</c> block ends in an <c>endfinally</c> instead, and its region is around that
-    /// of the other blocks. In a body without unreachable code (see <see cref="EmitBody"/>), a <c>leave</c> or <c>endfinally</c> that
-    /// never runs is left out, and so is the region of an empty <c>finally</c> block, so that a <c>throw</c> before it can end the body.
-    /// The value, which <c>leave</c> would drop, is stored in a local and loaded after the regions.
-    /// Nothing is on the stack yet, since <see cref="Lowering.BranchHoister"/> stores what is evaluated before it in locals.
+    /// Emits a <c>try</c>, whose value goes through a local, because <c>leave</c> empties the stack. Every block ends
+    /// in a <c>leave</c>, also where its end can't be reached, so that a label at the end is still inside it.
     /// </summary>
     protected internal override void VisitTryExpression(BoundTryExpression node)
     {
+        // The region of an empty 'finally' would keep a 'throw' before it from ending the body.
         var @finally = _il.OmitsUnreachable && node.Finally is BoundBlockExpression { Statements: [], Value: null } ? null : node.Finally;
         if (@finally is null && node.Catches.Count == 0)
         {
@@ -873,8 +749,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
         else
         {
-            // A 'continue' may go to what is right before the 'try'. If that were its first instruction, the jump would stay
-            // inside the region, and the block would not run.
+            // A 'continue' may go to what is right before the 'try'. If that were its first instruction, the jump would
+            // stay inside the region, and the block would not run.
             _il.OpCode(ILOpCode.Nop);
             var region = _il.BeginTry();
             EmitTryWithCatches(node, slot, end);
@@ -890,10 +766,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.LoadLocal(stored);
     }
 
-    /// <summary>
-    /// Emits the <c>try</c> block of <paramref name="node"/>, in a region of its own if there are <c>catch</c> blocks, and those. Each
-    /// stores its value in <paramref name="slot"/>, if there is one, and leaves to <paramref name="end"/>.
-    /// </summary>
     private void EmitTryWithCatches(BoundTryExpression node, int? slot, LabelHandle end)
     {
         var region = _il.BeginTry();
@@ -908,7 +780,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
         _il.EndTry(region);
 
-        // A block that never completes has no value.
         void Leave(BoundExpression block)
         {
             if (slot is { } stored && block.Type.HasValue)
@@ -917,9 +788,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
     }
 
-    /// <summary>
-    /// Emits the code of a handler, which starts with the exception on the stack.
-    /// </summary>
     protected internal override void VisitCatchClause(BoundCatchClause node)
     {
         if (node.Variable is { } variable)
@@ -936,8 +804,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits <c>throw</c>, or <c>rethrow</c> for one without an exception. That throws the exception of the innermost handler and keeps
-    /// its stack trace, which <c>throw</c> replaces.
+    /// Emits a <c>throw</c>. One without an exception is a <c>rethrow</c>, which keeps the stack trace.
     /// </summary>
     protected internal override void VisitThrowExpression(BoundThrowExpression node)
     {
@@ -951,10 +818,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.OpCode(ILOpCode.Throw);
     }
 
-    /// <inheritdoc/>
     protected internal override void VisitBreakExpression(BoundBreakExpression node) => EmitJump(node.Target, isBreak: true);
 
-    /// <inheritdoc/>
     protected internal override void VisitContinueExpression(BoundContinueExpression node) => EmitJump(node.Target, isBreak: false);
 
     private void EmitBlockStatement(BoundBlockStatement block)
@@ -964,8 +829,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits <c>break</c> or <c>continue</c>, dropping the values that expressions
-    /// inside the loop left on the stack. One that leaves a <c>try</c> or <c>catch</c> block does that with <c>leave</c>.
+    /// Emits a <c>break</c> or <c>continue</c>, which drops what expressions in the loop left on the stack.
     /// </summary>
     private void EmitJump(LoopTarget target, bool isBreak)
     {
@@ -983,9 +847,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.Branch(ILOpCode.Br, label);
     }
 
-    /// <summary>
-    /// Defines the exit and continue labels of a loop for the jumps in its body.
-    /// </summary>
     private (LabelHandle Break, LabelHandle Continue) DefineLoopLabels(LoopTarget target)
     {
         var labels = (Break: _il.DefineLabel(), Continue: _il.DefineLabel());
@@ -994,8 +855,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits <c>++</c>/<c>--</c> on a local. When the value is used, the old value
-    /// (postfix) or the new value (prefix) is left on the stack.
+    /// Emits <c>++</c> or <c>--</c>. If its value is used, that is the old one for a postfix operator and the new one
+    /// for a prefix one.
     /// </summary>
     private void EmitIncrement(BoundIncrementExpression increment, bool valueUsed)
     {
@@ -1011,23 +872,20 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Converts the value of type <paramref name="from"/> on top of the stack to
-    /// numeric type <paramref name="to"/>. An integer keeps its low bits. A
-    /// floating-point number becomes the nearest value of an integer type after its fraction is
-    /// dropped, and NaN becomes 0. A conversion that changes nothing on the stack, where integers
-    /// of up to 32 bits (and <c>Char</c>) are all an int32, needs no code.
+    /// Converts the number on the stack. An integer keeps its low bits, a fraction is dropped, a number outside the
+    /// target becomes its limit, and NaN becomes 0.
     /// </summary>
     private void EmitNumericConversion(TypeSymbol from, TypeSymbol to)
     {
         if (from == to)
             return;
 
-        // Char is an unsigned 16-bit code unit. NUInt is not numeric, but its text is that of a UInt64.
+        // 'NUInt' is not numeric, but its text is that of a 'UInt64'.
         var fromUnsigned = from.NumericKind == NumericKind.UnsignedInteger || from == TypeSymbol.Char || from == TypeSymbol.NUInt;
 
         if (to.NumericKind == NumericKind.FloatingPoint)
         {
-            // conv.r.un reads the integer as unsigned before converting.
+            // 'conv.r.un' reads the integer as unsigned.
             if (fromUnsigned && from.BitWidth >= 32)
                 _il.OpCode(ILOpCode.Conv_r_un);
             _il.OpCode(to.BitWidth == 32 ? ILOpCode.Conv_r4 : ILOpCode.Conv_r8);
@@ -1052,9 +910,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Replaces the number of floating-point type <paramref name="type"/> on top of the stack by
-    /// the nearest limit of the 8- or 16-bit integer type <paramref name="target"/> if it is
-    /// beyond it. NaN stays.
+    /// Replaces a floating-point number outside the 8- or 16-bit <paramref name="target"/> by its nearest limit. NaN
+    /// stays.
     /// </summary>
     private void EmitClamp(TypeSymbol type, TypeSymbol target)
     {
@@ -1062,7 +919,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         EmitLimit(ILOpCode.Bge_un, (float)min);
         EmitLimit(ILOpCode.Ble_un, (float)max);
 
-        // Both types hold the limits exactly. The .un branches are also taken for NaN.
+        // Both types hold the limits exactly. The '.un' branches are also taken for NaN.
         void EmitLimit(ILOpCode isWithin, float limit)
         {
             var end = _il.DefineLabel();
@@ -1084,8 +941,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Converts the 32-bit integer on top of the stack to <paramref name="type"/> if that is
-    /// <c>NInt</c> or <c>NUInt</c>, which have no constants of their own.
+    /// Converts the integer on the stack if the type is <c>NInt</c> or <c>NUInt</c>, which have no constants of their
+    /// own.
     /// </summary>
     private void EmitConversionToNativeInteger(TypeSymbol type)
     {
@@ -1095,9 +952,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.OpCode(ILOpCode.Conv_u);
     }
 
-    /// <summary>
-    /// Emits the IL of an operator whose operands, after its comparer if it has one, are on the stack.
-    /// </summary>
     private void EmitOperator(OperatorIL il)
     {
         if (il.Constant is { } constant)
@@ -1114,10 +968,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             EmitLogicalNegation();
     }
 
-    /// <summary>
-    /// Emits <c>&amp;&amp;</c> or <c>||</c>: when the left operand alone decides the
-    /// result, the right operand is skipped and that result is pushed instead.
-    /// </summary>
+    /// <summary>Emits <c>&amp;&amp;</c> or <c>||</c>, which skip the right operand when the left one decides.</summary>
     private void EmitShortCircuit(BoundBinaryExpression binary)
     {
         var isAnd = binary.Operator.Kind == BoundBinaryOperatorKind.LogicalAnd;
@@ -1133,11 +984,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits <paramref name="condition"/> and a branch to <paramref name="target"/> taken
-    /// when the condition is <paramref name="jumpIfTrue"/>. Comparisons of integers branch
-    /// on the comparison itself, type tests on the reference, <c>!</c>, <c>&amp;&amp;</c> and
-    /// <c>||</c> branch on their operands, and a constant either always or never branches, so no <c>Bool</c> is
-    /// pushed for them. Any other condition is pushed and tested.
+    /// Emits a branch that is taken when the condition is <paramref name="jumpIfTrue"/>. Where it can, it branches on
+    /// the operands and pushes no <c>Bool</c>.
     /// </summary>
     private void EmitBranch(BoundExpression condition, bool jumpIfTrue, LabelHandle target)
     {
@@ -1160,8 +1008,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
             case BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr } binary:
                 {
-                    // `a && b` jumps when false as soon as either is false, and when true
-                    // only if both are; `a || b` is the mirror image.
+                    // 'a && b' jumps when false as soon as either is false, and when true only if both are. 'a || b' is
+                    // the mirror image.
                     var isAnd = binary.Operator.Kind == BoundBinaryOperatorKind.LogicalAnd;
                     if (jumpIfTrue != isAnd)
                     {
@@ -1195,9 +1043,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
     }
 
-    /// <summary>
-    /// Pushes a reference that is null exactly when <paramref name="test"/> is false, or for a nullable value type its result.
-    /// </summary>
+    /// <summary>Pushes something that is null or false exactly when the test is false.</summary>
     private void EmitTestedReference(BoundTypeTestExpression test)
     {
         if (test.Operand.Type is NullableTypeSymbol { IsValueType: true } nullable)
@@ -1216,26 +1062,18 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// The branch that compares the operands of <paramref name="binary"/> and jumps
-    /// when the comparison is <paramref name="jumpIfTrue"/>, or <see langword="null"/>
-    /// if its operator has none and its result is pushed and tested instead.
+    /// Gets the instruction that compares and jumps at once, or <see langword="null"/> if the operator has none.
     /// </summary>
     private static ILOpCode? ComparisonBranch(BoundBinaryExpression binary, bool jumpIfTrue)
         => jumpIfTrue ? binary.Operator.IL.BranchWhenTrue : binary.Operator.IL.BranchWhenFalse;
 
-    /// <summary>
-    /// Negates the Bool on top of the stack.
-    /// </summary>
     private void EmitLogicalNegation()
     {
         _il.LoadConstantI4(0);
         _il.OpCode(ILOpCode.Ceq);
     }
 
-    /// <summary>
-    /// Emits <paramref name="concatenation"/> with one call:
-    /// <c>String.Concat</c> of up to four strings, or of an array of them.
-    /// </summary>
+    /// <summary>Emits one call of <c>String.Concat</c>, with up to four strings or an array of them.</summary>
     private void EmitConcatenation(BoundConcatenationExpression concatenation)
     {
         var operands = concatenation.Operands;
@@ -1262,15 +1100,11 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.Call(_context.References.GetStringConcatOfArray());
     }
 
-    /// <summary>
-    /// Pushes <paramref name="value"/>.
-    /// </summary>
     private void EmitConstant(ConstantValue value)
     {
         switch (value.Type)
         {
-            // Integers up to 32 bits are pushed as int32, wider ones as int64; unsigned
-            // values keep their bit pattern.
+            // Unsigned values keep their bit pattern.
             case SpecialType.Int8 or SpecialType.Int16 or SpecialType.Int
                 or SpecialType.UInt8 or SpecialType.UInt16 or SpecialType.UInt32:
                 _il.LoadConstantI4(unchecked((int)value.Int64Value));
@@ -1325,9 +1159,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             if ((call.InheritedDefaults ?? (call.Function as MethodSymbol)?.DefaultsDeclaration) is MethodSymbol { CanBeOverridden: true } declaration
                 && call.Receiver is { } receiver)
             {
-                // The object is needed twice: to compute the defaults, and for the call. A verifiable call on 'super' needs
-                // the 'this' of the method, not a copy of it. The address of a struct that never changes is taken where it is
-                // needed.
+                // The object is needed twice: to compute the defaults, and for the call. On 'super', a verifiable call
+                // needs the 'this' of the method and no copy of it.
                 var isStruct = receiver.Type.IsValueType;
                 Action loadReceiver = () => EmitReceiver(call);
                 int slot;
@@ -1401,10 +1234,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         EmitCallInstruction(call, method);
     }
 
-    /// <summary>
-    /// Emits the instruction that calls <paramref name="method"/>, the target of <paramref name="call"/>, once its receiver
-    /// and its arguments are on the stack.
-    /// </summary>
     private void EmitCallInstruction(BoundCallExpression call, CallTarget method)
     {
         switch (call.ReceiverPassing)
@@ -1433,17 +1262,14 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
     }
 
-    /// <summary>
-    /// Gets the .NET method that the instruction for <paramref name="call"/> names.
-    /// </summary>
     private CallTarget FindTarget(BoundCallExpression call)
         => FindCalled(call) is var called && called is MetadataMethod method ? _context.References.GetMethodReference(method)
             : _context.Functions.TryGetValue(called, out var target) ? target
             : throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
 
     /// <summary>
-    /// Gets the function that the instruction for <paramref name="call"/> names: its own, or for an override in an interface
-    /// one that it overrides, if possible with the same return type. For a call on <c>super</c> it is the one that runs.
+    /// Gets the function that the instruction names. For an override in an interface it is one that it overrides, and
+    /// on <c>super</c> the one that runs.
     /// </summary>
     private static FunctionSymbol FindCalled(BoundCallExpression call)
     {
@@ -1455,10 +1281,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Casts the result of <paramref name="call"/> if it names a function with a less specific return type (see
-    /// <see cref="FindCalled"/>). Every override of the one that is meant returns an object of its type. The one that runs on
-    /// <c>super</c> has the same type or a more specific one, unless it is an explicit implementation, which has the type of what
-    /// it implements.
+    /// Casts the result if the function that the instruction names has a less specific return type than the one that is
+    /// meant.
     /// </summary>
     private void EmitCastOfResult(BoundCallExpression call)
     {
@@ -1469,10 +1293,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.Token(_context.References.GetType(call.Function.ReturnType));
     }
 
-    /// <summary>
-    /// Emits the instruction that calls <paramref name="target"/> on an object: the override of the object's class
-    /// runs, unless <paramref name="call"/> is one on <c>super</c>.
-    /// </summary>
+    /// <summary>Calls the override of the object's class, except on <c>super</c>.</summary>
     private void EmitCallOnObject(BoundCallExpression call, CallTarget target)
     {
         if (call.IsSuperCall)
@@ -1481,9 +1302,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.CallVirtual(target);
     }
 
-    /// <summary>
-    /// Pushes the receiver of <paramref name="call"/>, if it has one, in the form its method takes it.
-    /// </summary>
     private void EmitReceiver(BoundCallExpression call)
     {
         if (call.Receiver is not { } receiver)
@@ -1504,20 +1322,14 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
     }
 
-    /// <summary>
-    /// Replaces the value of <paramref name="type"/>, a value type, on top of the stack by an
-    /// object that holds a copy of it.
-    /// </summary>
+    /// <summary>Replaces the value on the stack by an object with a copy of it.</summary>
     private void EmitBox(TypeSymbol type)
     {
         _il.OpCode(ILOpCode.Box);
         _il.Token(_context.References.GetType(type));
     }
 
-    /// <summary>
-    /// Pushes <paramref name="receiver"/> as an instruction that uses one of its fields takes it:
-    /// an object, or the address of a struct.
-    /// </summary>
+    /// <summary>Pushes what an instruction needs to use a field: an object, or the address of a struct.</summary>
     private void EmitObjectOrAddress(BoundExpression receiver)
     {
         if (receiver.Type.IsValueType)
@@ -1526,9 +1338,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             Visit(receiver);
     }
 
-    /// <summary>
-    /// Pushes the address of <paramref name="place"/> (see <see cref="BoundExpression.IsPlace"/>).
-    /// </summary>
     private void EmitAddress(BoundExpression place)
     {
         switch (place)
@@ -1548,7 +1357,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 else
                     _il.LoadLocalAddress(SlotOf(variable.Variable));
                 break;
-            // The address of a `volatile` field is taken only for a `ref` or `out` parameter.
+            // The address of a 'volatile' field is taken only for a 'ref' or 'out' parameter.
             case BoundFieldExpression { Field: ({ IsConstant: false, IsReadOnly: false } or BackingFieldSymbol { IsStatic: false }) and var field, Receiver: var receiver }:
                 if (receiver is not null)
                     EmitObjectOrAddress(receiver);
@@ -1576,9 +1385,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
     }
 
-    /// <summary>
-    /// Emits <paramref name="code"/>, which reads or writes <paramref name="field"/>.
-    /// </summary>
     private void EmitFieldAccess(IFieldSymbol field, ILOpCode code)
     {
         if (field.IsVolatile)
@@ -1587,9 +1393,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _il.Token(TokenOf(field));
     }
 
-    /// <summary>
-    /// Gets what an instruction that uses <paramref name="field"/> refers to.
-    /// </summary>
     private EntityHandle TokenOf(IFieldSymbol field) => field switch
     {
         MetadataField referenced => _context.References.GetFieldReference(referenced),
@@ -1597,9 +1400,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         _ => throw new UnreachableException($"Unexpected field '{field}'."),
     };
 
-    /// <summary>
-    /// Emits <paramref name="opCode"/>, one of the <see cref="ElementInstructions"/> of <paramref name="type"/>.
-    /// </summary>
     private void EmitElementAccess(TypeSymbol type, ILOpCode opCode)
     {
         _il.OpCode(opCode);
@@ -1608,9 +1408,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Gets the instructions that read and write an element of an array of <paramref name="type"/>.
-    /// Only those for a .NET struct or enum name the type; IL verification does not accept them
-    /// for a <c>Bool</c> or a <c>Char</c>.
+    /// Gets the instructions that read and write an element of an array. Those for a <c>Bool</c> or <c>Char</c> must
+    /// not name the type, or IL verification rejects them.
     /// </summary>
     private static (ILOpCode Load, ILOpCode Store) ElementInstructions(TypeSymbol type) => (type as PrimitiveTypeSymbol)?.SpecialType switch
     {
@@ -1628,10 +1427,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     };
 
     /// <summary>
-    /// Emits a call that leaves parameters to their defaults: it passes, in parameter
-    /// order, each argument where the call has one and the zero value of the parameter
-    /// where it does not, then the masks that mark the parameters without an argument,
-    /// and calls the function's <c>$default</c> stub.
+    /// Emits a call of the <see cref="DefaultStub"/> of a function, with the zero value for each omitted argument.
     /// </summary>
     private void EmitCallThroughDefaultStub(BoundCallExpression call)
     {
@@ -1656,23 +1452,27 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Pushes the arguments of a call of <paramref name="function"/>, a constructor or a method that can be overridden,
-    /// that leaves parameters to their defaults. It evaluates the arguments there are, in parameter order, into
-    /// locals, lets the <see cref="DefaultStub"/> store the defaults of the others in theirs, and reads all of them.
+    /// Pushes the arguments of a call that omits some. They are stored in locals first, so that the
+    /// <see cref="DefaultStub"/> can store the others there.
     /// </summary>
-    /// <param name="function">The function that is called.</param>
-    /// <param name="declaration">The one that declares the defaults, which <paramref name="function"/> may override or implement.</param>
-    /// <param name="arguments">For each parameter, its argument, or <see langword="null"/> if it is omitted.</param>
-    /// <param name="loadObject">Pushes the object that the defaults are computed on, or <see langword="null"/> for a constructor.</param>
-    /// <param name="loadReceiver">Pushes what a method is called on, which comes before the arguments, or <see langword="null"/> for a constructor.</param>
+    /// <param name="declaration">
+    /// The one that declares the defaults, which <paramref name="function"/> may override or implement.
+    /// </param>
+    /// <param name="arguments">The argument of each parameter, or <see langword="null"/> if it is omitted.</param>
+    /// <param name="loadObject">
+    /// Pushes the object that the defaults are computed on, or <see langword="null"/> for a constructor.
+    /// </param>
+    /// <param name="loadReceiver">
+    /// Pushes what the method is called on, or <see langword="null"/> for a constructor.
+    /// </param>
     private void EmitArgumentsAndDefaults(
         FunctionSymbol function, FunctionSymbol declaration, BoundExpression?[] arguments, Action? loadObject = null, Action? loadReceiver = null)
     {
         if (!_context.DefaultStubs.TryGetValue(declaration, out var stub))
             throw new UnreachableException($"No '{DefaultStub.Suffix}' stub for '{function.DisplayName}'.");
 
-        // The locals of this call are its own, since an argument can contain another call.
-        // What one of an omitted argument holds does not matter: it is always overwritten.
+        // No other call uses these locals, because an argument can contain one. What an omitted one holds before the
+        // call is always overwritten.
         var parameters = function.Parameters;
         var firstSlot = _locals.Count;
         _locals.AddRange(parameters.Select(static parameter => (parameter.Type, IsReference: false)));
@@ -1701,10 +1501,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.LoadLocal(firstSlot + i);
     }
 
-    /// <summary>
-    /// Gets, for each parameter of the function of <paramref name="call"/>, the argument that fills it,
-    /// or <see langword="null"/> if it is left to its default.
-    /// </summary>
+    /// <summary>Gets the argument of each parameter, or <see langword="null"/> if it is omitted.</summary>
     private static BoundExpression?[] ArgumentsByParameter(BoundCallExpression call)
     {
         var arguments = new BoundExpression?[call.Function.Parameters.Count];
@@ -1713,9 +1510,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         return arguments;
     }
 
-    /// <summary>
-    /// Pushes the masks that mark the parameters without an argument in <paramref name="arguments"/>.
-    /// </summary>
+    /// <summary>Pushes the masks that say which arguments are omitted.</summary>
     private void EmitMasks(BoundExpression?[] arguments)
     {
         var masks = new int[DefaultStub.MaskCount(arguments.Length)];
@@ -1729,10 +1524,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.LoadConstantI4(mask);
     }
 
-    /// <summary>
-    /// Pushes the zero value of <paramref name="type"/>: <c>null</c> for a reference
-    /// type, and all bits zero otherwise.
-    /// </summary>
     private void EmitZeroValue(TypeSymbol type)
     {
         if (type is NamedTypeSymbol { IsValueType: true } or NullableTypeSymbol { IsValueType: true })

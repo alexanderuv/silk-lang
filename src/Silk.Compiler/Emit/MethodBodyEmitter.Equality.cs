@@ -4,20 +4,9 @@ using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
 
-/// <summary>
-/// The bodies of the methods that the compiler generates to compare structs.
-/// They use the backing fields.
-/// </summary>
+/// <summary>The bodies of the methods that the compiler generates to compare structs.</summary>
 internal sealed partial class MethodBodyEmitter
 {
-    /// <summary>
-    /// Emits the body of <c>Equals</c> of a struct with another value of it, which compares each
-    /// property up to the first that differs.
-    /// </summary>
-    /// <param name="context">What the method bodies share.</param>
-    /// <param name="struct">The struct.</param>
-    /// <param name="properties">The type and the backing field of each property.</param>
-    /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitEquals(MethodBodyContext context, StructSymbol @struct, ReadOnlySpan<(TypeSymbol Type, FieldDefinitionHandle Field)> properties)
     {
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Bool, @struct);
@@ -58,12 +47,9 @@ internal sealed partial class MethodBodyEmitter
     }
 
     /// <summary>
-    /// Emits the body of <c>Equals</c> of a struct with another value of it where the program declares the one with an object,
-    /// which it calls with the boxed value.
+    /// Emits the <c>Equals</c> with a struct where the program declares the one with an object, which it calls with the
+    /// boxed value.
     /// </summary>
-    /// <param name="context">What the method bodies share.</param>
-    /// <param name="type">The struct.</param>
-    /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitEqualsByOverride(MethodBodyContext context, StructSymbol type)
     {
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Bool, type);
@@ -78,12 +64,8 @@ internal sealed partial class MethodBodyEmitter
     }
 
     /// <summary>
-    /// Emits the body of <c>Equals</c> of a struct with an object, which only a boxed value of the
-    /// same struct can equal.
+    /// Emits the <c>Equals</c> with an object, which only a boxed value of the same struct can equal.
     /// </summary>
-    /// <param name="context">What the method bodies share.</param>
-    /// <param name="type">The struct.</param>
-    /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitEqualsWithObject(MethodBodyContext context, StructSymbol type)
     {
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Bool, type);
@@ -105,15 +87,7 @@ internal sealed partial class MethodBodyEmitter
         return emitter.AddMethodBody();
     }
 
-    /// <summary>
-    /// Emits the body of <c>GetHashCode</c> of a struct, which combines the hash codes of its
-    /// properties. <c>System.HashCode</c> takes 0 for null, and the default comparer of a type
-    /// finds only values with the same hash code equal.
-    /// </summary>
-    /// <param name="context">What the method bodies share.</param>
-    /// <param name="struct">The struct.</param>
-    /// <param name="properties">The type and the backing field of each property.</param>
-    /// <returns>The offset of the body in the IL stream.</returns>
+    /// <summary>Emits <c>GetHashCode</c>, which combines the hash codes of the properties.</summary>
     public static int EmitGetHashCode(MethodBodyContext context, StructSymbol @struct, ReadOnlySpan<(TypeSymbol Type, FieldDefinitionHandle Field)> properties)
     {
         const int HashCodeSlot = 0;
@@ -138,13 +112,6 @@ internal sealed partial class MethodBodyEmitter
         return emitter.AddMethodBody();
     }
 
-    /// <summary>
-    /// Emits the body of the .NET operator <c>==</c> or <c>!=</c> of a struct, which calls its <c>Equals</c>.
-    /// </summary>
-    /// <param name="context">What the method bodies share.</param>
-    /// <param name="type">The struct.</param>
-    /// <param name="isEqual">Whether the operator is <c>==</c>.</param>
-    /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitEqualityOperator(MethodBodyContext context, StructSymbol type, bool isEqual)
     {
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Bool, selfType: null);
