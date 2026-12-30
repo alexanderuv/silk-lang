@@ -226,12 +226,14 @@ public sealed class BinderStructFormTests
             subscript(i: Int): Int { get() = i } }
             func Main() { var s = S(1); s + s; 1 * s; -s; s < s; s += s; s++; s[0]; s[1] = 2; s[0] += 1
             s == 1
-            s && true }
+            s && true
+            s[nope] }
             """,
             "SILK2015 1:24: An 'operator' method is not yet supported by the compiler",
             "SILK2015 2:1: A subscript is not yet supported by the compiler",
             "SILK2020 4:3: Operator '==' cannot be applied to operands of type 'S' and 'Int'",
-            "SILK2029 5:1: A condition must be of type 'Bool', not 'S'");
+            "SILK2029 5:1: A condition must be of type 'Bool', not 'S'",
+            "SILK2001 6:3: The name 'nope' does not exist in the current context");
 
     [Fact]
     public void UsesOfAbandonedOperatorsInitsAndSubscripts_ReportNothing()

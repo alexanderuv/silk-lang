@@ -1208,13 +1208,14 @@ public sealed class BinderInterfaceTests
     [Fact]
     public void ConflictOfAClass_IsNotReportedAtTheUsesOfItsMembers()
         => AssertErrors(
-            $"interface I {{ func F(): Int; let P: Int }}\ninterface J {{ func F(): String; let P: String }}\ninterface Both : I, J\nabstract class C : Both {{ func G() {{ F(); P; self.F(); self.P\nsuper.F()\nsuper<Both>.P\nP(nope)\nself.P(nope) }} }}{Main}",
+            $"interface I {{ func F(): Int; let P: Int }}\ninterface J {{ func F(): String; let P: String }}\ninterface Both : I, J\nabstract class C : Both {{ func G() {{ F(); P; self.F(); self.P\nsuper.F()\nsuper<Both>.P\nP(nope)\nself.P(nope)\nC.P(nope) }} }}{Main}",
             "SILK2225 4:20: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here\n4:20: To have both, implement them explicitly, as 'override func I.F()' and 'override func J.F()'",
             "SILK2225 4:20: 'C' cannot inherit both 'I.P' and 'J.P' because no return type fits both\n1:34: 'I.P' is declared here\n2:37: 'J.P' is declared here\n4:20: To have both, implement them explicitly, as 'override let I.P: Int' and 'override let J.P: String'",
             "SILK2234 5:7: Cannot call 'I.F' with 'super' because it is abstract",
             "SILK2234 6:13: Cannot call 'I.P' with 'super' because it is abstract",
             "SILK2001 7:3: The name 'nope' does not exist in the current context",
-            "SILK2001 8:8: The name 'nope' does not exist in the current context");
+            "SILK2001 8:8: The name 'nope' does not exist in the current context",
+            "SILK2001 9:5: The name 'nope' does not exist in the current context");
 
     /// <summary>
     /// Which of the two members the override is meant for is not known, so neither is the one that is left to implement.

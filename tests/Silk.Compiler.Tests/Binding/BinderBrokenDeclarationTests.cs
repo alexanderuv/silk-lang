@@ -128,6 +128,14 @@ public sealed class BinderBrokenDeclarationTests
             "SILK2014 3:29: The type 'Nope' could not be found",
             "SILK2014 4:29: The type 'Nope' could not be found");
 
+    [Fact]
+    public void MistakeInAnArgument_IsReportedIfTheMemberFailed()
+        => AssertErrors(
+            $"class C {{ let P = undefined\nfunc G() {{ self.P(nope) }} }}\nfunc T() {{ C.P(nope) }}{Main}",
+            "SILK2001 1:19: The name 'undefined' does not exist in the current context",
+            "SILK2001 2:19: The name 'nope' does not exist in the current context",
+            "SILK2001 3:16: The name 'nope' does not exist in the current context");
+
     // ---- A member that a type leaves out, or must choose ----
 
     /// <summary>

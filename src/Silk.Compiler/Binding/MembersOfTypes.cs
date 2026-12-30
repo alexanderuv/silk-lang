@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using static Silk.Compiler.Binding.VisibilityRules;
 
 namespace Silk.Compiler.Binding;
@@ -212,29 +213,40 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// Gets the indexers of <paramref name="type"/> that the code at <paramref name="site"/> can use, by lookup level, innermost first.
     /// </summary>
     public IEnumerable<IEnumerable<FunctionSymbol>> IndexersOf(NamedType type, UseSite site)
-        => type
-            .FindMembers(declaring => declaring.Indexers.Concat(declaring.ProtectedIndexers)
-                .Where(indexer => IsVisible(indexer, site) && !inherited.IsReplaced(type.Definition!, indexer)))
-            .Select(static level => level.AsEnumerable<FunctionSymbol>());
+        => type.Definition is not { } definition ? []
+            : type
+                .FindMembers(declaring => declaring.Indexers.Concat(declaring.ProtectedIndexers)
+                    .Where(indexer => IsVisible(indexer, site) && !inherited.IsReplaced(definition, indexer)))
+                .Select(static level => level.AsEnumerable<FunctionSymbol>());
+
+    /// <summary>
+    /// Gets whether a subscript of a value of <paramref name="type"/> may mean an indexer that is not known: one of a supertype that is not
+    /// known, or a subscript that the program declares, which has been reported.
+    /// </summary>
+    public bool MayMeanUnknownIndexer(TypeSymbol type)
+        => type is DeclaredTypeSymbol declared
+            && (declared.HasUnknownSupertypes || types.SelfAndSupertypesOf(declared).Any(static declaring => declaring.Declaration.Members.Any(static member => member is SubscriptDeclaration)));
 
     /// <summary>
     /// Finds why <paramref name="type"/> has no indexer that the code at <paramref name="site"/> can use, or returns <see langword="null"/>
-    /// if it has none at all.
+    /// if it has none at all. The reasons come in the order of <see cref="LookUpUnusable"/>.
     /// </summary>
     public MissingMember? FindReasonNotToIndex(NamedType type, UseSite site)
     {
-        if (type.Definition is not { } definition)
-            return null;
-
         var hidden = type.Levels
             .SelectMany(static level => level)
             .Select(static declaring => declaring.FindHiddenIndexerVisibility() is { } visibility ? new HiddenMember(declaring.SilkType, visibility, Member: null) : null)
             .OfType<HiddenMember>();
-        return ClosestToUsable(hidden, site) is { } closest ? new MissingMember.Inaccessible(closest, site)
-            // The indexer may be one of a base type that the references do not have.
-            : definition.LookupLevels.Missing is { } missing ? new MissingMember.Unusable(definition, MetadataIndexer.SilkName, missing)
-            : inherited.FindIndexersOnlyInInterfaces(definition);
+        return (type.Definition is { } definition ? inherited.FindIndexersOnlyInInterfaces(definition) : null)
+            ?? (ClosestToUsable(hidden, site) is { } closest ? new MissingMember.Inaccessible(closest, site) : null)
+            ?? FindMissingBaseType(type, MetadataIndexer.SilkName);
     }
+
+    /// <summary>
+    /// Finds the base type of <paramref name="type"/> that the references do not have, and that may have the member <paramref name="name"/>.
+    /// </summary>
+    private static MissingMember? FindMissingBaseType(NamedType type, string name)
+        => type.Definition is { LookupLevels.Missing: { } missing } definition ? new MissingMember.Unusable(definition, name, missing) : null;
 
     /// <summary>
     /// Gets whether <paramref name="method"/>, one of a type of the program, is looked up at the level that first declared what it
@@ -502,8 +514,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             {
                 { IsUsable: false } hidden => new MissingMember.Inaccessible(hidden.AsHidden(), site),
                 { Member: { Kind: OwnMemberKind.GenericNestedType, DeclaringType: var declaring } } => new MissingMember.Unusable(declaring, name, MemberObstacle.GenericTypes),
-                // The member may be one of a base type that the references do not have.
-                _ => type.Definition is { LookupLevels.Missing: { } missing } definition ? new MissingMember.Unusable(definition, name, missing) : null,
+                _ => FindMissingBaseType(type, name),
             };
         return new MemberLookup.Missing(reason ?? new MissingMember.NotFound());
     }

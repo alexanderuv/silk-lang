@@ -208,8 +208,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Creates the target <paramref name="member"/> of <paramref name="receiver"/>. On <c>super</c>, only the property that runs counts,
-    /// and not those of other interfaces.
+    /// Creates the target <paramref name="member"/> of <paramref name="receiver"/>. Whether it takes null can depend on other interfaces of
+    /// the receiver, but not on <c>super</c>, where only the property that runs counts.
     /// </summary>
     private MemberTarget TargetOf(ValueMemberSymbol member, BoundExpression? receiver, BindingContext context)
     {
@@ -220,12 +220,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets what can be assigned to a property or indexer of <paramref name="type"/>. If several interfaces declare it, it takes null only if
-    /// each of <paramref name="declarations"/> does, whichever is used.
+    /// Gets the type of what can be assigned to a property or indexer, whose own setter takes <paramref name="assignedType"/>. If several
+    /// interfaces declare it, it takes null only if each of <paramref name="declarations"/> does, whichever is used.
     /// </summary>
-    private static TypeSymbol AssignedTypeOf(TypeSymbol type, IEnumerable<ValueMemberSymbol> declarations)
-        => type is NullableTypeSymbol { IsValueType: false, UnderlyingType: var withoutNull }
-            && declarations.Any(static declaration => declaration is { HasSetter: true, AssignedType: not NullableTypeSymbol }) ? withoutNull : type;
+    private static TypeSymbol AssignedTypeOf(TypeSymbol assignedType, IEnumerable<ValueMemberSymbol> declarations)
+        => assignedType is NullableTypeSymbol { IsValueType: false, UnderlyingType: var withoutNull }
+            && declarations.Any(static declaration => declaration is { HasSetter: true, AssignedType: not NullableTypeSymbol }) ? withoutNull : assignedType;
 
     /// <summary>
     /// Checks that <paramref name="target"/>, the element or indexer that <paramref name="syntax"/> was found to refer to, if

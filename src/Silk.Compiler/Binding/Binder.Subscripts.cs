@@ -165,9 +165,11 @@ internal sealed partial class Binder
                 : null;
         }
 
-        // A subscript of the program may be meant, and has been reported.
-        if (receiver.Type is DeclaredTypeSymbol declared && (declared.HasUnknownSupertypes || _types.SelfAndSupertypesOf(declared).Any(DeclaresSubscript)))
+        if (_members.MayMeanUnknownIndexer(receiver.Type))
+        {
+            BindArgumentsOfUnknown(_diagnostics.Count, syntax.Arguments, context);
             return null;
+        }
 
         var (type, site, candidates) = IndexersOf(receiver, context.Scope);
 
@@ -195,12 +197,6 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> declares a subscript. It has been reported.
-    /// </summary>
-    private static bool DeclaresSubscript(DeclaredTypeSymbol type)
-        => type.Declaration.Members.Any(static member => member is SubscriptDeclaration);
 
     /// <summary>
     /// Gets the indexers that the code in <paramref name="scope"/> can mean by a subscript of <paramref name="value"/>, and the type that

@@ -718,13 +718,15 @@ public sealed class DotNetInterfaceBodyTests
             func Change(cabinet: ICabinet) { cabinet[0] += "" }
             func OfExtending(cabinet: Extends): String = cabinet[0]
             func OfOther(cabinet: INamedCabinet): String = cabinet[0]
+            func OfLocked(cabinet: ILockedCabinet): String = cabinet[0]
             func Main() { }
             """,
             $"SILK2315 2:46: {First}",
             $"SILK2315 3:38: {Assigned}",
             $"SILK2315 4:41: {Assigned}",
             $"SILK2315 5:53: {First}",
-            "SILK2007 6:56: Argument for parameter 'name' of 'INamedCabinet.subscript': cannot convert type 'Int' to 'String'");
+            "SILK2007 6:56: Argument for parameter 'name' of 'INamedCabinet.subscript': cannot convert type 'Int' to 'String'",
+            $"SILK2315 7:57: {First}");
     }
 
     /// <summary>

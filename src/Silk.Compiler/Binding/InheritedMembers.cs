@@ -93,7 +93,7 @@ internal sealed partial class InheritedMembers(ProgramTypes types, UnknownMember
     /// Gets whether a use can mean each of two properties of unrelated interfaces, because neither has the type, or the accessors, for both.
     /// </summary>
     private bool CanMeanEither(ValueMemberSymbol property, ValueMemberSymbol other)
-        // A type that Silk does not support cannot be compared. It is another one, but matters only to a setter, which needs the same type.
+        // A type that Silk does not support cannot be compared, so it counts as different. Only a setter needs the types to be the same.
         => other.Obstacle is not null ? property.HasSetter || other.HasSetter
             : comparison.HaveAmbiguousTypes(property, other) || HaveNoAccessorInCommon(property, other);
 
