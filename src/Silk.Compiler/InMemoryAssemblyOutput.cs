@@ -3,25 +3,17 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Silk.Compiler;
 
-/// <summary>
-/// An <see cref="IAssemblyOutput"/> that keeps the assembly in memory instead of writing files.
-/// </summary>
+/// <summary>Keeps the assembly in memory instead of writing files.</summary>
 public sealed class InMemoryAssemblyOutput : IAssemblyOutput
 {
-    /// <summary>
-    /// Whether an assembly has been written.
-    /// </summary>
+    /// <summary>Whether an assembly has been written.</summary>
     [MemberNotNullWhen(true, nameof(Target))]
     public bool IsWritten => Target is not null;
 
-    /// <summary>
-    /// The PE image of the assembly, or the default (uninitialized) array until one is written.
-    /// </summary>
+    /// <summary>The PE image of the assembly, or the default array until there is one.</summary>
     public ImmutableArray<byte> Image { get; private set; }
 
-    /// <summary>
-    /// The target framework the assembly runs on, or <see langword="null"/> until one is written.
-    /// </summary>
+    /// <summary>The version of .NET that the assembly is for, or <see langword="null"/> until there is one.</summary>
     public TargetFramework? Target { get; private set; }
 
     /// <inheritdoc/>

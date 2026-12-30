@@ -4,25 +4,19 @@ using Silk.Compiler.Text;
 
 namespace Silk.Cli;
 
-/// <summary>
-/// The <c>silk</c> command-line driver.
-/// </summary>
+/// <summary>The <c>silk</c> command.</summary>
 public static class Program
 {
-    /// <summary>
-    /// Compiles the source file named in <paramref name="args"/>, writing to the console.
-    /// </summary>
-    /// <returns>The process exit code.</returns>
+    /// <summary>Compiles the source file that the arguments name, and returns the exit code.</summary>
     public static int Main(string[] args) =>
         Run(args, Console.Out, Console.Error,
             (source, moduleName, outputPath, options) => new Compilation(source, moduleName, options).Compile(new DiskAssemblyOutput(outputPath)));
 
-    /// <summary>
-    /// Runs the command line <paramref name="args"/>, writing to <paramref name="stdout"/> and
-    /// <paramref name="stderr"/>. <paramref name="compile"/> compiles a source into a module at an
-    /// output path with the given options and returns its diagnostics.
-    /// </summary>
-    /// <returns>The process exit code.</returns>
+    /// <summary>Runs a command line and returns the exit code.</summary>
+    /// <param name="args">The command line.</param>
+    /// <param name="stdout">Where the usual output goes.</param>
+    /// <param name="stderr">Where the diagnostics and errors go.</param>
+    /// <param name="compile">Compiles a source to a module at an output path, and returns the diagnostics.</param>
     internal static int Run(
         string[] args,
         TextWriter stdout,
@@ -100,10 +94,8 @@ public static class Program
             return 1;
         }
 
-        // Default output path: same name as source with .dll extension
         outputPath ??= Path.ChangeExtension(sourcePath, ".dll");
 
-        // Ensure output directory exists
         var outputDir = Path.GetDirectoryName(outputPath);
         if (!string.IsNullOrEmpty(outputDir))
         {
@@ -115,7 +107,6 @@ public static class Program
 
         var diagnostics = compile(sourceText, moduleName, outputPath, new CompilationOptions(target));
 
-        // Format: file:line:column: severity: message, then a line for each note
         foreach (var line in diagnostics.SelectMany(diagnostic => DiagnosticFormatter.FormatLines(diagnostic, sourceText, sourcePath)))
         {
             stderr.WriteLine(line);
@@ -130,9 +121,6 @@ public static class Program
         return 0;
     }
 
-    /// <summary>
-    /// The monikers <c>--target</c> accepts, comma-separated.
-    /// </summary>
     private static string ValidTargets => string.Join(", ", TargetFramework.All.Select(t => t.Moniker));
 
     private static void PrintUsage(TextWriter stdout)

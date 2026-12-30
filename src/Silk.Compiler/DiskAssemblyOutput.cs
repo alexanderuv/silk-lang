@@ -3,38 +3,26 @@ using System.Collections.Immutable;
 namespace Silk.Compiler;
 
 /// <summary>
-/// An <see cref="IAssemblyOutput"/> that writes the assembly to <see cref="AssemblyPath"/> and,
-/// beside it, the <c>.runtimeconfig.json</c> that lets <c>dotnet</c> run it.
+/// Writes the assembly to a file and, beside it, the <c>.runtimeconfig.json</c> that <c>dotnet</c> needs to run it.
 /// </summary>
 public sealed class DiskAssemblyOutput : IAssemblyOutput
 {
-    /// <summary>
-    /// Creates an output that writes the assembly to <paramref name="assemblyPath"/>.
-    /// </summary>
-    /// <param name="assemblyPath">The path of the assembly; its directory must exist.</param>
-    /// <exception cref="ArgumentException"><paramref name="assemblyPath"/> is empty or white space.</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="assemblyPath"/> is <see langword="null"/>.</exception>
+    /// <summary>Creates an output for a path whose directory must exist.</summary>
     public DiskAssemblyOutput(string assemblyPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(assemblyPath);
         AssemblyPath = assemblyPath;
     }
 
-    /// <summary>
-    /// The path of the assembly.
-    /// </summary>
+    /// <summary>The path of the assembly.</summary>
     public string AssemblyPath { get; }
 
-    /// <summary>
-    /// The path of the runtime configuration: the assembly path with the extension
-    /// <c>.runtimeconfig.json</c>.
-    /// </summary>
+    /// <summary>The path of the <c>.runtimeconfig.json</c>.</summary>
     public string RuntimeConfigPath => Path.ChangeExtension(AssemblyPath, ".runtimeconfig.json");
 
     /// <inheritdoc/>
     /// <remarks>
-    /// If either file cannot be written, both are deleted before the exception propagates, so a
-    /// partial output is never mistaken for the result.
+    /// If either file can't be written, both are deleted, so that nobody takes a part for the result.
     /// </remarks>
     public void Write(ImmutableArray<byte> image, TargetFramework target)
     {
@@ -55,9 +43,6 @@ public sealed class DiskAssemblyOutput : IAssemblyOutput
         }
     }
 
-    /// <summary>
-    /// The runtime configuration that asks the host to load the shared framework of <paramref name="target"/>.
-    /// </summary>
     private static string RuntimeConfig(TargetFramework target) => $$"""
         {
           "runtimeOptions": {
@@ -70,10 +55,7 @@ public sealed class DiskAssemblyOutput : IAssemblyOutput
         }
         """;
 
-    /// <summary>
-    /// Deletes <paramref name="path"/> if it is a file. A file that cannot be deleted is left in
-    /// place, so that the original write failure is the one reported.
-    /// </summary>
+    /// <summary>Deletes a file if it can. If not, the error of the write is still the one to report.</summary>
     private static void DeleteIfPossible(string path)
     {
         try
@@ -83,7 +65,7 @@ public sealed class DiskAssemblyOutput : IAssemblyOutput
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // The write has already failed; its exception takes precedence.
+            // The write has already failed.
         }
     }
 }

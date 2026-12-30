@@ -2,20 +2,12 @@ using System.Collections.Immutable;
 
 namespace Silk.Compiler;
 
-/// <summary>
-/// Where a <see cref="Compilation"/> puts the assembly it produces.
-/// </summary>
-/// <remarks>
-/// A compilation calls <see cref="Write"/> at most once, and only after every phase has
-/// succeeded, so a failed compilation writes nothing.
-/// </remarks>
+/// <summary>Where a <see cref="Compilation"/> writes its assembly.</summary>
 public interface IAssemblyOutput
 {
     /// <summary>
-    /// Writes the assembly whose PE image is <paramref name="image"/>, together with whatever
-    /// the runtime host needs to run it on <paramref name="target"/>.
+    /// Writes the PE image of an assembly, and what the runtime needs to run it. It is called only after a compilation
+    /// without errors.
     /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="image"/> is the default (uninitialized) array.</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="target"/> is <see langword="null"/>.</exception>
     void Write(ImmutableArray<byte> image, TargetFramework target);
 }

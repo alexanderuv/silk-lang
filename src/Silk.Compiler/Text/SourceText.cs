@@ -1,48 +1,33 @@
 namespace Silk.Compiler.Text;
 
-/// <summary>
-/// Represents an immutable source text with line/column tracking.
-/// </summary>
+/// <summary>The text of a source file. Every line ends with <c>\n</c>, however the file ends them.</summary>
 public sealed class SourceText
 {
     private readonly int[] _lineStarts;
 
     private SourceText(string text, string fileName)
     {
-        // Normalize line endings to LF
         Text = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\r", "\n", StringComparison.Ordinal);
         FileName = fileName;
         _lineStarts = ComputeLineStarts(Text);
     }
 
-    /// <summary>
-    /// Gets the full text content.
-    /// </summary>
+    /// <summary>Gets the whole text.</summary>
     public string Text { get; }
 
-    /// <summary>
-    /// Gets the file name (if any).
-    /// </summary>
+    /// <summary>Gets the name of the file, or an empty string.</summary>
     public string FileName { get; }
 
-    /// <summary>
-    /// Gets the length of the source text.
-    /// </summary>
+    /// <summary>Gets the number of characters.</summary>
     public int Length => Text.Length;
 
-    /// <summary>
-    /// Gets the character at the specified index.
-    /// </summary>
+    /// <summary>Gets the character at an offset.</summary>
     public char this[int index] => Text[index];
 
-    /// <summary>
-    /// Creates a SourceText from a string.
-    /// </summary>
+    /// <summary>Creates the text of a source file.</summary>
     public static SourceText From(string text, string fileName = "") => new(text, fileName);
 
-    /// <summary>
-    /// Gets the line and column (1-based) for a given offset.
-    /// </summary>
+    /// <summary>Gets the line and the column of an offset, both from 1 on.</summary>
     public (int Line, int Column) GetLineAndColumn(int offset)
     {
         var line = GetLineIndex(offset);
@@ -50,14 +35,10 @@ public sealed class SourceText
         return (line + 1, column + 1);
     }
 
-    /// <summary>
-    /// Gets the text content of a span.
-    /// </summary>
+    /// <summary>Gets the part of the text that a span covers.</summary>
     public string GetText(TextSpan span) => Text[span.Start..span.End];
 
-    /// <summary>
-    /// Gets the number of lines in the source text.
-    /// </summary>
+    /// <summary>Gets the number of lines.</summary>
     public int LineCount => _lineStarts.Length;
 
     private int GetLineIndex(int offset)
