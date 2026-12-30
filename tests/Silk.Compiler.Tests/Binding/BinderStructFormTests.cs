@@ -231,7 +231,7 @@ public sealed class BinderStructFormTests
             "SILK2015 1:24: An 'operator' method is not yet supported by the compiler",
             "SILK2015 2:1: A subscript is not yet supported by the compiler",
             "SILK2020 4:3: Operator '==' cannot be applied to operands of type 'S' and 'Int'",
-            "SILK2020 5:3: Operator '&&' cannot be applied to operands of type 'S' and 'Bool'");
+            "SILK2029 5:1: A condition must be of type 'Bool', not 'S'");
 
     [Fact]
     public void UsesOfAbandonedOperatorsInitsAndSubscripts_ReportNothing()

@@ -157,7 +157,7 @@ internal sealed partial class Binder
     {
         if (!arguments.Any(IsFlexible))
         {
-            List<BoundExpression> boundFirst = BindInOrder(arguments, context, (argument, i, afterOthers) => BindArgument(argument, IsLogical(argument.Expression) ? UseOfLogical(i) : ExpressionUse.Value, afterOthers));
+            List<BoundExpression> boundFirst = BindInOrder(arguments, context, (argument, _, afterOthers) => BindArgument(argument, ExpressionUse.Value, afterOthers));
             return (boundFirst, ResolveOnEachType(candidates, onType => ResolveOverload(
                 onType, arguments, boundFirst, [.. boundFirst.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
                 (i, type) => CanConvert(boundFirst[i], type), static _ => false)));
@@ -183,17 +183,8 @@ internal sealed partial class Binder
         List<BoundExpression> bound = BindInOrder(arguments, context, (argument, i, afterOthers) => BindArgument(argument, UseOf(argument, i), afterOthers));
         return (bound, resolution);
 
-        // What a '||' or '&&' is for only decides which notes its error gets. Several overloads must agree on that.
-        ExpressionUse UseOfLogical(int i)
-            => candidates.UnresolvedType is null
-                && candidates.OnOtherTypes.Select(static other => other.Candidates).Prepend(candidates).SelectMany(static onType => onType.Levels.SelectMany(static level => level))
-                    .Select(function => ArgumentUses(function, function, arguments)[i])
-                    .Where(static use => use.ExpectedType != TypeSymbol.Error).Distinct().ToList() is [var only] ? only : ExpressionUse.Unclear;
-
         ExpressionUse UseOf(Argument argument, int i)
-            => uses is null || (isAmbiguous && EndsInImplicitMember(argument.Expression)) ? ExpressionUse.Misplaced
-                : IsLogical(argument.Expression) && !uses[i].IsUnclear ? UseOfLogical(i)
-                : uses[i];
+            => uses is null || (isAmbiguous && EndsInImplicitMember(argument.Expression)) ? ExpressionUse.Misplaced : uses[i];
     }
 
     /// <summary>
@@ -360,8 +351,7 @@ internal sealed partial class Binder
     private BoundExpression BindArgument(Argument argument, ExpressionUse use, BindingContext context)
     {
         var useInTrial = IsFlexible(argument) ? use : ExpressionUse.Value;
-        return _body.BindArgumentInTrial(argument, useInTrial, context.AssumedPresent, () => BindAndSettle(argument, useInTrial, context)) is { } tried
-            ? tried.Bound : BindAndSettle(argument, use, context).Bound;
+        return (_body.IsTrial ? BindInTrial(argument, useInTrial, context).Value : BindAndSettle(argument, use, context)).Bound;
     }
 
     /// <summary>
@@ -385,7 +375,7 @@ internal sealed partial class Binder
     /// Binds <paramref name="argument"/> in <paramref name="context"/> in a trial, used as <paramref name="use"/> says.
     /// </summary>
     private Trial<TriedArgument> BindInTrial(Argument argument, ExpressionUse use, BindingContext context)
-        => _body.TryArgument(argument, use, context.AssumedPresent, () => BindAndSettle(argument, use, context));
+        => _body.TryArgument(argument, use, () => BindAndSettle(argument, use, context));
 
     /// <summary>
     /// Binds <paramref name="argument"/> in <paramref name="context"/>, used as <paramref name="use"/> says, and settles its type.

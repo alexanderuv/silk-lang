@@ -462,7 +462,7 @@ internal sealed partial class Binder
                 return BindConversion(BindExpression(syntax, context, ExpressionUse.Expecting(property.Type)), property.Type);
 
             // Where the results of the value come from is known only while the initializer is bound.
-            var value = BindExpression(syntax, context, ExpressionUse.Inferring(property) with { IsInitializer = IsLogical(syntax) });
+            var value = BindExpression(syntax, context, ExpressionUse.Inferring(property));
             if (property is { IsMutable: false, HasCustomAccessor: false })
                 property.NoteOnNull = NotesOnUnannotated(value).FirstOrDefault();
             RecordInferred(property, value);

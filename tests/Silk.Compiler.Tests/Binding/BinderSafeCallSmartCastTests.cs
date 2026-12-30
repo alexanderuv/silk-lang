@@ -180,8 +180,8 @@ public sealed class BinderSafeCallSmartCastTests
     [Theory]
     [InlineData("if a?.Q(x!!) { N(x) }", "SILK2029 5:4: A condition must be of type 'Bool', not 'Bool?'")]
     [InlineData("while !a?.Q(x!!) { N(x) }", "SILK2021 5:7: Operator '!' cannot be applied to an operand of type 'Bool?'")]
-    [InlineData("if a?.Q(x!!) && N(x) > 1 { N(x) }", "SILK2020 5:14: Operator '&&' cannot be applied to operands of type 'Bool?' and 'Bool'")]
-    [InlineData("if c || a?.Q(x!!) { return 1 }; N(x)", "SILK2020 5:6: Operator '||' cannot be applied to operands of type 'Bool' and 'Bool?'")]
+    [InlineData("if a?.Q(x!!) && N(x) > 1 { N(x) }", "SILK2029 5:4: A condition must be of type 'Bool', not 'Bool?'")]
+    [InlineData("if c || a?.Q(x!!) { return 1 }; N(x)", "SILK2029 5:9: A condition must be of type 'Bool', not 'Bool?'")]
     [InlineData("if a?.G(x!!) > N(x) { N(x) }", "SILK2020 5:14: Operator '>' cannot be applied to operands of type 'Int?' and 'Int'")]
     [InlineData("when a?.G(x!!) { in 1...4 -> N(x); null -> 0; else -> 1 }", "SILK2045 5:18: A subject of type 'Int?' cannot be tested against a range of 'Int'")]
     public void ConditionThatMayBeNull_IsReportedOnce(string statements, string error)

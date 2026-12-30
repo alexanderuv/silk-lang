@@ -262,7 +262,7 @@ public sealed class BinderClassTests
     [InlineData("C.X = 3", "SILK2067 3:17: 'C.X' is not static; use it through a value of type 'C'")]
     [InlineData("C() === \"\"", "SILK2020 3:19: Operator '===' cannot be applied to operands of type 'C' and 'String'")]
     [InlineData("C() === 1", "SILK2020 3:19: Operator '===' cannot be applied to operands of type 'C' and 'Int'")]
-    [InlineData("C() && true", "SILK2020 3:19: Operator '&&' cannot be applied to operands of type 'C' and 'Bool'")]
+    [InlineData("C() && true", "SILK2029 3:15: A condition must be of type 'Bool', not 'C'")]
     public void ErrorThatABaseTypeCannotCause_IsReported(string statement, string error)
         => AssertErrors(
             $"class C(var X: Int = 1) : Base()\nclass Base\nfunc Main() {{ {statement} }}",

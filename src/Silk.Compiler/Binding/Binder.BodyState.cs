@@ -30,7 +30,7 @@ internal sealed partial class Binder
         private OpenTrial? _trial;
 
         // The trials of arguments whose facts are still recorded.
-        private readonly UndoLog.Map<(Argument Argument, ExpressionUse Use, Expression? Assumed), Trial<TriedArgument>> _triedArguments = new(facts);
+        private readonly UndoLog.Map<(Argument Argument, ExpressionUse Use), Trial<TriedArgument>> _triedArguments = new(facts);
 
         // How code ends: each jump, conditional, block and loop, and each expression that has an error or proves something. Any other
         // expression proves nothing.
@@ -45,11 +45,6 @@ internal sealed partial class Binder
 
         // The arguments that a call proves something for, until it is recorded how the call ends.
         private readonly UndoLog.Map<SyntaxNode, List<TestedArgument>> _testedArguments = new(facts);
-
-        private readonly UndoLog.Sequence<BoundExpression> _unknownReads = new(facts);
-
-        // The '||' whose right operand runs where another one, which is its left operand or a part of that, is false.
-        private readonly UndoLog.Map<BinaryExpression, BinaryExpression> _followingOrs = new(facts);
 
         // The number of exits before each loop, and how the path to each jump in it ends.
         private readonly UndoLog.Map<LoopTarget, int> _exitsBefore = new(facts);
@@ -93,11 +88,6 @@ internal sealed partial class Binder
         public bool LacksMutating { get; private set; }
 
         /// <summary>
-        /// Gets the reads bound so far of values whose types are not known, each with the declared type.
-        /// </summary>
-        public IReadOnlyList<BoundExpression> UnknownReads => _unknownReads.Values;
-
-        /// <summary>
         /// Gets what a function without a return type returns, with the error of a value, or <see langword="null"/> for a <c>return</c> alone.
         /// </summary>
         public IReadOnlyList<(BoundExpression? Value, Diagnostic? Error)> ReturnsWithoutType => _returnsWithoutType.Values;
@@ -110,35 +100,20 @@ internal sealed partial class Binder
         public Trial<T> Try<T>(Func<T> bind, bool mayReport = false) => facts.RunAndUndo(() => Run(bind, mayReport));
 
         /// <summary>
-        /// Runs <paramref name="bind"/>, which binds <paramref name="argument"/> as <paramref name="use"/> says, where <paramref name="assumed"/>
-        /// is taken for not null, unless that has been tried: an argument binds the same wherever it is bound from, because those before it
-        /// prove the same in a trial, where one may have no type yet, as in the binding that is kept. So calls in calls don't repeat their
-        /// trials for every trial of those around them.
+        /// Runs <paramref name="bind"/>, which binds <paramref name="argument"/> as <paramref name="use"/> says, unless that has been tried: an
+        /// argument binds the same wherever it is bound from, because those before it prove the same in a trial, where one may have no type
+        /// yet, as in the binding that is kept. So calls in calls don't repeat their trials for every trial of those around them.
         /// </summary>
         /// <remarks>
         /// What it records is kept, because the arguments after it, and a later use of the trial, need it: it is taken back only with a
         /// <see cref="Try"/> around it, and so is the trial itself. A <see cref="Try"/> that is the first to bind the arguments of a call would
         /// therefore bind them again for every trial around it.
         /// </remarks>
-        public Trial<TriedArgument> TryArgument(Argument argument, ExpressionUse use, Expression? assumed, Func<TriedArgument> bind)
+        public Trial<TriedArgument> TryArgument(Argument argument, ExpressionUse use, Func<TriedArgument> bind)
         {
-            if (!_triedArguments.TryGetValue((argument, use, assumed), out var trial))
-                _triedArguments.Set((argument, use, assumed), trial = Run(bind));
+            if (!_triedArguments.TryGetValue((argument, use), out var trial))
+                _triedArguments.Set((argument, use), trial = Run(bind));
             return trial;
-        }
-
-        /// <summary>
-        /// Gets the trial of <see cref="TryArgument"/> as the binding of <paramref name="argument"/> in the trial that is being bound, which then
-        /// has its errors too, or <see langword="null"/> outside a trial.
-        /// </summary>
-        public TriedArgument? BindArgumentInTrial(Argument argument, ExpressionUse use, Expression? assumed, Func<TriedArgument> bind)
-        {
-            if (_trial is not { } around)
-                return null;
-
-            var trial = TryArgument(argument, use, assumed, bind);
-            around.HasErrorsInArguments |= trial.HasErrorsInArguments || trial.Diagnostics.HasErrors;
-            return trial.Value;
         }
 
         /// <summary>
@@ -230,21 +205,6 @@ internal sealed partial class Binder
             _testedArguments.Remove(call);
             return arguments;
         }
-
-        /// <summary>
-        /// Records that the type of the value that <paramref name="read"/> reads is not known.
-        /// </summary>
-        public void RecordUnknownRead(BoundExpression read) => _unknownReads.Add(read);
-
-        /// <summary>
-        /// Gets the closest <c>||</c> whose right operand runs where <paramref name="or"/> is false, or <see langword="null"/> if none does.
-        /// </summary>
-        public BinaryExpression? FindFollowingOr(BinaryExpression or) => _followingOrs.TryGetValue(or, out var following) ? following : null;
-
-        /// <summary>
-        /// Records that <paramref name="following"/> is the <see cref="FindFollowingOr"/> of <paramref name="or"/>.
-        /// </summary>
-        public void RecordFollowingOr(BinaryExpression or, BinaryExpression following) => _followingOrs.Set(or, following);
 
         /// <summary>
         /// Records that <paramref name="loop"/> begins after <paramref name="exitsBefore"/> exits (see <see cref="BindingContext.ExitsBefore"/>).
@@ -362,10 +322,10 @@ internal sealed partial class Binder
         private Trial<T> Run<T>(Func<T> bind, bool mayReport = false)
         {
             var around = _trial;
-            var trial = _trial = new OpenTrial(Diagnostics.AreDiscarded || !mayReport);
+            var trial = _trial = new(new() { AreDiscarded = Diagnostics.AreDiscarded || !mayReport });
             var value = bind();
             _trial = around;
-            return new(value, trial.Diagnostics, trial.HasErrorsInArguments);
+            return new(value, trial.Diagnostics);
         }
 
         private UndoLog.Map<SyntaxNode, PathEnd> JumpsOf(LoopTarget loop, JumpKind kind)
@@ -378,14 +338,8 @@ internal sealed partial class Binder
         /// <summary>
         /// A trial that is being bound.
         /// </summary>
-        private sealed class OpenTrial(bool isDiscarded)
-        {
-            /// <summary>Gets where its errors are reported.</summary>
-            public DiagnosticBag Diagnostics { get; } = new() { AreDiscarded = isDiscarded };
-
-            /// <summary>Gets or sets whether an argument in it has an error.</summary>
-            public bool HasErrorsInArguments { get; set; }
-        }
+        /// <param name="Diagnostics">Where its errors are reported.</param>
+        private sealed record OpenTrial(DiagnosticBag Diagnostics);
     }
 
     /// <summary>
@@ -393,8 +347,7 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="Value">What the code is bound to.</param>
     /// <param name="Diagnostics">What would have been reported, without what is wrong with the arguments of calls.</param>
-    /// <param name="HasErrorsInArguments">Whether an argument of a call in the code has an error.</param>
-    private sealed record Trial<T>(T Value, DiagnosticBag Diagnostics, bool HasErrorsInArguments);
+    private sealed record Trial<T>(T Value, DiagnosticBag Diagnostics);
 
     /// <summary>
     /// A jump, or code with an error that may have been meant as one, to the end or the condition of a loop.

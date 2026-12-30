@@ -541,7 +541,7 @@ public sealed class DotNetOverloadTests
     [InlineData("let n: Int = Lib.Int(\"a\")", "SILK2009 2:14: Cannot convert type 'Lib.Int' to 'System.Int32'")]
     [InlineData("let n: Lib.Int = 1", "SILK2009 2:18: Cannot convert type 'System.Int32' to 'Lib.Int'")]
     [InlineData("let n = true ? 1 : Lib.Int(\"a\")", "SILK2034 2:14: The branches of '? :' have incompatible types 'System.Int32' and 'Lib.Int'")]
-    [InlineData("Print(1 && Lib.Int(\"a\"))", "SILK2020 2:9: Operator '&&' cannot be applied to operands of type 'System.Int32' and 'Lib.Int'")]
+    [InlineData("Print(1 * Lib.Int(\"a\"))", "SILK2020 2:9: Operator '*' cannot be applied to operands of type 'System.Int32' and 'Lib.Int'")]
     [InlineData("when Lib.Int(\"a\") { in 1...2 -> Print(1); else -> Print(2) }", "SILK2045 2:21: A subject of type 'Lib.Int' cannot be tested against a range of 'System.Int32'")]
     public void TwoTypesOfOneName_AreShownWithTheirNamespaces(string statement, string expected) => AssertErrors(statement, expected);
 

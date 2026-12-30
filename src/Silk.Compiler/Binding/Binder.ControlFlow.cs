@@ -19,18 +19,18 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Binds the condition of <c>if</c>, <c>while</c>, <c>do-while</c> or <c>when</c>,
+    /// Binds the condition of <c>if</c>, <c>while</c>, <c>do-while</c> or <c>when</c>, or an operand of <c>&amp;&amp;</c> or <c>||</c>,
     /// which must be a <c>Bool</c>: nothing converts to <c>Bool</c> implicitly.
     /// </summary>
     private BoundExpression BindCondition(Expression syntax, BindingContext context)
     {
-        var condition = BindExpression(syntax, context, ExpressionUse.Condition);
+        var condition = BindExpression(syntax, context);
         RecordRejectedCondition(syntax, condition, context);
         return BindConversion(condition, TypeSymbol.Bool, () =>
         {
             var (needed, actual) = TypeNames.Of(TypeSymbol.Bool, condition.Type);
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConditionMustBeBool, syntax.Span,
-                [.. NotesOnNull(condition, actual, TypeSymbol.Bool), .. NotesOnNullTest(condition)], needed, actual);
+                [.. NotesOnNull(condition, actual, TypeSymbol.Bool), .. NotesOnNullTest(condition, isTestForNull: false)], needed, actual);
         });
     }
 

@@ -80,8 +80,7 @@ public sealed class BinderNullableValueTests
     [InlineData("N() > 1", "SILK2020 7:19: Operator '>' cannot be applied to operands of type 'Int?' and 'Int'", 15, "Int?")]
     [InlineData("1 <= N()", "SILK2020 7:17: Operator '<=' cannot be applied to operands of type 'Int' and 'Int?'", 20, "Int?")]
     [InlineData("N() >= 1", "SILK2020 7:19: Operator '>=' cannot be applied to operands of type 'Int?' and 'Int'", 15, "Int?")]
-    [InlineData("false || B()", "SILK2020 7:21: Operator '||' cannot be applied to operands of type 'Bool' and 'Bool?'", 24, "Bool?")]
-    [InlineData("B() && true", "SILK2020 7:19: Operator '&&' cannot be applied to operands of type 'Bool?' and 'Bool'", 15, "Bool?")]
+    [InlineData("false || B()", "SILK2029 7:24: A condition must be of type 'Bool', not 'Bool?'", 24, "Bool?")]
     [InlineData("while B() { }", "SILK2029 7:21: A condition must be of type 'Bool', not 'Bool?'", 21, "Bool?")]
     public void NullWhereTheRestFits_IsNoted(string statement, string error, int column, string type)
     {

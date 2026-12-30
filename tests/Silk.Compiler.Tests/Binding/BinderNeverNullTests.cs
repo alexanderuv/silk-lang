@@ -69,29 +69,13 @@ public sealed class BinderNeverNullTests
     }
 
     /// <summary>
-    /// The right operand is only bound as if the left one were not null where it has an error then. An argument without a type of its own,
-    /// which is tried for each overload, is none.
+    /// The type of the left operand is not known in the right one, so nothing says that an operator for null is not needed there.
     /// </summary>
     [Theory]
     [InlineData("String.Equals(s, b!! ? \"x\" : \"y\", .Ordinal)")]
     [InlineData("String.Concat(b ?? 1) == s")]
-    public void Operator_AfterARejectedTest_IsNoWarningBecauseOfAnArgumentWithoutAType(string right)
-        => AssertReports(
-            $"let b = any as Bool?; let r = b && {right}",
-            "SILK2020 4:33: Operator '&&' cannot be applied to operands of type 'Bool?' and 'Bool'");
-
-    /// <summary>
-    /// An error that an argument has although its type is known, as in the condition of a conditional, is one of the right operand too. It
-    /// is there whether or not the left one is null, so it is reported instead of that of the operator. The <c>!!</c> on the
-    /// left one gets no warning then, since nothing says yet that it needs a test.
-    /// </summary>
-    [Fact]
-    public void ErrorInAnArgumentWithAType_IsReportedInsteadOfThatOfTheOperator()
-    {
-        AssertReports("let r = maybe || String.IsNullOrEmpty(maybe!!.Length ? \"x\" : \"y\")", "SILK2029 4:39: A condition must be of type 'Bool', not 'Int'");
-        AssertReports("let r = maybe && String.IsNullOrEmpty(maybe!!.Length ? \"x\" : \"y\")", "SILK2029 4:39: A condition must be of type 'Bool', not 'Int'");
-        AssertReports("let r = maybe && (maybe!!.Length ? true : c)", "SILK2029 4:19: A condition must be of type 'Bool', not 'Int'");
-    }
+    public void Operator_AfterARejectedTest_IsNoWarning(string right)
+        => AssertReports($"let b = any as Bool?; let r = b && {right}", "SILK2029 4:31: A condition must be of type 'Bool', not 'Bool?'");
 
     /// <summary>
     /// Without the operator, a variable that gets a value that may be null later would have the wrong type.

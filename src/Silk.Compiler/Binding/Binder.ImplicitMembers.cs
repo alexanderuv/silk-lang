@@ -184,25 +184,12 @@ internal sealed partial class Binder
     {
         if (EndsInImplicitMember(syntax.Left) && !EndsInImplicitMember(syntax.Right))
         {
-            var other = BindExpression(syntax.Right, context, IsLogical(syntax.Right) ? ExpressionUse.Unclear : ExpressionUse.Value);
+            var other = BindExpression(syntax.Right, context);
             return (BindExpression(syntax.Left, context, UseNextTo(other)), other);
         }
 
-        var left = BindExpression(syntax.Left, context, IsLogical(syntax.Left) ? UseOfLogicalNextTo(syntax.Right, bound: null) : ExpressionUse.Value);
-        return (left, BindExpression(syntax.Right, After(syntax.Left, context),
-            EndsInImplicitMember(syntax.Right) ? UseNextTo(left)
-            : IsLogical(syntax.Right) ? UseOfLogicalNextTo(syntax.Left, left)
-            : ExpressionUse.Value));
-
-        // What a '||' or '&&' is compared with only decides which notes its error gets, so only a literal or a short name is looked at.
-        ExpressionUse UseOfLogicalNextTo(Expression operand, BoundExpression? bound)
-        {
-            if (!IsShortName(operand) && WithoutParentheses(operand) is not LiteralExpression)
-                return ExpressionUse.Unclear;
-
-            var type = (bound ?? BindNameQuietly(operand, context)).Type;
-            return ExpressionUse.Expecting(type);
-        }
+        var left = BindExpression(syntax.Left, context);
+        return (left, BindExpression(syntax.Right, After(syntax.Left, context), EndsInImplicitMember(syntax.Right) ? UseNextTo(left) : ExpressionUse.Value));
 
         // Where the other operand has no value, that is the only error.
         ExpressionUse UseNextTo(BoundExpression other)

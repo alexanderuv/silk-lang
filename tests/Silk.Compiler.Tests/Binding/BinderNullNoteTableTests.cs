@@ -15,16 +15,8 @@ public sealed partial class BinderNullNoteTableTests
 {
     private const string Declarations = """
         class Page(let N: Int, let Id: String?, let Other: Page?, let Open: Bool) {
-            func Get(n: Int): Page = self; func Run() { }; func M(b: Bool) { }; func M(s: String) { }
+            func Get(n: Int): Page = self
         }
-        func T(b: Bool) { }
-        func O(b: Bool) { }
-        func O(s: String) { }
-        func O2(b: Bool, n: Int) { }
-        func O2(s: String, n: Int) { }
-        func Same(b: Bool) { }
-        func Same(b: Bool, n: Int) { }
-        func IsOpen(): Bool = true
 
         """;
 
@@ -44,7 +36,6 @@ public sealed partial class BinderNullNoteTableTests
 
     private const string Value = "let t = {0}";
     private const string Condition = "if {0} {{ }}";
-    private static readonly string[] WhereABoolIsExpected = ["let t: Bool = {0}", "T({0})", "T(b: {0})", "let t = ({0}) == b", "let t = b != ({0})"];
 
     [Fact]
     public void NotesOfABinaryOperator_LeadToAProgramThatWorks()
@@ -52,13 +43,12 @@ public sealed partial class BinderNullNoteTableTests
         List<Attempt> attempts = [];
         foreach (var @operator in BinaryOperatorTable.ByKind.Values)
         {
+            // Each operand of '&&' and '||' is a condition of its own.
+            if (@operator.Precedence is Precedence.Conjunction or Precedence.Disjunction)
+                continue;
+
             // An operator that gives no 'Bool' has another mistake in a condition.
-            string[] uses = @operator.Precedence switch
-            {
-                Precedence.Additive or Precedence.Multiplicative => [Value],
-                Precedence.Conjunction or Precedence.Disjunction => [Value, Condition, .. WhereABoolIsExpected],
-                _ => [Value, Condition],
-            };
+            string[] uses = @operator.Precedence is Precedence.Additive or Precedence.Multiplicative ? [Value] : [Value, Condition];
             attempts.AddRange(
                 from use in uses from left in Operands from right in Operands
                 select Attempt.Of(use, $"{left} {@operator.Spelling} {right}"));
@@ -81,84 +71,6 @@ public sealed partial class BinderNullNoteTableTests
             .. from operand in Operands select Attempt.Of(Condition, "!" + operand),
             .. from @operator in (string[])["++", "--"] from operand in Operands select Attempt.Of($"var v = {operand}; {{0}}", @operator + "v"),
         ]);
-
-    /// <summary>
-    /// The right operand uses the left one, or the operator is an operand itself.
-    /// </summary>
-    [Fact]
-    public void NotesOfALogicalOperatorWithAUse_LeadToAProgramThatWorks()
-        => AssertNotesLead(
-        [
-            .. from use in (string[])[Value, Condition, .. WhereABoolIsExpected]
-               from expression in (string[])
-               [
-                   "np && np.N", "np && np.Id", "np && np.Other", "np && np.N > 0", "np && np.N + 1", "np && np.Get(1).N", "np && np.Get(np.N).Other", "np && np && b", "np && np",
-                   "np && np.N && b", "np && np.Id && np.Id.Length > 0", "ns && ns[0]", "ns && ns.Length", "ns && ns.Substring(1).Trim().Length", "nb && nb.ToString()",
-                   "np && np.N * np.N", "np && p.Get(np.N)", "np && p.Get(np.N).Id", "ni && ni + 1", "np || np.N > 0", "np || np.N", "np || np.Id", "np || np", "ni || ns || b", "ni || ns || np", "b && (ni || ns)", "(np && b) || (ns && b)", "b && np && np.N > 3", "b || ns || ns.Length > 3", "np || np.Id || np.Id.Length > 0", "ns || b || ns.Length > 3 || ni", "b && ns && ns != s && ni", "(ni || ns) && b", "!(ni || ns)", "(ni || ns) == true",
-               ]
-               select Attempt.Of(use, expression),
-            .. from expression in (string[])["np && np.Run()", "np && p.Get(np.N).Run()", "ns && O(ns)", "ni && p.Get(ni)", "np && p.Run()"] select Attempt.Of("{0}", expression),
-            Attempt.Of(Value, "np && np.Run()"),
-            Attempt.Of(Value, "ni || ns || s"),
-            .. from expression in (string[])["np && np.N", "np && np.Id", "np && s + np.N", "ns && b", "ni || 5", "ns || ni", "ns || i"] select Attempt.Of("let t: String = {0}", expression),
-            .. from expression in (string[])["np && np.N", "np || 5", "ns || i", "ns || ni", "ns || b"] select Attempt.Of("Print({0})", expression),
-        ]);
-
-    /// <summary>
-    /// An operand is compared with <c>null</c> only where the result is known to be used as a <c>Bool</c>, or is all that gives a variable
-    /// its type. An operand that is a <c>Bool?</c> gets its note all the same.
-    /// </summary>
-    [Fact]
-    public void LogicalOperator_HasANoteOnlyWhereItsResultIsUsedAsABool()
-    {
-        string[] expressions = ["ns || ni", "ns && b", "b || np", "np && np.Id", "np && np.N > 0"];
-        AssertNoted(isNoted: false,
-        [
-            // An operand is no 'Bool' and is never null.
-            .. from use in (string[])[Value, Condition] from expression in (string[])["ns || s", "np && np.N", "ni && ni + 1", "np && np"] select Attempt.Of(use, expression),
-            // A longer chain that is no condition.
-            .. from expression in (string[])
-               [
-                   "ni || ns || s", "ni || ns || b", "b && b && np", "b && (ni || ns)", "(np && b) || ns", "np && np.Id && np.Id.Length > 0",
-               ]
-               select Attempt.Of(Value, expression),
-            // Another type is expected, none is, or overloads take different ones.
-            .. from use in (string[])
-               [
-                   "let t: String = {0}", "let t: Any = {0}", "p.Get({0})", "Print({0})", "{0}", "let t = b ? ({0}) : b",
-                   "O({0})", "O(({0}))", "O2({0}, b ? 1 : 2)", "Console.WriteLine({0})", "p.M({0})",
-               ]
-               from expression in expressions
-               select Attempt.Of(use, expression),
-            // An operand of another operator. Beside '==' or '!=', only a literal or a name says that a 'Bool' is meant.
-            .. from use in (string[])
-               [
-                   "let t = ({0}) + 1", "let t = \"x\" + ({0})", "let t = ({0}) < 3", "let t = -({0})", "let t = ({0}) == s", "let t = ({0}) == \"x\"", "let t = null != ({0})",
-                   "let t = ({0}) == IsOpen()", "let t = IsOpen() != ({0})", "let t = ({0}) == (s + s)", "let t = !b == ({0})",
-               ]
-               from expression in expressions
-               select Attempt.Of(use, expression),
-        ]);
-        AssertNoted(isNoted: true,
-        [
-            .. from use in (string[])["let t = {0}", "O({0})", "let t = ({0}) == IsOpen()"] from expression in (string[])["nb || b", "b && nb"] select Attempt.Of(use, expression),
-            Attempt.Of(Value, "b && nb && b"),
-            .. from use in (string[])[Value, "let t = ({0})", "T({0})", "Same({0})", "let t = ({0}) == p.Open", "let t = ({0}) == false", "let t: Bool = {0}", "let t = !({0})", Condition]
-               from expression in expressions
-               select Attempt.Of(use, expression),
-            .. from use in (string[])[Condition, "let t: Bool = {0}", "T({0})"] from expression in (string[])["b && ns && np", "ni || ns || b"] select Attempt.Of(use, expression),
-        ]);
-
-        static void AssertNoted(bool isNoted, List<Attempt> attempts)
-        {
-            var (errors, _) = Compile(attempts);
-            Assert.All(Enumerable.Range(0, attempts.Count), i =>
-            {
-                Assert.True(errors[i].Any(), attempts[i].Statement);
-                Assert.True(isNoted == errors[i].Any(static error => !error.Notes.IsEmpty), $"{attempts[i].Statement}: {string.Join(", ", errors[i].SelectMany(static error => error.Notes).Select(static note => note.Message))}");
-            });
-        }
-    }
 
     /// <summary>
     /// Asserts that what the notes of each of <paramref name="attempts"/> suggest leads to a program without errors. All that are

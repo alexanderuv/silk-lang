@@ -876,7 +876,7 @@ internal sealed partial class Binder : IMemberCheckContext
 
         if (syntax.Initializer is not null)
         {
-            var use = declaredType is null ? ExpressionUse.Value with { IsInitializer = IsLogical(syntax.Initializer) } : ExpressionUse.Expecting(declaredType);
+            var use = declaredType is null ? ExpressionUse.Value : ExpressionUse.Expecting(declaredType);
             boundInitializer = BindExpression(syntax.Initializer, context, use);
             initialNumber = isMutable && boundInitializer.Type.IsNumeric ? boundInitializer : null;
 
@@ -1032,7 +1032,7 @@ internal sealed partial class Binder : IMemberCheckContext
         IndexExpression { IsSafeNavigation: true } index => BindSafeSubscript(index, context),
         IndexExpression index => BindIndexExpression(index, context),
         UnaryExpression unary => BindUnaryExpression(unary, context, use),
-        BinaryExpression binary => BindBinaryExpression(binary, context, use),
+        BinaryExpression binary => BindBinaryExpression(binary, context),
         ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
         ThrowExpression thrown => BindThrow(thrown, context),
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
@@ -1122,9 +1122,7 @@ internal sealed partial class Binder : IMemberCheckContext
                 : new BoundLiteralExpression(syntax, ConstantValue.Create(long.MinValue));
         }
 
-        // The operand of a second '!' is not negated.
-        var negatedOperand = syntax.Kind == UnaryOperatorKind.Not && syntax != context.Negated ? WithoutParentheses(syntax.Operand) : null;
-        var operand = BindExpression(syntax.Operand, context.InNegation(negatedOperand), syntax.Kind == UnaryOperatorKind.Not ? ExpressionUse.Condition : ExpressionUse.Value);
+        var operand = BindExpression(syntax.Operand, context);
         if (syntax.Kind == UnaryOperatorKind.Not)
         {
             RecordRejectedCondition(syntax.Operand, operand, context);
@@ -1155,20 +1153,18 @@ internal sealed partial class Binder : IMemberCheckContext
             return unary;
 
         ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull((operand, operand.Type.Name)),
-            syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: syntax != context.Negated) : []);
+            syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: true) : []);
         return new BoundErrorExpression(syntax);
     }
 
-    private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context, ExpressionUse use)
+    private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context)
     {
         var kind = syntax.Operator.Kind;
-        var inOperands = FindComparedWithBool(syntax) is var (compared, isNegated)
-            ? context.InNegation(isNegated != (syntax == context.Negated) ? compared : null) : context;
         var (left, right) = kind switch
         {
-            BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, inOperands),
-            BinaryOperatorKind.And or BinaryOperatorKind.Or => BindLogicalOperands(syntax, inOperands, use),
-            _ => BindOperands(syntax, inOperands),
+            BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, context),
+            BinaryOperatorKind.And or BinaryOperatorKind.Or => BindLogicalOperands(syntax, context),
+            _ => BindOperands(syntax, context),
         };
         if (IsEquality(kind))
         {
@@ -1179,32 +1175,7 @@ internal sealed partial class Binder : IMemberCheckContext
                 left = ComparedWithNull(kind, syntax.Span, left);
         }
 
-        var count = _diagnostics.Count;
-        var binary = BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right, context);
-        if (binary.Type == TypeSymbol.Error && kind is BinaryOperatorKind.And or BinaryOperatorKind.Or)
-            NoteNullTests(count, syntax, left, right, use);
-
-        return binary;
-    }
-
-    /// <summary>
-    /// Finds the operand of <paramref name="syntax"/> that it compares with <c>true</c> or <c>false</c>, and gets whether the comparison
-    /// negates it, as <c>a == false</c> and <c>a != true</c> do, or returns <see langword="null"/> if it does not compare one with these.
-    /// </summary>
-    private static (Expression Compared, bool IsNegated)? FindComparedWithBool(BinaryExpression syntax)
-    {
-        if (syntax.Operator.Kind is not (BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals))
-            return null;
-
-        var (left, right) = (WithoutParentheses(syntax.Left), WithoutParentheses(syntax.Right));
-        return (left, right) switch
-        {
-            (_, LiteralExpression { Value: bool value }) => (left, IsNegatedBy(value)),
-            (LiteralExpression { Value: bool value }, _) => (right, IsNegatedBy(value)),
-            _ => null,
-        };
-
-        bool IsNegatedBy(bool value) => value == (syntax.Operator.Kind == BinaryOperatorKind.NotEquals);
+        return BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right, context);
     }
 
     /// <summary>
@@ -1260,7 +1231,7 @@ internal sealed partial class Binder : IMemberCheckContext
             if (ReportUnknownEquality(kind, operatorSpan, spelling, leftType, rightType))
                 return new BoundErrorExpression(syntax);
         }
-        else if (kind is not (BinaryOperatorKind.And or BinaryOperatorKind.Or) && (MayHaveOperators(left.Type) || MayHaveOperators(right.Type))
+        else if (MayHaveOperators(left.Type) || MayHaveOperators(right.Type)
             || ReportDotNetOperator(kind, operatorSpan, left, right, isAssignment: syntax is AssignmentStatement))
         {
             return new BoundErrorExpression(syntax);
