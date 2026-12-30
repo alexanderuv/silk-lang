@@ -12,8 +12,9 @@ namespace Silk.Compiler.Binding;
 /// <param name="types">The types of the program, and the names of types.</param>
 /// <param name="unknown">The members that are not known because of an error.</param>
 /// <param name="memberTypes">The types of the members, which some answers depend on.</param>
+/// <param name="comparison">Compares what two members say.</param>
 /// <param name="core">The .NET types of the program's references.</param>
-internal sealed partial class InheritedMembers(ProgramTypes types, UnknownMembers unknown, IMemberTypes memberTypes, CoreTypes core)
+internal sealed partial class InheritedMembers(ProgramTypes types, UnknownMembers unknown, IMemberTypes memberTypes, MemberComparison comparison, CoreTypes core)
 {
     /// <summary>
     /// Finds which of the interfaces of <paramref name="type"/> has the member <paramref name="name"/> that the code at
@@ -32,7 +33,7 @@ internal sealed partial class InheritedMembers(ProgramTypes types, UnknownMember
         var methods = type.InheritingType is { } inheriting ? InterfaceMethodsOf(inheriting, name, type.IsSuper, site) : [];
         // An abstract method that a library class has for interfaces which the code cannot use can say more than the others.
         if (!site.IsThroughType)
-            methods = [.. methods.Where(method => !leftOut.Any(other => MemberSignatures.AreSameMember(method, other) && !SaysAtLeast(method, other)))];
+            methods = [.. methods.Where(method => !leftOut.Any(other => MemberSignatures.AreSameMember(method, other) && !comparison.SaysAtLeast(method, other)))];
         return [.. methods, .. leftOut.Where(method => !methods.Any(other => MemberSignatures.AreSameMember(method, other)))];
     }
 

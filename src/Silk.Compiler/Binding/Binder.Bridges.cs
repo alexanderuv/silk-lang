@@ -55,10 +55,10 @@ internal sealed partial class Binder
                     // An abstract class leaves out what another of its interfaces overrides with a type that is too specific.
                     .Where(member => type is not ClassSymbol { IsAbstract: true }
                         || (_inherited.FindExplicitImplementation(type, member) ?? _inherited.FindImplementation(type, member)) is not { } running
-                        || FindSharedMembers(member, type).All(shared => _inherited.Fits(running, shared, MisfitsOfBridge(running)) || _inherited.CanImplement(running, shared)))
+                        || FindSharedMembers(member, type).All(shared => _comparison.Fits(running, shared, MisfitsOfBridge(running)) || _inherited.CanImplement(running, shared)))
                     .SelectMany(member => _inherited.FindExplicitImplementation(type, member) is { } known
                         // An abstract class can leave a member to its subclasses because the implementation does not fit.
-                        ? _inherited.Fits(known, member, MisfitsOfBridge(known)) ? BridgesToExplicit(type, member, known, forwarders) : []
+                        ? _comparison.Fits(known, member, MisfitsOfBridge(known)) ? BridgesToExplicit(type, member, known, forwarders) : []
                         : !_inherited.IsLeftToDotNet(type, member) && _inherited.FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
                         : BridgesToKept(type, member)),
                 .. BridgesToDefaultsOfDotNetBase(type),

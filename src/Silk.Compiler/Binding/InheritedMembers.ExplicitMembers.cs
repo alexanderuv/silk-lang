@@ -203,7 +203,7 @@ internal sealed partial class InheritedMembers
         // What the .NET base class runs for an interface of its own comes before a default, too. So does a member of C# with
         // exactly the type that may be null or lacks an accessor, which is an error. One that can implement the most
         // specific of the members, but has a setter and so does not fit the others, is unrelated.
-        var mostSpecific = shared.Aggregate(member, (most, other) => HasMoreSpecificType(other, most) ? other : most);
+        var mostSpecific = shared.Aggregate(member, (most, other) => comparison.HasMoreSpecificType(other, most) ? other : most);
         return MetadataTypeSymbol.PartOf(first) is { } dotNetBase
             && (shared.Any(IsRunByDotNet)
                 || FindMemberLike(first, member) is { ContainingType.IsFromSilk: false } inherited
@@ -272,7 +272,7 @@ internal sealed partial class InheritedMembers
     /// <paramref name="other"/>, a property of the same name: only that one can be read, or else it says more.
     /// </summary>
     private bool IsPreferredInLibrary(ValueMemberSymbol property, ValueMemberSymbol other)
-        => CanBeRead(property) == CanBeRead(other) ? HasMoreAccessorsOrMoreSpecificType(property, other) : CanBeRead(property);
+        => CanBeRead(property) == CanBeRead(other) ? comparison.HasMoreAccessorsOrMoreSpecificType(property, other) : CanBeRead(property);
 
     /// <summary>
     /// Gets whether a program can read <paramref name="property"/>, one of an interface of another assembly: Silk supports its
@@ -310,7 +310,7 @@ internal sealed partial class InheritedMembers
         {
             var hasSetter = property.HasSetter || other.HasSetter;
             return other.Obstacle is not null ? hasSetter
-                : HaveAmbiguousTypes(property, other) || HaveNoAccessorInCommon(property, other);
+                : comparison.HaveAmbiguousTypes(property, other) || HaveNoAccessorInCommon(property, other);
         }
     }
 
@@ -471,17 +471,10 @@ internal sealed partial class InheritedMembers
     /// implement one without, an override in Silk does not undo that.
     /// </summary>
     public bool FitsAsDeclared(ValueSymbol member, ValueSymbol implemented)
-        => Fits(member, implemented, ignored: Misfits.Visibility)
+        => comparison.Fits(member, implemented, ignored: Misfits.Visibility)
             || !HasSetter(implemented)
-                && Fits(member, implemented, ignored: Misfits.Visibility | Misfits.SetterNull)
+                && comparison.Fits(member, implemented, ignored: Misfits.Visibility | Misfits.SetterNull)
                 && IsRunOutsideSilk(member.ContainingType!, implemented);
-
-    /// <summary>
-    /// Gets whether nothing but <paramref name="ignored"/> keeps <paramref name="member"/> from fitting
-    /// <paramref name="implemented"/>. An error in the type of either has been reported, or will be once every body is bound.
-    /// </summary>
-    public bool Fits(ValueSymbol member, ValueSymbol implemented, Misfits ignored)
-        => (MisfitsOf(member, implemented) & ~(ignored | Misfits.Unknown)) == Misfits.None;
 
     /// <summary>
     /// Gets whether a base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/> (see

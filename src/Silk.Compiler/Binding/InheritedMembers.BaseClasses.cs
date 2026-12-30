@@ -156,14 +156,6 @@ internal sealed partial class InheritedMembers
     }
 
     /// <summary>
-    /// Gets whether a member of type <paramref name="actual"/> can override one of the supertype <paramref name="expected"/>:
-    /// a value of it is already one of the other, without boxing or a <c>Nullable</c>. A struct that
-    /// <see cref="ProgramTypes.ListsClass"/> may be meant to be a class.
-    /// </summary>
-    public bool IsSubtypeForOverride(TypeSymbol actual, TypeSymbol expected)
-        => actual.HasValue && (!actual.IsValueType || types.ListsClass(actual.NonNullable)) && (core.IsSubtypeWithNull(actual, expected) || types.MayDeriveFrom(actual, expected));
-
-    /// <summary>
     /// Gets the properties <paramref name="name"/> of the base classes of <paramref name="type"/> in the program that it can use, the closest
     /// first.
     /// </summary>

@@ -66,6 +66,13 @@ internal sealed partial class Binder : IMemberCheckContext
         set;
     }
 
+    // Compares what two members say, set with the types.
+    private MemberComparison _comparison
+    {
+        get => field ?? throw new UnreachableException("Members are not compared before the types are declared.");
+        set;
+    }
+
     // The members that the types inherit, set with the types.
     private InheritedMembers _inherited
     {
@@ -135,9 +142,10 @@ internal sealed partial class Binder : IMemberCheckContext
         CheckTypeNames(declarations);
         _types = new ProgramTypes(declarations, _topLevelScope, _core);
         _unknownMembers = new UnknownMembers(_types, _core);
-        _inherited = new InheritedMembers(_types, _unknownMembers, _inference, _core);
+        _comparison = new MemberComparison(_types, _inference, _core);
+        _inherited = new InheritedMembers(_types, _unknownMembers, _inference, _comparison, _core);
         _members = new MembersOfTypes(_types, _unknownMembers, _inherited, _core, _topLevelScope);
-        _checks = new MemberChecks(this, _programDiagnostics, _source, _types, _unknownMembers, _inherited, _members, _inference, _core);
+        _checks = new MemberChecks(this, _programDiagnostics, _source, _types, _unknownMembers, _inherited, _members, _inference, _comparison, _core);
         DeclareMembersNamedLikeTypes();
         _types.Resolve(unit.Imports, _members);
         CheckImports();

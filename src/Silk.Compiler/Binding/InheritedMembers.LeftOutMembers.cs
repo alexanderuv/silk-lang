@@ -134,13 +134,13 @@ internal sealed partial class InheritedMembers
                 ? !inheriting.AllInterfaces.Where(inheriting.CanUse).SelectMany(PublicMembersOf).Where(other => MemberSignatures.AreLike(other, member))
                     // Another type may be being inferred from this use. It is not needed if one that is known says enough.
                     .OrderByDescending(IsTypeKnown)
-                    .Any(other => SaysAtLeast(other, member) || SlotsOf(other).Intersect(SlotsFor(member)).Any() && IsOnlyInInterface(inheriting, other))
+                    .Any(other => comparison.SaysAtLeast(other, member) || SlotsOf(other).Intersect(SlotsFor(member)).Any() && IsOnlyInInterface(inheriting, other))
                 : !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => MemberSignatures.AreLike(other, member)
-                    && SaysAtLeast(other, member)
-                    && !SaysTheSame(other, member)
+                    && comparison.SaysAtLeast(other, member)
+                    && !comparison.SaysTheSame(other, member)
                     && !IsOnlyInInterface(inheriting, other)))
             : leftOut.Select(member => dotNet.LeftOutInterfaces.SelectMany(PublicMembersOf)
-                .FirstOrDefault(other => MemberSignatures.AreLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other) && !IsOnlyInInterface(dotNet, other)) ?? member);
+                .FirstOrDefault(other => MemberSignatures.AreLike(other, member) && comparison.SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other) && !IsOnlyInInterface(dotNet, other)) ?? member);
     }
 
     /// <summary>
@@ -269,15 +269,6 @@ internal sealed partial class InheritedMembers
         => FindExplicitImplementation(type, member)
             ?? FindImplementation(type, member)
             ?? FindDefaultAmong([.. type.AllInterfaces], member);
-
-    /// <summary>
-    /// Gets whether a class can implement both <paramref name="member"/> and <paramref name="other"/> with a member that has the
-    /// type and the accessors of the first.
-    /// </summary>
-    public bool SaysAtLeast(ValueSymbol member, ValueSymbol other)
-        => HasAccessorsOf(member, other) && (memberTypes.TypeOf(member) == memberTypes.TypeOf(other) || !HasSetter(member) && !HasSetter(other) && IsSubtypeForOverride(memberTypes.TypeOf(member), memberTypes.TypeOf(other)));
-
-    public bool SaysTheSame(ValueSymbol member, ValueSymbol other) => memberTypes.TypeOf(member) == memberTypes.TypeOf(other) && HasAccessorsOf(member, other) && HasAccessorsOf(other, member);
 
     /// <summary>
     /// Gets whether <paramref name="own"/>, a method or accessor of <paramref name="type"/> or a base class, is

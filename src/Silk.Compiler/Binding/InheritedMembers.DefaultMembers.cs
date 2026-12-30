@@ -48,7 +48,7 @@ internal sealed partial class InheritedMembers
     public ValueSymbol NamedOnSuper(ValueSymbol member, UseSite site)
         => IsVisible(member, site)
             ? member
-            : ImplementedBy(member).Where(overridden => IsVisible(overridden, site)).Aggregate((most, other) => HasMoreAccessorsOrMoreSpecificType(other, most) ? other : most);
+            : ImplementedBy(member).Where(overridden => IsVisible(overridden, site)).Aggregate((most, other) => comparison.HasMoreAccessorsOrMoreSpecificType(other, most) ? other : most);
 
     /// <summary>
     /// Gets those of <paramref name="members"/>, which are members of interfaces, that no other one of them overrides, or
@@ -69,7 +69,7 @@ internal sealed partial class InheritedMembers
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits from the interfaces that it has, without
     /// those that it, or one of its base classes, implements. Of several with the same parameters it is the one with the
-    /// most specific return type, or all of them if there is none (see <see cref="FindMostSpecific"/>) or if their default
+    /// most specific return type, or all of them if there is none (see <see cref="MemberComparison.FindMostSpecific"/>) or if their default
     /// values differ. Those that have been reported count as one, so that a call is not reported too.
     /// </summary>
     /// <param name="type">The type.</param>
@@ -99,7 +99,7 @@ internal sealed partial class InheritedMembers
             => !unknown.IsInConflict(type, first) && (first.HasOtherDefaultsThan(second) || HaveNoMostSpecific(first));
 
         bool HaveNoMostSpecific(FunctionSymbol method)
-            => FindMostSpecific(members.FindAll(member => MemberSignatures.AreSame(member, method))) is null;
+            => comparison.FindMostSpecific(members.FindAll(member => MemberSignatures.AreSame(member, method))) is null;
 
         bool CanRunOnSuper(FunctionSymbol method)
             => !method.IsAbstract
@@ -113,31 +113,15 @@ internal sealed partial class InheritedMembers
 
     /// <summary>
     /// Gets <paramref name="methods"/>, members of interfaces, with only one of several that have the same parameters: that of
-    /// <see cref="FindMostSpecific"/>, or the first of them if there is none. All those that <paramref name="areDistinct"/>
+    /// <see cref="MemberComparison.FindMostSpecific"/>, or the first of them if there is none. All those that <paramref name="areDistinct"/>
     /// are kept.
     /// </summary>
     public List<FunctionSymbol> WithoutRepeated(List<FunctionSymbol> methods, Func<FunctionSymbol, FunctionSymbol, bool> areDistinct)
         => methods.FindAll(method =>
         {
             var same = methods.FindAll(other => other == method || MemberSignatures.AreSame(other, method) && !areDistinct(other, method));
-            return (FindMostSpecific(same) ?? same[0]) == method;
+            return (comparison.FindMostSpecific(same) ?? same[0]) == method;
         });
-
-    /// <summary>
-    /// Finds the one of <paramref name="declarations"/> of a method or indexer in several interfaces that a use of it means: the
-    /// first whose type fits all the others. An indexer must also have the accessors of the others.
-    /// </summary>
-    /// <returns>The declaration, or <see langword="null"/> if none fits all the others, so that they are not one member.</returns>
-    public FunctionSymbol? FindMostSpecific(IReadOnlyCollection<FunctionSymbol> declarations)
-        => declarations.FirstOrDefault(declaration => FitsAll(declaration, declarations));
-
-    /// <summary>
-    /// Gets whether a use of <paramref name="declarations"/> can mean <paramref name="declaration"/>, one of them, because it
-    /// fits all the others (see <see cref="FindMostSpecific"/>). Several with the same type do.
-    /// </summary>
-    public bool FitsAll(FunctionSymbol declaration, IReadOnlyCollection<FunctionSymbol> declarations)
-        => declarations.All(other => other == declaration
-            || !HaveAmbiguousTypes(declaration, other) && HasAccessorsOf(declaration, other) && !HasMoreAccessorsOrMoreSpecificType(other, declaration));
 
     /// <summary>
     /// Finds the methods <paramref name="name"/> without default values that <paramref name="type"/>, a class or struct,
@@ -251,7 +235,7 @@ internal sealed partial class InheritedMembers
     private bool IsReportedOverride(ValueSymbol member)
         => OverriddenBy(member) is { } overridden
             && memberTypes.CanCompare([member, overridden])
-            && (MisfitsOf(member, overridden) & (Misfits.AnyType | Misfits.Unknown)) != Misfits.None;
+            && (comparison.MisfitsOf(member, overridden) & (Misfits.AnyType | Misfits.Unknown)) != Misfits.None;
 
     /// <summary>
     /// Gets whether <paramref name="member"/> can implement <paramref name="method"/>, one of an interface of
@@ -359,7 +343,7 @@ internal sealed partial class InheritedMembers
     public FunctionSymbol? FindOneForAll(ImmutableArray<FunctionSymbol> methods, bool isSuper)
         => AreOfSeveralInterfaces(methods)
             && !(isSuper && methods.Any(static method => !method.IsAbstract))
-                ? FindMostSpecific(methods)
+                ? comparison.FindMostSpecific(methods)
                 : null;
 
     /// <summary>
