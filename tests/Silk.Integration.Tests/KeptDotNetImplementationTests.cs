@@ -292,6 +292,42 @@ public sealed class KeptDotNetImplementationTests
         "D D D\n",
         TestReferences.WithLibrary);
 
+    /// <summary>
+    /// An explicit implementation that calls a public method through a protected one counts as the public method, unless a
+    /// subclass overrides the protected one.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : ChoirSong(), J", "J", "ChoirSong.Sing ChoirSong.Read ChoirSong.Read")]
+    [InlineData("class C : SoloSong() { override func Sing(): String? = null }", "ISong", "SoloSong.SingPart SoloSong.ReadPart SoloSong.ReadPart")]
+    public Task PublicMethodBehindAProtectedOne_Runs(string program, string reading, string output) => AssertRunsAsync(
+        $$"""
+        import System
+        interface I { func Read(): Any = "I" }
+        interface J : I, ISong { override func Read(): Any }
+        {{program}}
+        func Main() { let c = C(); Print("${(c as ISong).Sing()} ${(c as ISong).Read()} ${(c as {{reading}}).Read()}") }
+        """,
+        $"{output}\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// An override of the public method must fit the interface if it runs, and only a public method that runs implements an
+    /// override of the interface member.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : ChoirSong() { override func Sing(): String? = null }", "SILK2126 4:47: 'Sing' returns 'String?', but 'ISong.Sing' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("class C : SoloSong(), J", "SILK2198 4:7: 'C' does not implement 'J.Read(): Any'")]
+    public void PublicMethodBehindAProtectedOne_MustFit(string program, string error) => AssertDiagnostics(
+        TestReferences.WithLibrary,
+        $$"""
+        import System
+        interface I { func Read(): Any = "I" }
+        interface J : I, ISong { override func Read(): Any }
+        {{program}}
+        func Main() { }
+        """,
+        error);
+
     /// <summary>The compiler generates <c>ToString</c> for a struct, which does not choose between two inherited ones.</summary>
     [Theory]
     [InlineData("A, B")]
