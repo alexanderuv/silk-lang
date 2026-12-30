@@ -242,7 +242,8 @@ internal sealed partial class MemberChecks
     {
         // The closest base class that can be created was checked itself. It has every member of its interfaces, or was
         // reported for those that it lacks, so its subclasses are not reported for them again.
-        var checkedBase = type.CreatableBaseClass;
+        var checkedClass = type.CreatableBaseClass;
+        var checkedBase = checkedClass as ClassSymbol;
 
         // What a member of a class with an error was meant to implement is not missing.
         HashSet<MemberSymbol> implemented =
@@ -257,7 +258,6 @@ internal sealed partial class MemberChecks
         HashSet<MemberSymbol> overridden = [.. type.MembersOfInterfaces.SelectMany(static member => member.Implemented)];
         // The members that no type of the program can have are reported with the interface.
         var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
-        var checkedClass = checkedBase ?? (NamedTypeSymbol?)type.CreatableLibraryClass;
         var checkedInterfaces = checkedClass?.AllInterfaces ?? [];
         // One member is for an interface member and its overrides, and the type of the most specific override mostly says enough.
         // But a property with a setter needs the type of each.
@@ -385,7 +385,7 @@ internal sealed partial class MemberChecks
 
         bool IsImplementedInBase(MetadataMethod slot)
         {
-            for (var current = type.BaseClass; current is not null; current = current.BaseClass)
+            foreach (var current in type.ProgramClasses.Skip(1))
             {
                 if (current.AllInterfaces.Contains(slot.DeclaringType) && inheritedMembers.IsImplementedByDotNet(current, slot))
                     return true;

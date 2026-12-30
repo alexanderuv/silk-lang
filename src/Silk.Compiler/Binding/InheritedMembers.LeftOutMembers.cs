@@ -70,7 +70,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     private bool HasVirtualMethodLike(DeclaredTypeSymbol type, FunctionSymbol function, TypeSymbol? until)
     {
-        for (var current = type; current is not null && current != until; current = current.BaseClass)
+        foreach (var current in type.ProgramClasses.TakeWhile(current => current != until))
         {
             if (FunctionsNamed(current, function.Name).Any(own => own.IsVirtual && MemberSignatures.HaveSameSlot(own, function)))
                 return true;
@@ -144,7 +144,7 @@ internal sealed partial class InheritedMembers
         }
 
         HashSet<NamedTypeSymbol> own = [.. member.Slots.Select(static slot => slot.ContainingType).OfType<NamedTypeSymbol>(), member.ContainingType!];
-        for (var current = type as DeclaredTypeSymbol; current is not null; current = current.BaseClass)
+        foreach (var current in (type as DeclaredTypeSymbol)?.ProgramClasses ?? [])
         {
             if (current.Interfaces.Any(listed => own.Contains(listed) || own.Overlaps(listed.AllInterfaces)))
                 return false;

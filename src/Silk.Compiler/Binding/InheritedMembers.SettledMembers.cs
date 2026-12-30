@@ -40,7 +40,7 @@ internal sealed partial class InheritedMembers
 
         // A class cannot hide what it inherits from its base class, nor an override of that.
         var shared = FindSharedMembers(member, type);
-        var baseClass = type.ExtendedClass;
+        var baseClass = type.BaseClass;
         if (baseClass is not null && shared.Any(other => baseClass.AllInterfaces.Contains(other.ContainingType) && !IsOnlyInInterface(baseClass, other)))
             return null;
 

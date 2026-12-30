@@ -23,7 +23,7 @@ internal sealed partial class InheritedMembers
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
             return inherited;
 
-        for (var current = type; current is not null; current = current.BaseClass)
+        foreach (var current in type.ProgramClasses)
         {
             if (FunctionsNamed(current, member.Name).FirstOrDefault(IsLike) is { } own)
                 return own;

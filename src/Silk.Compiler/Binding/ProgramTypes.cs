@@ -1050,16 +1050,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
         }
 
         if (current is not null && IsHeaderPending(current))
-            NoteNeededHeadersOf([.. KnownClassesFrom((ClassSymbol)type.Type)]);
-    }
-
-    /// <summary>
-    /// Gets <paramref name="type"/> and the classes of the program that it extends, as far as they are known already.
-    /// </summary>
-    private static IEnumerable<ClassSymbol> KnownClassesFrom(ClassSymbol type)
-    {
-        for (var current = type; current is not null; current = current.BaseClass)
-            yield return current;
+            NoteNeededHeadersOf([.. ((ClassSymbol)type.Type).ProgramClasses]);
     }
 
     /// <summary>

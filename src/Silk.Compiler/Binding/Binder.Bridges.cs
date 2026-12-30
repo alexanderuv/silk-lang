@@ -121,7 +121,7 @@ internal sealed partial class Binder
             if (!IsBodyOf(slot))
                 return false;
             if (!type.HasDotNetInterface(@interface))
-                return closest is null && !IsRunByClass(type.ExtendedClass);
+                return closest is null && !IsRunByClass(type.BaseClass);
 
             // What a base class from a library runs stays, unless the type lists the interface again.
             var library = type.ReimplementedInterfaces.Contains(slot.ContainingType) ? null : ((ClassSymbol)type).DotNetBaseClass;
@@ -138,7 +138,7 @@ internal sealed partial class Binder
             && implementation.ReturnType.DotNetType == slot.ReturnType.DotNetType
             // .NET looks in the base classes only if none of them has the interface.
             && (implementation.ContainingType == type
-                || IsRunIn(type.BaseClass)
+                || IsRunIn(type.BaseClass as ClassSymbol)
                 || !type.InterfacesOfBaseClass.Contains(slot.ContainingType) && !type.HasDotNetInterface(slot.ContainingType));
 
         bool IsBodyOf(FunctionSymbol slot)

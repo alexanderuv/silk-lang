@@ -21,7 +21,7 @@ internal sealed partial class Binder
     {
         FunctionSymbol[] own = [.. type.LeftOutMembers.SelectMany(static other => other.Methods)];
         List<FunctionSymbol> inherited = [.. type.DotNetBaseClass?.LeftOutMethods ?? []];
-        for (var current = type.BaseClass; current is not null; current = current.BaseClass)
+        foreach (var current in type.ProgramClasses.Skip(1))
             inherited.AddRange(current.LeftOutMembers.SelectMany(static own => own.Methods));
 
         foreach (var (slot, @default) in _inherited.DefaultsWhere(type, IsTakenByOwn))
@@ -54,7 +54,7 @@ internal sealed partial class Binder
 
         // A class in C# has no bridge.
         bool HasBridgeInBase(FunctionSymbol slot, InterfaceDefault @default)
-            => type.BaseClass is { } baseClass
+            => type.BaseClass is ClassSymbol baseClass
                 ? (baseClass.IsOrImplements(slot.ContainingType!) || type.HasDotNetInterface(slot.ContainingType)) && _inherited.FindDefault(baseClass, slot) == @default
                 : type.HasDotNetInterface(@default.Declaring) && type.DotNetBaseClass!.HasBodyFor(slot);
     }

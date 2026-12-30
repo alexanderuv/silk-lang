@@ -73,14 +73,11 @@ internal static class InheritanceAttributes
         if (function.ReturnType.DotNetType != overridden.ReturnType.DotNetType || function.Name != overridden.Name)
             return true;
 
-        for (var type = function.EnclosingType?.BaseClass; type is not null && type != overridden.EnclosingType; type = type.BaseClass)
-        {
-            if (type.DeclaresVirtualMethodLike(function))
-                return true;
-        }
+        if (function.EnclosingType is not ClassSymbol type)
+            return false;
 
-        return overridden is MetadataMethod dotNet
-            && (function.EnclosingType as ClassSymbol)?.DotNetBaseClass?.HasCloserVirtualMethodLike(dotNet) is true;
+        return type.ProgramClasses.Skip(1).TakeWhile(declaring => declaring != overridden.EnclosingType).Any(declaring => declaring.DeclaresVirtualMethodLike(function))
+            || overridden is MetadataMethod dotNet && type.DotNetBaseClass?.HasCloserVirtualMethodLike(dotNet) is true;
     }
 
     private static MethodAttributes Create(FunctionSymbol function, bool isOverride, bool isAbstract, bool isFinal)

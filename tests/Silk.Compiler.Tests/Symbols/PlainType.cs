@@ -29,7 +29,7 @@ internal sealed class PlainType(string @namespace, string name, int arity = 0) :
 
     public override IEnumerable<NamedTypeSymbol> AllInterfaces => [];
 
-    public override NamedTypeSymbol? ExtendedClass => null;
+    public override NamedTypeSymbol? BaseClass => null;
 
     public override IEnumerable<NamedTypeSymbol> InterfacesOfObject => [];
 

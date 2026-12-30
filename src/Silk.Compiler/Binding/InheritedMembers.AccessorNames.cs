@@ -33,7 +33,7 @@ internal sealed partial class InheritedMembers
         }
 
         ClassSymbol? taking = null;
-        for (var current = type as ClassSymbol; current is not null; current = current.BaseClass)
+        foreach (var current in type.ProgramClasses.OfType<ClassSymbol>())
         {
             if (current.HasAbstractBaseClass
                 && FunctionsLike(current, slot).FirstOrDefault(static own => own.IsVirtual)?.EnclosingType == current)
@@ -119,7 +119,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public IEnumerable<FunctionSymbol> FunctionsLike(DeclaredTypeSymbol type, FunctionSymbol slot)
     {
-        for (var current = type; current is not null; current = current.BaseClass)
+        foreach (var current in type.ProgramClasses)
         {
             foreach (var own in FunctionsNamed(current, slot.Name).Where(own => own.Visibility == Visibility.Public && MemberSignatures.HaveSameSlot(own, slot)))
                 yield return own;

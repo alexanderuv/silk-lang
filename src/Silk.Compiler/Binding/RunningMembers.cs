@@ -146,7 +146,7 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
 
     /// <summary>Gets whether the base class of <paramref name="type"/> runs a default for <paramref name="member"/>.</summary>
     private bool HasDefaultInBase(DeclaredTypeSymbol type, MemberSymbol member)
-        => type.BaseClass is { } baseClass ? baseClass.IsOrImplements(member.ContainingType!) && Find(baseClass, member) is RunningMember.Default
+        => type.BaseClass is ClassSymbol baseClass ? baseClass.IsOrImplements(member.ContainingType!) && Find(baseClass, member) is RunningMember.Default
             : type is ClassSymbol { DotNetBaseClass: { } library } && library.InheritedBridges.Intersect(member.Slots).Any();
 
     /// <summary>Gets whether the .NET base class implements what <paramref name="member"/> overrides.</summary>

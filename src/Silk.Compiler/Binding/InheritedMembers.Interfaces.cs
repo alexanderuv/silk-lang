@@ -136,7 +136,7 @@ internal sealed partial class InheritedMembers
         if (differing.AnnotatedValueType.DiffersInElements(called.AnnotatedValueType))
             return true;
 
-        for (var current = derived; current is not null; current = current.BaseClass)
+        foreach (var current in derived.ProgramClasses)
         {
             if (current.Methods.Concat(current.Properties.SelectMany(static other => other.Methods)).FirstOrDefault(own => Overrides(derived, own, differing)) is { } overriding)
                 return memberTypes.TypeOf(overriding) is NullableTypeSymbol;
@@ -519,7 +519,7 @@ internal sealed partial class InheritedMembers
     public ImmutableArray<MemberSymbol> FindKeptImplementations(NamedTypeSymbol type, MemberSymbol member)
     {
         Stack<NamedTypeSymbol> baseClasses = [];
-        for (var current = type.ExtendedClass; current is not null; current = current.ExtendedClass)
+        for (var current = type.BaseClass; current is not null; current = current.BaseClass)
             baseClasses.Push(current);
         if (baseClasses.Count == 0)
             return [];
@@ -601,7 +601,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     private bool OverridesImplementation(MemberSymbol found, MemberSymbol member)
         => found.Overridden is { } overridden
-            && found.ContainingType!.ExtendedClass?.AllInterfaces.Contains(member.ContainingType) is true
+            && found.ContainingType!.BaseClass?.AllInterfaces.Contains(member.ContainingType) is true
             && CanImplement(overridden, member);
 
     /// <summary>
