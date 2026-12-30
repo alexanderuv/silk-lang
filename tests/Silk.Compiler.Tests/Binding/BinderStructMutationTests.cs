@@ -125,6 +125,12 @@ public sealed class BinderStructMutationTests
     public void ChangeInAMethodThatIsNotMutating_IsReportedOnce(string statement, string error) => AssertErrorInMethod("func F(n: Int)", statement, error);
 
     [Theory]
+    [InlineData("X = 1", "SILK2087 3:1: Cannot change 'X' because 'S.ToString' must not change the struct; to change a copy, copy 'self' into a 'var' first")]
+    [InlineData("M()", "SILK2105 3:1: Cannot call 'mutating' method 'S.M' because 'S.ToString' must not change the struct; to change a copy, copy 'self' into a 'var' first")]
+    public void ChangeInAnOverrideOfAny_NeedsACopy(string statement, string error)
+        => AssertErrorInMethod("override func ToString(): String", $"{statement}; return \"\"", error);
+
+    [Theory]
     [InlineData("Y = 1", $"SILK2022 3:1: Cannot assign to 'Y' because it {LetReason}")]
     [InlineData("self.Y++", $"SILK2022 3:6: Cannot assign to 'Y' because it {LetReason}")]
     [InlineData("self += 1", "SILK2106 3:6: 'self' can only be assigned with '='")]

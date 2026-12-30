@@ -347,6 +347,7 @@ public sealed class BinderClassTests
     [InlineData("class C(let C: Int)", "SILK2102 1:13: A member cannot have the name of its type, 'C'")]
     [InlineData("class C(let P: Int) { func P() { } }", "SILK2003 1:28: A symbol named 'P' is already defined in this scope")]
     [InlineData("class C(p: Int) { func F(): Int = p }", "SILK2100 1:35: 'p' is only a constructor parameter; declare it with 'let' or 'var' to use it in members")]
+    [InlineData("class C(C: Int) { func F(): Int = C }", "SILK2100 1:35: 'C' is only a constructor parameter; give it another name and declare it with 'let' or 'var' to use it in members")]
     public void NameThatIsTaken_IsAnError(string declaration, string error)
         => AssertErrors($"{declaration}\nfunc Main() {{ }}", error);
 

@@ -435,6 +435,8 @@ public sealed class MemberTests
     [InlineData("Traced().WriteOnly += 1", "SILK2086 2:10: Cannot read 'Traced.WriteOnly' because it has no getter")]
     [InlineData("Traced().WriteOnly.ToString()", "SILK2086 2:10: Cannot read 'Traced.WriteOnly' because it has no getter")]
     [InlineData("Print(Traced().HiddenGetter)", "SILK2086 2:16: Cannot read 'Traced.HiddenGetter' because its getter is private")]
+    [InlineData("var o: Traced? = null; o.WriteOnly += 1", "SILK2086 2:26: Cannot read 'Traced.WriteOnly' because it has no getter")]
+    [InlineData("var o: Traced? = null; Print(o.HiddenGetter)", "SILK2086 2:32: Cannot read 'Traced.HiddenGetter' because its getter is private")]
     public void MemberThatCannotBeReadOrAssigned_IsAnErrorWithItsReason(string statement, string expected) => AssertErrors(statement, expected);
 
     [Fact]

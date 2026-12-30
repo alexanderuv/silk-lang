@@ -156,6 +156,7 @@ public sealed class IndexerTests
     [InlineData("Print(Restricted()[0])", "SILK2086 2:19: Cannot read 'Restricted.subscript' because it has no getter")]
     [InlineData("Restricted()[0]++", "SILK2086 2:13: Cannot read 'Restricted.subscript' because it has no getter")]
     [InlineData("Restricted()[\"a\"] += 1", "SILK2086 2:13: Cannot read 'Restricted.subscript' because its getter is private")]
+    [InlineData("var o: Sink? = null; Print(o[0])", "SILK2086 2:29: Cannot read 'Sink.subscript' because it has no getter")]
     // Arguments that do not fit.
     [InlineData("Print(\"abc\"[\"a\"])", "SILK2007 2:13: Argument for parameter 'index' of 'String.subscript': cannot convert type 'String' to 'Int'")]
     [InlineData("Print(\"abc\"[0, 1])", "SILK2006 2:16: Too many arguments for 'String.subscript': it takes 1")]

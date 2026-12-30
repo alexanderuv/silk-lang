@@ -108,6 +108,14 @@ public sealed class BinderTypeTestTests
         => Assert.Equal([$"Error SILK2275 {position}: A value of type '{from}' can never be a '{to}'"], Diagnose(test));
 
     [Theory]
+    [InlineData("n is Long", "ToLong()")]
+    [InlineData("o is Long", "?.ToLong()")]
+    public void TestOfANumberForAnotherOne_IsToldToConvert(string test, string conversion)
+        => AssertErrors(
+            $"func F(n: Int, o: Int?) {{\n{test} }}\nfunc Main() {{ }}",
+            $"SILK2275 2:3: A value of type 'Int' can never be a 'Long'\n2:1: use '{conversion}' to convert it instead of testing it");
+
+    [Theory]
     [InlineData("dog is Animal", "3:5", "true")]
     [InlineData("dog is Dog", "3:5", "true")]
     [InlineData("dog !is Animal", "3:5", "false")]
