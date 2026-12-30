@@ -54,7 +54,7 @@ public sealed class ParserExplicitInterfaceTests
     public void ConstructorProperty_HasTheInterfaceBeforeItsName()
     {
         const string Source = "class C(override let Outer.A.P: Int, let Q: Int)";
-        var parameters = Assert.IsType<ClassDeclaration>(Assert.Single(Parse(Source).Declarations)).PrimaryConstructor!.Parameters;
+        var parameters = Assert.IsType<TypeDeclaration>(Assert.Single(Parse(Source).Declarations)).PrimaryConstructor!.Parameters;
 
         AssertInterface("Outer.A", parameters[0].ExplicitInterface, Source);
         Assert.Equal("P", parameters[0].Name.Value);
@@ -106,7 +106,7 @@ public sealed class ParserExplicitInterfaceTests
     private static SyntaxNode ParseMember(string member, out string source)
     {
         source = $"class C {{ {member} }}";
-        return Assert.Single(Assert.IsType<ClassDeclaration>(Assert.Single(Parse(source).Declarations)).Members);
+        return Assert.Single(Assert.IsType<TypeDeclaration>(Assert.Single(Parse(source).Declarations)).Members);
     }
 
     private static void AssertInterface(string? expected, ExplicitInterface? actual, string source)

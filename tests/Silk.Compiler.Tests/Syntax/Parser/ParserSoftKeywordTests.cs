@@ -87,9 +87,9 @@ public sealed class ParserSoftKeywordTests
 
         Assert.Collection(
             unit.Declarations,
-            d => Assert.Equal(keyword, Assert.IsType<ClassDeclaration>(d).Name.Value),
-            d => Assert.Equal(keyword, Assert.IsType<StructDeclaration>(d).Name.Value),
-            d => Assert.Equal(keyword, Assert.IsType<InterfaceDeclaration>(d).Name.Value),
+            d => AssertDeclares(d, TokenKind.ClassKeyword),
+            d => AssertDeclares(d, TokenKind.StructKeyword),
+            d => AssertDeclares(d, TokenKind.InterfaceKeyword),
             d => Assert.Equal(keyword, Assert.IsType<ObjectDeclaration>(d).Name.Value),
             d =>
             {
@@ -97,13 +97,20 @@ public sealed class ParserSoftKeywordTests
                 Assert.Equal(keyword, type.Name.Value);
                 Assert.Equal(keyword, type.Members[0].Name.Value);
             });
+
+        void AssertDeclares(SyntaxNode declaration, TokenKind kind)
+        {
+            var type = Assert.IsType<TypeDeclaration>(declaration);
+            Assert.Equal(kind, type.Keyword.Kind);
+            Assert.Equal(keyword, type.Name.Value);
+        }
     }
 
     [Theory]
     [MemberData(nameof(SoftKeywords))]
     public void Members_TakeItAsAName(string keyword)
     {
-        var type = ParseDeclaration<ClassDeclaration>(
+        var type = ParseDeclaration<TypeDeclaration>(
             $$"""
             class C({{keyword}}: Int, private {{keyword}}: Int, let {{keyword}}: Int, vararg {{keyword}}: Int) : {{keyword}} {
                 let {{keyword}} = {{keyword}}
@@ -258,7 +265,7 @@ public sealed class ParserSoftKeywordTests
     [Fact]
     public void By_AfterABaseType_StartsADelegation()
     {
-        var type = ParseDeclaration<ClassDeclaration>("class by(let by: by) : by by by { }");
+        var type = ParseDeclaration<TypeDeclaration>("class by(let by: by) : by by by { }");
 
         var delegation = Assert.IsType<InterfaceDelegation>(Assert.Single(type.DelegationSpecifiers));
         AssertType("by", delegation.Type);
@@ -274,7 +281,7 @@ public sealed class ParserSoftKeywordTests
     [InlineData("class C : A,\n    extension<Int, List<Int>> by e { }")]
     public void By_AfterABaseTypeNamedExtension_StartsADelegation(string source)
     {
-        var delegation = Assert.IsType<InterfaceDelegation>(ParseDeclaration<ClassDeclaration>(source).DelegationSpecifiers[^1]);
+        var delegation = Assert.IsType<InterfaceDelegation>(ParseDeclaration<TypeDeclaration>(source).DelegationSpecifiers[^1]);
 
         AssertType("extension", delegation.Type);
         Assert.Equal(TokenKind.ByKeyword, delegation.ByKeyword?.Kind);
@@ -468,7 +475,7 @@ public sealed class ParserSoftKeywordTests
     public void Vararg_BeforeAParameterName_IsAModifier(string parameter, bool isModifier)
     {
         var function = ParseDeclaration<FunctionDeclaration>($"func F({parameter}) {{ }}");
-        var type = ParseDeclaration<ClassDeclaration>($"class C({parameter})");
+        var type = ParseDeclaration<TypeDeclaration>($"class C({parameter})");
 
         Assert.Equal(isModifier, Assert.Single(function.Parameters).VarargModifier is not null);
         Assert.Equal(isModifier, Assert.Single(type.PrimaryConstructor?.Parameters ?? []).VarargModifier is not null);
@@ -501,7 +508,7 @@ public sealed class ParserSoftKeywordTests
         Assert.Equal(TokenKind.ItKeyword, Assert.IsType<IdentifierExpression>(sum.Left).Identifier.Kind);
         Assert.Equal(TokenKind.Identifier, Assert.IsType<IdentifierExpression>(sum.Right).Identifier.Kind);
 
-        var type = ParseDeclaration<ClassDeclaration>("class C { var x: Int get() = field set(value) { field = 1 } }");
+        var type = ParseDeclaration<TypeDeclaration>("class C { var x: Int get() = field set(value) { field = 1 } }");
         var getter = Assert.IsType<PropertyDeclaration>(Assert.Single(type.Members)).Accessors?.Getter;
         var body = Assert.IsType<ExpressionFunctionBody>(getter?.Body);
         Assert.Equal(TokenKind.FieldKeyword, Assert.IsType<IdentifierExpression>(body.Expression).Identifier.Kind);

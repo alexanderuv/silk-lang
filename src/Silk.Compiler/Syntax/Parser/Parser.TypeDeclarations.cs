@@ -11,10 +11,13 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
-    private ClassDeclaration ParseClassDeclaration(ImmutableArray<Modifier> modifiers)
+    /// <summary>
+    /// Parses a class, struct or interface. A constructor is parsed for an interface too, and the binder reports it.
+    /// </summary>
+    private TypeDeclaration ParseTypeDeclaration(ImmutableArray<Modifier> modifiers)
     {
-        var classKeyword = Advance();
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "class");
+        var keyword = Advance();
+        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, keyword.Value!);
 
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
 
@@ -25,7 +28,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            delegationSpecifiers = ParseDelegationSpecifiers(TokenKind.ClassKeyword);
+            delegationSpecifiers = ParseDelegationSpecifiers(keyword.Kind);
         }
 
         var constraints = ParseTypeConstraints();
@@ -37,83 +40,12 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            (members, semicolons) = ParseTypeMembers(classKeyword.Kind);
+            (members, semicolons) = ParseTypeMembers(keyword.Kind);
             closeBrace = ExpectCloseBrace();
         }
 
-        return new ClassDeclaration(
-            modifiers, classKeyword, name, typeParameters, primaryConstructor,
-            colon, delegationSpecifiers, constraints, openBrace, members, semicolons, closeBrace);
-    }
-
-    private StructDeclaration ParseStructDeclaration(ImmutableArray<Modifier> modifiers)
-    {
-        var structKeyword = Advance();
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "struct");
-
-        var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
-
-        var primaryConstructor = Check(TokenKind.OpenParen) ? ParsePrimaryConstructor() : null;
-
-        Token? colon = null;
-        var delegationSpecifiers = SeparatedList<DelegationSpecifier>.Empty;
-        if (Check(TokenKind.Colon))
-        {
-            colon = Advance();
-            delegationSpecifiers = ParseDelegationSpecifiers(TokenKind.StructKeyword);
-        }
-
-        var constraints = ParseTypeConstraints();
-
-        Token? openBrace = null;
-        ImmutableArray<SyntaxNode> members = [];
-        ImmutableArray<Token> semicolons = [];
-        Token? closeBrace = null;
-        if (Check(TokenKind.OpenBrace))
-        {
-            openBrace = Advance();
-            (members, semicolons) = ParseTypeMembers(structKeyword.Kind);
-            closeBrace = ExpectCloseBrace();
-        }
-
-        return new StructDeclaration(
-            modifiers, structKeyword, name, typeParameters, primaryConstructor,
-            colon, delegationSpecifiers, constraints, openBrace, members, semicolons, closeBrace);
-    }
-
-    private InterfaceDeclaration ParseInterfaceDeclaration(ImmutableArray<Modifier> modifiers)
-    {
-        var interfaceKeyword = Advance();
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "interface");
-
-        var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
-
-        // An interface has no constructor, which the binder reports.
-        var primaryConstructor = Check(TokenKind.OpenParen) ? ParsePrimaryConstructor() : null;
-
-        Token? colon = null;
-        var delegationSpecifiers = SeparatedList<DelegationSpecifier>.Empty;
-        if (Check(TokenKind.Colon))
-        {
-            colon = Advance();
-            delegationSpecifiers = ParseDelegationSpecifiers(TokenKind.InterfaceKeyword);
-        }
-
-        var constraints = ParseTypeConstraints();
-
-        Token? openBrace = null;
-        ImmutableArray<SyntaxNode> members = [];
-        ImmutableArray<Token> semicolons = [];
-        Token? closeBrace = null;
-        if (Check(TokenKind.OpenBrace))
-        {
-            openBrace = Advance();
-            (members, semicolons) = ParseTypeMembers(interfaceKeyword.Kind);
-            closeBrace = ExpectCloseBrace();
-        }
-
-        return new InterfaceDeclaration(
-            modifiers, interfaceKeyword, name, typeParameters, primaryConstructor,
+        return new TypeDeclaration(
+            modifiers, keyword, name, typeParameters, primaryConstructor,
             colon, delegationSpecifiers, constraints, openBrace, members, semicolons, closeBrace);
     }
 
@@ -443,17 +375,9 @@ internal sealed partial class Parser
         SyntaxNode member = Current.Kind switch
         {
             var kind when !CanBeIn(owner, kind) => throw Expected(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
-            TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers, isMember: true),
-            TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers, isMember: true),
             TokenKind.InitKeyword => ParseInitializer(modifiers),
             TokenKind.SubscriptKeyword => ParseSubscriptDeclaration(modifiers),
-            TokenKind.ClassKeyword => ParseClassDeclaration(modifiers),
-            TokenKind.StructKeyword => ParseStructDeclaration(modifiers),
-            TokenKind.InterfaceKeyword => ParseInterfaceDeclaration(modifiers),
-            TokenKind.ObjectKeyword => ParseObjectDeclaration(modifiers),
-            TokenKind.ExtensionKeyword => ParseExtensionDeclaration(modifiers),
-            TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
-            _ => throw Expected(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
+            _ => ParseDeclarationAfterModifiers(modifiers, isMember: true) ?? throw Expected(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
         };
         LeaveNested(outer);
         return member;

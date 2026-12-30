@@ -28,7 +28,7 @@ public sealed class ParserPropertyTests
     {
         var (unit, errors) = Parse($"class C {{\n{property}\nfunc After() {{ }}\n}}");
         Assert.Empty(errors);
-        var members = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members;
+        var members = Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations)).Members;
         Assert.Equal(2, members.Length);
         return Assert.IsType<PropertyDeclaration>(members[0]);
     }
@@ -137,7 +137,7 @@ public sealed class ParserPropertyTests
         var (unit, errors) = Parse(source);
 
         Assert.Equal([$"{id} {source.IndexOf(at, "class C {".Length, StringComparison.Ordinal)}: {message}"], errors);
-        var members = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members;
+        var members = Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations)).Members;
         Assert.Equal([typeof(ErrorNode), typeof(FunctionDeclaration), typeof(PropertyDeclaration)], members.Select(static member => member.GetType()));
     }
 }

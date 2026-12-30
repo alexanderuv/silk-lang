@@ -21,7 +21,7 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     /// <param name="declaration">The declaration.</param>
     /// <param name="inheritedMethods">The public methods of <c>Any</c> that a struct does not override.</param>
     public StructSymbol(
-        string @namespace, ClassSymbol? declaringType, string name, StructDeclaration declaration, ImmutableArray<MetadataMethod> inheritedMethods)
+        string @namespace, ClassSymbol? declaringType, string name, TypeDeclaration declaration, ImmutableArray<MetadataMethod> inheritedMethods)
         : base(@namespace, declaringType, name, declaration, inheritedMethods)
     {
         EqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("other", this)], TypeSymbol.Bool);

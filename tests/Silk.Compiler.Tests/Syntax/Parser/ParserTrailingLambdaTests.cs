@@ -119,7 +119,7 @@ public sealed class ParserTrailingLambdaTests
             var unit = parser.Parse();
 
             Assert.Empty(parser.Diagnostics);
-            var members = Assert.IsType<ClassDeclaration>(unit.Declarations[0]).Members;
+            var members = Assert.IsType<TypeDeclaration>(unit.Declarations[0]).Members;
             Assert.Equal(2, members.Length);
             AssertTakesLambda(Assert.IsType<PropertyDeclaration>(members[0]).DelegateTarget);
             AssertTakesLambda(Assert.IsType<PropertyDeclaration>(unit.Declarations[1]).DelegateTarget);

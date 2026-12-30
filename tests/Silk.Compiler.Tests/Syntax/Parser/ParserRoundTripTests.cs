@@ -36,18 +36,18 @@ public sealed class ParserRoundTripTests
         return Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
     }
 
-    private static ClassDeclaration ParseClass(string source)
+    private static TypeDeclaration ParseClass(string source)
     {
         var unit = Parse(source);
         Assert.Single(unit.Declarations);
-        return Assert.IsType<ClassDeclaration>(unit.Declarations[0]);
+        return Assert.IsType<TypeDeclaration>(unit.Declarations[0]);
     }
 
-    private static StructDeclaration ParseStruct(string source)
+    private static TypeDeclaration ParseStruct(string source)
     {
         var unit = Parse(source);
         Assert.Single(unit.Declarations);
-        return Assert.IsType<StructDeclaration>(unit.Declarations[0]);
+        return Assert.IsType<TypeDeclaration>(unit.Declarations[0]);
     }
 
     private static void AssertRoundTrip(string source)

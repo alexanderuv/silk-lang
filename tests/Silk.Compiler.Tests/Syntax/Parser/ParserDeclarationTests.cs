@@ -494,11 +494,11 @@ public sealed class ParserDeclarationTests
 
     #region T128: Class Declaration Tests
 
-    private static ClassDeclaration ParseClass(string source)
+    private static TypeDeclaration ParseClass(string source)
     {
         var unit = Parse(source);
         Assert.Single(unit.Declarations);
-        return Assert.IsType<ClassDeclaration>(unit.Declarations[0]);
+        return Assert.IsType<TypeDeclaration>(unit.Declarations[0]);
     }
 
     [Fact]
@@ -549,11 +549,11 @@ public sealed class ParserDeclarationTests
 
     #region T129: Struct Declaration Tests
 
-    private static StructDeclaration ParseStruct(string source)
+    private static TypeDeclaration ParseStruct(string source)
     {
         var unit = Parse(source);
         Assert.Single(unit.Declarations);
-        return Assert.IsType<StructDeclaration>(unit.Declarations[0]);
+        return Assert.IsType<TypeDeclaration>(unit.Declarations[0]);
     }
 
     [Fact]
@@ -632,7 +632,7 @@ public sealed class ParserDeclarationTests
     [Fact]
     public void Parse_Class_WithNestedObjectsAndExtensions()
     {
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(Parse("""
+        var type = Assert.IsType<TypeDeclaration>(Assert.Single(Parse("""
             class C {
                 object First
                 private object Second : I { func F() { } }
@@ -793,11 +793,11 @@ public sealed class ParserDeclarationTests
 
     #region T132: Interface Declaration Tests
 
-    private static InterfaceDeclaration ParseInterface(string source)
+    private static TypeDeclaration ParseInterface(string source)
     {
         var unit = Parse(source);
         Assert.Single(unit.Declarations);
-        return Assert.IsType<InterfaceDeclaration>(unit.Declarations[0]);
+        return Assert.IsType<TypeDeclaration>(unit.Declarations[0]);
     }
 
     [Fact]
@@ -986,7 +986,7 @@ public sealed class ParserDeclarationTests
     {
         var cls = ParseClass("class Outer { local struct Inner(let x: Int) }");
 
-        var inner = Assert.IsType<StructDeclaration>(Assert.Single(cls.Members));
+        var inner = Assert.IsType<TypeDeclaration>(Assert.Single(cls.Members));
         Assert.Equal(ModifierKind.Local, Assert.Single(inner.Modifiers).Kind);
     }
 

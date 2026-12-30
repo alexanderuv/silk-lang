@@ -35,11 +35,11 @@ public sealed class PrettyPrinterTests
         return Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
     }
 
-    private static ClassDeclaration ParseClass(string source)
+    private static TypeDeclaration ParseClass(string source)
     {
         var unit = Parse(source);
         Assert.Single(unit.Declarations);
-        return Assert.IsType<ClassDeclaration>(unit.Declarations[0]);
+        return Assert.IsType<TypeDeclaration>(unit.Declarations[0]);
     }
 
     private static string Print(SyntaxNode node) => Silk.Compiler.Tests.Helpers.PrettyPrinter.Print(node);

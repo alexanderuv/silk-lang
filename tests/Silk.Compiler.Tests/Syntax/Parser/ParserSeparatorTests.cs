@@ -40,7 +40,7 @@ public sealed class ParserSeparatorTests
     {
         const string source = "interface Shape { func Area(): Double; func Name(): String }";
 
-        var type = Assert.IsType<InterfaceDeclaration>(Assert.Single(Parse(source).Declarations));
+        var type = Assert.IsType<TypeDeclaration>(Assert.Single(Parse(source).Declarations));
 
         Assert.Equal(["Area", "Name"], type.Members.Select(static member => Assert.IsType<FunctionDeclaration>(member).Name.Value));
         Assert.Equal(OffsetsOf(source, ';'), type.Semicolons.Select(static token => token.Span.Start));
@@ -171,7 +171,7 @@ public sealed class ParserSeparatorTests
     [InlineData("class C { enum E { A, 1 }; func G() { } }", "SILK1007 22 1: Expected enum member name, got '1'")]
     public void MemberAfterABrokenOne_ReportsNothingMore(string source, string error)
     {
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(Parse(source, error).Declarations));
+        var type = Assert.IsType<TypeDeclaration>(Assert.Single(Parse(source, error).Declarations));
 
         Assert.IsType<FunctionDeclaration>(type.Members[^1]);
     }

@@ -6,9 +6,9 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
 /// <summary>
-/// A class, struct or interface, which have the same parts. The binder reports those that an interface can't have.
+/// A class, struct or interface, as its keyword says. The binder reports the parts that an interface can't have.
 /// </summary>
-internal abstract class TypeDeclaration(
+internal sealed class TypeDeclaration(
     ImmutableArray<Modifier> modifiers,
     Token keyword,
     Token name,
@@ -72,4 +72,6 @@ internal abstract class TypeDeclaration(
             return TextSpan.FromBounds(start, end);
         }
     }
+
+    public override string Description => $"{Keyword.Value} declaration";
 }
