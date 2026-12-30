@@ -3,17 +3,15 @@ using System.Diagnostics;
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// The type of a property, or of the value that a function returns, that is not written but inferred
-/// from the expression that gives it, on the first read of <see cref="Type"/>.
+/// The type of a property or the return type of a function that is inferred from an expression, on the first read of
+/// <see cref="Type"/>.
 /// </summary>
-/// <param name="infer">Infers the type and gives it to <see cref="Complete"/>, if it does not depend on one that is still being inferred.</param>
+/// <param name="infer">Calls <see cref="Complete"/>, unless the type depends on one still being inferred.</param>
 internal sealed class InferredType(Action<InferredType> infer)
 {
     private TypeSymbol? _type;
 
-    /// <summary>
-    /// Gets the type. While it depends on itself through what is being inferred, it reads as the error type.
-    /// </summary>
+    /// <summary>Gets the type, or the error type if it is read while it is being inferred.</summary>
     public TypeSymbol Type
     {
         get
@@ -24,12 +22,8 @@ internal sealed class InferredType(Action<InferredType> infer)
         }
     }
 
-    /// <summary>Gets whether the type has been inferred.</summary>
     public bool IsKnown => _type is not null;
 
-    /// <summary>
-    /// Sets the type, which does not change any more.
-    /// </summary>
     public void Complete(TypeSymbol type)
     {
         Debug.Assert(_type is null, "The type is known already.");

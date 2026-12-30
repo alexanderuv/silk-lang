@@ -3,32 +3,24 @@ using Silk.Compiler.References;
 
 namespace Silk.Compiler.Symbols;
 
-/// <summary>
-/// What two members have to do with each other.
-/// </summary>
+/// <summary>How two members relate to each other.</summary>
 internal static class MemberQuestions
 {
-    /// <summary>
-    /// Gets whether <paramref name="member"/> has a getter and a setter if <paramref name="other"/> has them. A method has neither.
-    /// </summary>
+    /// <summary>Gets whether <paramref name="member"/> has each accessor that <paramref name="other"/> has.</summary>
     public static bool HasAccessorsOf(MemberSymbol member, MemberSymbol other)
         => (member.GetMethod is not null || other.GetMethod is null) && (member.HasSetter || !other.HasSetter);
 
     /// <summary>
-    /// Gets whether one of <paramref name="first"/> and <paramref name="second"/>, two members of interfaces, can only be
-    /// read and the other only be assigned, so that a use can mean each.
+    /// Gets whether one member can only be read and the other only be assigned, so that a use can mean each.
     /// </summary>
     public static bool HaveNoAccessorInCommon(MemberSymbol first, MemberSymbol second) => !HasAccessorsOf(first, second) && !HasAccessorsOf(second, first);
 
-    /// <summary>
-    /// Gets whether <paramref name="member"/> is <paramref name="method"/>, or a .NET property with that accessor.
-    /// </summary>
+    /// <summary>Gets whether the member is the method, or a .NET property with that accessor.</summary>
     public static bool IsOrHasAccessor(MemberSymbol member, MetadataMethod method)
         => member == method || member is MetadataProperty { GetMethod: var getter, SetMethod: var setter } && (getter == method || setter == method);
 
     /// <summary>
-    /// Gets the member of a class or struct that <paramref name="member"/>, one of an interface, is implemented by, as the
-    /// pairs of methods that .NET matches: the methods themselves, or the accessors of the properties.
+    /// Gets an interface member and its implementation as the pairs of methods or accessors that .NET matches.
     /// </summary>
     public static IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> MethodsToMatch(MemberSymbol member, MemberSymbol implementation)
     {
@@ -42,10 +34,10 @@ internal static class MemberQuestions
     }
 
     /// <summary>
-    /// Gets <paramref name="member"/>, one of an interface, and all those among <paramref name="candidates"/>, members of the
-    /// interfaces of one type, that .NET cannot implement apart from it, because one overrides the other or both override the
-    /// same one. They have the same name and parameters.
+    /// Gets an interface member and the candidates that .NET cannot implement apart from it, because one overrides the
+    /// other or both override the same one.
     /// </summary>
+    /// <param name="candidates">Members of the interfaces of one type.</param>
     public static ImmutableArray<MemberSymbol> FindShared(MemberSymbol member, IEnumerable<MemberSymbol> candidates)
     {
         List<MemberSymbol> others = [.. candidates.Where(other => other != member && other.Name == member.Name)];

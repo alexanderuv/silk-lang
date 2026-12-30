@@ -1,8 +1,6 @@
 namespace Silk.Compiler.Symbols;
 
-/// <summary>
-/// What a .NET signature says about null for the elements of an array.
-/// </summary>
+/// <summary>What a .NET signature says about null for the elements of an array.</summary>
 internal enum ElementNullability
 {
     /// <summary>No element is null, or they are of a value type.</summary>
@@ -12,8 +10,8 @@ internal enum ElementNullability
     Nullable,
 
     /// <summary>
-    /// An element may be null, but arrays without nulls are taken too. Only the type that an
-    /// argument for a <see cref="Nullable"/> .NET parameter, or a value assigned to such a .NET member, converts to has this.
+    /// An element may be null, but arrays without nulls are taken too. Only the type that an argument or assigned value
+    /// converts to has this.
     /// </summary>
     NullableForArgument,
 }

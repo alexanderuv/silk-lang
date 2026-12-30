@@ -1,9 +1,6 @@
 namespace Silk.Compiler.Symbols;
 
-/// <summary>
-/// The outermost scope, containing built-in types and functions. The program's own
-/// top-level declarations live in a <see cref="TopLevelScope"/> inside it.
-/// </summary>
+/// <summary>The outermost scope, with the built-in types and functions.</summary>
 internal sealed class GlobalScope : Scope
 {
     public GlobalScope() : base(parent: null)
