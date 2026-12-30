@@ -37,7 +37,7 @@ internal sealed partial class MemberDeclarations
     /// Declares a method of <paramref name="type"/>, or a function at the top level, or reports why its name is taken. Its body is
     /// bound later, once every declaration is known.
     /// </summary>
-    public void DeclareFunction(FunctionDeclaration declaration, DeclaredTypeSymbol? type)
+    private void DeclareFunction(FunctionDeclaration declaration, DeclaredTypeSymbol? type)
     {
         ExplicitTarget? explicitTarget = null;
         if (declaration.ExplicitInterface is { } explicitInterface && type is not null)
@@ -101,7 +101,7 @@ internal sealed partial class MemberDeclarations
     /// Declares a generic function, which has been reported, by its name alone, so that its uses report
     /// nothing more. A type or another value of the name keeps its meaning, except in a call.
     /// </summary>
-    public void DeclareGenericFunction(FunctionDeclaration declaration)
+    private void DeclareGenericFunction(FunctionDeclaration declaration)
     {
         var name = declaration.Name.Value as string ?? "";
         topLevelScope.AddFailedFunction(name);
@@ -113,7 +113,7 @@ internal sealed partial class MemberDeclarations
     /// Declares the additional constructor <paramref name="syntax"/> of <paramref name="type"/>, or
     /// reports that an earlier one, the primary one included, has the same parameter types.
     /// </summary>
-    public void DeclareConstructor(ConstructorDeclaration syntax, DeclaredTypeSymbol type)
+    private void DeclareConstructor(ConstructorDeclaration syntax, DeclaredTypeSymbol type)
     {
         modifierChecks.Check(diagnostics, syntax.Modifiers, DeclarationKind.Constructor, type);
         var parameters = BindParameters(syntax.Parameters, types.BodyOf(type));
@@ -218,7 +218,7 @@ internal sealed partial class MemberDeclarations
     /// <param name="ordinal">Its position in the list.</param>
     /// <param name="seen">The names of the parameters before it, to which its own is added.</param>
     /// <param name="scope">The scope that its type is written in.</param>
-    public ParameterSymbol BindParameter(
+    private ParameterSymbol BindParameter(
         Token nameToken, Syntax.Nodes.Types.TypeSyntax typeSyntax, Modifier? varargModifier, Modifier? refModifier, bool hasDefault, int ordinal, HashSet<string> seen, Scope scope)
     {
         if (varargModifier is not null)

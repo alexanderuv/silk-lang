@@ -189,7 +189,7 @@ internal sealed partial class Binder
             // The members of 'Any' that a struct or an interface has are no defaults of an interface.
             case { ContainingType.IsInterface: not true } when receiver.Type is not ClassSymbol:
                 _diagnostics.Report(
-                    DiagnosticDescriptors.Binder.SuperOutsideClassReachesOnlyDefaults, name, DescribeKind((DeclaredTypeSymbol)receiver.Type), function.Name);
+                    DiagnosticDescriptors.Binder.SuperOutsideClassReachesOnlyDefaults, name, ((DeclaredTypeSymbol)receiver.Type).KindNameWithArticle, function.Name);
                 return false;
             // A value of an interface has these members, but the interface has no implementation of them.
             case { ContainingType.IsInterface: not true } when superType.IsInterface:

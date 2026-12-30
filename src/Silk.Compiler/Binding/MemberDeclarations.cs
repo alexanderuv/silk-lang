@@ -11,8 +11,8 @@ using static Silk.Compiler.Binding.MemberChecks;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Declares the properties, functions and constructors in the bodies of types and at the top level, and reports what is wrong with their
-/// declarations. Bodies are not bound yet.
+/// Declares the members of types, primary constructors included, and the properties and functions at the top level, and reports what is
+/// wrong with their declarations. Bodies are not bound yet.
 /// </summary>
 /// <param name="inferType">Infers the type of a member from its body or initializer.</param>
 internal sealed partial class MemberDeclarations(
@@ -91,7 +91,7 @@ internal sealed partial class MemberDeclarations(
             unknown.Add(type, member.SimpleName);
     }
 
-    public void ReportNotInInterface(TextSpan span, string part)
+    private void ReportNotInInterface(TextSpan span, string part)
         => diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceCannotHave, span, part);
 
     /// <summary>

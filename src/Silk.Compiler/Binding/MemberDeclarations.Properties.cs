@@ -39,7 +39,7 @@ internal sealed partial class MemberDeclarations
     /// top level if it is <see langword="null"/>, and reports what is wrong with its parts.
     /// Its initializer and accessors are bound later, once every declaration is known.
     /// </summary>
-    public void DeclareProperty(PropertyDeclaration syntax, DeclaredTypeSymbol? type)
+    private void DeclareProperty(PropertyDeclaration syntax, DeclaredTypeSymbol? type)
     {
         var (getter, setter) = (syntax.Accessors?.Getter, syntax.Accessors?.Setter);
         ExplicitTarget? explicitTarget = null;
@@ -232,7 +232,7 @@ internal sealed partial class MemberDeclarations
     /// Reports that <paramref name="property"/> has a name that no property of <paramref name="type"/> can
     /// have: that of the type, or of a member that every type of the kind has.
     /// </summary>
-    public void CheckPropertyName(PropertySymbol property, DeclaredTypeSymbol type)
+    private void CheckPropertyName(PropertySymbol property, DeclaredTypeSymbol type)
     {
         if (property.Name == type.Name)
             diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, property.NameSpan, type.Name);
