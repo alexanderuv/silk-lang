@@ -75,31 +75,63 @@ internal sealed partial class Binder
         if (!arguments.Any(IsFlexible))
         {
             List<BoundExpression> boundFirst = BindInOrder(arguments, context, (argument, _, afterOthers) => BindArgument(argument, ExpressionUse.Value, afterOthers));
-            return (boundFirst, ResolveOnEachType(candidates, [.. arguments.Zip(boundFirst, SettledArgument)]));
+            return (boundFirst, UnlessUnknown(ResolveOnEachType(candidates, [.. arguments.Zip(boundFirst, SettledArgument)]), candidates));
         }
 
-        // A name with a single candidate refers to it whatever the arguments, unless it is also
-        // the name of a type whose constructors are not known, or may be that of another function,
-        // or the arguments can have the parameter names of another declaration of the candidate.
+        var names = ArgumentNames(arguments);
+
+        // If the call can mean nothing else, a single candidate is chosen whatever the arguments are.
         var resolution = candidates is { Levels: [[var only]], Unusable.IsEmpty: true, UnresolvedType: null, MayMissInherited: false, MayMissConstructors: false, OnOtherTypes.Count: 0 }
             && only is not MetadataFunction { Hiders.IsEmpty: false }
-            && (ArgumentNames(arguments).All(static name => name is null) || SameMethodDeclarations(only, candidates).Count == 1)
-            ? OverloadResolution.Of(ClosestNaming(only, ArgumentNames(arguments), candidates))
+            && (names.All(static name => name is null) || SameMethodDeclarations(only, candidates).Count == 1)
+            ? new OverloadResolution.Chosen(ClosestNaming(only, names, candidates), AcceptsArguments: false)
             : ResolveOverloadByTrials(arguments, candidates, context);
+        resolution = UnlessUnknown(resolution, candidates);
 
-        // What a type that is not known creates may take a flexible argument of any type, and so may another function.
-        var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
-            || MayReferToUnknownFunction(resolution, candidates);
         // A member that is no candidate, but is why the call fails, still says what the arguments are for, if it accepts them.
-        var uses = mayTakeAnyType || resolution is { Unusable: not null, IsApplicable: false }
-            ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
-            : (resolution.Function ?? resolution.Best.FirstOrDefault() ?? resolution.Hider ?? resolution.Unusable) is { } function ? ArgumentUses(function, resolution.NamedBy ?? function, arguments) : null;
-        var isAmbiguous = resolution is { Function: null, FollowsFromErrors: false };
-        List<BoundExpression> bound = BindInOrder(arguments, context, (argument, i, afterOthers) => BindArgument(argument, UseOf(argument, i), afterOthers));
+        ImmutableArray<Fit> meant = resolution switch
+        {
+            OverloadResolution.Chosen { Fit: var fit } => [fit],
+            OverloadResolution.Ambiguous { Tied: [var first, ..] } => [first],
+            OverloadResolution.Blocked { By: var member, AcceptsArguments: true } => [FitOf(member, member, names)],
+            OverloadResolution.Unknown { Possible: var possible } => possible,
+            OverloadResolution.NoneFits or OverloadResolution.OfUnresolvedType or OverloadResolution.Blocked => [],
+            _ => throw new UnreachableException(),
+        };
+        ExpressionUse[] uses = resolution is OverloadResolution.NoneFits
+            ? [.. names.Select(static _ => ExpressionUse.Misplaced)]
+            : [.. names.Select((_, i) => UseOfArgument(i, meant))];
+        var hasNoTypeForImplicitMembers = resolution is OverloadResolution.Ambiguous or OverloadResolution.Blocked { AcceptsArguments: true };
+        List<BoundExpression> bound = BindInOrder(arguments, context, (argument, i, afterOthers) =>
+            BindArgument(argument, hasNoTypeForImplicitMembers && EndsInImplicitMember(argument.Expression) ? ExpressionUse.Misplaced : uses[i], afterOthers));
         return (bound, resolution);
+    }
 
-        ExpressionUse UseOf(Argument argument, int i)
-            => uses is null || (isAmbiguous && EndsInImplicitMember(argument.Expression)) ? ExpressionUse.Misplaced : uses[i];
+    /// <summary>
+    /// Gets <paramref name="resolution"/>, the choice among <paramref name="candidates"/>, unless the call may instead mean a type or a
+    /// function that is not known because its declaration, import or supertype has been reported.
+    /// </summary>
+    private OverloadResolution UnlessUnknown(OverloadResolution resolution, Candidates candidates)
+    {
+        // Constructors are candidates of an unresolved type only to tell that no function accepts the call.
+        if (candidates.UnresolvedType is { } type
+            && (resolution.Accepting is [var accepting, ..]
+                ? accepting.Function.IsConstructor
+                : type.IsErroneous || resolution is not OverloadResolution.NoneFits { IsReportedAtArguments: true }))
+        {
+            return new OverloadResolution.OfUnresolvedType(type);
+        }
+
+        // Functions that a call is ambiguous between are further in than a constructor, unless they include one.
+        var mayMeanUnknown = candidates.MayMissInherited
+            || candidates.MayMissConstructors && (resolution is not OverloadResolution.Ambiguous { Between: var between } || between.Any(static function => function.IsConstructor));
+        var isUnknown = resolution switch
+        {
+            OverloadResolution.Chosen { Fit.Function: var function, AcceptsArguments: var accepts }
+                => !accepts && mayMeanUnknown || candidates.CalledOn is { } calledOn && _unknownMembers.MayCallInsteadOf(function, calledOn),
+            _ => mayMeanUnknown,
+        };
+        return isUnknown ? new OverloadResolution.Unknown([]) : resolution;
     }
 
     /// <summary>
@@ -109,22 +141,17 @@ internal sealed partial class Binder
     private OverloadResolution ResolveOnEachType(Candidates candidates, IReadOnlyList<CallArgument> arguments)
     {
         var resolution = ResolveOverload(candidates, arguments);
-        if (IsAccepted(resolution))
+        if (!resolution.Accepting.IsEmpty)
             return resolution;
 
         foreach (var other in candidates.OnOtherTypes)
         {
-            if (ResolveOverload(other.Candidates, arguments) is var onOther && IsAccepted(onOther))
+            if (ResolveOverload(other.Candidates, arguments) is { Accepting.IsEmpty: false } onOther)
                 return onOther with { On = other };
         }
 
         return resolution;
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="resolution"/> found candidates that accept the arguments.
-    /// </summary>
-    private static bool IsAccepted(OverloadResolution resolution) => resolution is { IsApplicable: true, Best.IsEmpty: false };
 
     /// <summary>
     /// Binds each of <paramref name="arguments"/>, whose first one is in <paramref name="context"/>, with <paramref name="bind"/>,
@@ -149,7 +176,7 @@ internal sealed partial class Binder
     private OverloadResolution ResolveOverloadByTrials(SeparatedList<Argument> arguments, Candidates candidates, BindingContext context)
     {
         var resolution = Resolve(keepsOperands: true);
-        return IsAccepted(resolution) ? resolution : Resolve(keepsOperands: false);
+        return resolution.Accepting.IsEmpty ? Resolve(keepsOperands: false) : resolution;
 
         OverloadResolution Resolve(bool keepsOperands)
             => ResolveOnEachType(candidates, BindInOrder(arguments, context, (argument, _, afterOthers) => ArgumentInTrial(argument, keepsOperands, afterOthers)));
@@ -183,13 +210,6 @@ internal sealed partial class Binder
         var trial = BindInTrial(argument, ExpressionUse.Expecting(type) with { KeepsOperands = keepsOperands }, context).Value.Value;
         return !LacksImplicitMember(trial, type, context.Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type));
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="argument"/>, in <paramref name="context"/>, has no type of its own though it has no error either (see
-    /// <see cref="HasNoTypeOfItsOwn(FlexibleValue)"/>).
-    /// </summary>
-    private bool HasNoTypeOfItsOwn(Argument argument, BindingContext context)
-        => IsFlexible(argument) && HasNoTypeOfItsOwn(BindInTrial(argument, ExpressionUse.Value, context).Value.Value);
 
     /// <summary>
     /// Gets whether an argument, bound with its own type, has none only because it is a member of
@@ -235,21 +255,16 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Gets how each argument is used: converted to the type of the parameter of
-    /// <paramref name="function"/> it fills, or taking its own type when it fills that of <c>Print</c>, which has
-    /// the type <c>Any</c> only to accept every value. One that fills none is reported, and its type is not known.
-    /// The arguments use the parameter names of <paramref name="namedBy"/>.
+    /// Gets how the argument at <paramref name="position"/> is used by the functions that a call can mean. Its type is not known if they
+    /// differ, or if it fills no parameter.
     /// </summary>
-    private static ExpressionUse[] ArgumentUses(FunctionSymbol function, FunctionSymbol namedBy, SeparatedList<Argument> arguments)
+    private static ExpressionUse UseOfArgument(int position, ImmutableArray<Fit> meant)
     {
-        var parameterForArgument = ArgumentMapping.Map(namedBy.Parameters, ArgumentNames(arguments)).ParameterForArgument;
-        return [.. arguments.Select((_, i) => i < parameterForArgument.Length && parameterForArgument[i] >= 0
-            ? UseFor(function.Parameters[parameterForArgument[i]])
-            : ExpressionUse.Expecting(TypeSymbol.Error))];
+        return meant.Select(UseIn).Distinct().ToList() is [var use] ? use : ExpressionUse.Expecting(TypeSymbol.Error);
 
-        ExpressionUse UseFor(ParameterSymbol parameter) => function.Intrinsic == Intrinsic.Print
-            ? ExpressionUse.Printed
-            : ExpressionUse.Expecting(ArgumentType(function, parameter));
+        ExpressionUse UseIn(Fit fit) => fit.Mapping.ParameterForArgument[position] is var parameter && parameter < 0 ? ExpressionUse.Expecting(TypeSymbol.Error)
+            : fit.Function.Intrinsic == Intrinsic.Print ? ExpressionUse.Printed
+            : ExpressionUse.Expecting(ArgumentType(fit.Function, fit.Function.Parameters[parameter]));
     }
 
     /// <summary>
@@ -303,35 +318,14 @@ internal sealed partial class Binder
     {
         var indices = Enumerable.Range(0, arguments.Count);
 
-        // An argument marked with '&' fits only a 'ref' or 'out' parameter, and any other argument only the others.
-        bool FitsByMarker(Fit fit, int argument) => arguments[argument].IsReference == fit.ParameterFor(argument).TakesVariable;
-
-        // Whether an erroneous argument has the right '&' for its parameter doesn't count here.
-        bool Accepts(Fit fit, int argument)
-        {
-            if (!FitsByMarker(fit, argument))
-                return arguments[argument].IsErroneous;
-
-            var parameter = fit.ParameterFor(argument);
-            return parameter.TakesVariable
-                ? FindMismatch(arguments[argument].Value, parameter) is null
-                : arguments[argument].ConvertsTo(ArgumentType(fit.Function, parameter));
-        }
-
-        bool AcceptsAll(Fit fit) => indices.All(argument => Accepts(fit, argument));
+        bool AcceptsAll(Fit fit) => indices.All(argument => Accepts(fit, arguments, argument));
 
         // An erroneous argument has no known type, but its '&', or the absence of it, still says what it fits.
-        bool AcceptsAllByMarker(Fit fit) => indices.All(argument => FitsByMarker(fit, argument) && Accepts(fit, argument));
+        bool AcceptsAllByMarker(Fit fit) => indices.All(argument => FitsByMarker(fit, arguments, argument) && Accepts(fit, arguments, argument));
 
         var (levels, unusable) = candidates;
         var names = ArgumentNames(arguments.Select(static argument => argument.Syntax));
-        List<List<Fit>> fittingByLevel =
-        [
-            .. levels.Select(level => level
-                .SelectMany(function => FitsOf(function, names, candidates))
-                .DistinctBy(static fit => (fit.Function, fit.NamedBy, fit.Defaults))
-                .ToList()),
-        ];
+        var fittingByLevel = FittingByLevel(candidates, names);
 
         // A .NET member that another hides is left out where that one fits. They
         // have the same parameter types, so the arguments are tried against those of the hidden
@@ -359,19 +353,17 @@ internal sealed partial class Binder
         {
             // That a 'T?' is closer than a supertype of 'T' decides only a call that is ambiguous without it.
             var chosen = ChooseMostSpecific(applicable, arguments, candidates);
-            if (chosen is { Function: null, FollowsFromErrors: false })
+            if (chosen is OverloadResolution.Ambiguous)
                 chosen = ChooseMostSpecific(applicable, arguments, candidates, comparesUnderlyingTypes: true);
 
             // No valid argument with these markers fits any of the candidates, so none makes the call ambiguous between them.
-            if (ignoresMarkers && chosen.Function is null)
-                chosen = chosen with { FollowsFromErrors = true };
+            var followsFromErrors = ignoresMarkers && chosen is OverloadResolution.Ambiguous;
 
             // When only one candidate fits by arity and names, there is no choice.
-            return chosen with
-            {
-                DependsOnUnknownTypes = fittingByLevel.Sum(static fits => fits.Count) > 1
-                    && DependsOnUnknownTypes(applicable, chosen, arguments),
-            };
+            var isChoice = fittingByLevel.Sum(static fits => fits.Count) > 1;
+            return followsFromErrors || isChoice && DependsOnUnknownTypes(applicable, (chosen as OverloadResolution.Chosen)?.Fit, arguments)
+                ? new OverloadResolution.Unknown([.. applicable])
+                : chosen;
         }
 
         List<Fit> fitting = [.. fittingByLevel.SelectMany(static fits => fits)];
@@ -383,49 +375,56 @@ internal sealed partial class Binder
             .Select(FittingHider)
             .FirstOrDefault(static hider => hider is not null);
         if (hider is not null)
-            return new(null, [], Unusable: hider.Obstacle is null ? null : hider, Hider: hider);
+            return new OverloadResolution.Blocked(hider, AcceptsArguments: true);
         var unusableFitting = FittingByArityAndNames(unusable, names);
         var unusableAccepting = unusableFitting
-            .Where(fit => indices.All(i => Accepts(fit, i) || IsArrayForParams(fit, i, arguments[i].Value)))
+            .Where(fit => indices.All(i => Accepts(fit, arguments, i) || IsArrayForParams(fit, i, arguments[i].Value)))
             .ToList();
         if ((unusableAccepting.Count > 0 || fitting.Count > 0 ? unusableAccepting : unusableFitting) is { Count: > 0 } blocked)
-        {
-            return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => fit.Function)),
-                IsApplicable: unusableAccepting.Count > 0);
-        }
+            return new OverloadResolution.Blocked(LeastBlocked(blocked.Select(static fit => fit.Function)), AcceptsArguments: unusableAccepting.Count > 0);
 
         // Where no program can use anything of the name, that is why the call fails, whatever its arguments are.
         if (levels.IsEmpty && !unusable.IsEmpty)
-            return new(null, [], Unusable: LeastBlocked(unusable), IsApplicable: false);
+            return new OverloadResolution.Blocked(LeastBlocked(unusable), AcceptsArguments: false);
 
         if (levels is [[var only]])
-            return OverloadResolution.Of(ClosestNaming(only, names, candidates)) with { IsApplicable = false };
+            return new OverloadResolution.Chosen(ClosestNaming(only, names, candidates), AcceptsArguments: false);
 
         return fitting.Count == 1
-            ? OverloadResolution.Of(fitting[0]) with { IsApplicable = false }
-            : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(fitting, arguments, Accepts))
-            {
-                NotesOnUnannotated =
-                [
-                    .. indices
-                        .Where(argument => fitting.Exists(fit => !Accepts(fit, argument) && indices.All(i => Accepts(fit, i) || WouldAccept(fit, i))))
-                        .SelectMany(argument => NotesOnUnannotated(arguments[argument].Value))
-                        .Distinct(),
-                ],
-            };
-
-        // Gets whether a candidate would take an argument if the .NET member that it comes from said that nothing is null.
-        bool WouldAccept(Fit fit, int argument)
-        {
-            var value = arguments[argument].Value;
-            if (!FitsByMarker(fit, argument) || NotesOnUnannotated(value).IsEmpty)
-                return false;
-
-            var parameter = fit.ParameterFor(argument);
-            return AsEachType(value).Select(static typed => typed.Type.NonNullable.WithoutNulls)
-                .Any(type => parameter.TakesVariable ? IsExactType(type, parameter.Type) : IsImplicitConversion(type, ArgumentType(fit.Function, parameter)));
-        }
+            ? new OverloadResolution.Chosen(fitting[0], AcceptsArguments: false)
+            : new OverloadResolution.NoneFits(AreArgumentsReportedOnTheirOwnAllThatFail(fitting, arguments));
     }
+
+    /// <summary>
+    /// Gets the ways in which arguments named <paramref name="names"/> fill the parameters of the candidates of each level.
+    /// </summary>
+    private List<List<Fit>> FittingByLevel(Candidates candidates, string?[] names) =>
+    [
+        .. candidates.Levels.Select(level => level
+            .SelectMany(function => FitsOf(function, names, candidates))
+            .DistinctBy(static fit => (fit.Function, fit.NamedBy, fit.Defaults))
+            .ToList()),
+    ];
+
+    /// <summary>
+    /// Gets whether the parameter that the argument at <paramref name="position"/> fills takes it. Whether an erroneous argument has the
+    /// right <c>&amp;</c> doesn't count.
+    /// </summary>
+    private bool Accepts(Fit fit, IReadOnlyList<CallArgument> arguments, int position)
+    {
+        var argument = arguments[position];
+        if (!FitsByMarker(fit, arguments, position))
+            return argument.IsErroneous;
+
+        var parameter = fit.ParameterFor(position);
+        return parameter.TakesVariable ? FindMismatch(argument.Value, parameter) is null : argument.ConvertsTo(ArgumentType(fit.Function, parameter));
+    }
+
+    /// <summary>
+    /// Gets whether the argument at <paramref name="position"/> has a <c>&amp;</c> exactly if it fills a <c>ref</c> or <c>out</c> parameter.
+    /// </summary>
+    private static bool FitsByMarker(Fit fit, IReadOnlyList<CallArgument> arguments, int position)
+        => arguments[position].IsReference == fit.ParameterFor(position).TakesVariable;
 
     /// <summary>
     /// Gets <paramref name="candidates"/>, the methods or indexers of a value whose type is a .NET one, with those that several
@@ -550,12 +549,12 @@ internal sealed partial class Binder
         };
 
         if (best.Count == 1)
-            return OverloadResolution.Of(best[0]);
+            return new OverloadResolution.Chosen(best[0], AcceptsArguments: true);
 
         // A tie an earlier error may cause is left unbroken: fixing that error could make
         // any of the tied candidates, with or without defaults, the right one.
         if (IsAmbiguityFromErrors(best, arguments))
-            return new(null, [.. best.Select(static fit => fit.Function)], FollowsFromErrors: true);
+            return new OverloadResolution.Unknown([.. applicable]);
 
         // On a tie, the candidates that fill no parameter from a default win.
         if (unbeaten.Exists(static fit => !fit.FillsFromADefault))
@@ -565,7 +564,7 @@ internal sealed partial class Binder
         best = best.FindAll(fit => !best.Exists(other => unbeaten.Contains(other) && TakesMoreByValue(other, fit, arguments.Count)));
 
         if (best.Count == 1)
-            return OverloadResolution.Of(best[0]);
+            return new OverloadResolution.Chosen(best[0], AcceptsArguments: true);
 
         // Declarations of one method are separate candidates where the type of none fits all the others. The names can leave
         // some whose types do fit, unless those of one put the arguments in other places than those of another.
@@ -573,16 +572,16 @@ internal sealed partial class Binder
             && best.TrueForAll(fit => fit.HasSamePlacesAs(best[0]))
             && _inherited.FindOneForAll([.. best.Select(static fit => fit.Function)], candidates.IsSuper) is { } one)
         {
-            return OverloadResolution.Of(best.Find(fit => fit.Function == one));
+            return new OverloadResolution.Chosen(best.Find(fit => fit.Function == one), AcceptsArguments: true);
         }
 
         // A call that fits one method by the names or default values of several declarations is ambiguous between these.
         ImmutableArray<FunctionSymbol> functions = DeclarationsBy(static fit => fit.Function);
         if (best[0].FillsFromADefault && DeclarationsBy(static fit => fit.DefaultsFrom) is { Length: > 1 } withDefaults && _inherited.AreOfSeveralInterfaces(withDefaults))
-            return new(null, withDefaults, NamedBy: best[0].NamedBy);
+            return new OverloadResolution.Ambiguous([.. best], withDefaults);
         if (functions.Length == 1)
             functions = DeclarationsBy(static fit => fit.NamedBy);
-        return new(null, functions, NamedBy: best[0].NamedBy);
+        return new OverloadResolution.Ambiguous([.. best], functions);
 
         bool IsCloser(Fit first, Fit second) => IsMoreSpecific(first, second, arguments, candidates, comparesUnderlyingTypes);
 
@@ -598,15 +597,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the choice among <paramref name="applicable"/> relies on supertypes that are not known: one of them takes a value
-    /// as such a supertype, and the <paramref name="chosen"/> one does not take the value's own type.
+    /// as such a supertype, and the <paramref name="chosen"/> one, if there is one, does not take the value's own type.
     /// </summary>
-    private bool DependsOnUnknownTypes(List<Fit> applicable, OverloadResolution chosen, IReadOnlyList<CallArgument> arguments)
-    {
-        var chosenFit = applicable.Where(fit => fit.Function == chosen.Function && fit.NamedBy == chosen.NamedBy).Cast<Fit?>().FirstOrDefault();
-        return arguments.Index().Any(argument => argument.Item.ValueTypes.Any(type =>
-            chosenFit?.ParameterTypeFor(argument.Index) != type
+    private bool DependsOnUnknownTypes(List<Fit> applicable, Fit? chosen, IReadOnlyList<CallArgument> arguments)
+        => arguments.Index().Any(argument => argument.Item.ValueTypes.Any(type =>
+            chosen?.ParameterTypeFor(argument.Index) != type
                 && applicable.Exists(fit => _types.MayDeriveFrom(type, fit.ParameterTypeFor(argument.Index)))));
-    }
 
     /// <summary>
     /// Gets the types of the values that <paramref name="value"/> can give: those of the branches of a conditional
@@ -747,14 +743,14 @@ internal sealed partial class Binder
     /// Gets whether a call that no overload accepts fails only because of arguments that have an error of their own: one without a
     /// value, or a conditional whose branches do not unify.
     /// </summary>
-    private static bool AreArgumentsReportedOnTheirOwnAllThatFail(List<Fit> fitting, IReadOnlyList<CallArgument> arguments, Func<Fit, int, bool> accepts)
+    private bool AreArgumentsReportedOnTheirOwnAllThatFail(List<Fit> fitting, IReadOnlyList<CallArgument> arguments)
     {
         bool IsReportedOnItsOwn(int i)
             => arguments[i] is var argument && (argument.Value.Type == TypeSymbol.Unit || argument.IsUntyped && !EndsInImplicitMember(argument.Syntax.Expression));
 
         var indices = Enumerable.Range(0, arguments.Count);
         return indices.Any(IsReportedOnItsOwn)
-            && fitting.Any(fit => indices.All(i => IsReportedOnItsOwn(i) || accepts(fit, i)));
+            && fitting.Any(fit => indices.All(i => IsReportedOnItsOwn(i) || Accepts(fit, arguments, i)));
     }
 
     /// <summary>
@@ -911,37 +907,64 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports a call that no overload accepts, with a note at every candidate, or one
-    /// ambiguous between several equally specific overloads, with a note at each of them.
+    /// Reports why a call refers to no function, unless the reason has been reported.
     /// </summary>
-    /// <param name="name">Where the call names the function.</param>
-    /// <param name="candidates">Every candidate, of which there is at least one.</param>
-    /// <param name="resolution">The failed choice among them.</param>
-    /// <param name="scope">The scope of the call.</param>
-    private void ReportOverloadResolutionFailure(TextSpan name, Candidates candidates, OverloadResolution resolution, Scope scope)
+    private void ReportFailedChoice(OverloadResolution resolution, ArgumentList list, List<BoundExpression> bound, Candidates candidates, BindingContext context)
     {
-        var best = resolution.Best;
+        // An argument without a value fits no overload, and says why better than the call's own error.
+        if (resolution is OverloadResolution.Blocked or OverloadResolution.NoneFits or OverloadResolution.Unknown)
+            CheckHaveValues(bound);
 
-        // Overloads share a name, but .NET ones that are inherited have different types.
-        ImmutableArray<FunctionSymbol> all = [.. candidates.Levels.SelectMany(static level => level)];
-        var displayName = all[0].DisplayName;
-        if (best.IsEmpty)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, [.. CandidateNotes(all, name), .. resolution.NotesOnUnannotated ?? []], displayName);
-        else if (_inherited.AreOfSeveralInterfaces(best))
+        var name = list.Name;
+        switch (resolution)
         {
-            if (candidates is { IsSuper: true, CalledOn: { } type })
-                _diagnostics.Add(AmbiguousSuperError(type, best[0].Name, best, name, UseSite.Of(type, isStatic: false, scope)));
-            else
-            {
-                // The type of one of them can fit that of another, but not that of a third.
-                var (first, second) = best
-                    .SelectMany(one => best.Select(other => (First: one, Second: other)))
-                    .FirstOrDefault(pair => _comparison.HaveAmbiguousTypes(pair.First, pair.Second), (First: best[0], Second: best[1]));
-                _diagnostics.Add(AmbiguousMemberError(first, second, name, scope));
-            }
+            case OverloadResolution.OfUnresolvedType { Type: var type }:
+                _ = _writtenTypes.GetOnlyType(_diagnostics, type, name, context.Scope, HiddenNamesAt(context));
+                break;
+            case OverloadResolution.Blocked { By: { Obstacle: { } obstacle } unusable }:
+                ReportObstacle(name, unusable.ContainingType!, unusable.MemberName, obstacle);
+                break;
+            case OverloadResolution.Blocked { By: var hider }:
+                _diagnostics.Add(WrongKindError(hider.Name, name, NamedTypeOf(hider.Owner), isStatic: !hider.IsStatic, context));
+                break;
+            case OverloadResolution.Ambiguous { Between: var between }:
+                ReportAmbiguousCall(name, candidates, between, context.Scope);
+                break;
+            case OverloadResolution.NoneFits { IsReportedAtArguments: false }:
+                var count = _diagnostics.Count;
+                ImmutableArray<FunctionSymbol> all = [.. candidates.All];
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(all, name), all[0].DisplayName);
+                NoteNullArguments(count, list.Arguments, bound, candidates, context);
+                break;
+            case OverloadResolution.NoneFits or OverloadResolution.Unknown:
+                break;
+            default:
+                throw new UnreachableException();
+        }
+    }
+
+    /// <summary>
+    /// Reports a call at <paramref name="name"/> that is ambiguous <paramref name="between"/> several of <paramref name="candidates"/>.
+    /// </summary>
+    private void ReportAmbiguousCall(TextSpan name, Candidates candidates, ImmutableArray<FunctionSymbol> between, Scope scope)
+    {
+        if (!_inherited.AreOfSeveralInterfaces(between))
+        {
+            // Overloads share a name, but .NET ones that are inherited have different types.
+            _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, name, CandidateNotes(between, name), candidates.All.First().DisplayName, between.Length);
+        }
+        else if (candidates is { IsSuper: true, CalledOn: { } type })
+        {
+            _diagnostics.Add(AmbiguousSuperError(type, between[0].Name, between, name, UseSite.Of(type, isStatic: false, scope)));
         }
         else
-            _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, name, CandidateNotes(best, name), displayName, best.Length);
+        {
+            // The type of one of them can fit that of another, but not that of a third.
+            var (first, second) = between
+                .SelectMany(one => between.Select(other => (First: one, Second: other)))
+                .FirstOrDefault(pair => _comparison.HaveAmbiguousTypes(pair.First, pair.Second), (First: between[0], Second: between[1]));
+            _diagnostics.Add(AmbiguousMemberError(first, second, name, scope));
+        }
     }
 
     /// <summary>
@@ -972,6 +995,9 @@ internal sealed partial class Binder
     /// <param name="Unusable">The .NET methods or indexers of the name that no program can use, which are not candidates.</param>
     private readonly record struct Candidates(ImmutableArray<ImmutableArray<FunctionSymbol>> Levels, ImmutableArray<FunctionSymbol> Unusable)
     {
+        /// <summary>Gets those of every level.</summary>
+        public IEnumerable<FunctionSymbol> All => Levels.SelectMany(static level => level);
+
         /// <summary>
         /// Gets the type of the name when it is ambiguous, or when its import or declaration failed. The
         /// call is then one of a function only if a function accepts it, and constructors are
@@ -1028,67 +1054,59 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// The outcome of choosing among the overloads of a name.
+    /// The answer to which overload a call refers to: one of the records below.
     /// </summary>
-    /// <param name="Function">The overload the call refers to, or <see langword="null"/> when none or several fit.</param>
-    /// <param name="Best">
-    /// When an overload is selected, just that overload; otherwise the candidates the call
-    /// is ambiguous between (the applicable candidates no other is more specific than,
-    /// narrowed to those filling no parameter from a default when there are any, and then to
-    /// those that take arguments by value), or none when no candidate is applicable.
-    /// </param>
-    /// <param name="FollowsFromErrors">
-    /// Whether the call fails only as a consequence of errors reported on their own: an
-    /// ambiguity left by an erroneous argument, or by an unsupported
-    /// parameter modifier (decided before the tie is broken by defaults, so such a tie is
-    /// never broken), or no overload fitting only because of arguments without a value or
-    /// conditional arguments without a type of their own. The failure is then not reported.
-    /// </param>
-    /// <param name="Unusable">
-    /// When no overload is selected, the .NET method that no program can use and that
-    /// explains why, or <see langword="null"/>.
-    /// </param>
-    /// <param name="Hider">
-    /// When no overload is selected because the only ones that accept the arguments are hidden by
-    /// a member that is not a candidate, that member, or <see langword="null"/>.
-    /// </param>
-    /// <param name="IsApplicable">
-    /// Whether the selected overload, or <paramref name="Unusable"/>, accepts the arguments. An overload that does
-    /// not is selected only so that the call reports its argument problems against it.
-    /// </param>
-    /// <param name="DependsOnUnknownTypes">
-    /// Whether the choice relies on supertypes that have been reported and are not known. Nothing more is then
-    /// reported about the call.
-    /// </param>
-    /// <param name="NamedBy">
-    /// The declaration whose parameter names the arguments use, or <see langword="null"/> if it is <paramref name="Function"/>.
-    /// It is another one where several interfaces declare the method.
-    /// </param>
-    /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
-    private readonly record struct OverloadResolution(
-        FunctionSymbol? Function,
-        ImmutableArray<FunctionSymbol> Best,
-        bool FollowsFromErrors = false,
-        FunctionSymbol? Unusable = null,
-        FunctionSymbol? Hider = null,
-        bool IsApplicable = true,
-        bool DependsOnUnknownTypes = false,
-        FunctionSymbol? NamedBy = null,
-        FunctionSymbol? Defaults = null)
+    private abstract record OverloadResolution
     {
-        /// <summary>
-        /// Gets, when no candidate accepts the arguments but one would if .NET members without annotations gave no null, a note at
-        /// each argument that comes from one of these.
-        /// </summary>
-        public IReadOnlyList<DiagnosticNote>? NotesOnUnannotated { get; init; }
+        private OverloadResolution()
+        {
+        }
 
-        /// <summary>Gets the choice of <paramref name="fit"/>.</summary>
-        public static OverloadResolution Of(Fit fit) => new(fit.Function, [fit.Function], NamedBy: fit.NamedBy, Defaults: fit.Defaults);
+        /// <summary>Gets the candidates that accept the arguments and that the call can mean, as far as is known.</summary>
+        public virtual ImmutableArray<Fit> Accepting => [];
 
         /// <summary>
         /// Gets which of <see cref="Candidates.OnOtherTypes"/> were chosen from, or <see langword="null"/> for the candidates themselves.
         /// </summary>
         public (BoundExpression Receiver, Candidates Candidates)? On { get; init; }
+
+        /// <summary>The call refers to one function.</summary>
+        /// <param name="Fit">The function, with the way the arguments fill its parameters.</param>
+        /// <param name="AcceptsArguments">Whether it is known to accept the arguments. If not, it is the only one that can be meant.</param>
+        public sealed record Chosen(Fit Fit, bool AcceptsArguments) : OverloadResolution
+        {
+            /// <inheritdoc/>
+            public override ImmutableArray<Fit> Accepting => AcceptsArguments ? [Fit] : [];
+        }
+
+        /// <summary>Several candidates accept the arguments, and none is more specific than the others.</summary>
+        /// <param name="Tied">The candidates.</param>
+        /// <param name="Between">The declarations that the error names.</param>
+        public sealed record Ambiguous(ImmutableArray<Fit> Tied, ImmutableArray<FunctionSymbol> Between) : OverloadResolution
+        {
+            /// <inheritdoc/>
+            public override ImmutableArray<Fit> Accepting => Tied;
+        }
+
+        /// <summary>No candidate accepts the arguments, because of a member that is not a candidate.</summary>
+        /// <param name="By">One that no program can use, or one of the other kind that hides those that would accept them.</param>
+        /// <param name="AcceptsArguments">Whether <paramref name="By"/> accepts the arguments.</param>
+        public sealed record Blocked(FunctionSymbol By, bool AcceptsArguments) : OverloadResolution;
+
+        /// <summary>No candidate accepts the arguments, and several can be meant.</summary>
+        /// <param name="IsReportedAtArguments">Whether only arguments that have an error of their own do not fit.</param>
+        public sealed record NoneFits(bool IsReportedAtArguments) : OverloadResolution;
+
+        /// <summary>The function depends on something that is not known because it has an error, which has been reported.</summary>
+        /// <param name="Possible">The candidates that it can be, or none if it can also be a function that is not known.</param>
+        public sealed record Unknown(ImmutableArray<Fit> Possible) : OverloadResolution
+        {
+            /// <inheritdoc/>
+            public override ImmutableArray<Fit> Accepting => Possible;
+        }
+
+        /// <summary>The call creates an object of <paramref name="Type"/>, which is ambiguous or not known.</summary>
+        public sealed record OfUnresolvedType(TypeLookup Type) : OverloadResolution;
     }
 
     /// <summary>

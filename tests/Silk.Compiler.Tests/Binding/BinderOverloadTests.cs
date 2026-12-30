@@ -21,10 +21,7 @@ public sealed class BinderOverloadTests
     private static (int Line, int Column) LineAndColumn(SourceText source, TextSpan span) => source.GetLineAndColumn(span.Start);
 
     /// <summary>
-    /// If a candidate would accept the arguments that may be null without null, that is why the call fails. Only those that have to be
-    /// changed are noted, and none where another argument, or an ambiguity, would still be in the way. A member of the expected type has no type
-    /// until an overload is chosen, which is no error. An argument with an error fits every parameter, unlike branches that do not unify, whose
-    /// error may only follow from that of the call.
+    /// Only the arguments that have to be changed are noted, and none where another argument, or an ambiguity, would still be in the way.
     /// </summary>
     [Theory]
     [InlineData("F(n, 1)", "4:3 Int?")]
@@ -48,12 +45,14 @@ public sealed class BinderOverloadTests
     [InlineData("D(.Monday, true)")]
     [InlineData("D(.Monday, null)")]
     [InlineData("D(.Mondey, n)")]
+    [InlineData("Y(true ? 1 : 2, n)", "4:17 Int?")]
+    [InlineData("Z(true ? 1 : 2, n)")]
     [InlineData("V(true ? .Monday : s.Length, l)")]
     [InlineData("D(true ? 1 : true, n)")]
     public void Call_NoOverloadFitsBecauseOfNull_NotesTheArguments(string call, params string[] notes)
     {
         var (_, diagnostics, text) = Analyze($$"""
-            interface A { }; interface B { }; class P : A, B { }; func G(a: A) { }; func G(b: B) { }
+            interface A { }; interface B { }; class P : A, B { }; func G(a: A) { }; func G(b: B) { }; func Y(a: Byte, b: Int) { }; func Y(a: Bool, b: Bool) { }; func Z(a: Byte, b: Int) { }; func Z(a: Int, b: Any) { }
             func F(a: Int, b: Int) { }; func F(a: String, b: String?) { }; func D(a: System.DayOfWeek, b: Int) { }; func D(a: String, b: Int) { }; func E(a: System.DayOfWeek, b: Int) { }; func E(a: System.DayOfWeek, b: String) { }; func V(a: System.DayOfWeek, b: Double) { }; func V(a: String, b: Long) { }
             func Test(n: Int?, m: Int?, s: String?, t: String?, p: P?, l: Long?) { var k: Int? = 1
             {{call}} }
@@ -617,18 +616,26 @@ public sealed class BinderOverloadTests
             diagnostic.Notes.Select(n => (n.Message, LineAndColumn(source, n.Span))));
     }
 
-    [Fact]
-    public void Call_WithAnErroneousArgument_ReportsOnlyTheArgument()
+    /// <summary>The other arguments are for a type that is known only where the overloads agree on it.</summary>
+    [Theory]
+    [InlineData("Show(missing)")]
+    [InlineData("Show(missing, .Max(1.5, 2.5))")] // The literals fit Double, but not Decimal
+    [InlineData("Add(missing, .Max(\"a\", 2))", "Argument for parameter 'x' of 'Int.Max': cannot convert type 'String' to 'Int'")]
+    public void Call_WithAnErroneousArgument_ReportsNothingThatFollowsFromIt(string call, params string[] others)
     {
-        var (program, _) = Bind("""
+        var (program, _) = Bind($$"""
             func Show(value: Int) { }
             func Show(value: String) { }
+            func Show(value: Int, max: System.Decimal) { }
+            func Show(value: String, max: Double) { }
+            func Add(value: Int, max: Int) { }
+            func Add(value: String, max: Int) { }
             func Main() {
-                Show(missing)
+                {{call}}
             }
             """);
 
-        Assert.Equal([DiagnosticDescriptors.Binder.UndefinedIdentifier], program.Diagnostics.Select(d => d.Descriptor));
+        Assert.Equal(["The name 'missing' does not exist in the current context", .. others], program.Diagnostics.Select(d => d.Message));
     }
 
     [Fact]

@@ -291,10 +291,13 @@ public sealed class BinderRelatedTypeTests
     [InlineData("Calls().F(c ? lost : rect)")]
     [InlineData("Calls(c ? lost : rect)")]
     [InlineData("Two(c ? lost : rect, c ? 1 : 2)")]
+    [InlineData("Max(lost, .Max(1.5, 2.5))")] // The literals fit Double, but not Decimal
+    [InlineData("Top(lost, .Max(1.5, 2.5))")]
+    [InlineData("Same(lost, .Parse(1))", "SILK2007 3:64: Argument for parameter 's' of 'Int.Parse': cannot convert type 'Int' to 'String'\n3:64: use a template to convert it")] // Both take an Int
     [InlineData("Two(lost, c ? 1 : 2)")] // The literals fit Long and Double
     [InlineData("let s: String = G(c ? lost : rect)")] // G(Named), which gives an Int, is chosen if Lost is Named
     [InlineData("let s: String = G(c ? lost : animal)")]
-    public void CallWithAnUnknownBaseType_IsForNoKnownOverload(string statement) => AssertErrors(
+    public void CallWithAnUnknownBaseType_IsForNoKnownOverload(string statement, params string[] others) => AssertErrors(
         $$"""
         {{InTest($"let lost = Lost(); let cycle = any as Cycle; {statement}")}}
         class Lost : Missing { }
@@ -305,6 +308,12 @@ public sealed class BinderRelatedTypeTests
         func G(x: Any): String = "any"
         func Two(x: Any, n: Long) { }
         func Two(x: Shape, n: Double) { }
+        func Max(x: Named, n: System.Decimal) { }
+        func Max(x: Shape, n: Double) { }
+        func Top(x: Any, n: Double) { }
+        func Top(x: Named, n: System.Decimal) { }
+        func Same(x: Named, n: Int) { }
+        func Same(x: Shape, n: Int) { }
         class Calls {
             init() { }
             init(x: Named) { }
@@ -313,8 +322,7 @@ public sealed class BinderRelatedTypeTests
             func F(x: Shape) { }
         }
         """,
-        "SILK2014 5:14: The type 'Missing' could not be found",
-        "SILK2189 6:19: The base types of 'Cycle' lead back to 'Cycle'");
+        ["SILK2014 5:14: The type 'Missing' could not be found", "SILK2189 6:19: The base types of 'Cycle' lead back to 'Cycle'", .. others]);
 
     /// <summary>
     /// The choice does not rely on the unknown base type when the chosen overload takes the class itself, when there is
