@@ -11,6 +11,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
+using static Silk.Compiler.Binding.ParameterTypes;
 using static Silk.Compiler.Binding.SimilarNameNotes;
 using static Silk.Compiler.Binding.VisibilityChecks;
 using static Silk.Compiler.Symbols.NullableTypeSymbol;

@@ -4,6 +4,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Types;
+using static Silk.Compiler.Binding.SmartCastValues;
 using static Silk.Compiler.Symbols.NullableTypeSymbol;
 
 namespace Silk.Compiler.Binding;
@@ -557,25 +558,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the read itself, with its declared type, that <paramref name="value"/> is a smart cast of, or
-    /// <paramref name="value"/> if it is none.
-    /// </summary>
-    private static BoundExpression WithoutSmartCast(BoundExpression value) => value is BoundCastExpression { Kind: CastKind.Known } cast ? cast.Operand : value;
-
-    /// <summary>
-    /// Gets <paramref name="value"/>, and if it is a smart cast, or an <c>!!</c> of one, also the value that is cast as one of each
-    /// other type that it has. It has the members of all of them, and one that its class has only for an
-    /// interface can be used only through that.
-    /// </summary>
-    private static IEnumerable<BoundExpression> AsEachType(BoundExpression value) => value switch
-    {
-        BoundCastExpression { Kind: CastKind.Known, OtherTypes.IsEmpty: false } cast => cast.OtherTypes.Select(type => CastTo(cast, type)).Prepend(value),
-        BoundNotNullExpression { Operand: BoundCastExpression { Kind: CastKind.Known, OtherTypes.IsEmpty: false } cast } check
-            => cast.OtherTypes.Select(type => (BoundExpression)new BoundNotNullExpression(check.Syntax, CastTo(cast, type))).Prepend(value),
-        _ => [value],
-    };
-
-    /// <summary>
     /// Gets those of <see cref="AsEachType"/> whose type the one of <paramref name="value"/> does not derive from, and that itself.
     /// </summary>
     private IEnumerable<BoundExpression> AsEachUnrelatedType(BoundExpression value)
@@ -588,16 +570,6 @@ internal sealed partial class Binder
         => value is BoundCastExpression or BoundNotNullExpression
             ? AsEachType(value).FirstOrDefault(typed => IsImplicitConversion(typed.Type, target)) ?? value
             : value;
-
-    /// <summary>
-    /// Gets what <paramref name="cast"/>, a smart cast, reads as one of <paramref name="type"/>, another type that it has.
-    /// </summary>
-    private static BoundExpression CastTo(BoundCastExpression cast, TypeSymbol type)
-    {
-        var target = cast.Type is NullableTypeSymbol ? MadeNullable(type) : type;
-        return cast.Operand.Type.IsValueType ? new BoundConversionExpression(cast, target)
-            : new BoundCastExpression(cast.Syntax, cast.Operand, target) { OtherTypes = cast.OtherTypes.Replace(type, cast.Type.NonNullable) };
-    }
 
     /// <summary>
     /// Returns <paramref name="copy"/>, a local with the value of <paramref name="value"/>, with the other types that this has.
