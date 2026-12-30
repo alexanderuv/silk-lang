@@ -195,20 +195,6 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
             || types.MayInheritUnknownType(name, context.Scope);
 
     /// <summary>
-    /// Gets whether one of the types that <paramref name="type"/> is nested in has or inherits a failed member <paramref name="name"/>.
-    /// </summary>
-    public bool HasFailedAround(DeclaredTypeSymbol? type, string name)
-    {
-        for (var outer = type?.DeclaringType; outer is not null; outer = outer.DeclaringType)
-        {
-            if (MayMeanFailed(outer, name))
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
     /// Gets whether a call of <paramref name="name"/> on <paramref name="type"/>, or on a value of it, may mean a method that
     /// <paramref name="type"/> inherits and that is not known, whatever else has the name.
     /// </summary>

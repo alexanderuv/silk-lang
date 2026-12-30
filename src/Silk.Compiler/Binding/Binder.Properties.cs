@@ -28,10 +28,8 @@ internal sealed partial class Binder
             : LookUpName(syntax.Name, context);
 
     /// <summary>
-    /// Looks up the value <paramref name="name"/> in the levels around the code, innermost first: a local or parameter, a member of
-    /// the type that the code is in, its own or an inherited one, and what the top level declares. A nested type cannot use the members of
-    /// the types around it by their names alone, so the search passes over them. If nothing else has the name, one of them is what the
-    /// program means, and the answer is unknown if that one failed.
+    /// Looks up the value that <paramref name="name"/> alone means. It never means a member of a type around the one that the code is in, but
+    /// the answer is unknown if one of these failed and nothing else has the name.
     /// </summary>
     private MemberLookup LookUpName(string name, BindingContext context)
     {
@@ -41,8 +39,13 @@ internal sealed partial class Binder
             return member;
 
         var outside = _topLevelScope.LookupValue(name);
-        if (outside is null && _unknownMembers.HasFailedAround(context.EnclosingType, name) && FindTypeOrNamespace(name, context.Scope) is null)
+        if (outside is null
+            && context.EnclosingType is { } nested
+            && FindTypeOrNamespace(name, context.Scope) is null
+            && _members.FindTypeAroundWith(nested, name, context.Scope) is (_, HasFailed: true))
+        {
             return new MemberLookup.Unknown();
+        }
 
         return (outside is not null ? ValueOf(outside) : new MemberLookup.Missing(new MissingMember.NotFound()))
             with { MayBeHidden = _unknownMembers.MayHide(name, context) };
