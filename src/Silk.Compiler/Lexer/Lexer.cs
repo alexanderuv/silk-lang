@@ -6,40 +6,25 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Lexer;
 
-/// <summary>
-/// Tokenizes Silk source code into a stream of tokens.
-/// </summary>
-/// <param name="source">The source text to tokenize.</param>
 internal sealed class Lexer(SourceText source)
 {
     private int _position;
 
-    // Interpolation state
     private enum LexerMode { Normal, InInterpolatedString, InInterpolatedRawString, InExpression }
     private readonly Stack<LexerMode> _modeStack = new([LexerMode.Normal]);
     private readonly Stack<Interpolation> _interpolations = new();
     private readonly Queue<Token> _pendingTokens = new();
 
-    /// <summary>
-    /// Where the last unterminated string was cut off, or -1 before there is one.
-    /// </summary>
+    /// <summary>Where the last unterminated string was cut off, or -1 before there is one.</summary>
     private int _lastCutOff = -1;
 
-    /// <summary>
-    /// An open <c>${ … }</c>, one per <see cref="LexerMode.InExpression"/> on the mode
-    /// stack: the number of braces open in it, its own included, and whether its string
-    /// is raw, and so may span lines.
-    /// </summary>
+    /// <summary>An open <c>${ … }</c>.</summary>
+    /// <param name="BraceDepth">How many braces are open in it, its own included.</param>
+    /// <param name="InRawString">Whether its string is raw, and so may span lines.</param>
     private readonly record struct Interpolation(int BraceDepth, bool InRawString);
 
-    /// <summary>
-    /// Gets the source text being lexed.
-    /// </summary>
     public SourceText Source { get; } = source;
 
-    /// <summary>
-    /// Gets the diagnostics collected during lexing.
-    /// </summary>
     public DiagnosticBag Diagnostics { get; } = new();
 
     private char Current => _position < Source.Length ? Source[_position] : '\0';
@@ -47,16 +32,10 @@ internal sealed class Lexer(SourceText source)
     private bool IsAtEnd => _position >= Source.Length;
     private LexerMode CurrentMode => _modeStack.TryPeek(out var mode) ? mode : LexerMode.Normal;
 
-    /// <summary>
-    /// Whether the lexer is inside an interpolation of a non-raw string, which a line
-    /// break ends together with its string.
-    /// </summary>
+    /// <summary>Whether a line break ends the interpolation here together with its string.</summary>
     private bool InSingleLineInterpolation
         => CurrentMode == LexerMode.InExpression && !_interpolations.Peek().InRawString;
 
-    /// <summary>
-    /// Tokenizes the entire source text.
-    /// </summary>
     public IEnumerable<Token> Tokenize()
     {
         Token token;
@@ -67,12 +46,8 @@ internal sealed class Lexer(SourceText source)
         } while (token.Kind != TokenKind.EndOfFile);
     }
 
-    /// <summary>
-    /// Reads the next token from the source.
-    /// </summary>
     public Token NextToken()
     {
-        // Return pending tokens first (from interpolation)
         if (_pendingTokens.Count > 0)
             return _pendingTokens.Dequeue();
 
@@ -82,8 +57,7 @@ internal sealed class Lexer(SourceText source)
         var kind = TokenKind.Invalid;
         object? value = null;
 
-        // A string or interpolation still open at the end of the file is ended by its
-        // own scanner.
+        // A string or interpolation still open at the end of the file is ended by its own scanner.
         if (CurrentMode is LexerMode.InInterpolatedString or LexerMode.InInterpolatedRawString)
         {
             return ScanInterpolatedStringContent(raw: CurrentMode == LexerMode.InInterpolatedRawString);
@@ -140,8 +114,7 @@ internal sealed class Lexer(SourceText source)
 
         var start = _position;
 
-        // Raw string """...""": a single token unless it contains a template, in which
-        // case it uses the same multi-token format as a regular string.
+        // A raw string is one token, unless something is interpolated in it.
         if (Peek() == '"' && Peek(2) == '"')
         {
             if (RawStringHasInterpolation(start + 3))
@@ -158,7 +131,6 @@ internal sealed class Lexer(SourceText source)
             return new Token(kind, span, value, leadingTrivia, trailingTrivia);
         }
 
-        // All strings use uniform multi-token format: StringStart, StringContent*, StringEnd
         _position++; // Skip opening "
         _modeStack.Push(LexerMode.InInterpolatedString);
         var startSpan = new TextSpan(start, 1);
@@ -166,10 +138,8 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// Whether the raw string whose content starts at <paramref name="contentStart"/>
-    /// contains a template (<c>$name</c> or <c>${</c>) before its closing <c>"""</c>.
-    /// A template always starts before any <c>"""</c> nested inside it, so stopping at
-    /// the first <c>"""</c> is exact.
+    /// Whether something is interpolated in a raw string. That always starts before any <c>"""</c> nested in it, so the
+    /// search ends at the first one.
     /// </summary>
     private bool RawStringHasInterpolation(int contentStart)
     {
@@ -187,9 +157,8 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// The name at <paramref name="position"/>, just after a <c>$</c> in a string, that the
-    /// <c>$</c> interpolates, or <see langword="null"/> if there is none: a hard keyword other
-    /// than <c>self</c> is no name without backticks, which only <c>${ … }</c> takes.
+    /// Finds the name after a <c>$</c> in a string, or <see langword="null"/> if there is none. Only <c>${ … }</c>
+    /// takes a name in backticks, so a hard keyword other than <c>self</c> is none here.
     /// </summary>
     private string? InterpolatedNameAt(int position)
     {
@@ -204,17 +173,10 @@ internal sealed class Lexer(SourceText source)
         return name != "self" && Keywords.IsHard(name) ? null : name;
     }
 
-    /// <summary>
-    /// Whether the current position is at the closing delimiter of the string being
-    /// scanned: <c>"</c>, or <c>"""</c> for a raw string.
-    /// </summary>
     private bool AtStringEnd(bool raw)
         => Current == '"' && (!raw || (Peek() == '"' && Peek(2) == '"'));
 
-    /// <summary>
-    /// Scans the content of a string template up to the next interpolation or the
-    /// closing delimiter. Raw strings may span lines and process no escapes.
-    /// </summary>
+    /// <summary>Scans the content of a string up to the next interpolation or the end of the string.</summary>
     private Token ScanInterpolatedStringContent(bool raw)
     {
         var start = _position;
@@ -229,18 +191,15 @@ internal sealed class Lexer(SourceText source)
             }
             else if (Current == '$')
             {
-                // Check for interpolation
                 if (InterpolatedNameAt(_position + 1) is { } name)
                 {
                     var nameSpan = new TextSpan(_position, name.Length + 1); // The $ and the name
 
-                    // $name - emit content first if any
                     if (sb.Length > 0)
                     {
                         var contentSpan = new TextSpan(start, _position - start);
                         var contentToken = new Token(TokenKind.StringContent, contentSpan, sb.ToString(), [], []);
 
-                        // Queue the identifier token
                         _position = nameSpan.End;
                         _pendingTokens.Enqueue(new Token(TokenKind.InterpolatedIdentifier, nameSpan, name, [], []));
 
@@ -248,20 +207,17 @@ internal sealed class Lexer(SourceText source)
                     }
                     else
                     {
-                        // No content, just the identifier
                         _position = nameSpan.End;
                         return new Token(TokenKind.InterpolatedIdentifier, nameSpan, name, [], []);
                     }
                 }
                 else if (Peek() == '{')
                 {
-                    // ${expression} - emit content first if any
                     if (sb.Length > 0)
                     {
                         var contentSpan = new TextSpan(start, _position - start);
                         var contentToken = new Token(TokenKind.StringContent, contentSpan, sb.ToString(), [], []);
 
-                        // Queue the InterpolationStart token and switch to expression mode
                         var interpStart = _position;
                         _position += 2; // Skip ${
                         _pendingTokens.Enqueue(new Token(TokenKind.InterpolationStart, new TextSpan(interpStart, 2), null, [], []));
@@ -271,7 +227,6 @@ internal sealed class Lexer(SourceText source)
                     }
                     else
                     {
-                        // No content, just the interpolation start
                         var interpStart = _position;
                         _position += 2; // Skip ${
                         EnterInterpolation(raw);
@@ -280,7 +235,7 @@ internal sealed class Lexer(SourceText source)
                 }
                 else
                 {
-                    // $ followed by neither a name nor a brace - treat as literal
+                    // A '$' with neither a name nor a brace after it is text.
                     sb.Append(Current);
                     _position++;
                 }
@@ -292,7 +247,6 @@ internal sealed class Lexer(SourceText source)
             }
         }
 
-        // End of string content: the content, if any, then the end of the string.
         var lastContentSpan = new TextSpan(start, _position - start);
         var stringEnd = ScanStringEnd(raw, lastContentSpan);
         if (sb.Length == 0)
@@ -303,12 +257,8 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// Scans the closing delimiter of the string being scanned and returns to the
-    /// enclosing mode. An unterminated string, one that reaches the end of its line
-    /// or of the file, is reported against its last content
-    /// (<paramref name="contentSpan"/>), unless a string inside it already was at the same
-    /// place, and ends in a zero-length <see cref="TokenKind.StringEnd"/>, so that the
-    /// parser closes it there and the next line is read as usual.
+    /// Scans the end of the string. One that is cut off by the end of its line or of the file gets an empty end there,
+    /// so that the next line is read as usual.
     /// </summary>
     private Token ScanStringEnd(bool raw, TextSpan contentSpan)
     {
@@ -333,10 +283,8 @@ internal sealed class Lexer(SourceText source)
 
         if (IsAtEnd || (Current == '\n' && InSingleLineInterpolation))
         {
-            // An interpolation still open at the end of the file, or at the end of the
-            // line in a non-raw string, ends there in a zero-length '}'. Its string's
-            // content scanner then ends the string at the same place, and it or one inside
-            // it is reported unterminated, so the missing '}' is not reported as well.
+            // An interpolation still open here ends in an empty '}', and its string ends right after it. The string is
+            // reported as unterminated, so the missing '}' is not.
             ExitInterpolation();
             return new Token(TokenKind.InterpolationEnd, new TextSpan(_position, 0), null, leadingTrivia, []);
         }
@@ -347,7 +295,6 @@ internal sealed class Lexer(SourceText source)
             _position++;
             if (interpolation.BraceDepth == 1)
             {
-                // End of expression
                 _modeStack.Pop(); // Back to the string
                 return new Token(TokenKind.InterpolationEnd, new TextSpan(tokenStart, 1), null,
                     leadingTrivia, []);
@@ -367,7 +314,6 @@ internal sealed class Lexer(SourceText source)
                 leadingTrivia, ScanTrivia(leading: false));
         }
 
-        // Normal token scanning within expression
         if (IsIdentifierStart(Current))
         {
             (kind, value) = ScanIdentifierOrKeyword();
@@ -382,7 +328,6 @@ internal sealed class Lexer(SourceText source)
         }
         else if (Current == '"')
         {
-            // Nested string (regular or raw) within an interpolation
             return ScanStringOrInterpolatedString(leadingTrivia);
         }
         else if (Current == '\'')
@@ -405,18 +350,12 @@ internal sealed class Lexer(SourceText source)
         return new Token(kind, tokenSpan, value, leadingTrivia, trailingTrivia);
     }
 
-    /// <summary>
-    /// Enters the expression of a <c>${ … }</c> whose <c>${</c> has just been scanned.
-    /// </summary>
     private void EnterInterpolation(bool raw)
     {
         _modeStack.Push(LexerMode.InExpression);
         _interpolations.Push(new Interpolation(BraceDepth: 1, InRawString: raw));
     }
 
-    /// <summary>
-    /// Leaves the current <c>${ … }</c> for its string, whatever braces are open in it.
-    /// </summary>
     private void ExitInterpolation()
     {
         _modeStack.Pop();
@@ -424,9 +363,8 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// Scans trivia. Trailing trivia ends after the first line break; inside an
-    /// interpolation of a non-raw string, all trivia ends before it, so that
-    /// <see cref="ScanExpressionToken"/> ends the string there.
+    /// Scans trivia. In an interpolation that a line break ends, it stops before that break, so that
+    /// <see cref="ScanExpressionToken"/> sees it.
     /// </summary>
     private ImmutableArray<SyntaxTrivia> ScanTrivia(bool leading)
     {
@@ -478,8 +416,8 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// Scans a block comment. One that the file ends in is left where it is: it hides the rest of the file, so it is
-    /// a token (<see cref="ScanUnterminatedBlockComment"/>), which the parser cannot miss.
+    /// Scans a block comment. One that is not closed hides the rest of the file, so it is left to become a token, which
+    /// the parser can't miss.
     /// </summary>
     private bool TryScanBlockComment(ImmutableArray<SyntaxTrivia>.Builder trivia)
     {
@@ -487,9 +425,8 @@ internal sealed class Lexer(SourceText source)
         _position += 2; // Skip /*
         var depth = 1;
 
-        // Inside an interpolation of a non-raw string, a comment ends at its line break
-        // as the string does, so that it cannot carry the string onto the next line.
-        // Only the string is reported then: the comment may well close on a later line.
+        // A line break ends the comment together with the string around it. Only the string is reported then, because
+        // the comment may well close on a later line.
         var singleLine = InSingleLineInterpolation;
 
         while (depth > 0 && !IsAtEnd && !(singleLine && Current == '\n'))
@@ -540,17 +477,8 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// Scans a name in backticks: an identifier or keyword, never read as a keyword. Its
-    /// value is the name without the backticks. A malformed one is reported and still
-    /// yields an identifier, so that the parser does not report follow-on errors:
-    /// <list type="bullet">
-    /// <item>without a closing backtick, it ends after its name characters, and the rest
-    /// of the line is read as usual;</item>
-    /// <item>one that holds no name, or text that is not one, ends at its closing
-    /// backtick.</item>
-    /// </list>
-    /// Where there is no name to give, the value is the text as written, backticks
-    /// included, which equals no real name.
+    /// Scans a name in backticks. A malformed one is reported and still becomes a name, so that the parser reports
+    /// nothing more. Its value is then the text with the backticks, which equals no real name.
     /// </summary>
     private (TokenKind Kind, object? Value) ScanEscapedIdentifier()
     {
@@ -580,14 +508,9 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// Finds the backtick that closes an escaped identifier: the next one from
-    /// <paramref name="position"/> on the same line. One that belongs to the code after
-    /// an identifier left open does not count: one inside a string or character literal or
-    /// a comment, one after the end of the interpolation, or one that opens another name.
-    /// The scan only has to end a malformed name well, so it reads literals and comments
-    /// approximately: see <see cref="FindClosingQuote"/> and the cases below.
+    /// Finds the backtick that closes a name on this line, or <see langword="null"/> if there is none. It only has to
+    /// end a malformed name well, so it reads the literals and comments after it approximately.
     /// </summary>
-    /// <returns>The backtick's position, or <see langword="null"/> if there is none.</returns>
     private int? FindClosingBacktick(int position)
     {
         for (var i = position; i < Source.Length && Source[i] != '\n'; i++)
@@ -608,7 +531,7 @@ internal sealed class Lexer(SourceText source)
                 case '/' when Source[i - 1] is ' ' or '\t' && i + 1 < Source.Length && Source[i + 1] is '/' or '*':
                     return null;
 
-                // A quote written against a name, as in a"b, opens no string literal.
+                // A quote written against a name, as in a"b, opens no string.
                 case '"' when !IsIdentifierPart(Source[i - 1]) && FindClosingQuote(i) is { } quote:
                     i = quote;
                     break;
@@ -619,9 +542,7 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// Finds the quote that closes the string literal opened at <paramref name="open"/>
-    /// on the same line. It does not look inside interpolations: a string nested in one
-    /// ends the literal at its own opening quote.
+    /// Finds the quote that closes a string on the same line. A string nested in an interpolation ends it at once.
     /// </summary>
     private int? FindClosingQuote(int open)
     {
@@ -637,10 +558,8 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// Scans a numeric literal. An unsuffixed integer literal produces an
-    /// <see cref="TokenKind.IntegerLiteral"/> whose value is an <see cref="int"/> when
-    /// it fits and a <see cref="long"/> otherwise (the binder types it); an
-    /// <c>L</c> suffix produces a <see cref="TokenKind.LongLiteral"/>.
+    /// Scans a number. An integer without a suffix is an <see cref="int"/> if it fits and otherwise a
+    /// <see cref="long"/>, and the binder gives it a type.
     /// </summary>
     private (TokenKind Kind, object? Value) ScanNumber()
     {
@@ -652,12 +571,10 @@ internal sealed class Lexer(SourceText source)
         if (Current == '0' && Peek() is 'b' or 'B')
             return ScanRadixInteger(start, radix: 2, static c => c is '0' or '1');
 
-        // Decimal integer or floating point
         ScanDigits(char.IsDigit);
 
         var isFloat = false;
 
-        // Check for decimal point
         if (Current == '.' && char.IsDigit(Peek()))
         {
             isFloat = true;
@@ -665,7 +582,6 @@ internal sealed class Lexer(SourceText source)
             ScanDigits(char.IsDigit);
         }
 
-        // Check for exponent
         if (Current is 'e' or 'E')
         {
             isFloat = true;
@@ -675,7 +591,6 @@ internal sealed class Lexer(SourceText source)
             ScanDigits(char.IsDigit);
         }
 
-        // Check for suffix
         var isExplicitFloat = Current is 'f' or 'F';
         var isLong = !isExplicitFloat && Current is 'L' or 'l';
         var digitsEnd = _position;
@@ -687,7 +602,7 @@ internal sealed class Lexer(SourceText source)
 
         if (isFloat && isLong)
         {
-            // `L` applies only to integer literals.
+            // 'L' applies only to integers.
             ReportInvalidNumericLiteral(new TextSpan(start, _position - start), text);
             return (TokenKind.DoubleLiteral, 0d);
         }
@@ -702,8 +617,8 @@ internal sealed class Lexer(SourceText source)
     {
         var span = new TextSpan(start, _position - start);
 
-        // Parse straight to the literal's own type: going through double first would
-        // round twice. Parsing never fails on overflow; it rounds to infinity instead.
+        // Each type is parsed directly, because going through double would round twice. A number that is too large
+        // becomes infinity.
         if (isFloat)
         {
             if (!float.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var floatValue))
@@ -733,8 +648,8 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// Scans a hexadecimal or binary integer literal after its <c>0x</c>/<c>0b</c> prefix.
-    /// The digits denote the value's magnitude, so <c>0xFFFFFFFF</c> is 4294967295.
+    /// Scans the digits after a <c>0x</c> or <c>0b</c>. They never make a number negative: <c>0xFFFFFFFF</c> is
+    /// 4294967295.
     /// </summary>
     private (TokenKind Kind, object? Value) ScanRadixInteger(int start, int radix, Func<char, bool> isDigit)
     {
@@ -758,10 +673,9 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// Builds the token for an integer literal with the given magnitude
-    /// (<see langword="null"/> if it does not even fit in 64 bits). A magnitude above
-    /// <see cref="long.MaxValue"/> is kept as a <see cref="ulong"/> for the binder,
-    /// which reports it unless it is negated into <see cref="long.MinValue"/>.
+    /// Creates an integer literal, whose magnitude is <see langword="null"/> if it doesn't fit in 64 bits. One above
+    /// <see cref="long.MaxValue"/> stays a <see cref="ulong"/>, because the binder accepts it only as part of
+    /// <see cref="long.MinValue"/>.
     /// </summary>
     private (TokenKind Kind, object? Value) IntegerLiteral(int start, string text, ulong? magnitude, bool isLong)
     {
@@ -769,7 +683,6 @@ internal sealed class Lexer(SourceText source)
 
         if (magnitude is not { } value)
         {
-            // Integer literals are signed: there are no unsigned suffixes.
             ReportNumericOverflow(new TextSpan(start, _position - start), text, "Long");
             return (kind, isLong ? (object)0L : (object)0);
         }
@@ -780,14 +693,13 @@ internal sealed class Lexer(SourceText source)
         if (isLong)
             return (TokenKind.LongLiteral, (long)value);
 
-        // Box explicitly: a conditional would unify both values to long.
+        // Boxed explicitly, because a conditional would turn both into long.
         object boxed = value <= int.MaxValue ? (object)(int)value : (object)(long)value;
         return (TokenKind.IntegerLiteral, boxed);
     }
 
     /// <summary>
-    /// Advances over digits, allowing <c>_</c> separators between them (but not
-    /// trailing, so <c>1_</c> stops before the underscore).
+    /// Moves past digits with <c>_</c> between them. In <c>1_</c>, the underscore is no part of the number.
     /// </summary>
     private void ScanDigits(Func<char, bool> isDigit)
     {
@@ -847,10 +759,8 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// Scans a character literal. A malformed one reports its error (a malformed
-    /// escape, and the literal itself when it has no closing quote), skips to its
-    /// closing quote on the same line, and still yields a character token so
-    /// that the parser does not report follow-on errors.
+    /// Scans a character literal. A malformed one is reported and still becomes a character, so that the parser reports
+    /// nothing more.
     /// </summary>
     private (TokenKind Kind, object? Value) ScanCharacter()
     {
@@ -860,8 +770,7 @@ internal sealed class Lexer(SourceText source)
         char? value;
         if (Current == '\\')
         {
-            // A malformed escape has already been reported; the literal itself is
-            // reported only when it is also unterminated.
+            // A malformed escape has already been reported, so the literal is reported only if it isn't closed either.
             value = ScanEscapeSequence();
             if (value is null)
             {
@@ -892,10 +801,8 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// Advances past the closing <c>'</c> of a malformed character literal, stopping
-    /// at the end of the line if there is none.
+    /// Moves past the closing <c>'</c> of a malformed literal, and returns whether there is one on this line.
     /// </summary>
-    /// <returns>Whether the literal has a closing <c>'</c>.</returns>
     private bool SkipToClosingQuote()
     {
         while (!IsAtEnd && Current is not ('\'' or '\n'))
@@ -912,9 +819,8 @@ internal sealed class Lexer(SourceText source)
     {
         _position++; // Skip backslash
 
-        // A backslash at the end of a line or of the file escapes nothing: the line
-        // break is left to the enclosing literal, which then reports itself
-        // unterminated. SourceText has already normalized line endings to '\n'.
+        // A backslash at the end of a line escapes nothing. The line break is left to the literal, which then reports
+        // that it isn't closed.
         if (IsAtEnd || Current == '\n')
         {
             Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidEscapeSequence, new TextSpan(_position - 1, 1), string.Empty);
@@ -947,10 +853,6 @@ internal sealed class Lexer(SourceText source)
         return escaped;
     }
 
-    /// <summary>
-    /// Scans the <c>XXXX</c> of a <c>\uXXXX</c> escape (the backslash has been consumed
-    /// and <see cref="Current"/> is the <c>u</c>): exactly four hexadecimal digits.
-    /// </summary>
     private char? ScanUnicodeEscape()
     {
         var start = _position - 1; // The backslash
@@ -977,7 +879,6 @@ internal sealed class Lexer(SourceText source)
     {
         var c = Current;
 
-        // '?.', '??' and '?[' are single tokens, formed by maximal munch.
         if (c == '?' && Peek() is '.' or '?' or '[')
         {
             var compound = Peek() switch
@@ -1031,23 +932,14 @@ internal sealed class Lexer(SourceText source)
 
     private static bool IsIdentifierPart(char c) => char.IsLetterOrDigit(c) || c == '_';
 
-    /// <summary>
-    /// The value of a hexadecimal (or binary or decimal) digit character.
-    /// </summary>
     private static int HexValue(char c) => c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10;
 
     private static bool IsHexDigit(char c) =>
         char.IsDigit(c) || c is (>= 'a' and <= 'f') or (>= 'A' and <= 'F');
 
-    /// <summary>
-    /// The span of the character at the current position. The two halves of a surrogate pair are
-    /// one character; half of one alone is a character of its own.
-    /// </summary>
+    /// <summary>The span of the current character. Two halves of a surrogate pair are one character.</summary>
     private TextSpan CurrentCharacterSpan => new(_position, char.IsSurrogatePair(Current, Peek()) ? 2 : 1);
 
-    /// <summary>
-    /// Reports the character at the current position as invalid and advances past it.
-    /// </summary>
     private void SkipInvalidCharacter()
     {
         var span = CurrentCharacterSpan;
@@ -1055,10 +947,6 @@ internal sealed class Lexer(SourceText source)
         _position = span.End;
     }
 
-    /// <summary>
-    /// Reports the escape sequence of the character at the current position, which follows its
-    /// backslash, as invalid and advances past it.
-    /// </summary>
     private void SkipInvalidEscapedCharacter()
     {
         var character = CurrentCharacterSpan;
@@ -1067,11 +955,8 @@ internal sealed class Lexer(SourceText source)
         _position = span.End;
     }
 
-    // Diagnostic reporting helpers
     /// <summary>
-    /// Reports the string cut off at the current position, unless a string inside it was
-    /// cut off there too: the inner one ends first, and the outer one is cut off only
-    /// because of it.
+    /// Reports a string that is cut off here, unless a string in it was cut off here too and caused it.
     /// </summary>
     private void ReportUnterminatedString(TextSpan span)
     {
