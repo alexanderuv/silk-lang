@@ -122,7 +122,7 @@ public sealed class ParserSoftKeywordTests
         Assert.All(parameters, parameter => Assert.Equal(keyword, parameter.Name.Value));
         Assert.Equal([0, 1, 0, 0], parameters.Select(parameter => parameter.Modifiers.Length));
         Assert.Equal([false, false, false, true], parameters.Select(parameter => parameter.VarargModifier is not null));
-        AssertType(keyword, Assert.IsType<InterfaceDelegation>(Assert.Single(type.DelegationSpecifiers)).Type);
+        AssertType(keyword, Assert.IsType<BaseTypeWithoutArguments>(Assert.Single(type.BaseTypeSpecifiers)).Type);
         var property = Assert.IsType<PropertyDeclaration>(type.Members[0]);
         Assert.Equal(keyword, property.Name.Value);
         AssertName(keyword, Assert.IsAssignableFrom<Expression>(property.Initializer));
@@ -267,7 +267,7 @@ public sealed class ParserSoftKeywordTests
     {
         var type = ParseDeclaration<TypeDeclaration>("class by(let by: by) : by by by { }");
 
-        var delegation = Assert.IsType<InterfaceDelegation>(Assert.Single(type.DelegationSpecifiers));
+        var delegation = Assert.IsType<BaseTypeWithoutArguments>(Assert.Single(type.BaseTypeSpecifiers));
         AssertType("by", delegation.Type);
         Assert.Equal(TokenKind.ByKeyword, delegation.ByKeyword?.Kind);
         AssertName("by", Assert.IsAssignableFrom<Expression>(delegation.DelegateTarget));
@@ -281,7 +281,7 @@ public sealed class ParserSoftKeywordTests
     [InlineData("class C : A,\n    extension<Int, List<Int>> by e { }")]
     public void By_AfterABaseTypeNamedExtension_StartsADelegation(string source)
     {
-        var delegation = Assert.IsType<InterfaceDelegation>(ParseDeclaration<TypeDeclaration>(source).DelegationSpecifiers[^1]);
+        var delegation = Assert.IsType<BaseTypeWithoutArguments>(ParseDeclaration<TypeDeclaration>(source).BaseTypeSpecifiers[^1]);
 
         AssertType("extension", delegation.Type);
         Assert.Equal(TokenKind.ByKeyword, delegation.ByKeyword?.Kind);

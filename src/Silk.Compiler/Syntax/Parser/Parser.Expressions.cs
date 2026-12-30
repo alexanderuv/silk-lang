@@ -133,14 +133,14 @@ internal sealed partial class Parser
 
             TokenKind.Backslash => ParseKeyPathExpression(),
 
-            TokenKind.OpenBrace => ParseLambdaOrBlockExpression(),
+            TokenKind.OpenBrace => ParseLambdaExpression(),
 
             _ when IsAtIdentifier() => ParseIdentifierExpression(ctx),
 
             // Two dots are those of a range without its start.
             TokenKind.Dot when Peek(1).Kind != TokenKind.Dot => ParseImplicitMemberExpression(ctx),
 
-            TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
+            TokenKind.OpenParen => ParseParenthesizedExpression(ctx),
 
             _ => throw Expected(DiagnosticDescriptors.Parser.ExpectedToken, "expression")
         };
@@ -303,7 +303,7 @@ internal sealed partial class Parser
         LambdaExpression? trailingLambda = null;
         if (!ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace))
         {
-            trailingLambda = ParseLambdaOrBlockExpression() as LambdaExpression;
+            trailingLambda = ParseLambdaExpression();
         }
 
         return new CallExpression(callee, openParen, arguments, closeParen, trailingLambda);
@@ -311,7 +311,7 @@ internal sealed partial class Parser
 
     private Expression ParseTrailingLambdaCall(Expression callee)
     {
-        var trailingLambda = ParseLambdaOrBlockExpression() as LambdaExpression;
+        var trailingLambda = ParseLambdaExpression();
 
         // There are no parentheses, so empty tokens after the callee take their place.
         var syntheticToken = new Token(TokenKind.OpenParen, new TextSpan(callee.Span.End, 0), null,
@@ -393,7 +393,7 @@ internal sealed partial class Parser
             bangToken = Advance();
 
         var isKeyword = Advance();
-        var type = ParseFullTypeSyntax();
+        var type = ParseType();
         if (NextInfixOperator(ctx) is { Precedence: > Precedence.TypeCheck } op)
         {
             var spelling = TextSpan.FromBounds(Current.Span.Start, Peek(op.Tokens.Length - 1).Span.End);
@@ -411,7 +411,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Question) && IsAttachedToPrevious())
             questionToken = Advance();
 
-        var type = ParseFullTypeSyntax();
+        var type = ParseType();
         return new AsExpression(expression, asKeyword, questionToken, type);
     }
 
@@ -461,7 +461,7 @@ internal sealed partial class Parser
         return Check(TokenKind.OpenBrace) ? ParseTrailingLambdaCall(generic) : generic;
     }
 
-    private Expression ParseParenthesizedOrGroupedExpression(in ExpressionContext ctx)
+    private ParenthesizedExpression ParseParenthesizedExpression(in ExpressionContext ctx)
     {
         var openParen = Advance();
         var inner = ctx.EnteringBrackets();

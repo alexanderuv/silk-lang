@@ -25,11 +25,11 @@ internal sealed partial class Parser
         var primaryConstructor = Check(TokenKind.OpenParen) ? ParsePrimaryConstructor() : null;
 
         Token? colon = null;
-        var delegationSpecifiers = SeparatedList<DelegationSpecifier>.Empty;
+        var baseTypeSpecifiers = SeparatedList<BaseTypeSpecifier>.Empty;
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            delegationSpecifiers = ParseDelegationSpecifiers(keyword.Kind);
+            baseTypeSpecifiers = ParseBaseTypeSpecifiers(keyword.Kind);
         }
 
         var constraints = ParseTypeConstraints();
@@ -47,13 +47,13 @@ internal sealed partial class Parser
 
         return new TypeDeclaration(
             modifiers, keyword, name, typeParameters, primaryConstructor,
-            colon, delegationSpecifiers, constraints, openBrace, members, semicolons, closeBrace);
+            colon, baseTypeSpecifiers, constraints, openBrace, members, semicolons, closeBrace);
     }
 
     private ExtensionDeclaration ParseExtensionDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var extensionKeyword = Advance();
-        var extendedType = ParseFullTypeSyntax();
+        var extendedType = ParseType();
 
         Token? colon = null;
         var conformances = SeparatedList<TypeSyntax>.Empty;
@@ -61,7 +61,7 @@ internal sealed partial class Parser
         {
             colon = Advance();
             conformances = ParseSeparatedList(
-                ParseFullTypeSyntax,
+                ParseType,
                 TokenKind.Comma,
                 TokenKind.WhereKeyword, TokenKind.OpenBrace, TokenKind.EndOfFile);
         }
@@ -87,7 +87,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            underlyingType = ParseFullTypeSyntax();
+            underlyingType = ParseType();
         }
 
         var openBrace = Expect(TokenKind.OpenBrace);
@@ -138,7 +138,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            type = ParseFullTypeSyntax();
+            type = ParseType();
         }
 
         Token? byKeyword = null;
@@ -241,7 +241,7 @@ internal sealed partial class Parser
             return new SetterParameter(name, null, null);
 
         var colon = Advance();
-        return new SetterParameter(name, colon, ParseFullTypeSyntax());
+        return new SetterParameter(name, colon, ParseType());
     }
 
     private PrimaryConstructor ParsePrimaryConstructor()
@@ -291,24 +291,24 @@ internal sealed partial class Parser
     /// Parses the base types after a <c>:</c>. Constructor arguments, and the <c>by</c> of a struct, are parsed even
     /// where they are an error, so that the binder reports them and still checks the rest of the type.
     /// </summary>
-    private SeparatedList<DelegationSpecifier> ParseDelegationSpecifiers(TokenKind keyword)
+    private SeparatedList<BaseTypeSpecifier> ParseBaseTypeSpecifiers(TokenKind keyword)
     {
-        return ParseSeparatedList(() => ParseDelegationSpecifier(keyword), TokenKind.Comma);
+        return ParseSeparatedList(() => ParseBaseTypeSpecifier(keyword), TokenKind.Comma);
     }
 
-    private DelegationSpecifier ParseDelegationSpecifier(TokenKind keyword)
+    private BaseTypeSpecifier ParseBaseTypeSpecifier(TokenKind keyword)
     {
-        var type = ParseFullTypeSyntax();
+        var type = ParseType();
         // These types can have neither arguments nor a 'by', so on a new line either one starts a statement.
         if (keyword is TokenKind.StructKeyword or TokenKind.InterfaceKeyword && IsAtStartOfLine())
-            return new InterfaceDelegation(type, null, null);
+            return new BaseTypeWithoutArguments(type, null, null);
 
         if (Check(TokenKind.OpenParen))
         {
             var openParen = Advance();
             var arguments = ParseArgumentList(TokenKind.CloseParen, ExpressionContext.Default.EnteringBrackets());
             var closeParen = Expect(TokenKind.CloseParen);
-            return new ConstructorDelegation(type, openParen, arguments, closeParen);
+            return new BaseTypeWithArguments(type, openParen, arguments, closeParen);
         }
 
         Token? byKeyword = null;
@@ -319,7 +319,7 @@ internal sealed partial class Parser
             delegateTarget = ParseConditionExpression();
         }
 
-        return new InterfaceDelegation(type, byKeyword, delegateTarget);
+        return new BaseTypeWithoutArguments(type, byKeyword, delegateTarget);
     }
 
     private (ImmutableArray<SyntaxNode> Members, ImmutableArray<Token> Semicolons) ParseTypeMembers(TokenKind keyword)
@@ -402,7 +402,7 @@ internal sealed partial class Parser
         var closeParen = Expect(TokenKind.CloseParen);
 
         var colon = ExpectAfter(TokenKind.Colon, "'subscript' parameters");
-        var returnType = ParseFullTypeSyntax();
+        var returnType = ParseType();
         var accessors = ParseSubscriptAccessors();
 
         return new SubscriptDeclaration(modifiers, subscriptKeyword, openParen, parameters, closeParen, colon, returnType, accessors);

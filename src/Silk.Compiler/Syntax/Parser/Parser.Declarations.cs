@@ -246,7 +246,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            returnType = ParseFullTypeSyntax();
+            returnType = ParseType();
         }
 
         var constraints = ParseTypeConstraints();
@@ -398,7 +398,7 @@ internal sealed partial class Parser
         => Check(TokenKind.VarargKeyword)
             && (IsIdentifier(Peek(1).Kind) || Peek(1).Kind is TokenKind.RefKeyword or TokenKind.OpenParen)
             ? throw Expected(DiagnosticDescriptors.Parser.ExpectedType)
-            : ParseFullTypeSyntax();
+            : ParseType();
 
     private ImmutableArray<TypeConstraintClause> ParseTypeConstraints()
     {
@@ -444,12 +444,12 @@ internal sealed partial class Parser
         var typeBounds = ImmutableArray.CreateBuilder<TypeSyntax>();
         var ampersands = ImmutableArray.CreateBuilder<Token>();
 
-        typeBounds.Add(ParseFullTypeSyntax());
+        typeBounds.Add(ParseType());
 
         while (Check(TokenKind.Ampersand))
         {
             ampersands.Add(Advance());
-            typeBounds.Add(ParseFullTypeSyntax());
+            typeBounds.Add(ParseType());
         }
 
         return new TypeConstraint(typeParameter, colon, typeBounds.ToImmutable(), ampersands.ToImmutable(), null, null);

@@ -517,9 +517,9 @@ public sealed class ParserDeclarationTests
         Assert.Equal(["T", "U"], type.TypeParameters!.Parameters.Select(static parameter => parameter.Name.Value));
         Assert.Equal("a", Assert.Single(type.PrimaryConstructor!.Parameters).Name.Value);
         Assert.Collection(
-            type.DelegationSpecifiers,
-            static specifier => Assert.Equal("I", Assert.IsType<SimpleTypeSyntax>(Assert.IsType<InterfaceDelegation>(specifier).Type).Name.Value),
-            static specifier => Assert.Single(Assert.IsType<ConstructorDelegation>(specifier).Arguments));
+            type.BaseTypeSpecifiers,
+            static specifier => Assert.Equal("I", Assert.IsType<SimpleTypeSyntax>(Assert.IsType<BaseTypeWithoutArguments>(specifier).Type).Name.Value),
+            static specifier => Assert.Single(Assert.IsType<BaseTypeWithArguments>(specifier).Arguments));
         Assert.Equal(
             ["T : K", "U : L & M"],
             Assert.Single(type.Constraints).Constraints.Select(static constraint =>
@@ -541,7 +541,7 @@ public sealed class ParserDeclarationTests
         Assert.Null(type.TypeParameters);
         Assert.Null(type.PrimaryConstructor);
         Assert.Null(type.Colon);
-        Assert.Empty(type.DelegationSpecifiers.Items);
+        Assert.Empty(type.BaseTypeSpecifiers.Items);
         Assert.Empty(type.Constraints);
         Assert.Empty(type.Members);
         Assert.Equal(hasBody, type.OpenBrace is not null);
@@ -695,8 +695,8 @@ public sealed class ParserDeclarationTests
         var cls = ParseType("class Wrapper(let inner: Printable): Printable by inner { }");
 
         Assert.NotNull(cls.PrimaryConstructor);
-        Assert.Single(cls.DelegationSpecifiers);
-        var spec = Assert.IsType<InterfaceDelegation>(cls.DelegationSpecifiers[0]);
+        Assert.Single(cls.BaseTypeSpecifiers);
+        var spec = Assert.IsType<BaseTypeWithoutArguments>(cls.BaseTypeSpecifiers[0]);
         Assert.NotNull(spec.ByKeyword);
         Assert.NotNull(spec.DelegateTarget);
     }

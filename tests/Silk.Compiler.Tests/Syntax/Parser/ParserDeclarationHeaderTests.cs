@@ -87,7 +87,7 @@ public sealed class ParserDeclarationHeaderTests
         var unit = Parse("class C(let x: I) : I\n    by x {\n}");
 
         var type = Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations));
-        var delegation = Assert.IsType<InterfaceDelegation>(Assert.Single(type.DelegationSpecifiers));
+        var delegation = Assert.IsType<BaseTypeWithoutArguments>(Assert.Single(type.BaseTypeSpecifiers));
         Assert.Equal("I", Assert.IsType<SimpleTypeSyntax>(delegation.Type).Name.Value);
         Assert.Equal(TokenKind.ByKeyword, delegation.ByKeyword?.Kind);
         Assert.Equal("x", Assert.IsType<IdentifierExpression>(delegation.DelegateTarget).Name);
@@ -104,9 +104,9 @@ public sealed class ParserDeclarationHeaderTests
         var type = Assert.IsType<TypeDeclaration>(Assert.Single(Parse("struct S(let x: I) : I by x, B(1) { func F() { } }").Declarations));
 
         Assert.Collection(
-            type.DelegationSpecifiers,
-            static delegation => Assert.Equal(TokenKind.ByKeyword, Assert.IsType<InterfaceDelegation>(delegation).ByKeyword?.Kind),
-            static constructor => Assert.Single(Assert.IsType<ConstructorDelegation>(constructor).Arguments));
+            type.BaseTypeSpecifiers,
+            static delegation => Assert.Equal(TokenKind.ByKeyword, Assert.IsType<BaseTypeWithoutArguments>(delegation).ByKeyword?.Kind),
+            static constructor => Assert.Single(Assert.IsType<BaseTypeWithArguments>(constructor).Arguments));
         Assert.Single(type.Members);
     }
 
