@@ -838,14 +838,6 @@ internal sealed partial class Binder
             && !IsReportedForNullInBaseClass(type, member);
 
     /// <summary>
-    /// Finds the defaults that <paramref name="type"/> has beside a method of a class that .NET would take for an implementation of
-    /// them, although a reference type is nullable in only one of the two. A bridge keeps the default.
-    /// </summary>
-    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesPastMethodsLikeDefaults(
-        DeclaredTypeSymbol type, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
-        => DefaultsLikeMethods(type).Where(static found => found.Body is not null).Select(found => (found.Slot, CalledIn((ClassSymbol)type, found.Body!, forwarders)));
-
-    /// <summary>
     /// Reports the defaults that <see cref="BridgesPastMethodsLikeDefaults"/> would keep in <paramref name="type"/>, if no bridge
     /// can call their bodies.
     /// </summary>
