@@ -5,27 +5,23 @@ using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Analysis;
 
-/// <summary>
-/// What <see cref="FlowAnalysis"/> finds out about a program.
-/// </summary>
-/// <param name="Diagnostics">What it reports.</param>
 /// <param name="FirstAssignments">
-/// The calls of generated setters in construction code that assign a property which a subclass can override, where it is
-/// not yet assigned on every path. They store in the backing field instead of running the override.
+/// The calls of setters that store in the backing field instead, because they would run an override of a subclass
+/// before the property has a value.
 /// </param>
 /// <param name="UnassignedProperties">
-/// The properties that it reports as not assigned where they are read or where a constructor ends, and those of which it does not know
-/// because of an error in the code that creates the object.
+/// The properties that are not assigned where they have to be, and those of which that is not known because of an
+/// error.
 /// </param>
-/// <param name="EarlyReads">What the initializers at the top level use, or <see langword="null"/> if there are none.</param>
+/// <param name="EarlyReads">
+/// What the initializers at the top level use, or <see langword="null"/> if there are none.
+/// </param>
 internal sealed record FlowAnalysisResult(
     DiagnosticBag Diagnostics, FrozenSet<BoundCallExpression> FirstAssignments, IReadOnlySet<PropertySymbol> UnassignedProperties, EarlyReads? EarlyReads)
 {
     /// <summary>
-    /// Gets the diagnostics of <paramref name="program"/>, the one that was analyzed, followed by <see cref="Diagnostics"/>.
-    /// Those that wait in <paramref name="errors"/>, the ones of that program, are left out. So are the errors in
-    /// <see cref="BoundProgram.OverridesOfUnassigned"/> for one of <see cref="UnassignedProperties"/>, since that one may be meant to be
-    /// <c>abstract</c>. Those in <see cref="BoundProgram.EarlyUses"/> say what to declare first.
+    /// Gets the diagnostics of the program and of the analysis. The errors that wait are left out, and so are those
+    /// about an override of a property that has no value, because that one may be meant to be <c>abstract</c>.
     /// </summary>
     public DiagnosticBag DiagnosticsWith(BoundProgram program, CodeWithErrors errors)
     {
