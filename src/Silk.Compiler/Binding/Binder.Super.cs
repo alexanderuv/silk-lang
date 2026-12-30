@@ -133,7 +133,7 @@ internal sealed partial class Binder
         return new(
             DiagnosticDescriptors.Binder.AmbiguousSuperMember,
             span,
-            [.. defaults.SelectMany(member => NotesAt(DeclaredAtOf(member), names.Of(member.Owner), name))],
+            [.. defaults.SelectMany(member => NotesAt(member.DeclaredAt, names.Of(member.Owner), name))],
             name,
             ListOf([.. members], "or"),
             advice is [] ? "" : $"; name one with {ListOf(advice, "or")}");
@@ -155,7 +155,7 @@ internal sealed partial class Binder
         {
             var members = _inherited.EffectiveMembersOf(inheriting, @default.Name, isSuper: true, site);
             if (inheriting.IsInterface)
-                members = _inherited.WithoutOverridden(members.Union(PublicMembersOf(inheriting).Where(own => own.Name == @default.Name)));
+                members = _inherited.WithoutOverridden(members.Union(inheriting.PublicMembers.Where(own => own.Name == @default.Name)));
             return members
                 .Where(member => !member.IsAbstract && MemberSignatures.AreSameMember(member, @default))
                 .Select(member => _inherited.NamedOnSuper(member, site))
@@ -320,7 +320,7 @@ internal sealed partial class Binder
             var running = InterfacesOnSuperOf(super) is { } type ? BoundSelfExpression.FindRunning(named, type) : named;
             if (running is AccessorSymbol { IsAbstract: false })
                 return true;
-            if (running is MetadataMethod && running != named && !CanUseOwnerOf((NamedTypeSymbol)super.Type, running))
+            if (running is MetadataMethod && running != named && !((NamedTypeSymbol)super.Type).CanUseOwnerOf(running))
             {
                 ReportHiddenOnSuper(running, member, super, name);
                 return false;

@@ -13,7 +13,6 @@ using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.SimilarNameNotes;
 using static Silk.Compiler.Binding.VisibilityChecks;
-using static Silk.Compiler.Symbols.MemberQuestions;
 using static Silk.Compiler.Symbols.NullableTypeSymbol;
 
 namespace Silk.Compiler.Binding;
@@ -234,7 +233,7 @@ internal sealed partial class Binder : IMemberCheckContext
             var names = new TypeNames(path);
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.StructContainsItself,
-                property.DeclaredAt,
+                property.NameSpan,
                 names.Of(path[0]),
                 string.Join(" -> ", path.Select(names.Of)));
         }
@@ -422,7 +421,7 @@ internal sealed partial class Binder : IMemberCheckContext
     /// </summary>
     private void CheckEntryPoint(FunctionSymbol main)
     {
-        var declaration = DeclarationOf(main);
+        var declaration = main.GetDeclaration();
         if (declaration.Parameters.Count > 0)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MainHasParameters, declaration.Parameters[0].Span);
 
@@ -463,7 +462,7 @@ internal sealed partial class Binder : IMemberCheckContext
         // Inferring the return type, if no caller has yet, binds the body, unless that nested too deeply.
         if (symbol.IsTypeInferred)
             _ = _inference.TypeOf(symbol);
-        return _boundFunctions.GetValueOrDefault(symbol) ?? BindBody(DeclarationOf(symbol), () => BindFunction(symbol, out _)).Bound;
+        return _boundFunctions.GetValueOrDefault(symbol) ?? BindBody(symbol.GetDeclaration(), () => BindFunction(symbol, out _)).Bound;
     }
 
     /// <summary>
@@ -473,7 +472,7 @@ internal sealed partial class Binder : IMemberCheckContext
     /// </summary>
     private void InferReturnType(FunctionSymbol symbol, InferredType returnType)
     {
-        var declaration = DeclarationOf(symbol);
+        var declaration = symbol.GetDeclaration();
         _inference.Infer(symbol, returnType, isTrial: _body.IsTrial, Bind, TypeOfBody);
 
         (TypeSymbol? Type, DiagnosticBag Diagnostics) Bind()
@@ -547,12 +546,8 @@ internal sealed partial class Binder : IMemberCheckContext
     /// <summary>
     /// Gets where the name of <paramref name="symbol"/>, a function or property whose type is inferred, is declared.
     /// </summary>
-    private static TextSpan NameSpanOf(MemberSymbol symbol) => symbol switch
-    {
-        PropertySymbol property => property.DeclaredAt,
-        FunctionSymbol function => DeclarationOf(function).Name.Span,
-        _ => throw new UnreachableException($"The type of '{symbol.Name}' is not inferred."),
-    };
+    private static TextSpan NameSpanOf(MemberSymbol symbol)
+        => symbol.DeclaredAt ?? throw new UnreachableException($"The type of '{symbol.Name}' is not inferred.");
 
     /// <summary>
     /// Names a function or property in a cycle note: by its name, or, when a function's name is
@@ -590,7 +585,7 @@ internal sealed partial class Binder : IMemberCheckContext
     {
         // A body can be bound from inside another body (to infer a return type), so it
         // starts from a context of its own, not the caller's.
-        var declaration = DeclarationOf(symbol);
+        var declaration = symbol.GetDeclaration();
         var defaults = BindDefaultValues(symbol, [.. declaration.Parameters.Select(static parameter => parameter.DefaultValue)]);
         // An abstract method has no body. One that is written has been reported.
         bodyType = null;

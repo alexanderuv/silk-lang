@@ -3,7 +3,6 @@ using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Text;
-using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -89,7 +88,7 @@ internal static class MemberNames
     /// inherits, or none if the program does not declare it.
     /// </summary>
     public static ImmutableArray<DiagnosticNote> NotesAt(MemberSymbol member, NamedTypeSymbol type)
-        => NotesAt(DeclaredAtOf(member), OwnerNameOf(member, type), member.Name);
+        => NotesAt(member.DeclaredAt, OwnerNameOf(member, type), member.Name);
 
     /// <summary>
     /// Gets a note at <paramref name="declaredAt"/> that the type <paramref name="owner"/> declares <paramref name="name"/> there, or none if

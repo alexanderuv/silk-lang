@@ -34,7 +34,7 @@ internal sealed partial class MemberChecks
         HashSet<MemberSymbol> reported = [];
         foreach (var inherited in type.AllInterfaces)
         {
-            foreach (var member in PublicMembersOf(inherited))
+            foreach (var member in inherited.PublicMembers)
             {
                 if (inheritedMembers.FindMatchOfOtherKind(type, member) is not { } match)
                     continue;
@@ -68,7 +68,7 @@ internal sealed partial class MemberChecks
         foreach (var slot in @interface.InterfaceSlots)
         {
             // Where a .NET base class has one, it is reported with the others that would need a bridge (see 'CheckUnmatchedByDotNet').
-            if (FindNamedMember(@interface, slot) is null
+            if (@interface.FindNamedMember(slot) is null
                 && dotNetBase?.HasUnmatchedMethodFor(slot) is not true
                 && inheritedMembers.FindRunningOfOtherKind(type, slot) is { EnclosingType: not null } found
                 && (baseClass is null
@@ -96,7 +96,7 @@ internal sealed partial class MemberChecks
                     continue;
 
                 // The class cannot list a hidden interface to implement the member explicitly. Otherwise, that is for all accessors.
-                var member = inherited.IsPublicType ? FindNamedMember(inherited, slot) : null;
+                var member = inherited.IsPublicType ? inherited.FindNamedMember(slot) : null;
                 if (member is null || reported.Add(member) && !(type.BaseClass is { } baseClass && inheritedMembers.IsTakenOfOtherKind(baseClass, member)))
                     ReportOtherKind(type, slot, found, member);
             }
@@ -128,8 +128,8 @@ internal sealed partial class MemberChecks
             ?? (member is not null && IsAbstractIn(type, member) && type is not ClassSymbol { IsAbstract: true } ? null : $"give the {(found.IsSpecialName ? "property" : "method")} another name");
         Diagnostics.Report(
             DiagnosticDescriptors.Binder.AccessorForMethod,
-            isDeclaredHere && DeclaredAtOf(own) is { } declaredAt ? declaredAt : SpanOfListed(type, ofInterface.Owner),
-            [.. isDeclaredHere ? [] : NotesAt(DeclaredAtOf(own), owner, own.Name), .. NotesAt(DeclaredAtOf(ofInterface), @interface, ofInterface.Name)],
+            isDeclaredHere && own.DeclaredAt is { } declaredAt ? declaredAt : SpanOfListed(type, ofInterface.Owner),
+            [.. isDeclaredHere ? [] : NotesAt(own.DeclaredAt, owner, own.Name), .. NotesAt(ofInterface.DeclaredAt, @interface, ofInterface.Name)],
             Describe(found, own, owner),
             Describe(slot, ofInterface, @interface),
             advice is null ? "" : $"; {advice}");
@@ -163,7 +163,7 @@ internal sealed partial class MemberChecks
         foreach (var slot in WithoutBridge(@class).Where(slot => !known.Contains(slot)))
         {
             var @interface = slot.DeclaringType;
-            var member = FindNamedMember(@interface, slot);
+            var member = @interface.FindNamedMember(slot);
             var described = @interface.DescribeMemberOf(slot);
             // .NET takes a member of the class itself first. One of the other kind has been reported.
             if ((member is not null ? unknown.IsInConflict(type, member) || inheritedMembers.FindMatchOfOtherKind(type, member) is not null : inheritedMembers.FunctionsLike(type, slot).Any(static own => own.IsVirtual))
@@ -193,7 +193,7 @@ internal sealed partial class MemberChecks
 
         IEnumerable<MetadataMethod> WithoutBridge(ClassSymbol current)
             => inheritedMembers.DefaultsWhere(current, slot => Array.Exists(leftOut, own => inheritedMembers.IsMatched(current, own, slot)
-                    && (own.IsSpecialName != slot.IsSpecialName || slot is MetadataMethod method && FindNamedMember(method.DeclaringType, method) is null)))
+                    && (own.IsSpecialName != slot.IsSpecialName || slot is MetadataMethod method && method.DeclaringType.FindNamedMember(method) is null)))
                 .Where(other => other.Default.Body is null && !current.HasDotNetInterface(other.Default.Declaring))
                 .Select(static other => (MetadataMethod)other.Slot);
     }
@@ -209,7 +209,7 @@ internal sealed partial class MemberChecks
             return [];
 
         var checkedBase = type.CreatableBaseClass;
-        return type.AllInterfaces.SelectMany(PublicMembersOf)
+        return type.MembersOfInterfaces
             .Where(member => dotNetBase.LeftOutMembers.Any(leftOut => leftOut is FunctionSymbol == member is FunctionSymbol && inheritedMembers.StandsInDotNetFor(leftOut, member))
                 // One that no class can implement is reported itself.
                 && member.DeclarationObstacle is null
@@ -246,7 +246,7 @@ internal sealed partial class MemberChecks
             if (slots.Key.Methods.FirstOrDefault(method => method is { IsVirtual: true, IsStatic: false }
                 && baseClass.LeavesToSubclasses(method)
                 && !represented.Contains(method)
-                && !(FindNamedMember(slots.Key, method) is { } named && inheritedMembers.FindRunning(type, named) is null)) is not { } leftOut)
+                && !(slots.Key.FindNamedMember(method) is { } named && inheritedMembers.FindRunning(type, named) is null)) is not { } leftOut)
             {
                 continue;
             }
@@ -261,7 +261,7 @@ internal sealed partial class MemberChecks
                 $"{owner}.{NameOf(leftOut)}",
                 $".NET would then run '{own.EnclosingType!.Name}.{(own is AccessorSymbol accessor ? accessor.Property.Name : own.Name)}' for '{owner}.{NameOf(replaced)}'");
 
-            string NameOf(MetadataMethod slot) => (FindNamedMember(slots.Key, slot) ?? slot).Name;
+            string NameOf(MetadataMethod slot) => (slots.Key.FindNamedMember(slot) ?? slot).Name;
         }
     }
 
@@ -276,7 +276,7 @@ internal sealed partial class MemberChecks
         if (type is InterfaceSymbol || again.FirstOrDefault(shared => shared.Any(IsTaken)) is not { IsDefault: false } taken)
             return;
 
-        var span = DeclaredAtOf(member)!.Value;
+        var span = member.DeclaredAt!.Value;
         if (ReportUndeclarableDefault(member, taken, span, type))
             return;
 
@@ -363,7 +363,7 @@ internal sealed partial class MemberChecks
                     && (implements || IsMatchedAgain(own, slot))
                     // The default of an interface of Silk comes before a public method of the C# class, but not before an explicit one.
                     && !IsReplacedInSilk(type, settling, slot)
-                    && FindNamedMember(slot.DeclaringType, slot) is { } member
+                    && slot.DeclaringType.FindNamedMember(slot) is { } member
                     && !unknown.MayMeanFailed(type, member.Name)
                     && !IsImplementedExplicitly(slot)
                     && !IsReportedForNullInBaseClass(type, member)
@@ -372,7 +372,7 @@ internal sealed partial class MemberChecks
                 {
                     var names = new TypeNames([type, settling, slot.DeclaringType, .. TypesIn(own), .. TypesIn(slot)]);
                     var implementing = implements ? $"'{names.Of(settling)}' implements '{names.Of(slot.DeclaringType)}' with '{member.Name}', but " : "";
-                    var span = DeclaredAtOf(own is AccessorSymbol { Property: var property } ? property : own)!.Value;
+                    var span = own.AccessedMember.DeclaredAt!.Value;
                     yield return (member, span, $"{implementing}{DescribeUnlike(own, slot, names)}; {advice}");
                 }
             }

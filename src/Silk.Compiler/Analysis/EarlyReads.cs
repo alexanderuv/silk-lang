@@ -75,7 +75,7 @@ internal sealed class EarlyReads
     public bool CanDeclareAbove(PropertySymbol property, PropertySymbol initialized)
         => property != initialized
             && _positions.TryGetValue(property, out var position)
-            && (_lastNeeded ??= FindLastNeeded())[position] < _initializers.Count(other => other.Property.DeclaredAt.Start < initialized.DeclaredAt.Start);
+            && (_lastNeeded ??= FindLastNeeded())[position] < _initializers.Count(other => other.Property.NameSpan.Start < initialized.NameSpan.Start);
 
     /// <summary>Groups code that uses itself through other code. What a group runs has a lower number.</summary>
     private IReadOnlyDictionary<Code, int> FindComponents(Func<Code, IEnumerable<Code>> runs)

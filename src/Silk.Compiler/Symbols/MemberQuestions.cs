@@ -1,60 +1,13 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Silk.Compiler.References;
-using Silk.Compiler.Syntax.Nodes.Declarations;
-using Silk.Compiler.Syntax.Nodes.Other;
-using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// What methods and properties have in common, and how those of interfaces belong together, whether the program or another
-/// assembly declares them.
+/// What two members have to do with each other, and how a type gets the overrides of an interface that no program can name.
 /// </summary>
 internal static class MemberQuestions
 {
-    /// <summary>
-    /// Gets the methods and properties that <paramref name="type"/>, an interface, itself declares for those that have it.
-    /// </summary>
-    public static IEnumerable<MemberSymbol> PublicMembersOf(NamedTypeSymbol type) => type.InstanceMembers.Where(static member => member.Visibility != Visibility.Private);
-
-    /// <summary>
-    /// Gets the methods and properties that <paramref name="type"/>, one of the program or a .NET interface, declares, with the
-    /// explicit implementations.
-    /// </summary>
-    public static IEnumerable<MemberSymbol> MembersOf(NamedTypeSymbol type) => type.InstanceMembers.Concat(type.ExplicitMembers);
-
-    /// <summary>
-    /// Gets the indexers that <paramref name="type"/>, an interface, declares. One of the program cannot declare any yet.
-    /// </summary>
-    public static IEnumerable<MemberSymbol> IndexersIn(NamedTypeSymbol type) => type is MetadataTypeSymbol dotNet ? dotNet.Indexers : [];
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/>, or a base class of it in the program, can use <paramref name="member"/>, one of an
-    /// interface that the type has, or one that the member overrides.
-    /// </summary>
-    public static bool IsKnownTo(NamedTypeSymbol type, MemberSymbol member)
-        => member.Implemented.Prepend(member).Any(known => CanUseOwnerOf(type, known))
-            || type is DeclaredTypeSymbol { BaseClass: { } baseClass } && IsKnownTo(baseClass, member);
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> can use the type that declares <paramref name="member"/>, such as an interface that it has. For
-    /// a type of a library, that is whether any code of the program can.
-    /// </summary>
-    public static bool CanUseOwnerOf(NamedTypeSymbol type, MemberSymbol member)
-        => member.ContainingType is not { } owner || type.CanUse(owner);
-
-    /// <summary>
-    /// Gets where the program declares <paramref name="member"/>, a type or a member of one, or <see langword="null"/> if .NET declares it.
-    /// </summary>
-    public static TextSpan? DeclaredAtOf(Symbol? member) => member switch
-    {
-        DeclaredTypeSymbol type => type.Declaration.Name.Span,
-        PropertySymbol property => property.DeclaredAt,
-        FunctionSymbol function => function.DeclaredAt,
-        _ => null,
-    };
-
     /// <summary>
     /// Gets whether <paramref name="member"/> has a getter and a setter if <paramref name="other"/> has them. A method has neither.
     /// </summary>
@@ -74,12 +27,6 @@ internal static class MemberQuestions
         => member == method || member is MetadataProperty { GetMethod: var getter, SetMethod: var setter } && (getter == method || setter == method);
 
     /// <summary>
-    /// Gets whether <paramref name="type"/>, a .NET class, has neither an implementation nor a default for
-    /// <paramref name="member"/>, one of an interface.
-    /// </summary>
-    public static bool IsLeftToSubclasses(MetadataTypeSymbol type, MemberSymbol member) => member.Slots.Any(type.LeavesToSubclasses);
-
-    /// <summary>
     /// Gets the member of a class or struct that <paramref name="member"/>, one of an interface, is implemented by, as the
     /// pairs of methods that .NET matches: the methods themselves, or the accessors of the properties.
     /// </summary>
@@ -93,13 +40,6 @@ internal static class MemberQuestions
             .Where(static pair => pair is { Member: not null, Implementation: not null })
             .Select(static pair => (pair.Member!, pair.Implementation!));
     }
-
-    /// <summary>
-    /// Finds the member of <paramref name="interface"/> that <paramref name="slot"/> is or belongs to, or returns
-    /// <see langword="null"/> if no program can implement it.
-    /// </summary>
-    public static MemberSymbol? FindNamedMember(MetadataTypeSymbol @interface, MetadataMethod slot)
-        => PublicMembersOf(@interface).FirstOrDefault(member => member.DeclarationObstacle is null && IsOrHasAccessor(member, slot));
 
     /// <summary>
     /// Gets whether no program can name the overrides of <paramref name="inherited"/>, an interface that
@@ -152,16 +92,4 @@ internal static class MemberQuestions
 
         return shared.DrainToImmutable();
     }
-
-    /// <summary>
-    /// Gets the declaration of <paramref name="symbol"/>, a function that the program declares.
-    /// </summary>
-    public static FunctionDeclaration DeclarationOf(FunctionSymbol symbol)
-        => symbol.Declaration ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
-
-    /// <summary>
-    /// Gets the declaration of <paramref name="property"/>, which the program declares.
-    /// </summary>
-    public static PropertyDeclaration DeclarationOf(PropertySymbol property)
-        => property.Declaration ?? throw new UnreachableException($"Property '{property.Name}' is a constructor parameter.");
 }

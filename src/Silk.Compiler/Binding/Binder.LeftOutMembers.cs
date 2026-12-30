@@ -102,7 +102,7 @@ internal sealed partial class Binder
     /// </summary>
     private MetadataMethod? FindHiddenRunWith(ClassSymbol type, MemberSymbol leftOut)
         => type.DotNetBaseClass is not { } dotNetBase ? null
-            : type.AllInterfaces.SelectMany(PublicMembersOf)
+            : type.MembersOfInterfaces
                 .Where(member => MemberSignatures.AreLike(member, leftOut)
                     && _inherited.FindRunning(type, member) is { ContainingType: { IsInterface: true } declaring }
                     && !type.CanUse(declaring))
@@ -138,7 +138,7 @@ internal sealed partial class Binder
         if (methods.IsEmpty || leftOut.Member.IsFromLibrary && !_inherited.HasInterfacesOf(type, leftOut.Member))
             return result;
 
-        ImmutableArray<MemberSymbol> alike = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => MemberSignatures.AreLike(member, leftOut.Member) && IsKnownTo(type, member))];
+        ImmutableArray<MemberSymbol> alike = [.. type.MembersOfInterfaces.Where(member => MemberSignatures.AreLike(member, leftOut.Member) && type.Knows(member))];
         ImmutableArray<MemberSymbol> represented = [.. alike.Where(member => member.Slots.Any(leftOut.Slots.Contains))];
         // It runs what the member with its own type does.
         var main = represented.FirstOrDefault(member => _comparison.SaysTheSame(member, leftOut.Member)) ?? represented.FirstOrDefault();
@@ -220,7 +220,7 @@ internal sealed partial class Binder
             if (isInherited && !isNew)
                 continue;
 
-            foreach (var (method, implementation) in MethodsToMatch(member, running).Where(pair => pair.Member.CalledThrough.IsEmpty && CanUseOwnerOf(type, pair.Member)))
+            foreach (var (method, implementation) in MethodsToMatch(member, running).Where(pair => pair.Member.CalledThrough.IsEmpty && type.CanUseOwnerOf(pair.Member)))
             {
                 var isMatched = own.Matched.Contains(method)
                     || type.HasDotNetInterface(member.ContainingType)
@@ -257,8 +257,8 @@ internal sealed partial class Binder
     {
         List<MemberSymbol> remaining =
         [
-            .. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.DeclarationObstacle is null
-                && IsKnownTo(type, member)
+            .. type.MembersOfInterfaces.Where(member => member.DeclarationObstacle is null
+                && type.Knows(member)
                 && _inherited.FindRunning(type, member) is null
                 && !_inherited.IsImplementedByDotNet(type, member)
                 && IsAbstractIn(type, member)),
@@ -314,7 +314,7 @@ internal sealed partial class Binder
                     .. alike.SelectMany(member => MethodsToMatch(member, target))
                         .SelectMany(static pair => pair.Member.CalledThrough.DefaultIfEmpty(pair.Member).Select(slot => (Member: slot, pair.Implementation)))
                         .Distinct()
-                        .Where(pair => CanUseOwnerOf(type, pair.Member) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
+                        .Where(pair => type.CanUseOwnerOf(pair.Member) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
                 ];
                 bridges.AddRange(needed);
                 return needed.ConvertAll(static pair => pair.Member);

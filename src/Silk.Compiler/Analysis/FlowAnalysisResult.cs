@@ -35,7 +35,7 @@ internal sealed record FlowAnalysisResult(
         foreach (var (used, initialized, error) in program.EarlyUses)
         {
             if (EarlyReads?.CanDeclareAbove(used, initialized) is true)
-                diagnostics.AddNote(error, new(used.DeclaredAt, $"declare '{used.Name}' above '{initialized.Name}'"));
+                diagnostics.AddNote(error, new(used.NameSpan, $"declare '{used.Name}' above '{initialized.Name}'"));
         }
 
         diagnostics.AddRange(Diagnostics);

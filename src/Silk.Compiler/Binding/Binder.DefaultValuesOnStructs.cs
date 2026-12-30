@@ -5,7 +5,6 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
-using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -36,7 +35,7 @@ internal sealed partial class Binder
     private IEnumerable<MemberSymbol> ChangingImplementationsOf(NamedTypeSymbol type) => type switch
     {
         StructSymbol declared => ChangingImplementationsOf(declared),
-        { IsValueType: true } => MembersOf(type).Where(member
+        { IsValueType: true } => type.DeclaredMembers.Where(member
             => (member is ValueMemberSymbol { SetMethod: var setter } ? setter : (FunctionSymbol)member) is { IsMutating: true }
                 && _inherited.ImplementedIn(type, member).Any(implemented => implemented is not ValueMemberSymbol { HasSetter: false })),
         _ => [],
@@ -46,7 +45,7 @@ internal sealed partial class Binder
     /// Gets the <see cref="StructSymbol.ChangingImplementations"/> of <paramref name="type"/> in source order.
     /// </summary>
     private static IEnumerable<MemberSymbol> ChangingImplementationsOf(StructSymbol type)
-        => type.ChangingImplementations.OrderBy(static member => DeclaredAtOf(member)?.Start);
+        => type.ChangingImplementations.OrderBy(static member => member.DeclaredAt?.Start);
 
     /// <summary>
     /// Finds the member that changes <paramref name="type"/> when <paramref name="function"/>, a method or getter of an
@@ -157,7 +156,7 @@ internal sealed partial class Binder
                 };
                 var name = new TypeNames([type]).Of(type);
                 binder._diagnostics.Report(
-                    DiagnosticDescriptors.Binder.DefaultValueChangesCopy, span, NotesAt(DeclaredAtOf(mutating), name, mutating.Name), parameter.Name, name, mutating.Name);
+                    DiagnosticDescriptors.Binder.DefaultValueChangesCopy, span, NotesAt(mutating.DeclaredAt, name, mutating.Name), parameter.Name, name, mutating.Name);
                 return;
             }
         }
@@ -247,7 +246,7 @@ internal sealed partial class Binder
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.DefaultChangesCopy,
             name,
-            NotesAt(DeclaredAtOf(mutating), names.Of(type), mutating.Name),
+            NotesAt(mutating.DeclaredAt, names.Of(type), mutating.Name),
             names.Of(named),
             member.Name,
             names.Of(type),
@@ -277,7 +276,7 @@ internal sealed partial class Binder
 
             foreach (var extended in next.AllInterfaces)
                 pending.Push(extended);
-            foreach (var member in PublicMembersOf(next))
+            foreach (var member in next.PublicMembers)
             {
                 if (_inherited.FindRunningMember(type, member) is not { ContainingType: { IsInterface: true } declaring })
                     continue;

@@ -1011,15 +1011,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// Gets the type's public indexers, in metadata order, including those that a program cannot
     /// use. They are the properties with parameters that have the name in <c>[DefaultMember]</c>.
     /// </summary>
-    public ImmutableArray<MetadataIndexer> Indexers
-    {
-        get
-        {
-            if (field.IsDefault)
-                field = Assembly.Read(reader => ReadIndexers(reader, static access => access == MethodAttributes.Public));
-            return field;
-        }
-    }
+    public override IReadOnlyList<MetadataIndexer> Indexers
+        => field ??= Assembly.Read(reader => ReadIndexers(reader, static access => access == MethodAttributes.Public));
 
     /// <summary>
     /// Gets the type's indexers that only subclasses in another assembly can use, as <see cref="Indexers"/>
@@ -1804,6 +1797,16 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             return false;
         }
     }
+
+    /// <summary>Gets whether this class <see cref="LeavesToSubclasses(FunctionSymbol)"/> a method or accessor of <paramref name="member"/>.</summary>
+    public bool LeavesMemberToSubclasses(MemberSymbol member) => member.Slots.Any(LeavesToSubclasses);
+
+    /// <summary>
+    /// Finds the member of this interface that <paramref name="slot"/> is or belongs to, or returns <see langword="null"/> if no
+    /// program can implement it.
+    /// </summary>
+    public MemberSymbol? FindNamedMember(MetadataMethod slot)
+        => PublicMembers.FirstOrDefault(member => member.DeclarationObstacle is null && MemberQuestions.IsOrHasAccessor(member, slot));
 
     /// <summary>
     /// Gets whether this class has neither an implementation nor a default for <paramref name="slot"/>, a method or accessor

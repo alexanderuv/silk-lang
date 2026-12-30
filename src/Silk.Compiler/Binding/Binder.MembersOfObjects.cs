@@ -3,7 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
-using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -92,7 +91,7 @@ internal sealed partial class Binder
         => types.OfType<NamedTypeSymbol>()
             .Where(static other => other.IsInterface)
             .SelectMany(static other => other.AllInterfaces.Prepend(other))
-            .SelectMany(static @interface => PublicMembersOf(@interface).Concat(IndexersIn(@interface)))
+            .SelectMany(static @interface => @interface.PublicMembers.Concat(@interface.Indexers))
             .Where(declared => declared.Name == member.Name)
             .SelectMany(MetadataMethod.SlotsOf);
 

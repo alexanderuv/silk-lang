@@ -56,7 +56,7 @@ internal sealed partial class MemberChecks
         // reported later for one that the program can implement.
         static IEnumerable<AbstractMember> MembersWithoutBodyFrom(MetadataTypeSymbol @interface)
             => @interface.ExplicitImplementations
-                .Where(static own => own.IsAbstract && FindNamedMember(own.Overridden.DeclaringType, own.Overridden) is null)
+                .Where(static own => own.IsAbstract && own.Overridden.DeclaringType.FindNamedMember(own.Overridden) is null)
                 .Select(static own => own.Overridden.DeclaringType.DescribeMemberOf(own.Overridden));
     }
 
@@ -119,7 +119,7 @@ internal sealed partial class MemberChecks
     /// <returns>Whether nothing is reported. An inferred type is checked when it is inferred.</returns>
     private bool CheckInterfaceMember(MemberSymbol member, InterfaceSymbol type)
     {
-        var span = DeclaredAtOf(member)!.Value;
+        var span = member.DeclaredAt!.Value;
         var isOverride = member.IsMarkedOverride;
         var overridden = FindMembersToImplement(member, type);
         if (!overridden.IsEmpty)
@@ -149,11 +149,11 @@ internal sealed partial class MemberChecks
     {
         // Those that are implemented explicitly need no other member.
         HashSet<MemberSymbol> known = [.. inheritedMembers.InterfaceMembersOf(type).Where(member => !inheritedMembers.IsApartInDotNet(type, member, includesOwn: false))];
-        List<MemberSymbol> inherited = [.. type.InterfacesOfBaseClass.SelectMany(PublicMembersOf).Where(known.Contains)];
+        List<MemberSymbol> inherited = [.. type.InterfacesOfBaseClass.SelectMany(static inherited => inherited.PublicMembers).Where(known.Contains)];
         List<(MemberSymbol First, MemberSymbol Second, NamedTypeSymbol Listed)> conflicts = [];
         foreach (var listed in type.Interfaces)
         {
-            MemberSymbol[] members = [.. listed.AllInterfaces.Prepend(listed).SelectMany(PublicMembersOf).Where(known.Contains).Except(inherited)];
+            MemberSymbol[] members = [.. listed.AllInterfaces.Prepend(listed).SelectMany(static inherited => inherited.PublicMembers).Where(known.Contains).Except(inherited)];
             foreach (var member in members)
             {
                 if (!IsNotComparable(member))
@@ -231,7 +231,7 @@ internal sealed partial class MemberChecks
 
         string QualifiedName(MemberSymbol member) => $"{names.Of(member.Owner)}.{member.Name}";
 
-        ImmutableArray<DiagnosticNote> NoteAt(MemberSymbol member) => NotesAt(DeclaredAtOf(member), names.Of(member.Owner), member.Name);
+        ImmutableArray<DiagnosticNote> NoteAt(MemberSymbol member) => NotesAt(member.DeclaredAt, names.Of(member.Owner), member.Name);
     }
 
     /// <summary>
@@ -254,7 +254,7 @@ internal sealed partial class MemberChecks
         ];
         List<MemberSymbol> missing = [];
         List<MemberSymbol> reported = [];
-        HashSet<MemberSymbol> overridden = [.. type.AllInterfaces.SelectMany(PublicMembersOf).SelectMany(static member => member.Implemented)];
+        HashSet<MemberSymbol> overridden = [.. type.MembersOfInterfaces.SelectMany(static member => member.Implemented)];
         // The members that no type of the program can have are reported with the interface.
         var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
         var checkedClass = checkedBase ?? (NamedTypeSymbol?)type.CreatableLibraryClass;
@@ -271,17 +271,17 @@ internal sealed partial class MemberChecks
         // An abstract member of the .NET base class is reported itself.
         List<MemberSymbol> dotNetMembers = checkedBase is null ? [.. dotNetBase?.LeftOutMembers.Where(dotNetBase.StillLeavesOut) ?? []] : [];
         var members = type.AllInterfaces
-            .SelectMany(static inherited => PublicMembersOf(inherited).OrderBy(static member => DeclaredAtOf(member)?.Start))
+            .SelectMany(static inherited => inherited.PublicMembers.OrderBy(static member => member.DeclaredAt?.Start))
             .Where(member => (unfitting.ContainsKey(member)
                     || (!checkedInterfaces.Contains(member.ContainingType) || LosesBody(member) || LosesImplementation(member) || IsOverriddenOnlyHere(member)) && !overridden.Contains(member) && !member.Implemented.Any(unfitting.ContainsKey))
                 && member.DeclarationObstacle is null
                 && (checkedBase is null || !inheritedMembers.IsLeftOutByDotNet(checkedBase, member))
-                && (IsKnownTo(type, member) || !IsOfDotNetClass(member))
+                && (type.Knows(member) || !IsOfDotNetClass(member))
                 && (!unknown.MayMeanFailed(type, member.Name) || FindImplementationIfListed(type, member) is not null));
         foreach (var member in members)
         {
             // Nothing in the program is meant to implement one that only an interface which the type cannot use declares.
-            if (!IsKnownTo(type, member))
+            if (!type.Knows(member))
             {
                 if (IsLeftOutByLibrary(member) && inheritedMembers.FindMatchOfOtherKind(type, member) is null)
                     missing.Add(member);
@@ -347,7 +347,7 @@ internal sealed partial class MemberChecks
         {
             List<MemberSymbol> leftOut =
             [
-                .. type.InterfacesOfDotNetBase.Except(type.AllInterfaces).SelectMany(PublicMembersOf)
+                .. type.InterfacesOfDotNetBase.Except(type.AllInterfaces).SelectMany(static inherited => inherited.PublicMembers)
                     .Where(member => inheritedMembers.IsLeftOutByDotNet(type, member) && !inheritedMembers.IsTakenOfOtherKind(type, member) && !IsOfDotNetClass(member)),
             ];
             missing.AddRange(leftOut.Except(leftOut.SelectMany(static member => member.Implemented)));
@@ -418,7 +418,7 @@ internal sealed partial class MemberChecks
                 return null;
             }
 
-            ImmutableArray<MemberSymbol> overrides = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(other => other.Implemented.Contains(member))];
+            ImmutableArray<MemberSymbol> overrides = [.. type.MembersOfInterfaces.Where(other => other.Implemented.Contains(member))];
             if (!overrides.All(other => inheritedMembers.CanImplement(own, other)))
                 return null;
 
@@ -433,7 +433,7 @@ internal sealed partial class MemberChecks
         bool IsLeftOutByLibrary(MemberSymbol member)
         {
             if (runningMembers.FindKeptInLibrary(type, member) is null)
-                return IsLeftToSubclasses(dotNetBase!, member);
+                return dotNetBase!.LeavesMemberToSubclasses(member);
 
             // The library leaves the member out because what its own base class implements does not fit.
             return runningMembers.Find(type, member) is RunningMember.None && !IsReportedOfDotNetClass(member);
@@ -494,7 +494,7 @@ internal sealed partial class MemberChecks
         var @interface = NameIn(types, member.ContainingType!, types.BodyOf(type));
         // The name alone is not enough where the type has several methods of the name.
         var parameters = member is FunctionSymbol method
-            && type.AllInterfaces.SelectMany(PublicMembersOf)
+            && type.MembersOfInterfaces
                 .Concat(type.Methods)
                 .Concat(inheritedMembers.InheritedMethodsOf(type, method.Name))
                 .OfType<FunctionSymbol>()
@@ -502,11 +502,11 @@ internal sealed partial class MemberChecks
             ? ParameterTypes(method, new TypeNames(TypesIn(method)))
             : "";
         // The generated 'Copy' of a struct is declared nowhere.
-        var declaredHere = own.Owner == type ? DeclaredAtOf(own) : null;
+        var declaredHere = own.Owner == type ? own.DeclaredAt : null;
         Diagnostics.Report(
             DiagnosticDescriptors.Binder.ImplementationNotPublic,
             declaredHere ?? SpanOfListed(type, member.Owner),
-            declaredHere is null ? NotesAt(DeclaredAtOf(own), owner, own.Name) : [],
+            declaredHere is null ? NotesAt(own.DeclaredAt, owner, own.Name) : [],
             $"{owner}.{own.Name}{parameters}",
             $"{@interface}.{member.Name}{parameters}",
             own.Visibility.Keyword,
@@ -533,7 +533,7 @@ internal sealed partial class MemberChecks
         var isOverride = inherited.IsAbstract || isOfInterface && member.Implemented.Any(static other => other.IsAbstract) || MayHaveTypeOf(member, inherited);
         Diagnostics.Report(
             isImplementation ? DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember : DiagnosticDescriptors.Binder.MissingOverride,
-            DeclaredAtOf(member)!.Value,
+            member.DeclaredAt!.Value,
             NotesAt(inherited, type),
             member.Name,
             isOverride ? $"must be marked 'override'{InsteadOfOverride(member, inherited)} because it {(isImplementation ? "implements" : "overrides")}" : "would hide",

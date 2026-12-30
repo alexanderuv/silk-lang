@@ -9,7 +9,6 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.VisibilityChecks;
-using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -274,7 +273,7 @@ internal sealed partial class Binder
     private BoundBlockStatement BindInitializers(DeclaredTypeSymbol type)
     {
         List<BoundStatement> statements = [];
-        var properties = BodyPropertiesOf(type).ToDictionary(static property => DeclarationOf(property));
+        var properties = BodyPropertiesOf(type).ToDictionary(static property => property.GetDeclaration());
         foreach (var member in type.Declaration.Members)
         {
             if (member is InitializerBlock block)
@@ -295,7 +294,7 @@ internal sealed partial class Binder
         List<BoundStatement> statements = [];
         foreach (var property in _topLevelProperties)
         {
-            if (DeclarationOf(property).Initializer is { } initializer)
+            if (property.GetDeclaration().Initializer is { } initializer)
                 statements.Add(BindStoreOfInitializer(property, initializer));
         }
 

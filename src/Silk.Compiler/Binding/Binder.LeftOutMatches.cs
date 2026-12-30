@@ -38,7 +38,7 @@ internal sealed partial class Binder
         }
 
         // .NET keeps an implementation of a base class, unless a class that lists the interface has another method like it itself.
-        foreach (var member in own.Length == 0 ? [] : type.ReimplementedInterfaces.SelectMany(PublicMembersOf))
+        foreach (var member in own.Length == 0 ? [] : type.ReimplementedInterfaces.SelectMany(static inherited => inherited.PublicMembers))
         {
             if (_inherited.FindExplicitImplementation(type, member) is not { ContainingType: ClassSymbol declaring } implementation || declaring == type)
                 continue;

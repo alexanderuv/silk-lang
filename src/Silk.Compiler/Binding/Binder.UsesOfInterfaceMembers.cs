@@ -10,7 +10,6 @@ using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.WrittenNames;
-using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -33,7 +32,7 @@ internal sealed partial class Binder
         return new(
             DiagnosticDescriptors.Binder.AmbiguousInterfaceMember,
             span,
-            [.. NotesAt(DeclaredAtOf(first), one, first.Name), .. NotesAt(DeclaredAtOf(second), other, second.Name)],
+            [.. NotesAt(first.DeclaredAt, one, first.Name), .. NotesAt(second.DeclaredAt, other, second.Name)],
             first.MemberName,
             one,
             other);
@@ -65,7 +64,7 @@ internal sealed partial class Binder
             return !isCall;
         return target is not null && TypeOfPart(target) is { IsValueType: true } changed
             && (!isCall || used is MemberAccessExpression call && changed.IsFromSilk
-                && MembersOf(changed).Any(own => own.Name == call.Name && own is FunctionSymbol method && Places.ChangesOwner(method, changed)));
+                && changed.DeclaredMembers.Any(own => own.Name == call.Name && own is FunctionSymbol method && Places.ChangesOwner(method, changed)));
 
         // Of the property, or of something in the structs that it holds. One that is not known yet counts as the struct that it is in.
         NamedTypeSymbol? TypeOfPart(Expression written)
@@ -76,7 +75,7 @@ internal sealed partial class Binder
                 return _inference.TypeOf(member) as NamedTypeSymbol;
             if (target is null || TypeOfPart(target) is not { IsValueType: true } holder)
                 return null;
-            var inner = part is MemberAccessExpression access ? MembersOf(holder).FirstOrDefault(own => own.Name == access.Name && own is ValueMemberSymbol) : null;
+            var inner = part is MemberAccessExpression access ? holder.DeclaredMembers.FirstOrDefault(own => own.Name == access.Name && own is ValueMemberSymbol) : null;
             return inner is not null && inner.IsTypeKnown ? _inference.TypeOf(inner) as NamedTypeSymbol : holder;
         }
 
@@ -118,7 +117,7 @@ internal sealed partial class Binder
 
         // One without a setter does not help where the code changes the property. The one that adds the setter does.
         NamedTypeSymbol? FindUsable(MemberOfInterface other)
-            => !ChangesProperty(other.Member, span, context.Use) || PublicMembersOf(other.Interface).Any(own => own.Name == other.Member.Name && own.HasSetter) ? other.Interface
+            => !ChangesProperty(other.Member, span, context.Use) || other.Interface.PublicMembers.Any(own => own.Name == other.Member.Name && own.HasSetter) ? other.Interface
                 : other.Member.HasSetter ? other.Member.ContainingType : null;
     }
 
@@ -134,7 +133,7 @@ internal sealed partial class Binder
         var (used, owner) = (member.Interface, member.ImplementedIn.SilkType);
         var names = new TypeNames(member.IsSettled ? [owner, used] : [type, owner, used]);
         return (names.Of(owner), $"{names.Of(used)}.{member.Member.MemberName}", names.Of(used),
-            member.IsSettled ? NotesAt(DeclaredAtOf(member.Member), names.Of(used), member.Member.Name) : []);
+            member.IsSettled ? NotesAt(member.Member.DeclaredAt, names.Of(used), member.Member.Name) : []);
     }
 
     /// <summary>
@@ -142,7 +141,7 @@ internal sealed partial class Binder
     /// the interface, and not one of its own, which would call itself.
     /// </summary>
     private bool IsRunThrough(DeclaredTypeSymbol self, MemberOfInterface member)
-        => !(self is InterfaceSymbol && PublicMembersOf(self).Any(own => own.Implemented.Contains(member.Member)))
+        => !(self is InterfaceSymbol && self.PublicMembers.Any(own => own.Implemented.Contains(member.Member)))
             && (member.IsInDotNetClass ? _inherited.FindDotNetClassWithExplicit(self, member.Member) is not null : _inherited.FindExplicitImplementation(self, member.Member) == member.Implementation);
 
     /// <summary>
@@ -245,7 +244,7 @@ internal sealed partial class Binder
 
         ImmutableArray<MemberOfInterface> found =
         [
-            .. type.AllInterfaces.SelectMany(IndexersIn)
+            .. type.AllInterfaces.SelectMany(static inherited => inherited.Indexers)
                 .Select(indexer => _inherited.FindBodyBesideAnother(type, indexer) is { } settling ? OfSettled(settling, indexer) : null)
                 .OfType<MemberOfInterface>(),
         ];

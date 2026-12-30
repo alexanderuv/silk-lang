@@ -7,7 +7,6 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.VisibilityChecks;
-using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -64,7 +63,7 @@ internal sealed partial class MemberChecks
     private bool CheckPropertyOverride(PropertySymbol property, DeclaredTypeSymbol type, out ValueMemberSymbol? overridden)
     {
         overridden = null;
-        var span = property.DeclaredAt;
+        var span = property.NameSpan;
         var inherited = membersOfTypes.InheritedPropertiesOf(type, property.Name).FirstOrDefault();
 
         // One that inherits another visibility from its base class implements nothing, and one that inherits
@@ -185,7 +184,7 @@ internal sealed partial class MemberChecks
     {
         var (missing, given) = member is PropertySymbol { IsMutable: false } ? ("be declared with 'var'", "a setter") : ("have a setter", "one");
         Diagnostics.Report(
-            DiagnosticDescriptors.Binder.OverrideWithoutSetter, DeclaredAtOf(member)!.Value, NotesAt(overridden, type), overridden.Name, missing, OwnerNameOf(overridden, type), given);
+            DiagnosticDescriptors.Binder.OverrideWithoutSetter, member.DeclaredAt!.Value, NotesAt(overridden, type), overridden.Name, missing, OwnerNameOf(overridden, type), given);
     }
 
     /// <summary>
