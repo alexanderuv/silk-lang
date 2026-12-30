@@ -33,7 +33,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             if (FindOwnMember(definition, declaring, name, site) is not { Member: var member } found)
                 continue;
 
-            if (found is { IsUsable: true, Member.Kind: OwnMemberKind.Method })
+            if (found.IsUsableMethod)
             {
                 ofMethods ??= found;
                 if (!definition.IsInterface)
@@ -66,18 +66,15 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
 
     /// <summary>
     /// Finds what <paramref name="declaring"/>, one of the types whose members <paramref name="type"/> has, itself declares under
-    /// <paramref name="name"/>: one that the code at <paramref name="site"/> can use, or else the first.
+    /// <paramref name="name"/>: one that the code at <paramref name="site"/> can use, or else the one that is closest to being usable there.
     /// </summary>
     private FoundMember? FindOwnMember(MetadataTypeSymbol type, MetadataTypeSymbol declaring, string name, UseSite site)
     {
-        OwnMember? hidden = null;
-        foreach (var member in declaring.OwnMembersNamed(name).Where(member => !IsPassedOver(type, member, site.Scope)))
-        {
-            if (IsVisible(member, site))
-                return new FoundMember(member, IsUsable: true);
-            hidden ??= member;
-        }
+        List<OwnMember> members = [.. declaring.OwnMembersNamed(name).Where(member => !IsPassedOver(type, member, site.Scope))];
+        if (members.Find(member => IsVisible(member, site)) is { } usable)
+            return new FoundMember(usable, IsUsable: true);
 
+        var hidden = members.MaxBy(member => (member.Visibility is not null, member.IsStatic == site.IsThroughType));
         return hidden is null ? null : new FoundMember(hidden, IsUsable: false);
     }
 
@@ -308,23 +305,15 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// <inheritdoc/>
     public bool DeclaresMember(NamedType type, string name, UseSite site)
         => type.Type is DeclaredTypeSymbol declared
-            ? OwnMembersOf(declared, name).Any(member => member.Kind == OwnMemberKind.Failed || IsVisible(member, site))
+            ? HasFailed(declared, name) || declared.OwnMembersNamed(name).Any(member => IsVisible(member, site))
             : FindMember(type, name, site) is { IsUsable: true };
 
     /// <summary>
-    /// Gets what <paramref name="type"/> itself declares under <paramref name="name"/>: what failed, then the nested type and the other members.
+    /// Gets whether <paramref name="type"/> itself has a member or nested type <paramref name="name"/> with an error, so that what the name
+    /// means is not known. Whether an interface has such a type is known only for it and those that it extends together.
     /// </summary>
-    private IEnumerable<OwnMember> OwnMembersOf(DeclaredTypeSymbol type, string name)
-    {
-        // Whether an interface may have a type of the name is known only for it and those that it extends together.
-        var nested = type is InterfaceSymbol ? null : types.BodyOf(type).LookupLocalType(name);
-        if (unknown.HasFailed(type, name) || nested == TypeSymbol.Error)
-            yield return new OwnMember(type, name, OwnMemberKind.Failed, IsStatic: false, Visibility.Public, Visibility.Public.Keyword);
-        if (nested is DeclaredTypeSymbol declared)
-            yield return new OwnMember(type, name, OwnMemberKind.NestedType, IsStatic: true, declared.Visibility, declared.Visibility.Keyword, declared);
-        foreach (var member in type.OwnMembersNamed(name))
-            yield return member;
-    }
+    private bool HasFailed(DeclaredTypeSymbol type, string name)
+        => unknown.HasFailed(type, name) || type is not InterfaceSymbol && types.BodyOf(type).LookupLocalType(name) == TypeSymbol.Error;
 
     /// <summary>
     /// Gets whether the innermost member <paramref name="name"/> of <paramref name="owner"/>, a result of
@@ -333,7 +322,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     private bool HasMethod(NamedType owner, string name, UseSite site)
         => owner.Type is DeclaredTypeSymbol declared
             ? declared.FindProperty(name) is null && declared.FindMethods(name).Any(method => IsVisible(method, site))
-            : FindMember(owner, name, site) is { IsUsable: true, Member.Kind: OwnMemberKind.Method };
+            : FindMember(owner, name, site) is { IsUsableMethod: true };
 
     /// <summary>
     /// Gets whether <paramref name="type"/> has a member <paramref name="name"/> that the code at
@@ -360,7 +349,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             if (!declared.FindMethods(name).Any())
                 return HasVisibleMember(type, name, site);
         }
-        else if (FindMember(owner, name, site) is { IsUsable: var isUsable, Member: { IsStatic: false, Kind: var kind } } && !(isUsable && kind == OwnMemberKind.Method))
+        else if (FindMember(owner, name, site) is { IsUsableMethod: false, IsUsable: var isUsable, Member: { IsStatic: false, Kind: var kind } })
         {
             return isUsable && kind == OwnMemberKind.PropertyOrField;
         }
@@ -413,8 +402,8 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             return FindMember(type, name, site) is { IsUsable: false } found ? [found.AsHidden()] : [];
 
         var around = declared is InterfaceSymbol ? FindHiddenAround(declared, site.Scope) : null;
-        return OwnMembersOf(declared, name)
-            .Where(member => member.Kind != OwnMemberKind.Failed && !IsVisible(member, site))
+        return declared.OwnMembersNamed(name)
+            .Where(member => !IsVisible(member, site))
             .Select(member => new HiddenMember(declared, around?.Visibility.Keyword ?? member.VisibilityKeyword, member.Symbol));
     }
 
@@ -501,7 +490,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             return nested.Type == TypeSymbol.Error ? new MemberLookup.Unknown() : new MemberLookup.Missing(new MissingMember.OfOtherKind(IsStatic: true));
         }
 
-        if (FindMember(owner, memberName, site) is { Member: { DeclaringType: var declaring } found } usage && !(usage.IsUsable && found.Kind == OwnMemberKind.Method))
+        if (FindMember(owner, memberName, site) is { IsUsableMethod: false, Member: { DeclaringType: var declaring } found } usage)
         {
             MissingMember? reason = found.Kind switch
             {
@@ -632,7 +621,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             return FindMember(declaring, name, site) switch
             {
                 // They are used on 'self', which is an object of the class, as 'super' is.
-                { IsUsable: true, Member.Kind: OwnMemberKind.Method }
+                { IsUsableMethod: true }
                     => MethodsOf(declaring with { IsSuper = true }, name, isStatic: false, scope).SelectMany(static level => level).FirstOrDefault(),
                 { IsUsable: true, Member.Symbol: ValueMemberSymbol value } => UsableDeclarationOf(value),
                 _ => null,

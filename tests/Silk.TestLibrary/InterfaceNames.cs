@@ -107,6 +107,16 @@ public class Closet
         /// <summary>Has a body.</summary>
         string Turn() => "Closet.ILock";
     }
+
+    /// <summary>Can be used only by subclasses.</summary>
+    protected interface IHinge
+    {
+        /// <summary>Is an event.</summary>
+        event Action Creaked { add { } remove { } }
+
+        /// <summary>Has a body.</summary>
+        string Swing() => "Closet.IHinge";
+    }
 }
 
 /// <summary>An unrelated interface with static members that have the names of types of <see cref="ICupboard"/>.</summary>
@@ -145,6 +155,26 @@ public interface ISafe
     internal void Open() => Spin();
 
     private int Spin() => 1;
+
+    /// <summary>Is static.</summary>
+    protected static void Lean(int by)
+    {
+    }
+
+    /// <summary>Is not static.</summary>
+    protected void Lean()
+    {
+    }
+
+    /// <summary>Is not static.</summary>
+    protected void Tilt()
+    {
+    }
+
+    /// <summary>Is static.</summary>
+    protected static void Tilt(int by)
+    {
+    }
 
     /// <summary>Is protected.</summary>
     protected class Bolt;

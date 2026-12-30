@@ -701,8 +701,8 @@ internal sealed partial class InheritedMembers
 
         bool Hides(MetadataTypeSymbol hiding) => member is FunctionSymbol
             ? hiding.Methods.Any(method => method.IsNamed(member.Name) && method.IsStatic && MemberSignatures.AreSameMember(method, member))
-            : hiding.Methods.Any(method => method.IsNamed(member.Name) && method.Implemented.Count == 0)
-                || hiding.FindOtherMember(member.Name) is { IsPublic: true } and ({ IsStatic: true } or { Kind: OwnMemberKind.Event });
+            : hiding.OwnMembersNamed(member.Name).Any(static own => own.IsPublic
+                && (own.Symbol is FunctionSymbol method ? method.Implemented.Count == 0 : own.IsStatic || own.Kind == OwnMemberKind.Event));
     }
 
     /// <summary>

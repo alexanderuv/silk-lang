@@ -940,8 +940,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
         => outer.Type.IsInterface ? NestedTypesOfInterface(outer, name, scope).FirstOrDefault()
             : outer.Type is DeclaredTypeSymbol declared
             ? BodyOf(declared).LookupLocalType(name) is { } own && (own is not DeclaredTypeSymbol nested || IsVisible(nested, scope)) ? NamedTypeOf(own) : null
-            : _members.FindMember(outer, name, UseSite.Of(outer, isStatic: true, scope)) is { IsUsable: true, Member: { DeclaringType: MetadataTypeSymbol declaring, Kind: OwnMemberKind.NestedType } }
-            && declaring.FindNestedType(name) is { } type
+            : _members.FindMember(outer, name, UseSite.Of(outer, isStatic: true, scope)) is { IsUsable: true, Member: { Kind: OwnMemberKind.NestedType, Symbol: TypeSymbol type } }
                 ? NamedTypeOf(type)
                 : null;
 
@@ -957,7 +956,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
 
         bool Declares(NamedTypeSymbol type)
             => type is MetadataTypeSymbol dotNet
-                ? (dotNet.FindOtherMember(name) is { IsPublic: true } || dotNet.Methods.Any(method => method.IsNamed(name) && method.Implemented.Count == 0)) && IsVisible(dotNet, scope)
+                ? dotNet.OwnMembersNamed(name).Any(static member => member is { IsPublic: true, Symbol: not FunctionSymbol { Implemented.Count: > 0 } }) && IsVisible(dotNet, scope)
                 : ((DeclaredTypeSymbol)type).FindProperty(name) is { } property && IsVisible(property, new UseSite(scope, Receiver: null));
     }
 
@@ -967,8 +966,9 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     /// </summary>
     private IEnumerable<NamedType> NestedTypesOfInterface(NamedType type, string name, Scope scope)
         => InterfacesWith(DotNetInterfacesOf(type, name), name, scope)
-            .Where(declaring => declaring.FindOtherMember(name) is { Kind: OwnMemberKind.NestedType })
-            .Select(declaring => NamedTypeOf(declaring.FindNestedType(name)!));
+            .SelectMany(declaring => declaring.OwnMembersNamed(name))
+            .Where(static member => member.Kind == OwnMemberKind.NestedType)
+            .Select(member => NamedTypeOf((TypeSymbol)member.Symbol!));
 
     /// <summary>
     /// Finds the public generic type <paramref name="name"/> that <paramref name="outer"/>, a .NET type, declares or inherits
@@ -993,8 +993,8 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     private IEnumerable<MetadataTypeSymbol> DotNetInterfacesOf(NamedType type, string name, bool withGeneric = false)
         => (type.Type is InterfaceSymbol extending ? InterfacesExtendedBy(extending) : type.Definition!.ExtendedInterfaces.Prepend(type.Definition))
             .OfType<MetadataTypeSymbol>()
-            .Where(declaring => (withGeneric || declaring.FindOtherMember(name) is not { Kind: OwnMemberKind.GenericNestedType })
-                && declaring.FindValueMember(name) is not { Implemented.Count: > 0 });
+            .Where(declaring => !declaring.OwnMembersNamed(name).Any(member
+                => !withGeneric && member.Kind == OwnMemberKind.GenericNestedType || member.Symbol is ValueMemberSymbol { Implemented.Count: > 0 }));
 
     /// <summary>
     /// Finds the interface from which <paramref name="outer"/>, if it is an interface too, has another type with the name of
@@ -1004,7 +1004,8 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
     public MetadataTypeSymbol? FindAmbiguousNestedType(NamedType outer, NamedType? nested, Scope scope, bool isTypeName)
         => outer.Type.IsInterface && nested?.Definition is { DeclaringType: { } declaring, Name: var name }
             ? InterfacesWith(DotNetInterfacesOf(outer, name), name, scope).FirstOrDefault(
-                type => type != declaring && type.FindOtherMember(name) is { IsPublic: true, IsStatic: true, Kind: var kind } && (!isTypeName || kind == OwnMemberKind.NestedType))
+                type => type != declaring && type.OwnMembersNamed(name).Any(member => member is { IsPublic: true, IsStatic: true, Kind: not OwnMemberKind.Method }
+                    && (!isTypeName || member.Kind == OwnMemberKind.NestedType)))
             : null;
 
     /// <summary>

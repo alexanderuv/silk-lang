@@ -207,6 +207,9 @@ internal sealed class ClassSymbol(
 
     public DeclaredTypeSymbol? FindNestedType(string name) => _firstNestedTypes.GetValueOrDefault(name);
 
+    public override IEnumerable<OwnMember> OwnMembersNamed(string name)
+        => _nestedTypes.Where(nested => nested.Name == name).Select(nested => OwnMember.Of(nested, this)).Concat(base.OwnMembersNamed(name));
+
     public void AddNestedType(DeclaredTypeSymbol type)
     {
         _nestedTypes.Add(type);

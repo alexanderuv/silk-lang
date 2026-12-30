@@ -3,13 +3,10 @@ namespace Silk.Compiler.Symbols;
 /// <summary>
 /// What a type itself declares under a name, also if no program can use it.
 /// </summary>
-/// <param name="DeclaringType">The type.</param>
-/// <param name="Name">The name.</param>
-/// <param name="Kind">What has the name.</param>
 /// <param name="IsStatic">Whether it is used through the type and not through a value, as a nested type is too.</param>
 /// <param name="Visibility">The visibility, or <see langword="null"/> if no program can use the member.</param>
 /// <param name="VisibilityKeyword">The visibility as Silk writes it, also if no program can use the member.</param>
-/// <param name="Symbol">The member, or <see langword="null"/> for one of .NET that no program can use or that is neither a method nor a value.</param>
+/// <param name="Symbol">The member or type, or <see langword="null"/> for an event, and for a method or generic type that no program can use.</param>
 internal sealed record OwnMember(
     NamedTypeSymbol DeclaringType, string Name, OwnMemberKind Kind, bool IsStatic, Visibility? Visibility, string VisibilityKeyword, Symbol? Symbol = null)
 {
@@ -29,6 +26,9 @@ internal sealed record OwnMember(
         member.Visibility,
         member.Visibility.Keyword,
         member);
+
+    public static OwnMember Of(DeclaredTypeSymbol nested, ClassSymbol type)
+        => new(type, nested.Name, OwnMemberKind.NestedType, IsStatic: true, nested.Visibility, nested.Visibility.Keyword, nested);
 }
 
 internal enum OwnMemberKind
@@ -44,7 +44,4 @@ internal enum OwnMemberKind
     NestedType,
 
     GenericNestedType,
-
-    /// <summary>One whose declaration failed, so that what it is is not known.</summary>
-    Failed,
 }

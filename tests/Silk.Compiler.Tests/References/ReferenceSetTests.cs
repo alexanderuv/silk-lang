@@ -737,7 +737,7 @@ public sealed class ReferenceSetTests : IDisposable
     {
         var type = FindType(Load(), "System", "DayOfWeek");
 
-        Assert.Null(type.FindOtherMember("value__"));
+        Assert.Empty(type.OwnMembersNamed("value__"));
         Assert.Null(type.FindValueMember("value__"));
     }
 

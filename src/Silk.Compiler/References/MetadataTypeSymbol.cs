@@ -1105,7 +1105,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                     ? MemberObstacle.UnknownFeature
                     : null;
 
-            var visibility = VisibilityOf(definition.Attributes);
+            var visibility = MetadataVisibility.Of(definition.Attributes).Declared;
             var isReadOnly = MetadataAttributes.HasReadOnly(reader, attributes);
             return new MetadataTypeSymbol(references, assembly, handle, declaringType, @namespace, name, arity, visibility, isReadOnly)
             {
@@ -1121,14 +1121,6 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 },
             };
         });
-
-    private static Visibility VisibilityOf(TypeAttributes attributes) => (attributes & TypeAttributes.VisibilityMask) switch
-    {
-        TypeAttributes.Public or TypeAttributes.NestedPublic => Visibility.Public,
-        TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem => Visibility.Protected,
-        TypeAttributes.NestedPrivate => Visibility.Private,
-        _ => Visibility.Internal,
-    };
 
     /// <summary>
     /// Gets the name of a type without the arity that <paramref name="metadataName"/>, for a
@@ -1179,18 +1171,31 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     {
         foreach (var method in MethodsNamed(name))
             yield return OwnMember.Of(method);
+
+        // C# writes a finalizer as '~T()', so its name is taken but nothing can use it.
         foreach (var finalizer in ProtectedMethods.Where(method => method.IsNamed(name) && method.IsFinalizer))
             yield return OwnMember.Of(finalizer) with { Visibility = null, Symbol = null };
-        if (FindOtherMember(name) is { } other)
-            yield return other.Kind == OwnMemberKind.PropertyOrField ? other with { Symbol = FindValueMember(name) } : other;
+
+        if (DescribeOtherMember(name) is { } other)
+        {
+            yield return other with
+            {
+                Symbol = other.Kind switch
+                {
+                    OwnMemberKind.PropertyOrField => FindValueMember(name),
+                    OwnMemberKind.NestedType => FindNestedType(name),
+                    OwnMemberKind.GenericNestedType => FindGenericNestedType(name),
+                    _ => null,
+                },
+            };
+        }
     }
 
     /// <summary>
-    /// Finds the member <paramref name="name"/> that this type declares and that neither <see cref="Methods"/> nor
-    /// <see cref="ProtectedMethods"/> has: one that is not a method, or else a method that no program can use. It has no
-    /// <see cref="OwnMember.Symbol"/>; <see cref="FindValueMember"/> reads a property, field or constant.
+    /// Describes the member <paramref name="name"/> that is not a method, or else the method that no program can use. It has no
+    /// <see cref="OwnMember.Symbol"/> yet.
     /// </summary>
-    public OwnMember? FindOtherMember(string name) => Assembly.Read(reader =>
+    private OwnMember? DescribeOtherMember(string name) => Assembly.Read(reader =>
     {
         if (FindOverride(name) is not null)
             return Describe(OwnMemberKind.PropertyOrField, MetadataVisibility.Public, isStatic: false);
@@ -1254,8 +1259,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         => Methods.Concat(ProtectedMethods).Where(method => method.IsNamed(name) && !method.IsLeftOut && !method.IsFinalizer);
 
     /// <summary>
-    /// Finds the property, field or constant <paramref name="name"/> that this type declares; an
-    /// indexer is not found by its name. Whether it is public is <see cref="FindOtherMember"/>'s to say.
+    /// Finds the property, field or constant <paramref name="name"/> that this type declares, also if no program can use it. An
+    /// indexer is not found by its name.
     /// </summary>
     public MetadataValueMember? FindValueMember(string name)
     {
@@ -1319,7 +1324,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .Where(method => method.Name == name && method.Parameters.Count == parameterCount && (method.IsVirtual || !method.IsStatic))
             .Select(static method => method.DeclarationObstacle)
             .FirstOrDefault(static reason => reason is not null)
-            ?? (FindOtherMember(name) is { Kind: OwnMemberKind.Event } ? UndeclarableMember.Event : null);
+            ?? (OwnMembersNamed(name).Any(static member => member.Kind == OwnMemberKind.Event) ? UndeclarableMember.Event : null);
 
     /// <summary>
     /// Finds the method that a program calls to run <paramref name="method"/> on an object of this class: that one, or the
