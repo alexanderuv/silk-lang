@@ -133,7 +133,7 @@ internal sealed partial class Binder
     /// </summary>
     private static FunctionSymbol? FindOwn(ClassSymbol type, MetadataMethod slot)
     {
-        var bridged = type.Bridges.Concat(type.LeftOutBridges).FirstOrDefault(bridge => bridge.Member == slot).Implementation;
+        var bridged = type.Bridges.FirstOrDefault(bridge => bridge.Member == slot).Implementation;
         return bridged switch
         {
             null => type.ExplicitMembers.SelectMany(static other => other.Methods).FirstOrDefault(own => own.ExplicitlyImplemented is [var first, ..] && first == slot),
@@ -153,7 +153,7 @@ internal sealed partial class Binder
         if (!slot.Run.IsEmpty || !type.HasAbstractBaseClass)
             return WithOverrides(type, slot);
 
-        return type.LeftOutMembers.SelectMany(static own => own.Methods).Concat(_inherited.FunctionsNamed(type, slot.Method.Name))
+        return _inherited.FunctionsNamed(type, slot.Method.Name)
             .FirstOrDefault(own => own is { IsVirtual: true, Visibility: Visibility.Public } && MemberSignatures.HaveSameSlot(own, slot.Method)) is { } match
                 ? slot with { Run = [match] }
                 : slot;
@@ -161,15 +161,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets <paramref name="slot"/> of the base class of <paramref name="type"/> with the methods that this class overrides
-    /// replaced, by one that it declares or by a bridge.
+    /// replaced.
     /// </summary>
     private static HiddenSlot WithOverrides(ClassSymbol type, HiddenSlot slot)
     {
         foreach (var (i, called) in slot.Run.Index())
         {
-            if (type.LeftOutBridges.Concat(type.SlotBridges).FirstOrDefault(bridge => Overrides(type, bridge.Item1, called)) is ({ } member, { } implementation))
-                return slot with { Run = member == implementation ? [.. slot.Run[..i], implementation] : [.. slot.Run[..(i + 1)], implementation] };
-            if (type.Methods.Concat(type.Properties.Concat(type.LeftOutMembers).SelectMany(static other => other.Methods)).FirstOrDefault(own => Overrides(type, own, called)) is { } overriding)
+            if (type.Methods.Concat(type.Properties.SelectMany(static other => other.Methods)).FirstOrDefault(own => Overrides(type, own, called)) is { } overriding)
                 return slot with { Run = [.. slot.Run[..i], overriding] };
         }
 

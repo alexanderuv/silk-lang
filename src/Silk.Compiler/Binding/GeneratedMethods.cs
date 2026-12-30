@@ -72,12 +72,9 @@ internal static class GeneratedMethods
     }
 
     /// <summary>
-    /// Creates a method for each of the <see cref="DeclaredTypeSymbol.Bridges"/> of <paramref name="type"/>, which calls the
-    /// member that implements the one of the interface. In an interface it runs the override
-    /// itself, and has no body if that has none. One in a class that keeps the default of an interface runs that. The
-    /// <see cref="DeclaredTypeSymbol.Forwarders"/> come first. After them are the abstract methods and accessors of the
-    /// <see cref="ClassSymbol.LeftOutMembers"/> of a class, and the methods for its <see cref="ClassSymbol.LeftOutBridges"/>
-    /// and <see cref="ClassSymbol.SlotBridges"/>.
+    /// Creates the <see cref="DeclaredTypeSymbol.Forwarders"/> and <see cref="DeclaredTypeSymbol.Bridges"/> of <paramref name="type"/>, and the
+    /// abstract methods and accessors that a class has for the interface members that it leaves out. A bridge calls what implements the
+    /// member, or has no body if that has none.
     /// </summary>
     private static IEnumerable<BoundFunction> Bridges(DeclaredTypeSymbol type)
     {
@@ -90,22 +87,12 @@ internal static class GeneratedMethods
             yield return method.IsAbstract ? WithoutBody(method) : CreateCall(method, implementation, SuperFor(type, implementation));
         }
 
-        if (type is not ClassSymbol @class)
+        if (type is not ClassSymbol)
             yield break;
 
         var leftOut = type.Methods.Concat<MemberSymbol>(type.Properties).Where(static own => own.DeclaredAt is null);
         foreach (var method in leftOut.SelectMany(static own => own.Methods))
             yield return WithoutBody(method);
-
-        foreach (var (member, implementation) in @class.LeftOutBridges)
-        {
-            // One that leads to a member of a base class itself runs that again, instead of what a class between has for it.
-            var super = member == implementation ? type : SuperFor(type, implementation);
-            yield return CreateCall(MethodSymbol.CreateLeftOutBridge(@class, member, implementation), implementation, super);
-        }
-
-        foreach (var (overridden, overriding) in @class.SlotBridges)
-            yield return CreateCall(MethodSymbol.CreateSlotBridge(@class, overridden, overriding), overriding, super: null);
     }
 
     /// <summary>

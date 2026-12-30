@@ -43,8 +43,7 @@ internal sealed class MethodSymbol(
     public const string LeavingSuffix = "$left";
 
     /// <summary>
-    /// The suffix of a bridge to an inherited implementation of an interface that the class lists itself. Without it,
-    /// .NET would run one of the <see cref="ClassSymbol.LeftOutMembers"/>.
+    /// The suffix that an older compiler gave a bridge to an inherited implementation of an interface that the class lists itself.
     /// </summary>
     public const string ListedSuffix = "$listed";
 
@@ -123,24 +122,6 @@ internal sealed class MethodSymbol(
     }
 
     /// <summary>
-    /// Creates one of the <see cref="ClassSymbol.LeftOutBridges"/>, for a member of an interface or of a base class.
-    /// </summary>
-    public static MethodSymbol CreateLeftOutBridge(ClassSymbol declaringType, FunctionSymbol member, FunctionSymbol implementation)
-    {
-        var suffix = member.ContainingType is not { IsInterface: true } declaring ? ""
-            : !implementation.IsAbstract && declaringType.Interfaces.Contains(declaring) ? ListedSuffix
-            : LeavingSuffix;
-        return new(declaringType, $"{member.ContainingType?.FullName}.{member.Name}{suffix}", member, isAbstract: false, isMutating: false);
-    }
-
-    /// <summary>
-    /// Creates one of the <see cref="ClassSymbol.SlotBridges"/>. It has the return type of the overriding method,
-    /// because .NET allows no other one.
-    /// </summary>
-    public static MethodSymbol CreateSlotBridge(ClassSymbol declaringType, FunctionSymbol overridden, FunctionSymbol overriding)
-        => new(declaringType, $"{overridden.ContainingType?.FullName}.{overridden.Name}", overridden, isAbstract: false, isMutating: false, typeSource: overriding);
-
-    /// <summary>
     /// Creates the abstract method that <paramref name="declaringType"/> has for <paramref name="member"/>, one of an interface that it leaves
     /// to its subclasses.
     /// </summary>
@@ -171,18 +152,18 @@ internal sealed class MethodSymbol(
             TypeSource = implementation,
         };
 
-    private MethodSymbol(DeclaredTypeSymbol declaringType, string name, FunctionSymbol member, bool isAbstract, bool isMutating, FunctionSymbol? typeSource = null)
+    private MethodSymbol(DeclaredTypeSymbol declaringType, string name, FunctionSymbol member, bool isAbstract, bool isMutating)
         : this(
             declaringType,
             name,
             CopyParameters(member),
-            (typeSource ?? member).ReturnType,
+            member.ReturnType,
             visibility: Visibility.Private,
             isAbstract: isAbstract,
             isMutating: isMutating)
     {
         _implementedByBridge = member;
-        TypeSource = typeSource ?? member;
+        TypeSource = member;
     }
 
     private static ParameterSymbol[] CopyParameters(FunctionSymbol function)

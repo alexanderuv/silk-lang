@@ -129,7 +129,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 var definition = layout.GetHandle(methods[method]);
                 if (method.ExplicitlyImplemented is [var implemented, ..])
                     metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, HandleOf(implemented));
-                if (method.OverriddenInDotNet is not { } overridden || !InheritanceAttributes.NeedsMethodImplementation(method))
+                if (method.Overridden is not { } overridden || !InheritanceAttributes.NeedsMethodImplementation(method))
                     continue;
 
                 metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, HandleOf(overridden));

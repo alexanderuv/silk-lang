@@ -157,6 +157,21 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Finds the <see cref="ClassSymbol.InterfacesLeftToLibrary"/> of <paramref name="type"/>.
+    /// </summary>
+    private ImmutableArray<NamedTypeSymbol> FindInterfacesLeftToLibrary(ClassSymbol type)
+    {
+        HashSet<NamedTypeSymbol> declaring = [.. _inherited.KeptWithMethodLike(type).Select(static slot => slot.DeclaringType)];
+        return declaring.Count == 0 ? [] : [.. type.AllInterfaces.Where(inherited => declaring.Contains(inherited) || declaring.Overlaps(inherited.AllInterfaces))];
+    }
+
+    /// <summary>
+    /// Gets the method that a bridge in <paramref name="type"/> calls to run <paramref name="implementation"/>.
+    /// </summary>
+    private static FunctionSymbol CalledIn(DeclaredTypeSymbol type, FunctionSymbol implementation, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
+        => implementation.EnclosingType == type || implementation.ExplicitlyImplemented.IsEmpty ? implementation : ForwarderTo(implementation, forwarders);
+
+    /// <summary>
     /// Gets the method that other types call to run <paramref name="implementation"/>, a method or accessor that implements one
     /// of an interface explicitly, and adds it to the type and to <paramref name="forwarders"/> if there is none yet.
     /// </summary>
