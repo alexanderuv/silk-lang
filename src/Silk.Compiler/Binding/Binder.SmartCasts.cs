@@ -620,12 +620,12 @@ internal sealed partial class Binder
         foreach (var typed in AsEachType(value))
         {
             var type = NamedTypeOf(typed.Type.NonNullable);
-            var hasMember = _members.HasMemberOfObject(type, name, scope);
+            var member = _members.FindMemberOfObject(type, name, scope, isCall);
 
-            // One that the type may have from a supertype that is not known has been reported.
-            if (hasMember ? _members.HasMethodOfObject(type, name, scope) == isCall : _members.MayUseUnknownMember(type, name, isStatic: false, scope))
+            // One that failed, or that the type may have from a supertype that is not known, has been reported.
+            if (member is null ? _members.MayMeanUnknown(type, name, isStatic: false, scope) : member.Kind == OwnMemberKind.Method == isCall)
                 return typed;
-            if (hasMember)
+            if (member is not null)
                 withOther ??= typed;
         }
 

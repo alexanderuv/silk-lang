@@ -246,7 +246,7 @@ internal sealed partial class InheritedMembers
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && site.Scope.IsIn(declared));
         NamedTypeSymbol? closest = null;
-        List<MemberSymbol> members = [.. InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenInDotNet(type, member))];
+        List<MemberSymbol> members = [.. InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper ? !HasBaseMemberLike(member) : !IsHiddenInDotNet(type, member))];
         var properties = members.FindAll(static member => member is ValueMemberSymbol);
         var effective = WithoutOverridden(properties.Where(property => isSuper || IsVisible(property, site)));
         foreach (var inherited in type.AllInterfaces.Where(CanHaveIt))
@@ -264,6 +264,10 @@ internal sealed partial class InheritedMembers
         return isSuper && closest is not null && closest.FindProperty(name) is { } running && IsNamedOnSuper(running, site)
             ? NamedOnSuper(running, site).ContainingType
             : closest;
+
+        // A member of the base class comes before a default, also one that a library hides.
+        bool HasBaseMemberLike(MemberSymbol member)
+            => type is DeclaredTypeSymbol derived && MembersLike(derived, member, includesOwn: false).Any(static own => own.IsPublicInstance);
 
         bool CanHaveIt(NamedTypeSymbol inherited)
             => (inherited.OwnMembersNamed(name).Any(member => !member.IsStatic && VisibilityRules.IsVisible(member, site))

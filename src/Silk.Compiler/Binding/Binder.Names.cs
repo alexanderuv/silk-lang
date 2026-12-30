@@ -142,7 +142,7 @@ internal sealed partial class Binder
                 || IsTypeKeyword(memberName)
                 || !isNamespace
                 || !NamespaceHas(name, memberName)
-                || types.Types.Any(type => _members.HasVisibleMember(type, memberName, new UseSite(context.Scope, Receiver: null)))))
+                || types.Types.Any(type => _members.HasMemberOrType(type, memberName, new UseSite(context.Scope, Receiver: null)))))
         {
             return _writtenTypes.GetOnlyType(_diagnostics, types, syntax.Span, context.Scope, HiddenNamesAt(context)) is { } type ? UseType(type, syntax.Span) : null;
         }
@@ -188,17 +188,12 @@ internal sealed partial class Binder
         if (isNested && !type.Type.IsInterface)
             return true;
 
-        var site = UseSite.Of(type, isStatic: false, scope);
-        if (IsTypeKeyword(name))
-            return !_members.HasVisibleMember(type, name, site);
-
-        var owner = _members.FindOwner(type, name, site);
-        if (owner.Type is DeclaredTypeSymbol declared && declared.FindProperty(name) is not null)
-            return false;
-
-        return _members.FindMember(owner, name, site) is { Member: { Kind: OwnMemberKind.PropertyOrField } value }
-            ? value.IsStatic
-            : isNested || _members.HasStaticMethod(type, name, scope) || owner.Type != type.Type && _members.FindInterfaceWithStatic(type, name, site) is not null;
+        return _members.FindVisible(type, name, new UseSite(scope, type.Type)) switch
+        {
+            null => isNested || IsTypeKeyword(name),
+            { Kind: OwnMemberKind.Method } method => isNested || method.IsStatic || _members.HasStaticMethod(type, name, scope),
+            var value => value.IsStatic,
+        };
     }
 
     /// <summary>
@@ -283,7 +278,12 @@ internal sealed partial class Binder
         var fullName = $"{@namespace.Name}.{syntax.Name}";
         var isNamespace = _types.HasNamespace(fullName);
         if (_types.FindType(@namespace.Name, syntax.Name) is { } type
-            && (syntax.TypeArguments is not null || memberName is null || IsTypeKeyword(memberName) || _members.HasVisibleMember(type, memberName, new UseSite(context.Scope, Receiver: null)) || !isNamespace || !NamespaceHas(fullName, memberName)))
+            && (syntax.TypeArguments is not null
+                || memberName is null
+                || IsTypeKeyword(memberName)
+                || !isNamespace
+                || !NamespaceHas(fullName, memberName)
+                || _members.HasMemberOrType(type, memberName, new UseSite(context.Scope, Receiver: null))))
         {
             // A declaration that failed has been reported.
             return type.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) ? null
@@ -360,7 +360,7 @@ internal sealed partial class Binder
             return false;
 
         if (!hasFailed)
-            _diagnostics.Add(WrongKindError(name, span, NamedTypeOf(outer), isStatic: _members.HasMemberOfObject(NamedTypeOf(outer), name, context.Scope), context));
+            _diagnostics.Add(WrongKindError(name, span, NamedTypeOf(outer), isStatic: _members.FindMemberOfObject(NamedTypeOf(outer), name, context.Scope) is not null, context));
         return true;
     }
 

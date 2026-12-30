@@ -225,5 +225,29 @@ public interface IStaticMethodScore : IStaticScore
     new static int Points() => 20;
 }
 
+/// <summary>An interface that hides the method with a static property.</summary>
+public interface ILateScore : IMethodScore
+{
+    /// <summary>Hides the one of <see cref="IMethodScore"/>.</summary>
+    new static int Points => 30;
+}
+
+/// <summary>An interface that hides the method with a type.</summary>
+public interface INestedScore : IMethodScore
+{
+    /// <summary>Hides the one of <see cref="IMethodScore"/>.</summary>
+    new class Points;
+}
+
+/// <summary>An interface that hides the method with a static event.</summary>
+public interface IStaticEventScore : IMethodScore
+{
+    /// <summary>Hides the one of <see cref="IMethodScore"/>.</summary>
+    new static event Action Points { add { } remove { } }
+}
+
 /// <summary>An interface that has a static property and a method that is not static.</summary>
 public interface IBothScores : IStaticScore, IMethodScore;
+
+/// <summary>An interface that has a static method and a property that is not static.</summary>
+public interface IMixedScores : IStaticMethodScore, IScore;

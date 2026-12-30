@@ -167,7 +167,7 @@ internal sealed partial class Binder
                 && _members.MethodsOf(named, syntax.Name, isStatic: true, scope).Any(level => level.Any(method => method.IsStatic && method.ReturnType == type));
         }
 
-        return _members.FindMember(named, syntax.Name, UseSite.Of(named, isStatic: true, scope)) is { IsUsable: true, Member.Symbol: ValueMemberSymbol { IsStatic: true } value }
+        return _members.FindVisible(named, syntax.Name, UseSite.Of(named, isStatic: true, scope)) is { Symbol: ValueMemberSymbol { IsStatic: true } value }
             && value.Type == type;
     }
 

@@ -134,6 +134,52 @@ public sealed class SharedNameTests
         func Main() { Book().F() }
         """, "true\nFriday\n1\nvalue 5 texttype 1\n", WithLibrary);
 
+    /// <summary>As in C#, the property stays hidden also where a value is meant.</summary>
+    [Fact]
+    public async Task InheritedDotNetProperty_IsHiddenByATypeOfTheLibrary()
+    {
+        await AssertRunsAsync("class Book : Reprint() { func F() { Print(DayOfWeek.Text) } }\nfunc Main() { Book().F() }", "Reprint.DayOfWeek\n", WithLibrary);
+        AssertDiagnostics(WithLibrary, "func Main() { Print(Reprint().DayOfWeek) }", "SILK2072 1:31: 'Reprint.DayOfWeek' is static; use it through the type 'Reprint'");
+    }
+
+    /// <summary>
+    /// An interface still has a member that a library class hides behind a type, and a call finds a hidden method in that class.
+    /// </summary>
+    [Fact]
+    public Task MembersHiddenByTypesOfTheLibrary_AreUsedThroughAnInterfaceAndInACall() => AssertRunsAsync("""
+        interface Printed {
+            var Proof: Int get() = 1
+            func Sheet(copies: Int = 1): String = "Printed"
+            func Roller(copies: Int = 1): String = "Printed"
+        }
+        class Paper : LatePress(), Printed { func F() { Print("${Proof} ${self.Proof}") } }
+        func OfTested(value: Printed) { if value is LatePress { Print("${value.Proof} ${value.Sheet()} ${value.Roller()}") } }
+        func Main() {
+            Paper().F()
+            OfTested(Paper())
+        }
+        """, "10 10\n10 Press Press\n", WithLibrary);
+
+    /// <summary>
+    /// An event of the base class comes before a default, and <c>super</c> doesn't run a default that the base class implements.
+    /// </summary>
+    [Fact]
+    public void MembersOfTheBaseClassThatHide_ComeBeforeDefaults() => AssertDiagnostics(
+        WithLibrary,
+        """
+        interface Printed { var Proof: Int get() = 1; var Rolled: Int get() = 2; var Folded: Int get() = 3 }
+        class Paper : LatePress(), Printed {
+            func F() { Print(Rolled); Print(self.Rolled); Print(super.Proof) }
+            func G() { Print(Folded); Print(self.Folded) }
+        }
+        func Main() { }
+        """,
+        "SILK2068 3:22: 'LatePress.Rolled' needs events, which is not yet supported by the compiler",
+        "SILK2068 3:42: 'LatePress.Rolled' needs events, which is not yet supported by the compiler",
+        "SILK2072 3:63: 'LatePress.Proof' is static; use it through the type 'LatePress'",
+        "SILK2068 4:22: 'LatePress.Folded' needs events, which is not yet supported by the compiler",
+        "SILK2068 4:42: 'LatePress.Folded' needs events, which is not yet supported by the compiler");
+
     [Fact]
     public void ValueThatMayBeNull_IsReportedWhereItIsMeant() => AssertDiagnostics(WithLibrary, """
         class Book : Edition() {
@@ -151,14 +197,21 @@ public sealed class SharedNameTests
         open class Base(let Number: Int)
         class Release(let Version: Int) : Base(Version)
         class Later(let Version: System.Version) : Base(Version.Major + Version.Parse("1.2").Minor)
+        interface Counted { var Part: Int get() = 1 }
+        open class Whole { class Part { let Size: Int = 8 } }
+        class Both : Whole(), Counted { func F() { Print("${Part} ${self.Part} ${Part.ToString()} ${Part().Size}") } }
+        func OfTested(value: Counted) { if value is Whole { Print(value.Part) } }
         func Main() {
+            Both().F()
+            Print("${Both().Part} ${Whole.Part().Size}")
+            OfTested(Both())
             let Random = 4
             let s: Random = Random()
             Print(s.Next(1) + Random)
             Print(Release(7).Number)
             Print(Later(System.Version(3, 0)).Number)
         }
-        """, "4\n7\n5\n");
+        """, "1 1 1 8\n1 8\n1\n4\n7\n5\n");
 
     /// <summary>
     /// The first part of a name is a namespace where the type of that name has no member with the next part.
@@ -171,6 +224,12 @@ public sealed class SharedNameTests
             Print(System().Name)
         }
         """, "namespace\ntype\n");
+
+    [Fact]
+    public void TypeWithTheNameOfANamespace_AndAGenericTypeOfTheNextName_IsMeant() => AssertDiagnostics(
+        WithLibrary,
+        "import System.LatePress\nclass System : LatePress()\nfunc Main() { System.Gauge.Read(1) }",
+        "SILK2068 3:22: 'LatePress.Gauge' needs generic types, which is not yet supported by the compiler");
 
     [Fact]
     public Task ArgumentsOfSuper_CanUseAParameterOrATypeOfOneName() => AssertRunsAsync("""

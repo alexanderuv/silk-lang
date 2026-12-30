@@ -13,8 +13,8 @@ internal interface IMembersOfTypes
     /// <paramref name="site"/> can use. If there is none, it finds one that this code cannot use, preferably one that it could on another object.
     /// </summary>
     /// <remarks>
-    /// An interface can have several from unrelated interfaces. A property then comes before a method, and a use through the type finds a
-    /// static member before any other, as a use on a value finds one that is not static.
+    /// An interface can have several from unrelated interfaces. A property that fits what the use goes through, a type or a value, then comes
+    /// before a method, and that before a property that doesn't fit.
     /// </remarks>
     FoundMember? FindMember(NamedType type, string name, UseSite site);
 

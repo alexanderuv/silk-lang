@@ -464,7 +464,7 @@ internal sealed partial class Binder
         if (callee.MemberName.Kind == TokenKind.InitKeyword
             && type.Type is DeclaredTypeSymbol created
             && !mayMeanUnknown
-            && !_members.HasVisibleMember(type, callee.Name, site)
+            && _members.FindVisible(type, callee.Name, site) is null
             && !_members.FindHiddenMembers(type, callee.Name, site).Any())
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, callee.MemberName.Span, AdviceToCreate(created, context));
@@ -488,7 +488,7 @@ internal sealed partial class Binder
         else if (methods.Exists(static level => !level.IsEmpty))
             _diagnostics.Add(WrongKindError(callee.Name, callee.MemberName.Span, type, isStatic, context));
         else if (UseMember(
-            _members.LookUpValueMember(type, _members.FindOwner(type, callee.Name, site), callee.Name, isStatic, context.Scope, isCall: true),
+            _members.LookUpMemberOfType(type, callee.Name, isStatic, context.Scope, isCall: true),
             new MemberUse(type, callee.Name, callee.MemberName.Span, isStatic, context)) is ValueMemberSymbol member && member.Type != TypeSymbol.Error)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
