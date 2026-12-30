@@ -5,14 +5,14 @@ namespace Silk.Compiler.Syntax;
 internal sealed partial class Parser
 {
     /// <summary>
-    /// The position of the token after the type arguments that start at each <c>&lt;</c> looked at
-    /// so far, or <see langword="null"/> where none do.
+    /// Where the type arguments end that start at each <c>&lt;</c> looked at so far, or <see langword="null"/> where
+    /// none do.
     /// </summary>
     private readonly Dictionary<int, int?> _typeArgumentEnds = [];
 
     /// <summary>
-    /// The offset of the token after the type arguments whose <c>&lt;</c> is at <paramref name="offset"/>, or
-    /// <see langword="null"/> when no complete list of types is there.
+    /// Finds the offset after the type arguments that start at <paramref name="offset"/>, or <see langword="null"/> if
+    /// no complete list of types is there.
     /// </summary>
     private int? PeekPastTypeArguments(int offset = 0)
     {
@@ -28,55 +28,39 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Looks past type arguments without parsing them. It accepts the types
-    /// of the grammar (<c>type</c> in <c>silk.ebnf</c>), all of which <see cref="ParseFullTypeSyntax"/>
-    /// parses.
+    /// Looks past type arguments without parsing them. It does not recurse, because in <c>F(a&lt;b, a&lt;b)</c> every
+    /// comparison looks like a type argument of the one before it, however many there are.
     /// </summary>
-    /// <remarks>
-    /// It keeps the lists it is in on a stack of its own and does not recurse, because what it looks
-    /// through may be no type at all: the arguments of <c>F(a&lt;b, a&lt;b)</c> do not nest, but look
-    /// here as if each were a type argument of the one before it.
-    /// </remarks>
     private sealed class TypeArgumentLookahead(Parser parser)
     {
         private readonly Parser _parser = parser;
 
         private enum ListKind
         {
-            /// <summary>Type arguments, which <c>&gt;</c> ends.</summary>
             Arguments,
 
-            /// <summary>The parameters of a function type, or a type in parentheses, which <c>)</c> ends.</summary>
+            /// <summary>The parameters of a function type, or a type in parentheses.</summary>
             Parentheses,
 
             /// <summary>The return type of a function type, which is one type without an end of its own.</summary>
             Return,
         }
 
-        /// <summary>
-        /// A list of types that has started and not ended.
-        /// </summary>
-        /// <param name="Kind">What kind of list it is.</param>
-        /// <param name="Start">The offset of its first token.</param>
-        /// <param name="Count">The number of types started in it.</param>
+        /// <summary>A list of types that has started and not ended.</summary>
+        /// <param name="Count">How many types have started in it.</param>
         /// <param name="IsFirstName">Whether the name that type arguments follow is the first of its type.</param>
         /// <param name="HasReceiver">Whether the function type has a receiver.</param>
         private readonly record struct TypeList(ListKind Kind, int Start, int Count, bool IsFirstName = false, bool HasReceiver = false);
 
         private readonly Stack<TypeList> _open = new();
 
-        /// <summary>
-        /// What the next token is looked at for.
-        /// </summary>
         private enum Step
         {
-            /// <summary>The start of a type.</summary>
             Type,
 
             /// <summary>A name after a <c>.</c> in a type.</summary>
             LaterName,
 
-            /// <summary>What follows a type that has ended.</summary>
             AfterType,
         }
 
@@ -85,8 +69,7 @@ internal sealed partial class Parser
         private Step _step;
 
         /// <summary>
-        /// Records in <see cref="_typeArgumentEnds"/> where the type arguments at <paramref name="offset"/> end,
-        /// and the same for those looked at on the way.
+        /// Records where the type arguments at <paramref name="offset"/> end, and the same for those met on the way.
         /// </summary>
         public void Run(int offset)
         {
@@ -116,10 +99,7 @@ internal sealed partial class Parser
             _step = Step.Type;
         }
 
-        /// <summary>
-        /// Looks past the start of a type: up to the first list in it, or to its end if it has none.
-        /// </summary>
-        /// <returns>Whether a type can start there.</returns>
+        /// <summary>Looks past the start of a type, and returns whether one can start there.</summary>
         private bool LookAtType()
         {
             if (_parser.Peek(_next).Kind != TokenKind.OpenParen)
@@ -137,10 +117,6 @@ internal sealed partial class Parser
                 _step = Step.AfterType;
         }
 
-        /// <summary>
-        /// Looks past a name in a type, up to the type arguments after it or, if it has none, to what
-        /// follows it.
-        /// </summary>
         private bool LookPastName(bool isFirst)
         {
             if (!IsIdentifier(_parser.Peek(_next).Kind))
@@ -158,8 +134,8 @@ internal sealed partial class Parser
         }
 
         /// <summary>
-        /// Looks at what follows a name and its type arguments: the parameters of a function type of
-        /// which it is the receiver, another name, or the end of the type.
+        /// Looks at what follows a name and its type arguments: the parameters of a function type with this receiver,
+        /// another name, or the end of the type.
         /// </summary>
         private void LookAfterName(bool isFirst)
         {
@@ -188,10 +164,7 @@ internal sealed partial class Parser
             _step = Step.AfterType;
         }
 
-        /// <summary>
-        /// Looks past what follows a type: a comma, or the end of the list that the type is in.
-        /// </summary>
-        /// <returns>Whether either is there.</returns>
+        /// <summary>Looks past a comma or the end of the list, and returns whether either is there.</summary>
         private bool LookAfterType()
         {
             var list = _open.Pop();

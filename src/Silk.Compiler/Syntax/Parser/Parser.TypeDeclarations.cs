@@ -13,16 +13,13 @@ internal sealed partial class Parser
 {
     private ClassDeclaration ParseClassDeclaration(ImmutableArray<Modifier> modifiers)
     {
-        var classKeyword = Advance(); // class
+        var classKeyword = Advance();
         var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "class");
 
-        // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
 
-        // Primary constructor
         var primaryConstructor = Check(TokenKind.OpenParen) ? ParsePrimaryConstructor() : null;
 
-        // Delegation specifiers (inheritance)
         Token? colon = null;
         var delegationSpecifiers = SeparatedList<DelegationSpecifier>.Empty;
         if (Check(TokenKind.Colon))
@@ -31,10 +28,8 @@ internal sealed partial class Parser
             delegationSpecifiers = ParseDelegationSpecifiers(TokenKind.ClassKeyword);
         }
 
-        // Type constraints
         var constraints = ParseTypeConstraints();
 
-        // Body (optional)
         Token? openBrace = null;
         ImmutableArray<SyntaxNode> members = [];
         ImmutableArray<Token> semicolons = [];
@@ -53,16 +48,13 @@ internal sealed partial class Parser
 
     private StructDeclaration ParseStructDeclaration(ImmutableArray<Modifier> modifiers)
     {
-        var structKeyword = Advance(); // struct
+        var structKeyword = Advance();
         var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "struct");
 
-        // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
 
-        // Primary constructor
         var primaryConstructor = Check(TokenKind.OpenParen) ? ParsePrimaryConstructor() : null;
 
-        // Delegation specifiers (interfaces)
         Token? colon = null;
         var delegationSpecifiers = SeparatedList<DelegationSpecifier>.Empty;
         if (Check(TokenKind.Colon))
@@ -71,10 +63,8 @@ internal sealed partial class Parser
             delegationSpecifiers = ParseDelegationSpecifiers(TokenKind.StructKeyword);
         }
 
-        // Type constraints
         var constraints = ParseTypeConstraints();
 
-        // Body (optional)
         Token? openBrace = null;
         ImmutableArray<SyntaxNode> members = [];
         ImmutableArray<Token> semicolons = [];
@@ -93,16 +83,14 @@ internal sealed partial class Parser
 
     private InterfaceDeclaration ParseInterfaceDeclaration(ImmutableArray<Modifier> modifiers)
     {
-        var interfaceKeyword = Advance(); // interface
+        var interfaceKeyword = Advance();
         var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "interface");
 
-        // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
 
         // An interface has no constructor, which the binder reports.
         var primaryConstructor = Check(TokenKind.OpenParen) ? ParsePrimaryConstructor() : null;
 
-        // Delegation specifiers (interfaces)
         Token? colon = null;
         var delegationSpecifiers = SeparatedList<DelegationSpecifier>.Empty;
         if (Check(TokenKind.Colon))
@@ -111,10 +99,8 @@ internal sealed partial class Parser
             delegationSpecifiers = ParseDelegationSpecifiers(TokenKind.InterfaceKeyword);
         }
 
-        // Type constraints
         var constraints = ParseTypeConstraints();
 
-        // Body (optional)
         Token? openBrace = null;
         ImmutableArray<SyntaxNode> members = [];
         ImmutableArray<Token> semicolons = [];
@@ -133,10 +119,9 @@ internal sealed partial class Parser
 
     private ObjectDeclaration ParseObjectDeclaration(ImmutableArray<Modifier> modifiers)
     {
-        var objectKeyword = Advance(); // object
+        var objectKeyword = Advance();
         var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "object");
 
-        // Delegation specifiers
         Token? colon = null;
         var delegationSpecifiers = SeparatedList<DelegationSpecifier>.Empty;
         if (Check(TokenKind.Colon))
@@ -145,7 +130,6 @@ internal sealed partial class Parser
             delegationSpecifiers = ParseDelegationSpecifiers(TokenKind.ObjectKeyword);
         }
 
-        // Body (optional)
         Token? openBrace = null;
         ImmutableArray<SyntaxNode> members = [];
         ImmutableArray<Token> semicolons = [];
@@ -164,10 +148,9 @@ internal sealed partial class Parser
 
     private ExtensionDeclaration ParseExtensionDeclaration(ImmutableArray<Modifier> modifiers)
     {
-        var extensionKeyword = Advance(); // extension
+        var extensionKeyword = Advance();
         var extendedType = ParseFullTypeSyntax();
 
-        // Conformances (interfaces to implement)
         Token? colon = null;
         var conformances = SeparatedList<TypeSyntax>.Empty;
         if (Check(TokenKind.Colon))
@@ -179,10 +162,8 @@ internal sealed partial class Parser
                 TokenKind.WhereKeyword, TokenKind.OpenBrace, TokenKind.EndOfFile);
         }
 
-        // Type constraints
         var constraints = ParseTypeConstraints();
 
-        // Body
         var openBrace = Expect(TokenKind.OpenBrace);
         var (members, semicolons) = ParseTypeMembers(extensionKeyword.Kind);
         var closeBrace = ExpectCloseBrace();
@@ -194,10 +175,9 @@ internal sealed partial class Parser
 
     private EnumDeclaration ParseEnumDeclaration(ImmutableArray<Modifier> modifiers)
     {
-        var enumKeyword = Advance(); // enum
+        var enumKeyword = Advance();
         var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "enum");
 
-        // Underlying type (optional)
         Token? colon = null;
         TypeSyntax? underlyingType = null;
         if (Check(TokenKind.Colon))
@@ -206,7 +186,6 @@ internal sealed partial class Parser
             underlyingType = ParseFullTypeSyntax();
         }
 
-        // Body
         var openBrace = Expect(TokenKind.OpenBrace);
         var members = ParseEnumMembers();
         var closeBrace = ExpectCloseBrace();
@@ -236,11 +215,10 @@ internal sealed partial class Parser
         return new EnumMember(name, equalsToken, value);
     }
 
-    /// <summary>
-    /// Parses a property, or a local, which is written like one.
-    /// </summary>
-    /// <param name="modifiers">The modifiers before the <c>let</c> or <c>var</c>.</param>
-    /// <param name="isMember">Whether it is in the body of a type, so that an interface can stand before its name.</param>
+    /// <summary>Parses a property, or a local, which is written like one.</summary>
+    /// <param name="isMember">
+    /// Whether it is in the body of a type, so that an interface can stand before its name.
+    /// </param>
     private PropertyDeclaration ParsePropertyDeclaration(ImmutableArray<Modifier> modifiers, bool isMember = false)
     {
         // Measured on its own, because the deepest node so far may be in what is before it.
@@ -251,7 +229,6 @@ internal sealed partial class Parser
         var explicitInterface = isMember ? ParseExplicitInterface() : null;
         var name = ExpectNameAfter(explicitInterface, "property");
 
-        // Type annotation (optional)
         Token? colon = null;
         TypeSyntax? type = null;
         if (Check(TokenKind.Colon))
@@ -267,7 +244,6 @@ internal sealed partial class Parser
         PropertyAccessors? accessors = null;
         if (type is not null && Check(TokenKind.ByKeyword))
         {
-            // A delegation takes the place of an initializer and accessors.
             byKeyword = Advance();
             delegateTarget = ParsePropertyDelegate();
         }
@@ -291,9 +267,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the expression after the <c>by</c> of a property. A <c>{</c> after it can only start a
-    /// trailing lambda, as in <c>by lazy { 1 }</c>: the property has no body. Elsewhere, a lambda after a
-    /// plain name is not parsed yet (#12).
+    /// Parses the expression after the <c>by</c> of a property. A <c>{</c> after it starts a trailing lambda, as in
+    /// <c>by lazy { 1 }</c>, because a property has no body.
     /// </summary>
     private Expression ParsePropertyDelegate()
     {
@@ -306,9 +281,6 @@ internal sealed partial class Parser
         return ParseTrailingLambdaCall(target);
     }
 
-    /// <summary>
-    /// Parses the accessors of a property, or returns <see langword="null"/> if it has none.
-    /// </summary>
     private PropertyAccessors? ParsePropertyAccessors()
     {
         if (!IsAtAccessor())
@@ -321,9 +293,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the accessors of a subscript, which are in braces. Anything else before the <c>}</c>, such
-    /// as a repeated accessor or modifiers with no accessor after them, is reported where the <c>}</c>
-    /// is expected.
+    /// Parses the accessors of a subscript in their braces. Anything else in them is reported where the <c>}</c> is
+    /// expected.
     /// </summary>
     private PropertyAccessors ParseSubscriptAccessors()
     {
@@ -333,14 +304,9 @@ internal sealed partial class Parser
         return new PropertyAccessors(openBrace, accessors, closeBrace);
     }
 
-    /// <summary>
-    /// Whether the current token starts a <c>get</c> or <c>set</c>, on the line before it or on a new one.
-    /// </summary>
     private bool IsAtAccessor() => PeekPastModifiers() is TokenKind.GetKeyword or TokenKind.SetKeyword;
 
-    /// <summary>
-    /// Parses a getter, a setter or both, in either order, up to a second one of a kind.
-    /// </summary>
+    /// <summary>Parses a getter, a setter or both, in either order, up to a second one of a kind.</summary>
     private ImmutableArray<PropertyAccessor> ParseAccessors()
     {
         if (!IsAtAccessor())
@@ -350,9 +316,6 @@ internal sealed partial class Parser
         return IsAtAccessor() && PeekPastModifiers() != first.Keyword.Kind ? [first, ParseAccessor()] : [first];
     }
 
-    /// <summary>
-    /// Parses: modifiers "get" [ "(" ")" functionBody ] | modifiers "set" [ "(" setterParameter ")" functionBody ]
-    /// </summary>
     private PropertyAccessor ParseAccessor()
     {
         var modifiers = ParseModifiers();
@@ -367,9 +330,6 @@ internal sealed partial class Parser
         return new PropertyAccessor(modifiers, keyword, openParen, parameter, closeParen, body);
     }
 
-    /// <summary>
-    /// Parses: IDENTIFIER [ ":" type ]
-    /// </summary>
     private SetterParameter ParseSetterParameter()
     {
         var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "parameter");
@@ -382,7 +342,7 @@ internal sealed partial class Parser
 
     private PrimaryConstructor ParsePrimaryConstructor()
     {
-        var openParen = Advance(); // (
+        var openParen = Advance();
         var parameters = ParsePrimaryConstructorParameterList();
         var closeParen = Expect(TokenKind.CloseParen);
 
@@ -397,26 +357,21 @@ internal sealed partial class Parser
         return ParseSeparatedList(ParsePrimaryConstructorParameter, TokenKind.Comma);
     }
 
-    /// <summary>
-    /// Parses: modifiers [ "vararg" ] [ ( "let" | "var" ) [ explicitInterface ] ] name ":" type [ "=" expression ]
-    /// </summary>
     private PrimaryConstructorParameter ParsePrimaryConstructorParameter()
     {
         var paramModifiers = ParseModifiers(ofParameter: true);
         var varargModifier = ParseVarargModifier();
 
-        // Check for let/var (property declaration)
         Token? letOrVar = null;
         if (Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword && Peek(1).Kind != TokenKind.Colon)
             letOrVar = Advance();
 
-        // Only a member of the body can implement one of an interface explicitly, which the binder reports.
+        // Only a member of the body can have an interface before its name. The binder reports one here.
         var explicitInterface = letOrVar is null ? null : ParseExplicitInterface();
         var name = explicitInterface is null ? ExpectParameterName() : ExpectNameAfter(explicitInterface, "parameter");
         var colonToken = ExpectAfter(TokenKind.Colon, "parameter name");
         var type = ParseParameterType();
 
-        // Default value
         Token? equalsToken = null;
         Expression? defaultValue = null;
         if (Check(TokenKind.Equals))
@@ -429,12 +384,9 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the base types after a <c>:</c>, of which there is at least one. Those of a struct or an interface
-    /// can only be interfaces, but constructor arguments on the line of the type, and in a struct a <c>by</c>,
-    /// are parsed, so that the binder reports them and the rest of the type is still checked.
-    /// On a new line they start a statement.
+    /// Parses the base types after a <c>:</c>. Constructor arguments and a <c>by</c> that the type can't have are
+    /// parsed as well, so that the binder reports them and still checks the rest of the type.
     /// </summary>
-    /// <param name="keyword">The keyword of the declaration that lists them.</param>
     private SeparatedList<DelegationSpecifier> ParseDelegationSpecifiers(TokenKind keyword)
     {
         return ParseSeparatedList(() => ParseDelegationSpecifier(keyword), TokenKind.Comma);
@@ -446,7 +398,6 @@ internal sealed partial class Parser
         if (keyword is TokenKind.StructKeyword or TokenKind.InterfaceKeyword && IsAtStartOfLine())
             return new InterfaceDelegation(type, null, null);
 
-        // Check for constructor call: Type(args)
         if (Check(TokenKind.OpenParen))
         {
             var openParen = Advance();
@@ -455,7 +406,6 @@ internal sealed partial class Parser
             return new ConstructorDelegation(type, openParen, arguments, closeParen);
         }
 
-        // Check for delegation: Type by expr, also with 'by' on a new line
         Token? byKeyword = null;
         Expression? delegateTarget = null;
         if (keyword != TokenKind.InterfaceKeyword && Check(TokenKind.ByKeyword))
@@ -467,15 +417,6 @@ internal sealed partial class Parser
         return new InterfaceDelegation(type, byKeyword, delegateTarget);
     }
 
-    /// <summary>
-    /// Parses the members of a type body up to its end (<see cref="IsAtBodyEnd"/>). A run
-    /// of tokens that starts no member is one error node with one diagnostic. Only the body
-    /// of a class or object can have an extension block, and that of an interface or extension
-    /// block cannot have an <c>object</c>.
-    /// The binder reports one in a struct, as every other type there.
-    /// The <c>;</c> written after the members are returned with them.
-    /// </summary>
-    /// <param name="keyword">The keyword of the declaration or expression that the body belongs to.</param>
     private (ImmutableArray<SyntaxNode> Members, ImmutableArray<Token> Semicolons) ParseTypeMembers(TokenKind keyword)
     {
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
@@ -493,9 +434,6 @@ internal sealed partial class Parser
         return (members.ToImmutable(), semicolons.ToImmutable());
     }
 
-    /// <summary>
-    /// Parses a type member at a modifier or a member keyword.
-    /// </summary>
     private SyntaxNode ParseTypeMember(TokenKind owner)
     {
         var outer = EnterNested("type member");
@@ -520,12 +458,9 @@ internal sealed partial class Parser
         return member;
     }
 
-    /// <summary>
-    /// Parses: "init" block | modifiers "init" "(" [ parameters ] ")" [ ":" constructorCall ] block
-    /// </summary>
     private Declaration ParseInitializer(ImmutableArray<Modifier> modifiers)
     {
-        var initKeyword = Advance(); // init
+        var initKeyword = Advance();
         if (Check(TokenKind.OpenBrace))
             return new InitializerBlock(modifiers, initKeyword, ParseBlock());
 
@@ -544,8 +479,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses: ( "self" | "super" ) "(" [ arguments ] ")". A <c>{</c> after it opens the body of the constructor
-    /// and is not a trailing lambda.
+    /// Parses a <c>self(...)</c> or <c>super(...)</c>. A <c>{</c> after it opens the body of the constructor and is no
+    /// trailing lambda.
     /// </summary>
     private ConstructorCall ParseConstructorCall()
     {
@@ -561,9 +496,8 @@ internal sealed partial class Parser
 
     private SubscriptDeclaration ParseSubscriptDeclaration(ImmutableArray<Modifier> modifiers)
     {
-        var subscriptKeyword = Advance(); // subscript
+        var subscriptKeyword = Advance();
 
-        // Type parameters (optional)
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
 
         var openParen = Expect(TokenKind.OpenParen);
