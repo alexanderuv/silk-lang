@@ -1235,16 +1235,7 @@ internal sealed partial class Binder : IMemberCheckContext
         {
             var candidates = lookup is { } sameName ? CandidatesOf(furtherIn, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
             if (context.EnclosingType is { } type)
-            {
-                var site = new UseSite(context.Scope, type);
-                var calledOn = NamedTypeOf(type);
-                candidates = candidates with
-                {
-                    InheritedDefaults = _inherited.FindInheritedDefaults(calledOn, name, site),
-                    CalledOn = calledOn,
-                    InterfaceMembers = [.. _inherited.EffectiveMembersOf(type, name, isSuper: false, site).OfType<FunctionSymbol>()],
-                };
-            }
+                candidates = CandidatesOn(NamedTypeOf(type), candidates, name, isStatic: false, new UseSite(context.Scope, type));
 
             return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMeanUnknown }, receiver: null, context);
         }
