@@ -6,7 +6,7 @@ namespace Silk.Compiler.Symbols;
 /// <param name="IsStatic">Whether it is used through the type and not through a value, as a nested type is too.</param>
 /// <param name="Visibility">The visibility, or <see langword="null"/> if no program can use the member.</param>
 /// <param name="VisibilityKeyword">The visibility as Silk writes it, also if no program can use the member.</param>
-/// <param name="Symbol">The member or type, or <see langword="null"/> for an event, and for a method or generic type that no program can use.</param>
+/// <param name="Symbol">The member or type, or <see langword="null"/> for an event, a method that no program can use, and a generic type of .NET that is not public.</param>
 internal sealed record OwnMember(
     NamedTypeSymbol DeclaringType, string Name, OwnMemberKind Kind, bool IsStatic, Visibility? Visibility, string VisibilityKeyword, Symbol? Symbol = null)
 {
@@ -27,8 +27,14 @@ internal sealed record OwnMember(
         member.Visibility.Keyword,
         member);
 
-    public static OwnMember Of(DeclaredTypeSymbol nested, ClassSymbol type)
-        => new(type, nested.Name, OwnMemberKind.NestedType, IsStatic: true, nested.Visibility, nested.Visibility.Keyword, nested);
+    public static OwnMember Of(DeclaredTypeSymbol nested, ClassSymbol type) => new(
+        type,
+        nested.Name,
+        nested.Declaration.TypeParameters is null ? OwnMemberKind.NestedType : OwnMemberKind.GenericNestedType,
+        IsStatic: true,
+        nested.Visibility,
+        nested.Visibility.Keyword,
+        nested);
 }
 
 internal enum OwnMemberKind

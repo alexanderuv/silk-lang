@@ -11,7 +11,7 @@ internal static class VisibilityRules
 {
     /// <summary>
     /// Gets whether the code in <paramref name="scope"/> can use a declaration, apart from what a subclass can use of a base class. The
-    /// program is one file, so it can use every top-level declaration.
+    /// program is one file, so it can use its top-level and <c>internal</c> declarations, but no <c>internal</c> ones of .NET.
     /// </summary>
     /// <param name="visibility">The visibility of the declaration.</param>
     /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
@@ -25,7 +25,10 @@ internal static class VisibilityRules
             MetadataTypeSymbol { IsInterface: true } library => !IsVisible(library, scope),
             _ => false,
         };
-        return !isHidden && (declaringType is null || visibility is Visibility.Public or Visibility.Internal || declaringType is DeclaredTypeSymbol type && scope.IsIn(type));
+        return !isHidden
+            && (declaringType is null
+                || visibility == Visibility.Public
+                || declaringType is DeclaredTypeSymbol type && (visibility == Visibility.Internal || scope.IsIn(type)));
     }
 
     /// <summary>

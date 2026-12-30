@@ -305,8 +305,15 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// <inheritdoc/>
     public bool DeclaresMember(NamedType type, string name, UseSite site)
         => type.Type is DeclaredTypeSymbol declared
-            ? HasFailed(declared, name) || declared.OwnMembersNamed(name).Any(member => IsVisible(member, site))
+            ? HasFailed(declared, name) || KnownMembersOf(declared, name).Any(member => IsVisible(member, site))
             : FindMember(type, name, site) is { IsUsable: true };
+
+    /// <summary>
+    /// Gets what <paramref name="type"/> itself declares under <paramref name="name"/>. Of nested types that failed, for example two of one
+    /// name, it is not known which the name means, so they are not there.
+    /// </summary>
+    private IEnumerable<OwnMember> KnownMembersOf(DeclaredTypeSymbol type, string name)
+        => type.OwnMembersNamed(name).Where(member => !member.IsNestedType || types.BodyOf(type).LookupLocalType(name) is DeclaredTypeSymbol);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> itself has a member or nested type <paramref name="name"/> with an error, so that what the name
@@ -402,7 +409,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             return FindMember(type, name, site) is { IsUsable: false } found ? [found.AsHidden()] : [];
 
         var around = declared is InterfaceSymbol ? FindHiddenAround(declared, site.Scope) : null;
-        return declared.OwnMembersNamed(name)
+        return KnownMembersOf(declared, name)
             .Where(member => !IsVisible(member, site))
             .Select(member => new HiddenMember(declared, around?.Visibility.Keyword ?? member.VisibilityKeyword, member.Symbol));
     }

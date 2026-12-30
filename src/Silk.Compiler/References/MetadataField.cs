@@ -23,7 +23,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
         : base(declaringType, name, type, assignedType, attributes.HasFlag(FieldAttributes.Static), obstacle)
     {
         Handle = handle;
-        Visibility = MetadataVisibility.Of(attributes).Visibility ?? Visibility.Private;
+        Visibility = MetadataVisibility.Of(attributes).Declared;
         IsConstant = attributes.HasFlag(FieldAttributes.Literal);
         IsReadOnly = attributes.HasFlag(FieldAttributes.InitOnly);
         IsVolatile = isVolatile;
