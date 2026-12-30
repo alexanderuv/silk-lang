@@ -13,7 +13,7 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Binds <c>a ?? b</c>, whose operands get a common type as the branches of a conditional do. An operand beside a string becomes
-    /// text, unless another type is expected.
+    /// text, unless another type is expected or the use takes both as they are, as <c>Print</c> does.
     /// </summary>
     private FlexibleValue BindCoalesce(BinaryExpression syntax, BindingContext context, ExpressionUse use)
     {
