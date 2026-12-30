@@ -585,7 +585,7 @@ internal sealed partial class Binder
             => !members.Contains(first)
                 || !members.Contains(second)
                 || first.HasOtherDefaultsThan(second)
-                || _inherited.FindMostSpecific([.. members.Where(member => MemberSignatures.AreSame(member, first))]) is null;
+                || _comparison.FindMostSpecific([.. members.Where(member => MemberSignatures.AreSame(member, first))]) is null;
     }
 
     /// <summary>
@@ -796,7 +796,7 @@ internal sealed partial class Binder
         }
 
         var callable = declarations.FindAll(declaration
-            => declaration.Obstacle is null && _inherited.FitsAll(declaration, declarations));
+            => declaration.Obstacle is null && _comparison.FitsAll(declaration, declarations));
         if (callable.Count == 0)
             callable.Add(function);
 
@@ -854,7 +854,7 @@ internal sealed partial class Binder
         => !candidates.IsSuper
             && InterfaceMethodsFor(function, candidates) is { Count: > 1 } all
             && all.Contains(function)
-            && !(_inherited.FindMostSpecific(all) is null && all.Exists(other => other != function && IsCandidate(other, candidates)))
+            && !(_comparison.FindMostSpecific(all) is null && all.Exists(other => other != function && IsCandidate(other, candidates)))
                 ? all
                 : [function];
 
@@ -1118,7 +1118,7 @@ internal sealed partial class Binder
                 // The type of one of them can fit that of another, but not that of a third.
                 var (first, second) = best
                     .SelectMany(one => best.Select(other => (First: one, Second: other)))
-                    .FirstOrDefault(pair => _inherited.HaveAmbiguousTypes(pair.First, pair.Second), (First: best[0], Second: best[1]));
+                    .FirstOrDefault(pair => _comparison.HaveAmbiguousTypes(pair.First, pair.Second), (First: best[0], Second: best[1]));
                 _diagnostics.Add(AmbiguousMemberError(first, second, name, scope));
             }
         }

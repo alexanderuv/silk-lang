@@ -20,6 +20,7 @@ namespace Silk.Compiler.Binding;
 /// <param name="inheritedMembers">What the types inherit.</param>
 /// <param name="membersOfTypes">The members of a type by their names.</param>
 /// <param name="memberTypes">The types of the members.</param>
+/// <param name="comparison">Compares what two members say.</param>
 /// <param name="core">The .NET types of the program's references.</param>
 internal sealed partial class MemberChecks(
     IMemberCheckContext context,
@@ -30,6 +31,7 @@ internal sealed partial class MemberChecks(
     InheritedMembers inheritedMembers,
     MembersOfTypes membersOfTypes,
     IMemberTypes memberTypes,
+    MemberComparison comparison,
     CoreTypes core)
 {
     private DiagnosticBag Diagnostics => context.Diagnostics;

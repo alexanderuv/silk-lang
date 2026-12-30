@@ -512,7 +512,7 @@ internal sealed partial class MemberChecks
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
 
         // A setter that is missing or not visible enough is an error of its own.
-        if ((MemberFit.Find(member, actual, overridden, memberTypes.TypeOf(overridden), inheritedMembers.IsSubtypeForOverride) & Misfits.AnyType) == Misfits.None)
+        if ((comparison.MisfitsOf(member, actual, overridden) & Misfits.AnyType) == Misfits.None)
             return true;
 
         // Until all members are declared, the other checks of the type go on (see BindOverrides).
@@ -788,7 +788,7 @@ internal sealed partial class MemberChecks
                 differences.Add($"takes {string.Join(" and ", taken)}");
         }
 
-        if (actual != memberTypes.TypeOf(missing) && inheritedMembers.MisfitsOf(found, missing) != Misfits.None)
+        if (actual != memberTypes.TypeOf(missing) && comparison.MisfitsOf(found, missing) != Misfits.None)
             differences.Add($"{(method is null ? "is of type" : "returns")} '{names.Of(actual)}'");
         return differences is [] ? null : new(span, $"'{names.Of(OwnerOf(found))}.{found.Name}' {string.Join(" and ", differences)}");
 

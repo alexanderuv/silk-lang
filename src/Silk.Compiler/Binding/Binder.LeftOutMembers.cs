@@ -141,9 +141,9 @@ internal sealed partial class Binder
         ImmutableArray<ValueSymbol> alike = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => MemberSignatures.AreLike(member, leftOut.Member) && IsKnownTo(type, member))];
         ImmutableArray<ValueSymbol> represented = [.. alike.Where(member => SlotsOf(member).Any(leftOut.Slots.Contains))];
         // It runs what the member with its own type does.
-        var main = represented.FirstOrDefault(member => _inherited.SaysTheSame(member, leftOut.Member)) ?? represented.FirstOrDefault();
+        var main = represented.FirstOrDefault(member => _comparison.SaysTheSame(member, leftOut.Member)) ?? represented.FirstOrDefault();
         // An explicit implementation may not be specific enough for an interface that a subclass adds, which leaves both out again.
-        var running = main is not null && _inherited.FindRunning(type, main) is { } found && !_inherited.HasMoreSpecificType(leftOut.Member, found) ? found : null;
+        var running = main is not null && _inherited.FindRunning(type, main) is { } found && !_comparison.HasMoreSpecificType(leftOut.Member, found) ? found : null;
         if (main is not null && running?.ContainingType is not ClassSymbol && _inherited.IsLeftToDotNet(type, main))
         {
             // The .NET base class implements that one, but the class can have a default for another.
@@ -271,14 +271,14 @@ internal sealed partial class Binder
             remaining.RemoveAll(alike.Contains);
 
             // One member implements them all, so it is the one that says the most.
-            if (alike.FirstOrDefault(member => alike.All(other => _inherited.SaysAtLeast(member, other))) is not { } main)
+            if (alike.FirstOrDefault(member => alike.All(other => _comparison.SaysAtLeast(member, other))) is not { } main)
                 continue;
 
             // Another member stands for one that a base class implements only for its interface.
             ImmutableHashSet<FunctionSymbol> slots = [.. alike.SelectMany(SlotsOf)];
             var known = members.Find(member => member.IsOpen && MemberSignatures.AreLike(member.Member, main) && member.Slots.Overlaps(slots));
             ValueSymbol? overridden = null;
-            if (known is not null && _inherited.SaysTheSame(known.Member, main))
+            if (known is not null && _comparison.SaysTheSame(known.Member, main))
             {
                 var leading = BridgesToLeftOut(known.Member);
                 members[members.IndexOf(known)] = known with { Slots = known.Slots.Union(slots), Matched = known.Matched.Union(leading), Apart = known.Apart.Except(leading) };
@@ -426,7 +426,7 @@ internal sealed partial class Binder
                 && inherited.Obstacle is null
                 && FindReasonNotToOverride(inherited) is null
                 && inherited is not ValueMemberSymbol { HasSetter: true, SetterVisibility: not Visibility.Public }
-                && _inherited.SaysAtLeast(main, inherited);
+                && _comparison.SaysAtLeast(main, inherited);
     }
 
     /// <summary>

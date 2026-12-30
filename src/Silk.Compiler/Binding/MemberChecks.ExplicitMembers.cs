@@ -269,7 +269,7 @@ internal sealed partial class MemberChecks
             => hidden.DeclarationObstacle is null
                 && (canBeAssigned || !HasSetter(hidden))
                 && (!IsTypeKnown(hidden)
-                    || (IsTypeKnown(member) ? inheritedMembers.FitsAsDeclared(member, hidden) : others.All(other => !IsTypeKnown(other) || inheritedMembers.CanHaveOneImplementation(other, hidden))));
+                    || (IsTypeKnown(member) ? inheritedMembers.FitsAsDeclared(member, hidden) : others.All(other => !IsTypeKnown(other) || comparison.CanHaveOneImplementation(other, hidden))));
     }
 
     /// <summary>

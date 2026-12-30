@@ -29,7 +29,9 @@ public sealed class MembersOfTypesTests
         var scope = new TopLevelScope(new GlobalScope());
         var types = new ProgramTypes(new TypeDeclarations(unit, scope, TestReferences.Core), scope, TestReferences.Core);
         var unknown = new UnknownMembers(types, TestReferences.Core);
-        var inherited = new InheritedMembers(types, unknown, new TypeInference(), TestReferences.Core);
+        var memberTypes = new TypeInference();
+        var comparison = new MemberComparison(types, memberTypes, TestReferences.Core);
+        var inherited = new InheritedMembers(types, unknown, memberTypes, comparison, TestReferences.Core);
         var members = new MembersOfTypes(types, unknown, inherited, TestReferences.Core, scope);
         types.Resolve(unit.Imports, members);
         return (members, types);

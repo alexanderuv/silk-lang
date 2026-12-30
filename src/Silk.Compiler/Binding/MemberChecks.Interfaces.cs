@@ -159,7 +159,7 @@ internal sealed partial class MemberChecks
                 if (!IsNotComparable(member))
                 {
                     conflicts.AddRange(inherited
-                        .Where(other => !IsNotComparable(other) && MemberSignatures.AreLike(other, member) && !inheritedMembers.CanHaveOneImplementation(other, member) && !AreOfDotNetBase(type, other, member))
+                        .Where(other => !IsNotComparable(other) && MemberSignatures.AreLike(other, member) && !comparison.CanHaveOneImplementation(other, member) && !AreOfDotNetBase(type, other, member))
                         .Select(other => (other, member, listed)));
                 }
 
@@ -168,7 +168,7 @@ internal sealed partial class MemberChecks
         }
 
         var ordered = conflicts
-            .OrderBy(conflict => inheritedMembers.DifferByBoxing(conflict.First, conflict.Second) || inheritedMembers.DifferByBoxing(conflict.Second, conflict.First));
+            .OrderBy(conflict => comparison.DifferByBoxing(conflict.First, conflict.Second) || comparison.DifferByBoxing(conflict.Second, conflict.First));
         foreach (var (first, second, listed) in ordered)
         {
             if (unknown.IsInConflict(type, second))
@@ -191,7 +191,7 @@ internal sealed partial class MemberChecks
 
         var names = new TypeNames([type, OwnerOf(first), OwnerOf(second), memberTypes.TypeOf(first)]);
         ImmutableArray<DiagnosticNote> notes = [.. NoteAt(first), .. NoteAt(second)];
-        var (specific, general) = inheritedMembers.DifferByBoxing(first, second) ? (first, second) : (second, first);
+        var (specific, general) = comparison.DifferByBoxing(first, second) ? (first, second) : (second, first);
         if (OwnerOf(first) is StructSymbol)
         {
             // Every method that the struct declares has been compared itself, so this one is generated.
@@ -203,7 +203,7 @@ internal sealed partial class MemberChecks
                 QualifiedName(second),
                 $"its generated method '{first.Name}' returns '{names.Of(memberTypes.TypeOf(first))}'");
         }
-        else if (inheritedMembers.DifferByBoxing(specific, general))
+        else if (comparison.DifferByBoxing(specific, general))
         {
             Diagnostics.Report(
                 DiagnosticDescriptors.Binder.CannotImplement,
@@ -345,7 +345,7 @@ internal sealed partial class MemberChecks
             }
             else if (inherited is not null
                 && OwnObstacleOf(inherited) is null
-                && (!inheritedMembers.CanHaveOneImplementation(inherited, member) || inheritedMembers.DifferByNullWithSetter(inherited, member))
+                && (!comparison.CanHaveOneImplementation(inherited, member) || comparison.DifferByNullWithSetter(inherited, member))
                 // One that the checked class has too changes nothing, unless it is the only one.
                 && type.Interfaces.Where(listing => core.IsSubtype(listing, OwnerOf(member))).OrderBy(checkedInterfaces.Contains).FirstOrDefault() is { } listed)
             {
@@ -455,7 +455,7 @@ internal sealed partial class MemberChecks
 
         bool IsReportedOfDotNetClass(ValueSymbol member) => dotNetMembers.Exists(leftOut => StandsFor(leftOut, member) && inheritedMembers.LacksDotNetMember(type, leftOut));
 
-        bool StandsFor(ValueSymbol leftOut, ValueSymbol member) => MemberSignatures.AreLike(member, leftOut) && inheritedMembers.SaysAtLeast(leftOut, member);
+        bool StandsFor(ValueSymbol leftOut, ValueSymbol member) => MemberSignatures.AreLike(member, leftOut) && comparison.SaysAtLeast(leftOut, member);
 
         // An abstract class of a library can leave a member out because what its own base class implements does not fit. .NET runs
         // that, unless a class of the program has a member of its own.
@@ -493,7 +493,7 @@ internal sealed partial class MemberChecks
         foreach (var member in missing.Where(member => !reported.Contains(member)))
         {
             ImmutableArray<ValueSymbol> shared = [.. missing.Intersect(FindSharedMembersWithBase(member, type))];
-            var named = shared.Aggregate(member, (closest, other) => inheritedMembers.HasMoreSpecificType(other, closest) ? other : closest);
+            var named = shared.Aggregate(member, (closest, other) => comparison.HasMoreSpecificType(other, closest) ? other : closest);
             // The type may be unable to use an interface that its base class lists. Then it can implement none of them.
             if (InheritsWrongImplementation(type, member)
                 || inheritedMembers.FindMemberLikeThatIsNotPublic(type, member) is not { } own
@@ -577,7 +577,7 @@ internal sealed partial class MemberChecks
     /// not visible enough: those are mistakes in an override, and no reason to give the member another name.
     /// </summary>
     private bool MayHaveTypeOf(ValueSymbol member, ValueSymbol inherited)
-        => !IsTypeKnown(member) || !IsTypeKnown(inherited) || (inheritedMembers.MisfitsOf(member, inherited) & (Misfits.Type | Misfits.SetterType)) == Misfits.None;
+        => !IsTypeKnown(member) || !IsTypeKnown(inherited) || (comparison.MisfitsOf(member, inherited) & (Misfits.Type | Misfits.SetterType)) == Misfits.None;
 
     /// <summary>
     /// Checks that <paramref name="member"/>, a method or property of the class or struct <paramref name="type"/> that

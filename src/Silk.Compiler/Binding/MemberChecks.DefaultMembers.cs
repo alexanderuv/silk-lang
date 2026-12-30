@@ -374,7 +374,7 @@ internal sealed partial class MemberChecks
         // CheckInheritedInterfaceMembers).
         foreach (var (i, member) in members.Index())
         {
-            if (members.Take(i).FirstOrDefault(other => !inheritedMembers.CanHaveOneImplementation(other, member) && !AreOfDotNetBase(type, other, member)) is not { } other)
+            if (members.Take(i).FirstOrDefault(other => !comparison.CanHaveOneImplementation(other, member) && !AreOfDotNetBase(type, other, member)) is not { } other)
                 continue;
 
             if (type is not InterfaceSymbol)
@@ -436,7 +436,7 @@ internal sealed partial class MemberChecks
             || (member is FunctionSymbol ? type.FindProperty(member.Name) is not null : type.Methods.Any(own => own.Name == member.Name))
             || types.BodyOf(type).LookupLocalType(member.Name) is not null
             || inheritedMembers.FindMemberHiddenBy(type, member) is not null
-            || inheritedMembers.InterfaceMembersLike(member, type).Any(inherited => inheritedMembers.IsHiddenInDotNet(type, inherited) || !inheritedMembers.CanHaveOneImplementation(inherited, member));
+            || inheritedMembers.InterfaceMembersLike(member, type).Any(inherited => inheritedMembers.IsHiddenInDotNet(type, inherited) || !comparison.CanHaveOneImplementation(inherited, member));
         if (!isTaken)
             return "; override it to choose one";
 

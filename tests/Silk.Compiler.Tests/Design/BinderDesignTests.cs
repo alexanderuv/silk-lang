@@ -7,6 +7,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Tests.Helpers;
 using Binder = Silk.Compiler.Binding.Binder;
 using InheritedMembers = Silk.Compiler.Binding.InheritedMembers;
+using MemberComparison = Silk.Compiler.Binding.MemberComparison;
 using MembersOfTypes = Silk.Compiler.Binding.MembersOfTypes;
 using ProgramTypes = Silk.Compiler.Binding.ProgramTypes;
 using UnknownMembers = Silk.Compiler.Binding.UnknownMembers;
@@ -25,8 +26,8 @@ public sealed class BinderDesignTests
     private const int PlacesThatRemoveErrors = 6;
     private const int PlacesThatSwapCollectedErrors = 0;
     private const int PlacesThatAskForMetadata = 151;
-    private const int FieldsOfBinder = 30;
-    private const int QuestionsAboutInheritedMembers = 120;
+    private const int FieldsOfBinder = 31;
+    private const int QuestionsAboutInheritedMembers = 108;
 
     /// <summary>
     /// The methods that take errors out of the list, or leave them out when they copy it.
@@ -125,6 +126,7 @@ public sealed class BinderDesignTests
     [Theory]
     [InlineData(typeof(ProgramTypes))]
     [InlineData(typeof(UnknownMembers))]
+    [InlineData(typeof(MemberComparison))]
     [InlineData(typeof(InheritedMembers))]
     [InlineData(typeof(MembersOfTypes))]
     public void ClassThatLooksUpNames_ReportsNothing(Type lookup)
