@@ -18,7 +18,7 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class MemberChecks
 {
     // What 'CheckOverridesUnlikeInterfaces' reports at each class that it has looked at.
-    private readonly Dictionary<ClassSymbol, List<(ValueSymbol Member, TextSpan Reported, string Note)>> _overridesUnlikeInterfaces = [];
+    private readonly Dictionary<ClassSymbol, List<(MemberSymbol Member, TextSpan Reported, string Note)>> _overridesUnlikeInterfaces = [];
 
     /// <summary>
     /// Reports the interface members that <paramref name="type"/>, a class or struct, does not implement, but that .NET could
@@ -31,7 +31,7 @@ internal sealed partial class MemberChecks
             return;
 
         var baseClass = type.BaseClass;
-        HashSet<ValueSymbol> reported = [];
+        HashSet<MemberSymbol> reported = [];
         foreach (var inherited in type.AllInterfaces)
         {
             foreach (var member in PublicMembersOf(inherited))
@@ -52,7 +52,7 @@ internal sealed partial class MemberChecks
 
         CheckInterfacesOfDotNetBase(type);
 
-        bool IsReportedInBaseClass(ValueSymbol member)
+        bool IsReportedInBaseClass(MemberSymbol member)
             => baseClass is not null
                 && (baseClass.IsOrImplements(member.ContainingType!) ? inheritedMembers.FindMatchOfOtherKind(baseClass, member) is not null : inheritedMembers.IsTakenOfOtherKind(baseClass, member));
     }
@@ -86,7 +86,7 @@ internal sealed partial class MemberChecks
     /// </summary>
     private void CheckInterfacesOfDotNetBase(DeclaredTypeSymbol type)
     {
-        HashSet<ValueSymbol> reported = [];
+        HashSet<MemberSymbol> reported = [];
         foreach (var inherited in type.InterfacesOfDotNetBase.Except(type.AllInterfaces).Cast<MetadataTypeSymbol>())
         {
             foreach (var slot in inherited.InterfaceSlots)
@@ -114,7 +114,7 @@ internal sealed partial class MemberChecks
     /// <param name="member">
     /// The interface member that <paramref name="slot"/> is or belongs to, or <see langword="null"/> if no program can implement it.
     /// </param>
-    private void ReportOtherKind(DeclaredTypeSymbol type, FunctionSymbol slot, FunctionSymbol found, ValueSymbol? member)
+    private void ReportOtherKind(DeclaredTypeSymbol type, FunctionSymbol slot, FunctionSymbol found, MemberSymbol? member)
     {
         var (own, ofInterface) = (found.AccessedMember, slot.AccessedMember);
         if (unknown.IsUnchecked(type, own.Name) || unknown.IsUnchecked(type, ofInterface.Name))
@@ -134,7 +134,7 @@ internal sealed partial class MemberChecks
             Describe(slot, ofInterface, @interface),
             advice is null ? "" : $"; {advice}");
 
-        static string Describe(FunctionSymbol function, ValueSymbol member, string owner) => member switch
+        static string Describe(FunctionSymbol function, MemberSymbol member, string owner) => member switch
         {
             ValueMemberSymbol property => $"{(function == property.SetMethod ? "setter" : "getter")} of '{owner}.{property.MemberName}'",
             // One of an event.
@@ -186,7 +186,7 @@ internal sealed partial class MemberChecks
                 ? type.Methods.Where(own => own.Name == method.Name)
                     .Concat(inheritedMembers.InheritedMethodsOf(type, method.Name))
                     .FirstOrDefault(own => !IsLeftOut(own) && MemberSignatures.AreSame(own, method, LookupLevels.Of(type)))
-                : (ValueSymbol?)type.FindProperty(leftOutMember.Name) ?? inheritedMembers.PropertiesToInheritOf(type, leftOutMember.Name).FirstOrDefault();
+                : (MemberSymbol?)type.FindProperty(leftOutMember.Name) ?? inheritedMembers.PropertiesToInheritOf(type, leftOutMember.Name).FirstOrDefault();
             return overriding is null ? abstractMethod
                 : MethodsToMatch(leftOutMember, overriding).FirstOrDefault(pair => pair.Member == abstractMethod).Implementation ?? abstractMethod;
         }
@@ -203,7 +203,7 @@ internal sealed partial class MemberChecks
     /// an interface of C# gives them a body: .NET would run a member of the same kind instead that the .NET base class has for one
     /// which it leaves out, and no bridge can call the body. A base class that can be created has been checked itself.
     /// </summary>
-    private IEnumerable<ValueSymbol> FindMissingLikeLeftOut(DeclaredTypeSymbol type)
+    private IEnumerable<MemberSymbol> FindMissingLikeLeftOut(DeclaredTypeSymbol type)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { LeftOutMembers.IsEmpty: false } dotNetBase } @class)
             return [];
@@ -219,7 +219,7 @@ internal sealed partial class MemberChecks
 
         // A library has a bridge to a default in one of its interfaces, also if the program cannot use that. The bridge can be for
         // the abstract member. An abstract class need not have one for a body in an interface of C#.
-        bool HasUnnamedBody(ClassSymbol current, ValueSymbol member)
+        bool HasUnnamedBody(ClassSymbol current, MemberSymbol member)
             => MethodsOf(member).Any(slot => inheritedMembers.FindDefault(current, slot) is { Body: null } body
                 && !(current.HasDotNetInterface(body.Declaring)
                     && (body.Declaring.IsFromSilk || dotNetBase.HasBodyFor(slot))));
@@ -271,7 +271,7 @@ internal sealed partial class MemberChecks
     /// of it for one with a body from a .NET interface, which no bridge can call. That one has the same type, but also a setter,
     /// or Silk cannot declare it. In an interface, the runtime takes nothing by its name.
     /// </summary>
-    private void ReportTakenForSettled(ValueSymbol member, DeclaredTypeSymbol type, ImmutableArray<ImmutableArray<ValueSymbol>> again)
+    private void ReportTakenForSettled(MemberSymbol member, DeclaredTypeSymbol type, ImmutableArray<ImmutableArray<MemberSymbol>> again)
     {
         if (type is InterfaceSymbol || again.FirstOrDefault(shared => shared.Any(IsTaken)) is not { IsDefault: false } taken)
             return;
@@ -288,7 +288,7 @@ internal sealed partial class MemberChecks
 
         // One that is not virtual is no match for the runtime. It is still reported beside a member that Silk cannot declare,
         // because it looks like an implementation.
-        bool IsTaken(ValueSymbol hidden)
+        bool IsTaken(MemberSymbol hidden)
             => inheritedMembers.FindSettlingInterface(type, hidden) is not null
                 && MethodsToMatch(hidden, member).Any(pair => MemberSignatures.HaveSameSlot(pair.Implementation, pair.Member)
                     && (hidden.DeclarationObstacle is not null || pair.Implementation.IsVirtual && IsMatchedIn(hidden.ContainingType!)));
@@ -335,24 +335,24 @@ internal sealed partial class MemberChecks
     /// Gets whether <see cref="CheckOverridesUnlikeInterfaces"/> reports <paramref name="member"/>, one of an interface, at a base class
     /// of <paramref name="type"/>, so that the type is not reported for it again.
     /// </summary>
-    private bool IsReportedForNullInBaseClass(DeclaredTypeSymbol type, ValueSymbol member)
+    private bool IsReportedForNullInBaseClass(DeclaredTypeSymbol type, MemberSymbol member)
         => type.BaseClass is { } baseClass
             && (OverridesUnlikeInterfacesOf(baseClass).Exists(found => found.Member == member) || IsReportedForNullInBaseClass(baseClass, member));
 
-    private List<(ValueSymbol Member, TextSpan Reported, string Note)> OverridesUnlikeInterfacesOf(ClassSymbol type)
+    private List<(MemberSymbol Member, TextSpan Reported, string Note)> OverridesUnlikeInterfacesOf(ClassSymbol type)
     {
         if (!_overridesUnlikeInterfaces.TryGetValue(type, out var found))
             _overridesUnlikeInterfaces.Add(type, found = [.. FindOverridesUnlikeInterfaces(type)]);
         return found;
     }
 
-    private IEnumerable<(ValueSymbol Member, TextSpan Reported, string Note)> FindOverridesUnlikeInterfaces(ClassSymbol type)
+    private IEnumerable<(MemberSymbol Member, TextSpan Reported, string Note)> FindOverridesUnlikeInterfaces(ClassSymbol type)
     {
         if (type is not { DotNetBaseClass: { ClosestOutsideSilk: { } settling } baseClass })
             yield break;
 
-        HashSet<ValueSymbol> reported = [];
-        foreach (var own in type.Methods.Concat<ValueSymbol>(type.Properties).Where(static own => own is MethodSymbol { IsVirtual: true } or PropertySymbol { Overridden: not null }).SelectMany(WithTypeInferred))
+        HashSet<MemberSymbol> reported = [];
+        foreach (var own in type.Methods.Concat<MemberSymbol>(type.Properties).Where(static own => own is MethodSymbol { IsVirtual: true } or PropertySymbol { Overridden: not null }).SelectMany(WithTypeInferred))
         {
             // No program could override the method if it cannot name the interface, and the other language broke its own promise.
             foreach (var slot in settling.Supertypes.Types.Where(supertype => supertype.IsInterface && type.CanUse(supertype)).SelectMany(static supertype => supertype.InterfaceSlots))
@@ -384,7 +384,7 @@ internal sealed partial class MemberChecks
                 && type.ReimplementedInterfaces.Contains(slot.DeclaringType)
                 && MemberSignatures.HaveSameSlot(own, slot);
 
-        IEnumerable<FunctionSymbol> WithTypeInferred(ValueSymbol own)
+        IEnumerable<FunctionSymbol> WithTypeInferred(MemberSymbol own)
         {
             _ = memberTypes.TypeOf(own);
             return MethodsOf(own);
@@ -408,7 +408,7 @@ internal sealed partial class MemberChecks
     /// interface of Silk overrides that, so that the type must implement it. A method that takes no null is left to the
     /// default instead, and an override of Silk that may be null is reported itself.
     /// </summary>
-    private bool MayBeNullBesideExplicitOverride(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, ValueSymbol member)
+    private bool MayBeNullBesideExplicitOverride(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, MemberSymbol member)
         => IsOfOtherLanguage(member)
             && SlotsInLibraryOf(member).Any(slot => dotNet.Implements(slot)
                 && FindOverridingInSilk(type, slot) is { } overriding

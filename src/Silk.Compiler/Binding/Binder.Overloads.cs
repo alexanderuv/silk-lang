@@ -326,7 +326,7 @@ internal sealed partial class Binder
     /// Gets the type that a value converts to when <paramref name="member"/> takes it as one of type
     /// <paramref name="type"/>, in an argument or an assignment. In Silk, that is <paramref name="type"/> itself.
     /// </summary>
-    private static TypeSymbol TypeTakenBy(ValueSymbol member, TypeSymbol type) => type switch
+    private static TypeSymbol TypeTakenBy(MemberSymbol member, TypeSymbol type) => type switch
     {
         _ when !IsOfOtherLanguage(member) => type,
         ArrayTypeSymbol array => array.ForArgument,

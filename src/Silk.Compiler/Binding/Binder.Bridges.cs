@@ -76,12 +76,12 @@ internal sealed partial class Binder
 
         // What may be null keeps its bridge for the subclasses in C#, unless the abstract member can override it. An explicit
         // implementation has been compared with what it is written for, and runs for the others whatever they say about null.
-        Misfits MisfitsOfBridge(ValueSymbol running)
+        Misfits MisfitsOfBridge(MemberSymbol running)
             => IsExplicit(running) ? Misfits.Visibility | Misfits.Null | Misfits.SetterNull
                 : IsOverridable(running) ? Misfits.Visibility
                 : Misfits.Visibility | Misfits.Null;
 
-        bool IsOverridable(ValueSymbol running)
+        bool IsOverridable(MemberSymbol running)
             => FindReasonNotToOverride(running) is null;
     }
 
@@ -93,7 +93,7 @@ internal sealed partial class Binder
     /// <paramref name="type"/> that implements <paramref name="member"/>, one of an interface. Where a base class runs an
     /// implementation for that interface only, .NET would keep that one unless the type declares the public member itself.
     /// </summary>
-    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesTo(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol implementation)
+    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesTo(DeclaredTypeSymbol type, MemberSymbol member, MemberSymbol implementation)
         => MethodsToMatch(member, implementation)
             .Where(pair => _inherited.NeedsBridge(type, pair.Member, pair.Implementation)
                 || pair.Member.CalledThrough.IsEmpty
@@ -109,7 +109,7 @@ internal sealed partial class Binder
     /// an interface, although a base class of Silk implements that with another, which the type keeps: the two
     /// return arrays that differ in null, so for .NET they have the same type.
     /// </summary>
-    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToKept(DeclaredTypeSymbol type, ValueSymbol member)
+    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToKept(DeclaredTypeSymbol type, MemberSymbol member)
         => _inherited.FindMemberLike(type, member) is { } own
             && _inference.TypeOf(own).DotNetType is ArrayTypeSymbol actual
             && _inference.TypeOf(member).DotNetType is ArrayTypeSymbol expected
@@ -132,7 +132,7 @@ internal sealed partial class Binder
     /// <param name="implementation">Its implementation, in the type, a base class or an interface.</param>
     /// <param name="forwarders">The methods that call the <c>private</c> implementations from other types, to which one can be added.</param>
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToExplicit(
-        DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol implementation, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
+        DeclaredTypeSymbol type, MemberSymbol member, MemberSymbol implementation, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
         // What a class of C# runs for an interface of its own comes before a default, whatever members classes of Silk below it have.
         var outside = implementation.ContainingType is { IsInterface: true } ? (type as ClassSymbol)?.DotNetBaseClass?.ClosestOutsideSilk : null;

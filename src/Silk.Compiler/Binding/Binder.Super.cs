@@ -120,7 +120,7 @@ internal sealed partial class Binder
     /// Gets the error of the use at <paramref name="span"/> of a member <paramref name="name"/> on <c>super</c>, which can mean each of
     /// <paramref name="defaults"/>. The <c>super</c> has the members of <paramref name="type"/>.
     /// </summary>
-    private Diagnostic AmbiguousSuperError(NamedType type, string name, IReadOnlyList<ValueSymbol> defaults, TextSpan span, UseSite site)
+    private Diagnostic AmbiguousSuperError(NamedType type, string name, IReadOnlyList<MemberSymbol> defaults, TextSpan span, UseSite site)
     {
         var names = new TypeNames(defaults.Select(OwnerOf));
         string[] members = [.. defaults.Select(member => $"'{names.Of(OwnerOf(member))}.{name}'")];
@@ -144,7 +144,7 @@ internal sealed partial class Binder
     /// <paramref name="default"/> and no other default: its interface, or else the first type that has it from there.
     /// </summary>
     /// <returns>The type, or <see langword="null"/> if there is none.</returns>
-    private NamedTypeSymbol? FindListedWith(DeclaredTypeSymbol type, ValueSymbol @default, UseSite site)
+    private NamedTypeSymbol? FindListedWith(DeclaredTypeSymbol type, MemberSymbol @default, UseSite site)
     {
         List<NamedTypeSymbol> listed = [.. type.Interfaces];
         if (type is ClassSymbol { BaseSpecifier: not null } @class && _types.BaseTypeOf(@class) is NamedTypeSymbol baseClass)
@@ -256,7 +256,7 @@ internal sealed partial class Binder
     /// Reports the use at <paramref name="name"/> of <paramref name="named"/> on <c>super</c>, where <paramref name="running"/>
     /// takes its place: an override in an interface of a library that the program cannot use, so .NET allows no call of it.
     /// </summary>
-    private void ReportHiddenOnSuper(FunctionSymbol running, ValueSymbol named, BoundSelfExpression super, TextSpan name)
+    private void ReportHiddenOnSuper(FunctionSymbol running, MemberSymbol named, BoundSelfExpression super, TextSpan name)
     {
         if (running.IsAbstract)
             ReportAbstractOnSuper(super, OwnerOf(named).Name, named.Name, name);

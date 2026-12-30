@@ -134,9 +134,9 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     /// Gets the <c>mutating</c> implementations of members of its interfaces: methods, and properties with a <c>mutating</c> setter
     /// that an interface has too. Only these can change the struct inside an object that holds it.
     /// </summary>
-    public IEnumerable<ValueSymbol> ChangingImplementations
+    public IEnumerable<MemberSymbol> ChangingImplementations
         => Methods.Concat(ExplicitMethods).Where(static method => method.IsMutating && !method.Implemented.IsEmpty)
-            .Concat<ValueSymbol>(AllProperties.Where(static property => property.HasMutatingSetter && property.Implemented.Any(static implemented => implemented.HasSetter)));
+            .Concat<MemberSymbol>(AllProperties.Where(static property => property.HasMutatingSetter && property.Implemented.Any(static implemented => implemented.HasSetter)));
 
     /// <summary>
     /// Gets whether one of the <see cref="ChangingImplementations"/> can replace the struct inside an object, with its <c>let</c>

@@ -52,8 +52,8 @@ public sealed class MemberFitTests
         using var ofInterface = new SilkLibrary("Interface", @interface + Main);
         var program = BinderTestHelper.Bind($"{@class}\n{@interface}{Main}").Program;
 
-        ValueSymbol[] members = [MemberOf(TypeIn(program, "A")), MemberOf(TypeIn(ofClass, "A"))];
-        ValueSymbol[] others = [MemberOf(TypeIn(program, "I")), MemberOf(TypeIn(ofInterface, "I"))];
+        MemberSymbol[] members = [MemberOf(TypeIn(program, "A")), MemberOf(TypeIn(ofClass, "A"))];
+        MemberSymbol[] others = [MemberOf(TypeIn(program, "I")), MemberOf(TypeIn(ofInterface, "I"))];
         Assert.All(members, found => Assert.All(others, implemented => Assert.Equal(expected, Find(found, implemented).ToString())));
     }
 
@@ -101,7 +101,7 @@ public sealed class MemberFitTests
         Assert.True(Find(name, lines).HasFlag(Misfits.Unknown));
     }
 
-    private static Misfits Find(ValueSymbol member, ValueSymbol other)
+    private static Misfits Find(MemberSymbol member, MemberSymbol other)
         => MemberFit.Find(member, MemberQuestions.TypeOf(member), other, MemberQuestions.TypeOf(other), IsSubtype);
 
     /// <summary>All that the tests need to know about types.</summary>
@@ -112,10 +112,10 @@ public sealed class MemberFitTests
     private static NamedTypeSymbol TypeIn(SilkLibrary library, string name)
         => TestReferences.LoadCore(library.Options).References.FindType("", name) ?? throw new InvalidOperationException($"The library has no '{name}'.");
 
-    private static ValueSymbol MemberOf(NamedTypeSymbol type) => type switch
+    private static MemberSymbol MemberOf(NamedTypeSymbol type) => type switch
     {
-        DeclaredTypeSymbol declared => (ValueSymbol?)declared.FindProperty("P") ?? declared.Methods.Single(static method => method.Name == "P"),
-        MetadataTypeSymbol dotNet => (ValueSymbol?)dotNet.Properties.SingleOrDefault(static property => property.Name == "P") ?? dotNet.Methods.Single(static method => method.Name == "P"),
+        DeclaredTypeSymbol declared => (MemberSymbol?)declared.FindProperty("P") ?? declared.Methods.Single(static method => method.Name == "P"),
+        MetadataTypeSymbol dotNet => (MemberSymbol?)dotNet.Properties.SingleOrDefault(static property => property.Name == "P") ?? dotNet.Methods.Single(static method => method.Name == "P"),
         _ => throw new InvalidOperationException($"'{type.Name}' has no members."),
     };
 }

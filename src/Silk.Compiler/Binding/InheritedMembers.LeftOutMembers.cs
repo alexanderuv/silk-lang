@@ -107,7 +107,7 @@ internal sealed partial class InheritedMembers
     /// <see cref="MetadataMethod.IsLeftOut"/>). Any other can be overridden as far as this is concerned. The member is one of the
     /// class only while it is abstract. A class that has the interfaces implements the members of these instead.
     /// </summary>
-    public bool IsInheritedIfLeftOut(NamedType type, ValueSymbol member)
+    public bool IsInheritedIfLeftOut(NamedType type, MemberSymbol member)
         => !IsLeftOut(member)
             || type.Definition!.StillLeavesOut(member)
                 && !((type.InheritedBy ?? type.PlainSuperOf) is { } inheriting && HasInterfacesOf(inheriting, member));
@@ -120,7 +120,7 @@ internal sealed partial class InheritedMembers
     /// <param name="type">The .NET class.</param>
     /// <param name="name">The name.</param>
     /// <param name="isOverridden">Gets whether the class of the program overrides a member, which is then left out of the result.</param>
-    private IEnumerable<ValueSymbol> LeftOutMembersOf(NamedType type, string name, Func<ValueSymbol, bool>? isOverridden)
+    private IEnumerable<MemberSymbol> LeftOutMembersOf(NamedType type, string name, Func<MemberSymbol, bool>? isOverridden)
     {
         if (type.Definition is not { } dotNet)
             return [];
@@ -145,9 +145,9 @@ internal sealed partial class InheritedMembers
 
     /// <summary>
     /// Gets the members <paramref name="name"/> that <paramref name="type"/>, a .NET class, leaves out, also those that are not
-    /// used through it because an interface has one that says more (see <see cref="LeftOutMembersOf(NamedType, string, Func{ValueSymbol, bool}?)"/>).
+    /// used through it because an interface has one that says more (see <see cref="LeftOutMembersOf(NamedType, string, Func{MemberSymbol, bool}?)"/>).
     /// </summary>
-    private static IEnumerable<ValueSymbol> AllLeftOutMembersOf(NamedType type, string name)
+    private static IEnumerable<MemberSymbol> AllLeftOutMembersOf(NamedType type, string name)
         => type.Definition is { } dotNet ? dotNet.LeftOutMembers.Where(member => member.Name == name && dotNet.StillLeavesOut(member)) : [];
 
     /// <summary>
@@ -156,7 +156,7 @@ internal sealed partial class InheritedMembers
     /// long as the program does not list the interface again, that implementation stays, and the type may have another member
     /// like it. That is only so below a class that is not from Silk, because a type inherits all interfaces of one that is.
     /// </summary>
-    public static bool IsKeptFromLibrary(NamedTypeSymbol type, ValueSymbol member)
+    public static bool IsKeptFromLibrary(NamedTypeSymbol type, MemberSymbol member)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { LeftOutInterfaces.IsEmpty: false } baseClass }
             || baseClass.AllInterfaces.Contains(member.ContainingType)
@@ -200,7 +200,7 @@ internal sealed partial class InheritedMembers
     /// base class. A class of C# can implement them all explicitly and still leave the abstract member, which a subclass must then
     /// override itself.
     /// </summary>
-    public bool HasInterfacesOf(DeclaredTypeSymbol type, ValueSymbol leftOut)
+    public bool HasInterfacesOf(DeclaredTypeSymbol type, MemberSymbol leftOut)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
             return false;
@@ -215,7 +215,7 @@ internal sealed partial class InheritedMembers
     /// Gets the methods and accessors of interfaces that <paramref name="leftOut"/> stands for, a member that a Silk compiler
     /// added to a class of another assembly: those that this class leaves out.
     /// </summary>
-    public IEnumerable<MetadataMethod> SlotsFor(ValueSymbol leftOut)
+    public IEnumerable<MetadataMethod> SlotsFor(MemberSymbol leftOut)
     {
         var declaring = MethodsOf(leftOut).OfType<MetadataMethod>().First().DeclaringType;
         return declaring.Supertypes.Types
@@ -236,7 +236,7 @@ internal sealed partial class InheritedMembers
     /// <item>If it does not, it is, unless it has been for a member of the other kind that .NET would match.</item>
     /// </list>
     /// </summary>
-    public bool LacksDotNetMember(DeclaredTypeSymbol type, ValueSymbol member)
+    public bool LacksDotNetMember(DeclaredTypeSymbol type, MemberSymbol member)
     {
         if (!IsLeftOut(member))
             return true;
@@ -249,7 +249,7 @@ internal sealed partial class InheritedMembers
     /// Gets whether <paramref name="member"/>, an abstract one of an interface that <paramref name="type"/> has, runs a body in
     /// an interface of C# that no program can name.
     /// </summary>
-    public bool HasOnlyUnnamedBody(DeclaredTypeSymbol type, ValueSymbol member)
+    public bool HasOnlyUnnamedBody(DeclaredTypeSymbol type, MemberSymbol member)
         => IsAbstract(member) && !IsAbstractIn(type, member) && FindRunning(type, member) is null;
 
     /// <summary>
@@ -257,7 +257,7 @@ internal sealed partial class InheritedMembers
     /// <paramref name="member"/>, one of an interface, unless a class overrides it: it was added for that, or it has the same
     /// signature.
     /// </summary>
-    public bool StandsInDotNetFor(ValueSymbol leftOut, ValueSymbol member)
+    public bool StandsInDotNetFor(MemberSymbol leftOut, MemberSymbol member)
         => HasRuntimeMatch(leftOut, member) || MethodsOf(member).Intersect(SlotsFor(leftOut)).Any();
 
     /// <summary>
@@ -265,7 +265,7 @@ internal sealed partial class InheritedMembers
     /// that class: a member of it or a base class, or else a default.
     /// </summary>
     /// <returns>The member, which can be abstract if it is one of a class, or <see langword="null"/> if the class leaves it out.</returns>
-    public ValueSymbol? FindRunning(DeclaredTypeSymbol type, ValueSymbol member)
+    public MemberSymbol? FindRunning(DeclaredTypeSymbol type, MemberSymbol member)
         => FindExplicitImplementation(type, member)
             ?? FindImplementation(type, member)
             ?? FindDefaultAmong([.. type.AllInterfaces], member);

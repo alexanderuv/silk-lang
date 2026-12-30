@@ -7,7 +7,7 @@ namespace Silk.Compiler.Symbols;
 /// <see cref="References.MetadataValueMember"/>, a .NET property, field or constant. There is one
 /// instance per member, so members are told apart by identity.
 /// </summary>
-internal abstract class ValueMemberSymbol : ValueSymbol
+internal abstract class ValueMemberSymbol : MemberSymbol
 {
     /// <summary>Gets the type of the member's value.</summary>
     public abstract TypeSymbol Type { get; }

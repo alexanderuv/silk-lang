@@ -20,4 +20,4 @@ namespace Silk.Compiler.References;
 /// </param>
 /// <param name="Obstacle">Why no member of the program can implement it (see <see cref="UndeclarableMember"/>), or <see langword="null"/>.</param>
 internal sealed record AbstractMember(
-    MetadataTypeSymbol DeclaringType, string Name, bool IsAccessible, ImmutableArray<MetadataMethod> Methods, ValueSymbol? Symbol, string? Obstacle);
+    MetadataTypeSymbol DeclaringType, string Name, bool IsAccessible, ImmutableArray<MetadataMethod> Methods, MemberSymbol? Symbol, string? Obstacle);

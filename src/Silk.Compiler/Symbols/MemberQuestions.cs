@@ -16,24 +16,24 @@ internal static class MemberQuestions
     /// <summary>
     /// Gets the methods and properties that <paramref name="type"/>, an interface, itself declares for those that have it.
     /// </summary>
-    public static IEnumerable<ValueSymbol> PublicMembersOf(NamedTypeSymbol type) => type.InstanceMembers.Where(static member => VisibilityOf(member) != Visibility.Private);
+    public static IEnumerable<MemberSymbol> PublicMembersOf(NamedTypeSymbol type) => type.InstanceMembers.Where(static member => VisibilityOf(member) != Visibility.Private);
 
     /// <summary>
     /// Gets the methods and properties that <paramref name="type"/>, one of the program or a .NET interface, declares, with the
     /// explicit implementations.
     /// </summary>
-    public static IEnumerable<ValueSymbol> MembersOf(NamedTypeSymbol type) => type.InstanceMembers.Concat(type.ExplicitMembers);
+    public static IEnumerable<MemberSymbol> MembersOf(NamedTypeSymbol type) => type.InstanceMembers.Concat(type.ExplicitMembers);
 
     /// <summary>
     /// Gets the indexers that <paramref name="type"/>, an interface, declares. One of the program cannot declare any yet.
     /// </summary>
-    public static IEnumerable<ValueSymbol> IndexersIn(NamedTypeSymbol type) => type is MetadataTypeSymbol dotNet ? dotNet.Indexers : [];
+    public static IEnumerable<MemberSymbol> IndexersIn(NamedTypeSymbol type) => type is MetadataTypeSymbol dotNet ? dotNet.Indexers : [];
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, or a base class of it in the program, can use <paramref name="member"/>, one of an
     /// interface that the type has, or one that the member overrides.
     /// </summary>
-    public static bool IsKnownTo(NamedTypeSymbol type, ValueSymbol member)
+    public static bool IsKnownTo(NamedTypeSymbol type, MemberSymbol member)
         => ImplementedBy(member).Prepend(member).Any(known => CanUseOwnerOf(type, known))
             || type is DeclaredTypeSymbol { BaseClass: { } baseClass } && IsKnownTo(baseClass, member);
 
@@ -41,13 +41,13 @@ internal static class MemberQuestions
     /// Gets whether <paramref name="type"/> can use the type that declares <paramref name="member"/>, such as an interface that it has. For
     /// a type of a library, that is whether any code of the program can.
     /// </summary>
-    public static bool CanUseOwnerOf(NamedTypeSymbol type, ValueSymbol member)
+    public static bool CanUseOwnerOf(NamedTypeSymbol type, MemberSymbol member)
         => member.ContainingType is not { } owner || type.CanUse(owner);
 
     /// <summary>
     /// Gets the return type of a method, or the type of a property.
     /// </summary>
-    public static TypeSymbol TypeOf(ValueSymbol member) => member switch
+    public static TypeSymbol TypeOf(MemberSymbol member) => member switch
     {
         FunctionSymbol function => function.ReturnType,
         ValueMemberSymbol property => property.Type,
@@ -57,12 +57,12 @@ internal static class MemberQuestions
     /// <summary>
     /// Gets whether a method or property says that its value is never a null reference.
     /// </summary>
-    public static bool IsNeverNull(ValueSymbol member) => member is FunctionSymbol { IsNeverNull: true } or ValueMemberSymbol { IsNeverNull: true };
+    public static bool IsNeverNull(MemberSymbol member) => member is FunctionSymbol { IsNeverNull: true } or ValueMemberSymbol { IsNeverNull: true };
 
     /// <summary>
     /// Gets whether the value of a method or property of the type <paramref name="type"/> is a reference that may be null.
     /// </summary>
-    public static bool MayBeNull(ValueSymbol member, TypeSymbol type) => member switch
+    public static bool MayBeNull(MemberSymbol member, TypeSymbol type) => member switch
     {
         FunctionSymbol function => function.MayBeNull(type),
         ValueMemberSymbol property => property.MayBeNull(type),
@@ -72,17 +72,17 @@ internal static class MemberQuestions
     /// <summary>
     /// Gets whether <paramref name="member"/> is one of an interface that a .NET class leaves out (see <see cref="MetadataMethod.IsLeftOut"/>).
     /// </summary>
-    public static bool IsLeftOut(ValueSymbol? member) => member is MetadataMethod { IsLeftOut: true } or MetadataProperty { IsLeftOut: true };
+    public static bool IsLeftOut(MemberSymbol? member) => member is MetadataMethod { IsLeftOut: true } or MetadataProperty { IsLeftOut: true };
 
     /// <summary>
     /// Gets the property that <paramref name="member"/> is if it is an indexer, or the member itself.
     /// </summary>
-    public static ValueSymbol PropertyOf(ValueSymbol member) => member is MetadataIndexer { Property: var property } ? property : member;
+    public static MemberSymbol PropertyOf(MemberSymbol member) => member is MetadataIndexer { Property: var property } ? property : member;
 
     /// <summary>
     /// Gets the type that declares <paramref name="member"/>, a method or a property.
     /// </summary>
-    public static TypeSymbol OwnerOf(ValueSymbol member)
+    public static TypeSymbol OwnerOf(MemberSymbol member)
         => member.ContainingType?.SilkType ?? throw new UnreachableException($"No type declares '{member.Name}'.");
 
     /// <summary>
@@ -99,7 +99,7 @@ internal static class MemberQuestions
     /// <summary>
     /// Gets the modifiers that the program writes for <paramref name="member"/>.
     /// </summary>
-    public static IReadOnlyList<Modifier> ModifiersOf(ValueSymbol member) => member switch
+    public static IReadOnlyList<Modifier> ModifiersOf(MemberSymbol member) => member switch
     {
         MethodSymbol method => method.Declaration?.Modifiers ?? [],
         PropertySymbol property => property.Modifiers,
@@ -109,33 +109,33 @@ internal static class MemberQuestions
     /// <summary>
     /// Gets the visibility of <paramref name="member"/>. The setter of a property can have a lower one.
     /// </summary>
-    public static Visibility VisibilityOf(ValueSymbol member) => member is FunctionSymbol method ? method.Visibility : ((ValueMemberSymbol)member).Visibility;
+    public static Visibility VisibilityOf(MemberSymbol member) => member is FunctionSymbol method ? method.Visibility : ((ValueMemberSymbol)member).Visibility;
 
     /// <summary>
     /// Gets whether <paramref name="member"/> is <c>public</c> and not static.
     /// </summary>
-    public static bool IsPublicInstanceMember(ValueSymbol member)
+    public static bool IsPublicInstanceMember(MemberSymbol member)
         => member is FunctionSymbol { Visibility: Visibility.Public, IsStatic: false } or ValueMemberSymbol { Visibility: Visibility.Public, IsStatic: false };
 
     /// <summary>
     /// Gets whether <paramref name="member"/> has no body, so that subclasses or implementing types supply it.
     /// </summary>
-    public static bool IsAbstract(ValueSymbol member) => member is FunctionSymbol { IsAbstract: true } or ValueMemberSymbol { IsAbstract: true };
+    public static bool IsAbstract(MemberSymbol member) => member is FunctionSymbol { IsAbstract: true } or ValueMemberSymbol { IsAbstract: true };
 
     /// <summary>
     /// Gets whether <paramref name="member"/> implements one of an interface explicitly, with the name of that before its own.
     /// </summary>
-    public static bool IsExplicit(ValueSymbol member) => member.ExplicitName is not null;
+    public static bool IsExplicit(MemberSymbol member) => member.ExplicitName is not null;
 
     /// <summary>
     /// Gets whether the program marks <paramref name="member"/> with <c>override</c>.
     /// </summary>
-    public static bool IsMarkedOverride(ValueSymbol member) => member is MethodSymbol { IsOverride: true } or PropertySymbol { IsOverride: true };
+    public static bool IsMarkedOverride(MemberSymbol member) => member is MethodSymbol { IsOverride: true } or PropertySymbol { IsOverride: true };
 
     /// <summary>
     /// Gets the member of a base class that <paramref name="member"/> overrides, or <see langword="null"/> if there is none.
     /// </summary>
-    public static ValueSymbol? OverriddenBy(ValueSymbol member) => member switch
+    public static MemberSymbol? OverriddenBy(MemberSymbol member) => member switch
     {
         FunctionSymbol function => function.Overridden,
         ValueMemberSymbol property => property.Overridden,
@@ -146,7 +146,7 @@ internal static class MemberQuestions
     /// Gets why nothing in the program can override <paramref name="inherited"/>, a member of a class, or <see langword="null"/> if a
     /// member of a subclass can.
     /// </summary>
-    public static string? FindReasonNotToOverride(ValueSymbol inherited) => inherited switch
+    public static string? FindReasonNotToOverride(MemberSymbol inherited) => inherited switch
     {
         MethodSymbol { CanBeOverridden: true } or PropertySymbol { CanBeOverridden: true } => null,
         MethodSymbol { IsFinal: true } or PropertySymbol { IsFinal: true } => ModifierAdvice.MarkedFinal,
@@ -168,51 +168,51 @@ internal static class MemberQuestions
     /// <summary>
     /// Gets whether the program leaves out the type of <paramref name="member"/>, so that it is inferred from the body.
     /// </summary>
-    public static bool IsTypeInferred(ValueSymbol member) => member is FunctionSymbol { IsReturnTypeInferred: true } or PropertySymbol { IsTypeInferred: true };
+    public static bool IsTypeInferred(MemberSymbol member) => member is FunctionSymbol { IsReturnTypeInferred: true } or PropertySymbol { IsTypeInferred: true };
 
     /// <summary>
     /// Gets whether asking for the type of <paramref name="member"/> infers nothing: it is written, or has been inferred.
     /// </summary>
-    public static bool IsTypeKnown(ValueSymbol member) => member is not (FunctionSymbol { IsReturnTypeKnown: false } or PropertySymbol { IsTypeKnown: false });
+    public static bool IsTypeKnown(MemberSymbol member) => member is not (FunctionSymbol { IsReturnTypeKnown: false } or PropertySymbol { IsTypeKnown: false });
 
     /// <summary>
     /// Gets whether <paramref name="member"/> can be read.
     /// </summary>
-    public static bool HasGetter(ValueSymbol member) => PropertyOf(member) is ValueMemberSymbol { GetMethod: not null };
+    public static bool HasGetter(MemberSymbol member) => PropertyOf(member) is ValueMemberSymbol { GetMethod: not null };
 
     /// <summary>
     /// Gets whether <paramref name="member"/> can be assigned.
     /// </summary>
-    public static bool HasSetter(ValueSymbol member) => PropertyOf(member) is ValueMemberSymbol { HasSetter: true };
+    public static bool HasSetter(MemberSymbol member) => PropertyOf(member) is ValueMemberSymbol { HasSetter: true };
 
     /// <summary>
     /// Gets whether <paramref name="member"/> has a getter and a setter if <paramref name="other"/> has them. A method has neither.
     /// </summary>
-    public static bool HasAccessorsOf(ValueSymbol member, ValueSymbol other)
+    public static bool HasAccessorsOf(MemberSymbol member, MemberSymbol other)
         => (HasGetter(member) || !HasGetter(other)) && (HasSetter(member) || !HasSetter(other));
 
     /// <summary>
     /// Gets whether one of <paramref name="first"/> and <paramref name="second"/>, two members of interfaces, can only be
     /// read and the other only be assigned, so that a use can mean each.
     /// </summary>
-    public static bool HaveNoAccessorInCommon(ValueSymbol first, ValueSymbol second) => !HasAccessorsOf(first, second) && !HasAccessorsOf(second, first);
+    public static bool HaveNoAccessorInCommon(MemberSymbol first, MemberSymbol second) => !HasAccessorsOf(first, second) && !HasAccessorsOf(second, first);
 
     /// <summary>
     /// Gets whether <paramref name="member"/> is <paramref name="method"/>, or a .NET property with that accessor.
     /// </summary>
-    public static bool IsOrHasAccessor(ValueSymbol member, MetadataMethod method)
+    public static bool IsOrHasAccessor(MemberSymbol member, MetadataMethod method)
         => member == method || member is MetadataProperty { GetMethod: var getter, SetMethod: var setter } && (getter == method || setter == method);
 
     /// <summary>
     /// Gets whether another assembly declares <paramref name="member"/>, so that the program has to take it as it is.
     /// </summary>
-    public static bool IsFromLibrary(ValueSymbol member) => member.ContainingType is MetadataTypeSymbol;
+    public static bool IsFromLibrary(MemberSymbol member) => member.ContainingType is MetadataTypeSymbol;
 
     /// <summary>
     /// Gets why no program can use <paramref name="member"/>, one of another assembly, as far as the member itself is the reason, or
     /// <see langword="null"/> if there is no such reason.
     /// </summary>
-    public static MemberObstacle? OwnObstacleOf(ValueSymbol? member) => member switch
+    public static MemberObstacle? OwnObstacleOf(MemberSymbol? member) => member switch
     {
         MetadataMethod method => method.OwnObstacle,
         MetadataProperty property => property.OwnObstacle,
@@ -222,20 +222,20 @@ internal static class MemberQuestions
     /// <summary>
     /// Gets whether <paramref name="member"/> is one of .NET that no Silk compiler emitted, so that its nulls only mean what its own language checks.
     /// </summary>
-    public static bool IsOfOtherLanguage(ValueSymbol member)
+    public static bool IsOfOtherLanguage(MemberSymbol member)
         => member.ContainingType is { IsFromSilk: false };
 
     /// <summary>
     /// Gets <paramref name="member"/> itself if it is a method, or its accessors.
     /// </summary>
-    public static IEnumerable<FunctionSymbol> MethodsOf(ValueSymbol member)
+    public static IEnumerable<FunctionSymbol> MethodsOf(MemberSymbol member)
         => PropertyOf(member) is ValueMemberSymbol { GetMethod: var getter, SetMethod: var setter } ? new[] { getter, setter }.OfType<FunctionSymbol>() : [(FunctionSymbol)member];
 
     /// <summary>
     /// Gets the interface members that <paramref name="member"/>, a method or property, implements, or overrides if it is one of
     /// an interface.
     /// </summary>
-    public static IEnumerable<ValueSymbol> ImplementedBy(ValueSymbol member) => member switch
+    public static IEnumerable<MemberSymbol> ImplementedBy(MemberSymbol member) => member switch
     {
         FunctionSymbol function => function.Implemented,
         ValueMemberSymbol property => property.Implemented,
@@ -246,24 +246,24 @@ internal static class MemberQuestions
     /// Gets the methods that .NET matches for <paramref name="member"/>, one of an interface: it or its accessors, or for an
     /// override those that it overrides.
     /// </summary>
-    public static IEnumerable<FunctionSymbol> SlotsOf(ValueSymbol member) => MethodsOf(member).SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method));
+    public static IEnumerable<FunctionSymbol> SlotsOf(MemberSymbol member) => MethodsOf(member).SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method));
 
     /// <summary>
     /// Gets those of <see cref="SlotsOf"/> that another assembly declares.
     /// </summary>
-    public static IEnumerable<MetadataMethod> SlotsInLibraryOf(ValueSymbol member) => SlotsOf(member).OfType<MetadataMethod>();
+    public static IEnumerable<MetadataMethod> SlotsInLibraryOf(MemberSymbol member) => SlotsOf(member).OfType<MetadataMethod>();
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a .NET class, has neither an implementation nor a default for
     /// <paramref name="member"/>, one of an interface.
     /// </summary>
-    public static bool IsLeftToSubclasses(MetadataTypeSymbol type, ValueSymbol member) => SlotsOf(member).Any(type.LeavesToSubclasses);
+    public static bool IsLeftToSubclasses(MetadataTypeSymbol type, MemberSymbol member) => SlotsOf(member).Any(type.LeavesToSubclasses);
 
     /// <summary>
     /// Gets the member of a class or struct that <paramref name="member"/>, one of an interface, is implemented by, as the
     /// pairs of methods that .NET matches: the methods themselves, or the accessors of the properties.
     /// </summary>
-    public static IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> MethodsToMatch(ValueSymbol member, ValueSymbol implementation)
+    public static IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> MethodsToMatch(MemberSymbol member, MemberSymbol implementation)
     {
         if (member is FunctionSymbol method)
             return [(method, (FunctionSymbol)implementation)];
@@ -278,7 +278,7 @@ internal static class MemberQuestions
     /// Finds the member of <paramref name="interface"/> that <paramref name="slot"/> is or belongs to, or returns
     /// <see langword="null"/> if no program can implement it.
     /// </summary>
-    public static ValueSymbol? FindNamedMember(MetadataTypeSymbol @interface, MetadataMethod slot)
+    public static MemberSymbol? FindNamedMember(MetadataTypeSymbol @interface, MetadataMethod slot)
         => PublicMembersOf(@interface).FirstOrDefault(member => member.DeclarationObstacle is null && IsOrHasAccessor(member, slot));
 
     /// <summary>
@@ -308,7 +308,7 @@ internal static class MemberQuestions
     /// </summary>
     public static NamedTypeSymbol? FindOverridingInSilk(NamedTypeSymbol type, FunctionSymbol slot)
         => type.AllInterfaces.FirstOrDefault(@interface => @interface is InterfaceSymbol declared
-            ? declared.Methods.Concat<ValueSymbol>(declared.Properties).Concat(declared.ExplicitMembers).SelectMany(MethodsOf).Any(own => own.CalledThrough.Contains(slot) || own.ExplicitlyImplemented.Contains(slot))
+            ? declared.Methods.Concat<MemberSymbol>(declared.Properties).Concat(declared.ExplicitMembers).SelectMany(MethodsOf).Any(own => own.CalledThrough.Contains(slot) || own.ExplicitlyImplemented.Contains(slot))
             : @interface is MetadataTypeSymbol { Assembly.IsSilk: true } dotNet && dotNet.ExplicitImplementations.Any(own => own.Overridden == slot));
 
     /// <summary>
@@ -316,10 +316,10 @@ internal static class MemberQuestions
     /// interfaces of one type, that .NET cannot implement apart from it, because one overrides the other or both override the
     /// same one. They have the same name and parameters.
     /// </summary>
-    public static ImmutableArray<ValueSymbol> FindShared(ValueSymbol member, IEnumerable<ValueSymbol> candidates)
+    public static ImmutableArray<MemberSymbol> FindShared(MemberSymbol member, IEnumerable<MemberSymbol> candidates)
     {
-        List<ValueSymbol> others = [.. candidates.Where(other => other != member && other.Name == member.Name)];
-        var shared = ImmutableArray.CreateBuilder<ValueSymbol>();
+        List<MemberSymbol> others = [.. candidates.Where(other => other != member && other.Name == member.Name)];
+        var shared = ImmutableArray.CreateBuilder<MemberSymbol>();
         shared.Add(member);
         for (var i = 0; i < shared.Count; i++)
         {
@@ -327,7 +327,7 @@ internal static class MemberQuestions
             shared.AddRange(others.FindAll(AreShared));
             others.RemoveAll(AreShared);
 
-            bool AreShared(ValueSymbol other) => ImplementedBy(current).Contains(other) || ImplementedBy(other).Contains(current);
+            bool AreShared(MemberSymbol other) => ImplementedBy(current).Contains(other) || ImplementedBy(other).Contains(current);
         }
 
         return shared.DrainToImmutable();

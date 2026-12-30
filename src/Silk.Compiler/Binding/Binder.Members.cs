@@ -227,7 +227,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the error that <paramref name="use"/> can mean each of <paramref name="members"/>, those of interfaces.
     /// </summary>
-    private Diagnostic AmbiguousError(ImmutableArray<ValueSymbol> members, MemberUse use)
+    private Diagnostic AmbiguousError(ImmutableArray<MemberSymbol> members, MemberUse use)
         => use.Type.IsSuper ? AmbiguousSuperError(use.Type, use.Name, members, use.Span, UseSite.Of(use.Type, use.IsStatic, use.Context.Scope))
             : use.IsStatic ? AmbiguousStaticError(
                 use.Name, use.Span, members[0].ContainingType!, members[1].ContainingType!, declaring => FindNameIn(_types, declaring.SilkType, use.Context.Scope, HiddenNamesAt(use.Context)))

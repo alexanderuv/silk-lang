@@ -17,7 +17,7 @@ internal sealed partial class InheritedMembers
     /// implemented for that interface only: explicitly (see <see cref="FindExplicitImplementation"/>), or by a .NET interface
     /// that settles a conflict (see <see cref="FindSettlingInterface"/>).
     /// </summary>
-    public bool IsOnlyInInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
+    public bool IsOnlyInInterface(NamedTypeSymbol type, MemberSymbol member, bool includesOwn = true)
         => FindExplicitImplementation(type, member, includesOwn) is not null || FindSettlingInterface(type, member, includesOwn) is not null;
 
     /// <summary>
@@ -33,7 +33,7 @@ internal sealed partial class InheritedMembers
     /// The interface, the first if there are several, which is reported (see <see cref="MemberChecks.CheckBodiesOfDotNet"/>), or
     /// <see langword="null"/> if there is none, or if a class implements the member.
     /// </returns>
-    public NamedTypeSymbol? FindSettlingInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
+    public NamedTypeSymbol? FindSettlingInterface(NamedTypeSymbol type, MemberSymbol member, bool includesOwn = true)
     {
         if (FindBodyBesideAnother(type, member) is not { } settling)
             return null;
@@ -60,7 +60,7 @@ internal sealed partial class InheritedMembers
     /// implement it (see <see cref="FindSettlingInterface"/>).
     /// </summary>
     /// <returns>The interface, the first if there are several, or <see langword="null"/> if there is none.</returns>
-    public NamedTypeSymbol? FindBodyBesideAnother(NamedTypeSymbol type, ValueSymbol member)
+    public NamedTypeSymbol? FindBodyBesideAnother(NamedTypeSymbol type, MemberSymbol member)
     {
         // Few types have such a body, and what comes after this check compares all their interface members.
         if (!type.InterfacesOfObject.Any(inherited => !UnnamedOverridesOf(type, inherited).IsEmpty))
@@ -97,7 +97,7 @@ internal sealed partial class InheritedMembers
     /// Gets whether the runtime would take <paramref name="own"/>, a virtual member of <paramref name="type"/> or of a base class,
     /// for one that <see cref="FindSettlingInterface"/> finds a body for.
     /// </summary>
-    public bool IsTakenForSettled(DeclaredTypeSymbol type, ValueSymbol own)
+    public bool IsTakenForSettled(DeclaredTypeSymbol type, MemberSymbol own)
         => type.AllInterfaces.SelectMany(PublicMembersOf)
             .Any(member => HasRuntimeMatch(own, member) && FindSettlingInterface(type, member) is not null);
 
@@ -106,7 +106,7 @@ internal sealed partial class InheritedMembers
     /// does not fit, and not run the body of a .NET interface, which no bridge can call. Those that the type declares itself are
     /// reported there (see <see cref="MemberChecks.ReportTakenForSettled"/>).
     /// </summary>
-    private bool InheritsRuntimeMatch(DeclaredTypeSymbol type, ValueSymbol member)
+    private bool InheritsRuntimeMatch(DeclaredTypeSymbol type, MemberSymbol member)
         => MembersLike(type, member).Any(own => own.ContainingType != type
             && IsPublicInstanceMember(own)
             && IsTypeKnown(own)
@@ -117,6 +117,6 @@ internal sealed partial class InheritedMembers
     /// Gets whether <paramref name="own"/>, a member of a class, has a method or accessor with the .NET name and signature of one
     /// of <paramref name="member"/>, one of an interface. The runtime does not tell a method from an accessor.
     /// </summary>
-    private bool HasRuntimeMatch(ValueSymbol own, ValueSymbol member)
+    private bool HasRuntimeMatch(MemberSymbol own, MemberSymbol member)
         => MethodsOf(own).Any(method => MethodsOf(member).Any(slot => MemberSignatures.HaveSameSlot(method, slot)));
 }

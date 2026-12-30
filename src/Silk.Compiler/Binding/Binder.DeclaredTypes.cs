@@ -293,7 +293,7 @@ internal sealed partial class Binder
     /// <param name="syntax">The <c>self</c>, or the name of the member.</param>
     /// <param name="context">The context of the expression.</param>
     /// <param name="usedByName">The method or property that is used by its name alone, or <see langword="null"/>.</param>
-    private BoundExpression BindSelfExpression(Expression syntax, BindingContext context, ValueSymbol? usedByName = null)
+    private BoundExpression BindSelfExpression(Expression syntax, BindingContext context, MemberSymbol? usedByName = null)
     {
         if (context.EnclosingType is not { } type)
         {

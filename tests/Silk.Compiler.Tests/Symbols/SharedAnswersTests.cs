@@ -202,7 +202,7 @@ public sealed class SharedAnswersTests : IDisposable
     public void MethodsOfAMember_AreItselfOrItsAccessors()
     {
         var library = TypeOf(_library.Options, "", "Base");
-        foreach (var (method, property) in new (ValueSymbol, ValueSymbol)[] { (FunctionOf("Base", "Open"), DeclaredType("Base").Properties[0]), (library.Methods.Single(static method => method.Name == "Open"), library.Properties[0]) })
+        foreach (var (method, property) in new (MemberSymbol, MemberSymbol)[] { (FunctionOf("Base", "Open"), DeclaredType("Base").Properties[0]), (library.Methods.Single(static method => method.Name == "Open"), library.Properties[0]) })
         {
             Assert.Same(method, Assert.Single(MemberQuestions.MethodsOf(method)));
             Assert.Equal(["get_Size", "set_Size"], MemberQuestions.MethodsOf(property).Select(static accessor => accessor.Name));
@@ -375,7 +375,7 @@ public sealed class SharedAnswersTests : IDisposable
     private static string Describe(FunctionSymbol function)
     {
         Assert.Equal(function.Arity, function.TypeParameterNames.Length);
-        Assert.Same(function.Property ?? (ValueSymbol)function, function.AccessedMember);
+        Assert.Same(function.Property ?? (MemberSymbol)function, function.AccessedMember);
         string?[] answers =
         [
             function.IsStatic ? "static" : null,
@@ -391,7 +391,7 @@ public sealed class SharedAnswersTests : IDisposable
     private static MetadataMethod MethodOf(MetadataTypeSymbol type, string name)
         => Assert.Single(type.Methods.Concat(type.ProtectedMethods).Concat(type.Properties.SelectMany(AccessorsOf).Cast<MetadataMethod>()).Distinct(), method => method.Name == name);
 
-    private static string DescribeNull(ValueSymbol member)
+    private static string DescribeNull(MemberSymbol member)
     {
         var (isNeverNull, mayBeNull) = (MemberQuestions.IsNeverNull(member), MemberQuestions.MayBeNull(member, MemberQuestions.TypeOf(member)));
         Assert.False(isNeverNull && mayBeNull);

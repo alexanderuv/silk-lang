@@ -538,7 +538,7 @@ internal sealed partial class Binder : IMemberCheckContext
     /// Records a use at <paramref name="span"/> in <paramref name="context"/> of <paramref name="used"/>, a function or property whose type
     /// is inferred.
     /// </summary>
-    private void AddUseOfInferred(TextSpan span, ValueSymbol used, BindingContext context)
+    private void AddUseOfInferred(TextSpan span, MemberSymbol used, BindingContext context)
         => _inference.AddUse(span, used, isInDefault: context.DefaultOf is not null, isTrial: _body.IsTrial);
 
     /// <summary>
@@ -578,7 +578,7 @@ internal sealed partial class Binder : IMemberCheckContext
     /// <summary>
     /// Gets where the name of <paramref name="symbol"/>, a function or property whose type is inferred, is declared.
     /// </summary>
-    private static TextSpan NameSpanOf(ValueSymbol symbol) => symbol switch
+    private static TextSpan NameSpanOf(MemberSymbol symbol) => symbol switch
     {
         PropertySymbol property => property.DeclaredAt,
         FunctionSymbol function => DeclarationOf(function).Name.Span,
@@ -589,7 +589,7 @@ internal sealed partial class Binder : IMemberCheckContext
     /// Names a function or property in a cycle note: by its name, or, when a function's name is
     /// overloaded, by its signature with parameter types, such as <c>F(Int)</c>.
     /// </summary>
-    private string NameInCycle(ValueSymbol symbol)
+    private string NameInCycle(MemberSymbol symbol)
     {
         if (symbol is not FunctionSymbol function)
             return symbol.Name;
@@ -644,7 +644,7 @@ internal sealed partial class Binder : IMemberCheckContext
     bool IMemberCheckContext.PassesUnreported(Func<bool> check) => _body.Try(check) is { Value: true, Diagnostics.HasErrors: false };
 
     /// <inheritdoc/>
-    bool IMemberCheckContext.CanValueBe(ValueSymbol member, TypeSymbol type)
+    bool IMemberCheckContext.CanValueBe(MemberSymbol member, TypeSymbol type)
     {
         // A body in braces has no such value.
         var value = member switch

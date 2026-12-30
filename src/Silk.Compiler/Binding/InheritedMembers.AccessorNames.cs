@@ -15,7 +15,7 @@ internal sealed partial class InheritedMembers
     /// Gets whether <paramref name="type"/> has the interface of <paramref name="member"/> only from its .NET base class, and the
     /// runtime takes a member of the other kind for it (see <see cref="FindTakenOfOtherKind"/>), which is reported.
     /// </summary>
-    public bool IsTakenOfOtherKind(DeclaredTypeSymbol type, ValueSymbol member)
+    public bool IsTakenOfOtherKind(DeclaredTypeSymbol type, MemberSymbol member)
         => type.InterfacesOfDotNetBase.Except(type.AllInterfaces).Contains(member.ContainingType)
             && MethodsOf(member).OfType<MetadataMethod>().Any(slot => FindTakenOfOtherKind(type, slot) is not null);
 
@@ -61,7 +61,7 @@ internal sealed partial class InheritedMembers
     /// The two, or <see langword="null"/> if there are none, if the type implements <paramref name="member"/> or keeps what its
     /// .NET base class has for it (see <see cref="IsKeptFromLibrary"/>), or if something has been reported about it.
     /// </returns>
-    public (FunctionSymbol Slot, FunctionSymbol Found)? FindMatchOfOtherKind(DeclaredTypeSymbol type, ValueSymbol member)
+    public (FunctionSymbol Slot, FunctionSymbol Found)? FindMatchOfOtherKind(DeclaredTypeSymbol type, MemberSymbol member)
     {
         // Those of an override in an interface are called through what it overrides.
         foreach (var slot in MethodsOf(member).Where(static slot => slot.CalledThrough.IsEmpty))
@@ -80,7 +80,7 @@ internal sealed partial class InheritedMembers
     /// Gets whether <paramref name="type"/> has an implementation of <paramref name="member"/>, one of an interface, or a member
     /// that would be one if it fitted, which is reported apart.
     /// </summary>
-    private bool IsImplementedByItsKind(DeclaredTypeSymbol type, ValueSymbol member)
+    private bool IsImplementedByItsKind(DeclaredTypeSymbol type, MemberSymbol member)
         => FindExplicitImplementation(type, member) is not null
             || (IsImplementedByDotNet(type, member) ? !RunsOtherKind(type, member) || FindImplementation(type, member) is not null
                 // The member does not have to fit one that a .NET interface gives a body.
@@ -90,13 +90,13 @@ internal sealed partial class InheritedMembers
     /// Gets whether <paramref name="type"/> leaves <paramref name="member"/>, one of an interface, to its .NET base class, which
     /// implements it and whose implementation the runtime finds.
     /// </summary>
-    public bool IsLeftToDotNet(DeclaredTypeSymbol type, ValueSymbol member) => IsImplementedByDotNet(type, member) && !RunsOtherKind(type, member);
+    public bool IsLeftToDotNet(DeclaredTypeSymbol type, MemberSymbol member) => IsImplementedByDotNet(type, member) && !RunsOtherKind(type, member);
 
     /// <summary>
     /// Gets whether the runtime would take a method for an accessor of <paramref name="member"/>, one of an interface that
     /// <paramref name="type"/> has, or an accessor for the method that it is.
     /// </summary>
-    private bool RunsOtherKind(DeclaredTypeSymbol type, ValueSymbol member) => MethodsOf(member).Any(slot => FindRunningOfOtherKind(type, slot) is not null);
+    private bool RunsOtherKind(DeclaredTypeSymbol type, MemberSymbol member) => MethodsOf(member).Any(slot => FindRunningOfOtherKind(type, slot) is not null);
 
     /// <summary>
     /// Finds the method that the runtime would take for <paramref name="slot"/>, a method or accessor of an interface that

@@ -17,11 +17,11 @@ internal interface IMemberTypes
     /// Gets the type of <paramref name="member"/>, a method or property, for an answer that depends on it. If the type is not
     /// written, this infers it, which binds the body. That also happens when the question is only which member a name means.
     /// </summary>
-    TypeSymbol TypeOf(ValueSymbol member);
+    TypeSymbol TypeOf(MemberSymbol member);
 
     /// <summary>
     /// Gets whether the types of <paramref name="members"/> are known or can be inferred now. While another type is being
     /// inferred, that could make a cycle.
     /// </summary>
-    bool CanCompare(IEnumerable<ValueSymbol> members);
+    bool CanCompare(IEnumerable<MemberSymbol> members);
 }

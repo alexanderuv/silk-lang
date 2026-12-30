@@ -116,6 +116,6 @@ public sealed class InterfaceOverridesTests : IDisposable
         Assert.DoesNotContain(sub.Methods.Concat(FindType("Base").Methods), static method => method.Name.Contains('$', StringComparison.Ordinal));
     }
 
-    private static IEnumerable<string> NamesOf(IEnumerable<ValueSymbol> members)
+    private static IEnumerable<string> NamesOf(IEnumerable<MemberSymbol> members)
         => members.Select(static member => $"{member.ContainingType!.Name}.{member.Name}").Order();
 }

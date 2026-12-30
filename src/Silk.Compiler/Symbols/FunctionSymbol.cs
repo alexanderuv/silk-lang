@@ -15,7 +15,7 @@ internal class FunctionSymbol(
     IReadOnlyList<ParameterSymbol> parameters,
     TypeSymbol returnType,
     Intrinsic? intrinsic = null,
-    FunctionDeclaration? declaration = null) : ValueSymbol
+    FunctionDeclaration? declaration = null) : MemberSymbol
 {
     /// <inheritdoc/>
     public sealed override string Name { get; } = name;
@@ -126,7 +126,7 @@ internal class FunctionSymbol(
     /// Gets the member that the program names to use the function: the <see cref="Property"/> of an accessor, or the function
     /// itself.
     /// </summary>
-    public ValueSymbol AccessedMember => Property ?? (ValueSymbol)this;
+    public MemberSymbol AccessedMember => Property ?? (MemberSymbol)this;
 
     /// <summary>
     /// Gets the number of type parameters that the function itself has.
@@ -186,7 +186,7 @@ internal class FunctionSymbol(
     /// <summary>
     /// Gets whether .NET lets a subclass override the function, or a class implement it if it is one of an interface. A program
     /// may still have no way to declare a function like it, such as one with type parameters (see
-    /// <see cref="ValueSymbol.DeclarationObstacle"/>).
+    /// <see cref="MemberSymbol.DeclarationObstacle"/>).
     /// </summary>
     public virtual bool CanBeOverridden => false;
 

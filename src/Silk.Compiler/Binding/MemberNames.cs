@@ -88,7 +88,7 @@ internal static class MemberNames
     /// Gets a note at the declaration of <paramref name="member"/>, a method or property that <paramref name="type"/>
     /// inherits, or none if the program does not declare it.
     /// </summary>
-    public static ImmutableArray<DiagnosticNote> NotesAt(ValueSymbol member, NamedTypeSymbol type)
+    public static ImmutableArray<DiagnosticNote> NotesAt(MemberSymbol member, NamedTypeSymbol type)
         => NotesAt(DeclaredAtOf(member), OwnerNameOf(member, type), member.Name);
 
     /// <summary>
@@ -101,12 +101,12 @@ internal static class MemberNames
     /// <summary>
     /// Gets the name of the type that declares <paramref name="member"/>, in a message about <paramref name="type"/>, which inherits it.
     /// </summary>
-    public static string OwnerNameOf(ValueSymbol member, NamedTypeSymbol type)
+    public static string OwnerNameOf(MemberSymbol member, NamedTypeSymbol type)
         => TypeNames.Of(type, NamedOwnerOf(member)).Second;
 
     /// <summary>
     /// Gets the type that a message names as the one that declares <paramref name="member"/>, which another one overrides:
     /// the generated methods of a struct stand for those of <c>Any</c> that they override.
     /// </summary>
-    public static TypeSymbol NamedOwnerOf(ValueSymbol member) => member is MethodSymbol { IsGenerated: true, DeclaringType: StructSymbol } ? TypeSymbol.Any : OwnerOf(member);
+    public static TypeSymbol NamedOwnerOf(MemberSymbol member) => member is MethodSymbol { IsGenerated: true, DeclaringType: StructSymbol } ? TypeSymbol.Any : OwnerOf(member);
 }

@@ -33,7 +33,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets what <see cref="ChangingImplementationsOf(StructSymbol)"/> does, also for a struct of another assembly.
     /// </summary>
-    private IEnumerable<ValueSymbol> ChangingImplementationsOf(NamedTypeSymbol type) => type switch
+    private IEnumerable<MemberSymbol> ChangingImplementationsOf(NamedTypeSymbol type) => type switch
     {
         StructSymbol declared => ChangingImplementationsOf(declared),
         { IsValueType: true } => MembersOf(type).Where(member
@@ -45,7 +45,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the <see cref="StructSymbol.ChangingImplementations"/> of <paramref name="type"/> in source order.
     /// </summary>
-    private static IEnumerable<ValueSymbol> ChangingImplementationsOf(StructSymbol type)
+    private static IEnumerable<MemberSymbol> ChangingImplementationsOf(StructSymbol type)
         => type.ChangingImplementations.OrderBy(static member => DeclaredAtOf(member)?.Start);
 
     /// <summary>
@@ -57,9 +57,9 @@ internal sealed partial class Binder
     /// <param name="function">The method or getter.</param>
     /// <param name="property">The .NET property that the call reads, if it reads one.</param>
     /// <returns>The method or property, or <see langword="null"/> if the call does not change the struct.</returns>
-    private ValueSymbol? FindChangeByCall(StructSymbol type, FunctionSymbol function, MetadataProperty? property)
+    private MemberSymbol? FindChangeByCall(StructSymbol type, FunctionSymbol function, MetadataProperty? property)
     {
-        ValueSymbol member = function is AccessorSymbol accessor ? accessor.Property : property is null ? function : property;
+        MemberSymbol member = function is AccessorSymbol accessor ? accessor.Property : property is null ? function : property;
         if (member.ContainingType is not { IsInterface: true } owner)
             return null;
 
@@ -177,13 +177,13 @@ internal sealed partial class Binder
         // Those that the walk has reached. A default value may use itself.
         private readonly HashSet<BoundExpression> _seen = [];
 
-        private ValueSymbol? _found;
+        private MemberSymbol? _found;
 
         /// <summary>
         /// Finds the first member of the struct that <paramref name="value"/> may call and that changes the struct.
         /// </summary>
         /// <returns>The method or property, or <see langword="null"/> if there is none.</returns>
-        public ValueSymbol? Find(BoundExpression value)
+        public MemberSymbol? Find(BoundExpression value)
         {
             if (_seen.Add(value))
                 Visit(value);
@@ -223,7 +223,7 @@ internal sealed partial class Binder
     /// <param name="receiver">The value that it is used on, or <see langword="null"/> if there is none.</param>
     /// <param name="name">Where the program names the member.</param>
     /// <param name="context">The context of the use.</param>
-    private bool CheckDefaultOnStruct(ValueSymbol member, BoundExpression? receiver, TextSpan name, BindingContext context)
+    private bool CheckDefaultOnStruct(MemberSymbol member, BoundExpression? receiver, TextSpan name, BindingContext context)
     {
         if (receiver?.Type is not NamedTypeSymbol { IsValueType: true } type || member.ContainingType is not { IsInterface: true } named)
             return true;
@@ -262,9 +262,9 @@ internal sealed partial class Binder
     /// that it extends, or of one with a default that overrides a member of these and runs on the struct.
     /// </summary>
     /// <returns>The method or property, or <see langword="null"/> if there is none.</returns>
-    private ValueSymbol? FindChangeFrom(NamedTypeSymbol type, NamedTypeSymbol start)
+    private MemberSymbol? FindChangeFrom(NamedTypeSymbol type, NamedTypeSymbol start)
     {
-        List<ValueSymbol> changing = [.. ChangingImplementationsOf(type)];
+        List<MemberSymbol> changing = [.. ChangingImplementationsOf(type)];
         if (changing.Count == 0)
             return null;
 

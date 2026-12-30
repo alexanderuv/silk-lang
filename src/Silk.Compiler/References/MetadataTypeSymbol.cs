@@ -184,9 +184,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         => field ??= IsSilkInterface ? InterfaceOverrides.Find(this, [.. DeclaredMethods, .. InaccessibleMethods]) : InterfaceOverrides.None;
 
     /// <inheritdoc/>
-    public override IEnumerable<ValueSymbol> ExplicitMembers => field ??= FindExplicitMembers();
+    public override IEnumerable<MemberSymbol> ExplicitMembers => field ??= FindExplicitMembers();
 
-    private ImmutableArray<ValueSymbol> FindExplicitMembers()
+    private ImmutableArray<MemberSymbol> FindExplicitMembers()
         => IsSilkInterface ? Overrides.ExplicitMembers
             : InheritedInterfaces.IsEmpty ? []
             : InterfaceOverrides.FindExplicitInClass(this, [.. DeclaredMethods, .. InaccessibleMethods]);
@@ -195,7 +195,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// Gets the <see cref="ExplicitMembers"/> of this class or struct and of those that it extends, up to the first that is not
     /// from Silk.
     /// </summary>
-    public IEnumerable<ValueSymbol> InheritedExplicitMembers => SilkClasses.SelectMany(static declaring => declaring.ExplicitMembers);
+    public IEnumerable<MemberSymbol> InheritedExplicitMembers => SilkClasses.SelectMany(static declaring => declaring.ExplicitMembers);
 
     /// <summary>
     /// Finds the explicit implementation that this class or struct of a Silk assembly, or the closest one that it extends, has
@@ -204,7 +204,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <param name="member">The method or property.</param>
     /// <param name="shared">Those that .NET cannot implement apart from it, and itself.</param>
     /// <returns>The implementation, or <see langword="null"/> if there is none, or if a public member of a closer class implements it again.</returns>
-    public ValueSymbol? FindExplicitImplementation(ValueSymbol member, ImmutableArray<ValueSymbol> shared)
+    public MemberSymbol? FindExplicitImplementation(MemberSymbol member, ImmutableArray<MemberSymbol> shared)
     {
         foreach (var declaring in SilkClasses)
         {
@@ -222,7 +222,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets whether .NET takes a public member of this class itself for one of <paramref name="members"/>, those of interfaces.
     /// </summary>
-    public bool HasPublicMemberFor(ImmutableArray<ValueSymbol> members) => members.SelectMany(MemberQuestions.SlotsInLibraryOf).Any(HasPublicMemberFor);
+    public bool HasPublicMemberFor(ImmutableArray<MemberSymbol> members) => members.SelectMany(MemberQuestions.SlotsInLibraryOf).Any(HasPublicMemberFor);
 
     /// <summary>
     /// Gets whether .NET takes a public member of this class itself for <paramref name="slot"/>, a method or accessor of an
@@ -247,8 +247,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         => Assembly.Read(ResolveInterfaces).Any(listed => listed.Type == @interface || listed.Type?.ExtendedInterfaces.Contains(@interface) is true);
 
     /// <inheritdoc/>
-    public override IEnumerable<ValueSymbol> InstanceMembers
-        => Methods.Where(static method => method is { IsStatic: false, IsSpecialName: false }).Concat<ValueSymbol>(Properties);
+    public override IEnumerable<MemberSymbol> InstanceMembers
+        => Methods.Where(static method => method is { IsStatic: false, IsSpecialName: false }).Concat<MemberSymbol>(Properties);
 
     /// <inheritdoc/>
     public override IEnumerable<string> NamesOfMembers => Overrides.Properties.Select(static property => property.Name).Concat(Assembly.Read(reader =>
@@ -330,7 +330,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// interfaces that they leave out (see <see cref="MetadataMethod.IsLeftOut"/>), the closest first, as far as no class between
     /// overrides them with a member that a program can name.
     /// </summary>
-    public ImmutableArray<ValueSymbol> LeftOutMembers
+    public ImmutableArray<MemberSymbol> LeftOutMembers
     {
         get
         {
@@ -400,7 +400,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// a class which extends it overrides that. A class can also have a default of an interface for it, or an explicit
     /// implementation, and then the member is none of the class.
     /// </summary>
-    public bool StillLeavesOut(ValueSymbol member) => AbstractMembers.Any(own => own.Symbol == member);
+    public bool StillLeavesOut(MemberSymbol member) => AbstractMembers.Any(own => own.Symbol == member);
 
     /// <summary>
     /// Gets the interfaces that a subclass in a program has from this class: <see cref="AllInterfaces"/>, and the
@@ -1462,7 +1462,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// Gets the type of <paramref name="member"/>, a method or property of this type or of one that it extends, as
     /// <see cref="TypeIdentityProvider"/> writes it, with the type arguments that it has here.
     /// </summary>
-    public string IdentifyTypeOf(ValueSymbol member)
+    public string IdentifyTypeOf(MemberSymbol member)
     {
         return member switch
         {
@@ -1836,9 +1836,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             || FindOtherMember(name) is { IsPublic: true, Kind: var kind }
                 && (kind == MetadataMemberKind.Event || kind == MetadataMemberKind.PropertyOrField && FindValueMember(name) is { IsStatic: false });
 
-    private ImmutableArray<ValueSymbol> FindLeftOutMembers()
+    private ImmutableArray<MemberSymbol> FindLeftOutMembers()
     {
-        var members = ImmutableArray.CreateBuilder<ValueSymbol>();
+        var members = ImmutableArray.CreateBuilder<MemberSymbol>();
         List<MetadataMethod> closer = [];
         foreach (var type in LookupLevels.Types.SelectMany(static level => level))
         {
@@ -1915,7 +1915,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 this, name, accessible.Length == abstractMethods.Length, [.. abstractMethods.Select(FindMethod)], symbol, isStatic ? UndeclarableMember.StaticAbstract : obstacle);
         }
 
-        (string Name, ValueSymbol? Symbol, string? Obstacle) DescribeProperty(PropertyDefinitionHandle handle)
+        (string Name, MemberSymbol? Symbol, string? Obstacle) DescribeProperty(PropertyDefinitionHandle handle)
         {
             if (HasParameters(reader, handle))
                 return (MetadataIndexer.SilkName, null, UndeclarableMember.Indexer);

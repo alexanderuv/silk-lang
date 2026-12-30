@@ -65,7 +65,7 @@ internal sealed partial class Binder
     /// an implementation in the .NET base class. One that says something else about null does not run for <paramref name="alike"/>,
     /// the members that the abstract one stands for.
     /// </summary>
-    private bool IsRunForUnnamed(ClassSymbol type, ValueSymbol main, ImmutableArray<ValueSymbol> alike)
+    private bool IsRunForUnnamed(ClassSymbol type, MemberSymbol main, ImmutableArray<MemberSymbol> alike)
         => _types.InOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
                 && _inherited.DefaultsWhere(other, slot => MethodsOf(main).Any(own => _inherited.IsMatched(other, own, slot))).Any(static found => found.Default.Body is null))
             || type.ReimplementedInterfaces.OfType<MetadataTypeSymbol>()
