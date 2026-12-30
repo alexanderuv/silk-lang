@@ -185,16 +185,15 @@ public sealed class SharedAnswersTests : IDisposable
     [InlineData("Shape", "Sides", "abstract")]
     [InlineData("Idle", "Rest", "abstract")]
     [InlineData("Idle", "Name", "abstract")]
-    [InlineData("Idle", "Area", "abstract left out")]
-    [InlineData("Idle", "Sides", "abstract left out")]
+    [InlineData("Idle", "Area", "abstract")]
+    [InlineData("Idle", "Sides", "abstract")]
     [InlineData("Square", "Area", "explicit")]
     [InlineData("Square", "Sides", "explicit")]
     public void Member_IsTheSameInTheProgramAndInALibrary(string type, string name, string expected)
     {
         var (inProgram, inLibrary) = (DeclaredType(type), TypeOf(_library.Options, "", type));
-        IEnumerable<MemberSymbol> leftOut = inProgram is ClassSymbol @class ? @class.LeftOutMembers : [];
 
-        Assert.Equal(expected, Describe(inProgram.InstanceMembers.Concat(inProgram.ExplicitMembers).Concat(leftOut)));
+        Assert.Equal(expected, Describe(inProgram.InstanceMembers.Concat(inProgram.ExplicitMembers)));
         Assert.Equal(expected, Describe(inLibrary.InstanceMembers.Concat(inLibrary.ExplicitMembers)));
 
         string Describe(IEnumerable<MemberSymbol> members)
@@ -203,7 +202,6 @@ public sealed class SharedAnswersTests : IDisposable
             string?[] answers =
             [
                 member.IsAbstract ? "abstract" : null,
-                member.IsLeftOut ? "left out" : null,
                 member.IsExplicit ? "explicit" : null,
             ];
             return string.Join(' ', answers.OfType<string>());

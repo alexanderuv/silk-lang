@@ -311,24 +311,28 @@ public sealed class LeftOutMemberTests
     [Fact]
     public Task MembersOfTheAbstractClass_AreUsed() => AssertRunsWithLibraryAsync(
         """
-        public interface I { func F(): Int; var P: Int }
+        public interface I { func F(): Int; var P: Int; func N(): String? }
         public abstract class A : I
         """,
         """
-        class C : A() { override func F() = 1; override var P: Int = 3 }
+        class C : A() { override func F() = 1; override var P: Int = 3; override func N(): String? = null }
         abstract class B : A() { func G() = F() + P }
-        class D : B() { override func F() = 8; override var P: Int = 1 }
-        func Use(a: A) { a.P = a.P + a.F(); a.P += 1; Print(a.P) }
+        class D : B() { override func F() = 8; override var P: Int = 1; override func N(): String? = "n" }
+        func Use(a: A) { a.P = a.P + a.F(); a.P += 1; Print("${a.P} ${a.N()}"); Print("${a.N()}") }
         func Main() { Use(C()); Print(D().G()) }
         """,
         """
-        5
+        5 null
+        null
         9
 
         """);
 
+    /// <summary>
+    /// An explicit implementation below the override is for the interface only, not for the member of the abstract class.
+    /// </summary>
     [Fact]
-    public Task CallOnTheAbstractClass_RunsWhatTheInterfaceDoes() => AssertRunsWithLibraryAsync(
+    public Task CallOnTheAbstractClass_RunsTheOverride() => AssertRunsWithLibraryAsync(
         """
         public interface I { func F(): Any }
         public abstract class A : I
@@ -340,7 +344,7 @@ public sealed class LeftOutMemberTests
         func Main() { Show(E()); Show(P()) }
         """,
         """
-        E E
+        P E
         P P
 
         """);
@@ -363,10 +367,10 @@ public sealed class LeftOutMemberTests
         """);
 
     /// <summary>
-    /// A call finds the members of interfaces after those of the class and its base classes.
+    /// The class has the members that it leaves out, so a call finds them with its others and before those of its base classes.
     /// </summary>
     [Fact]
-    public Task MemberOfTheClass_ComesBeforeTheOneLeftOut() => AssertRunsWithLibraryAsync(
+    public Task MemberLeftOut_IsAnOverloadOfTheClass() => AssertRunsWithLibraryAsync(
         """
         public interface I { func F(x: Int): String; func G(x: Any): String }
         public open class O { func G(x: Int): String = "int" }
@@ -378,7 +382,7 @@ public sealed class LeftOutMemberTests
         func Main() { Use(C()) }
         """,
         """
-        any int any
+        int any any
 
         """);
 
@@ -517,7 +521,8 @@ public sealed class LeftOutMemberTests
         """);
 
     /// <summary>
-    /// The member that a class adds for the interface of its own is apart from the one that its base class has settled.
+    /// A class between implements the member explicitly. That leaves the one of the abstract class above, which also implements the interfaces
+    /// that a class below adds.
     /// </summary>
     [Fact]
     public Task AbstractClassBelowAnExplicitImplementation_LeavesOutALikeMember() => AssertRunsWithLibraryAsync(
@@ -545,9 +550,9 @@ public sealed class LeftOutMemberTests
         }
         """,
         """
-        D B B D
-        E B B
-        G Both Both
+        D B D D
+        E B E
+        G Both G
         H H H
 
         """);
@@ -587,10 +592,10 @@ public sealed class LeftOutMemberTests
             func Main() { }
             """,
             "SILK2330 1:49: The getter of 'C.Rank' cannot implement the method 'INeedsRank.get_Rank'; implement it explicitly, as 'override func INeedsRank.get_Rank'",
-            "SILK2330 4:43: The getter of 'F.Rank' cannot implement the method 'IHiddenRank.get_Rank'; give the property another name",
-            "SILK2330 5:44: The method 'G.get_Item' cannot implement the getter of 'IRankExtras.subscript'; give the method another name",
+            "SILK2226 4:16: 'F' cannot implement 'IHiddenRank.get_Rank' because it is not accessible",
+            "SILK2226 5:16: 'G' cannot implement 'IRankExtras.subscript' because Silk cannot declare indexers yet",
+            "SILK2226 6:30: 'H' cannot implement 'IHiddenRank.get_Rank' because it is not accessible",
             "SILK2330 6:57: The getter of 'H.Rank' cannot implement the method 'INeedsRank.get_Rank'; implement it explicitly, as 'override func INeedsRank.get_Rank'",
-            "SILK2330 6:57: The getter of 'H.Rank' cannot implement the method 'IHiddenRank.get_Rank'; give the property another name",
             "SILK2267 7:30: 'I' inherits 'get_Rank' from both 'ISettlesRank' and 'ISettlesRankToo'; override it to choose one",
             "SILK2330 8:50: The method 'J.get_Level' cannot implement the getter of 'INeedsLevel.Level'; implement the property explicitly, as 'override var INeedsLevel.Level'");
     }
@@ -625,12 +630,12 @@ public sealed class LeftOutMemberTests
             class H : N(), ISettlesCaption { override func get_Caption(): String = "H" }
             func Main() { }
             """,
-            "SILK2330 1:16: The getter of 'B.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
-            "SILK2330 2:45: The getter of 'D.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
-            "SILK2330 3:17: The getter of 'D2.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
+            "SILK2330 1:16: The getter of 'A.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
+            "SILK2330 2:16: The getter of 'A.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
+            "SILK2330 3:17: The getter of 'A.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
             "SILK2330 5:45: The getter of 'F.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
-            "SILK2330 6:16: The method 'N.get_Caption' cannot implement the getter of 'IHasCaption.Caption'; implement the property explicitly, as 'override let IHasCaption.Caption'",
-            "SILK2330 7:48: The method 'H.get_Caption' cannot implement the getter of 'IHasCaption.Caption'; implement the property explicitly, as 'override let IHasCaption.Caption'");
+            "SILK2330 6:16: The method 'M.get_Caption' cannot implement the getter of 'IHasCaption.Caption'; implement the property explicitly, as 'override let IHasCaption.Caption'",
+            "SILK2330 7:16: The method 'M.get_Caption' cannot implement the getter of 'IHasCaption.Caption'; implement the property explicitly, as 'override let IHasCaption.Caption'");
         await AssertRunsAsync(
             """
             class C : B(), ISettlesLabel { override func INeedsLabel.get_Label(): Any = "C" }
@@ -727,14 +732,13 @@ public sealed class LeftOutMemberTests
         """);
 
     /// <summary>
-    /// The override counts as declared by its own class, so a call takes it before an overload of the library's class
-    /// that fits too.
+    /// The override counts as declared by the library's class, so a call takes an overload of its own class first.
     /// </summary>
     [Theory]
     [InlineData("func F(x: Any)")]
     [InlineData("protected func F(x: Any)")]
     [InlineData("func F(x: Any, y: Int = 2)")]
-    public Task OverrideForAHiddenInterface_ComesBeforeOverloadsOfTheLibrary(string overload) => AssertRunsWithLibraryAsync(
+    public Task OverrideForAHiddenInterface_ComesAfterOverloadsOfItsClass(string overload) => AssertRunsWithLibraryAsync(
         $$"""
         internal interface N { func F(x: Int): String }
         public abstract class A : N { func T() = (self as N).F(1); {{overload}} = "A" }
@@ -745,7 +749,7 @@ public sealed class LeftOutMemberTests
         class D : M() { func Inherited() = F(1) + F(1.5) + F("") }
         func Main() { Print("${C().T()} ${C().F(1)} ${C().Own()} ${D().F(1)} ${D().Own()} ${D().Inherited()}") }
         """,
-        "cMDA cMDA cMDAcMDADA M MMDA MDA\n");
+        "cDDA D DDDA D DDDA DDA\n");
 
     /// <summary>
     /// The program's own interface can have the same method, also with a more specific type than the library's class has.
@@ -826,24 +830,30 @@ public sealed class LeftOutMemberTests
 
     private const string Leaves = """
         public interface I { func F(): Int; let P: Int }
+        public interface HasDefault : I { override func F(): Int = 1 }
+        public interface Settable { var P: Int }
         internal interface Secret { func S(): Int }
         public abstract class A : I
         public abstract class B : A(), Secret { override func F(): Int = 1 }
+        public abstract class Both : I, Settable { abstract override var P: Int }
         """;
 
     /// <summary>
-    /// The errors are those of one program. A member of an interface that the program cannot use is one of the class.
+    /// The members are abstract ones of the class, so only an <c>override</c> implements them.
     /// </summary>
     [Theory]
-    [InlineData("class C : A()", "SILK2198 1:7: 'C' does not implement 'I.F(): Int' and 'I.P: Int'")]
-    [InlineData("class C : B()", "SILK2198 1:7: 'C' does not implement 'B.S(): Int' and 'I.P: Int'")]
-    [InlineData("class C : A(), I", "SILK2198 1:7: 'C' does not implement 'I.F(): Int' and 'I.P: Int'")]
-    [InlineData("class C : A() { override let P = 2 }", "SILK2198 1:7: 'C' does not implement 'I.F(): Int'")]
-    [InlineData("class C : A() { func F() = 1; override let P = 2 }", "SILK2122 1:22: 'F' must be marked 'override' because it overrides 'I.F'")]
+    [InlineData("class C : A()", "SILK2198 1:7: 'C' does not implement 'A.P: Int' and 'A.F(): Int'")]
+    [InlineData("class C : B()", "SILK2198 1:7: 'C' does not implement 'B.S(): Int' and 'A.P: Int'")]
+    [InlineData("class C : A(), I", "SILK2198 1:7: 'C' does not implement 'A.P: Int' and 'A.F(): Int'")]
+    [InlineData("class C : A() { override let P = 2 }", "SILK2198 1:7: 'C' does not implement 'A.F(): Int'")]
+    [InlineData("class C : A(), HasDefault { override let P = 2 }", "SILK2198 1:7: 'C' does not implement 'A.F(): Int'")]
+    [InlineData("class C : A(), I { override func I.F() = 1; override let P = 2 }", "SILK2198 1:7: 'C' does not implement 'A.F(): Int'")]
+    [InlineData("class C : Both(), I { override func F() = 1; override let I.P = 2 }", "SILK2198 1:7: 'C' does not implement 'Both.P: Int'")]
+    [InlineData("class C : A() { func F() = 1; override let P = 2 }", "SILK2122 1:22: 'F' must be marked 'override' because it overrides 'A.F'")]
     [InlineData("class C : A() { override func F() = \"\"; override let P = 2 }",
-        "SILK2126 1:31: 'F' returns 'String', but 'I.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
-    [InlineData("class C : A() { override func F(x: Int) = 1; override let P = 2 }", "SILK2125 1:31: 'F(Int)' overrides nothing; 'I' declares 'F()'")]
-    [InlineData("class C : A() { override func F() = super.F(); override let P = 2 }", "SILK2234 1:43: Cannot call 'I.F' with 'super' because it is abstract")]
+        "SILK2126 1:31: 'F' returns 'String', but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("class C : A() { override func F(x: Int) = 1; override let P = 2 }", "SILK2125 1:31: 'F(Int)' overrides nothing; 'A' declares 'F()'")]
+    [InlineData("class C : A() { override func F() = super.F(); override let P = 2 }", "SILK2234 1:43: Cannot call 'A.F' with 'super' because it is abstract")]
     [InlineData("open class C : A() { final override func F() = 1; override let P = 2 }; class D : C() { override func F() = 2 }",
         "SILK2196 1:103: Cannot override 'C.F' because it is marked 'final'")]
     public void WrongOverride_IsReported(string program, string expected)
@@ -924,9 +934,27 @@ public sealed class LeftOutMemberTests
             "SILK2198 1:7: 'C' does not implement 'Hidden.F(): Secret'");
     }
 
+    /// <summary>As in C#, a class below one of another language has the defaults of an interface only if it lists that itself.</summary>
+    [Fact]
+    public async Task ClassBelowAnotherLanguage_ListsTheInterfaceForItsDefaults()
+    {
+        using var first = new SilkLibrary("First", "public interface I { func F(): Any; func H(): Any = \"h\" }; public abstract class A : I; func Main() { }");
+        using var second = SilkLibrary.OfAnotherLanguage("Second", "public abstract class N : A(); func Main() { }", first.Options);
+        AssertDiagnostics(second.Options, "class C : N() { override func F(): Any = 1; func G() = H() }; func Main() { }", "SILK2002 1:56: The function 'H' does not exist");
+        AssertDiagnostics(second.Options, "class C : N() { override func F(): Any = 1; override func H(): Any = 2 }; func Main() { }", "SILK2311 1:59: 'C' does not list 'I', so it cannot implement 'I.H'");
+        await AssertRunsAsync(
+            """
+            class C : N() { override func F(): Any = "c"; func H(): Any = "own" }
+            class D : N(), I { override func F(): Any = "d"; func G() = H() }
+            func Main() { Print("${C().H()} ${(C() as I).H()} ${(C() as I).F()} ${D().G()}") }
+            """,
+            "own h c h\n",
+            second.Options);
+    }
+
     /// <summary>
-    /// A class in another language extends the abstract one and need not list its interfaces, which its subclasses have all the
-    /// same. It overrides the member that the compiler added to the abstract class.
+    /// A class in another language extends the abstract one and need not list its interfaces. Like its subclasses, it overrides the
+    /// members that the compiler added to the abstract class.
     /// </summary>
     [Fact]
     public async Task ClassOfAnotherLanguageBetween_LeavesOutTheMembersToo()
@@ -958,7 +986,7 @@ public sealed class LeftOutMemberTests
             "c p\no\nok\n",
             second.Options);
         AssertDiagnostics(
-            second.Options, "class C : Plain(); func Main() { }", "SILK2198 1:7: 'C' does not implement 'I.F(): Any' and 'I.P: Any'");
+            second.Options, "class C : Plain(); func Main() { }", "SILK2198 1:7: 'C' does not implement 'A.P: Any' and 'A.F(): Any'");
     }
 
     /// <summary>

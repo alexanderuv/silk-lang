@@ -237,26 +237,18 @@ public sealed class DotNetInterfaceBodyTests
     }
 
     /// <summary>
-    /// A subclass can add the interface with the body to a <c>public abstract</c> class of the program that leaves out a member
-    /// which .NET would take for the settled one. In a library, that class has an abstract member for it, so it is an error.
+    /// .NET takes the member that an abstract class leaves out for the settled one of an interface that a subclass adds, as in C#.
     /// </summary>
     [Fact]
-    public async Task Body_ThatASubclassAdds_IsKept()
-    {
-        const string Bases = """
-            public interface IAnyValue { let Value: Any }
-            public abstract class Valued : IAnyValue
-            """;
-        const string Program = """
-            import System
-            class C : Valued(), INumberedCell { override let Value: String = "value" }
-            func Main() { Print("${(C() as ICell).Value} ${C().Value}") }
-            """;
-        await AssertRunsAsync($"{Program}\n{Bases}", "body value\n", WithLibrary);
-
-        using var library = new SilkLibrary("Bases", $"import System\n{Bases}\nfunc Main() {{ }}", WithLibrary);
-        AssertDiagnostics(library.Options, Program, "SILK2198 2:7: 'C' does not implement 'ICell.Value: Any'");
-    }
+    public Task Body_ThatASubclassAdds_IsReplacedByALeftOutMember() => new SplitProgram(
+        """
+        public interface IAnyValue { let Value: Any }
+        public abstract class Valued : IAnyValue
+        """,
+        """
+        class C : Valued(), INumberedCell { override let Value: String = "value" }
+        func Main() { Print("${(C() as ICell).Value} ${C().Value}") }
+        """).AssertSameAsync("value value\n");
 
     /// <summary>
     /// A <c>public abstract</c> class can leave out a method where a class has a property of the name, of Silk or with a C# body.
@@ -432,6 +424,7 @@ public sealed class DotNetInterfaceBodyTests
             """,
             "SILK2211 2:37: Property 'Value' must be declared with 'var' because 'ICell.Value' has a setter",
             "SILK2211 3:38: Property 'Value' must be declared with 'var' because 'ICell.Value' has a setter",
+            "SILK2377 4:16: 'Base' leaves out 'Value', but 'IFixedCell.Value' and 'ICell.Value' don't both have a public setter; declare it 'abstract override' or implement it",
             "SILK2211 5:61: Property 'Value' must be declared with 'var' because 'ICell.Value' has a setter",
             "SILK2211 6:41: Property 'Value' must be declared with 'var' because 'ICell.Value' has a setter");
 

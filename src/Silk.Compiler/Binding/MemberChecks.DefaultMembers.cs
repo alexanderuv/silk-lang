@@ -77,7 +77,7 @@ internal sealed partial class MemberChecks
             return;
         }
 
-        ReportSeveralDefaults(method.DeclaringType, method.Name, first, second, method.GetDeclaration().Name.Span);
+        ReportSeveralDefaults(method.DeclaringType, method.Name, first, second, method.DeclaredAt ?? method.DeclaringType.Declaration.Name.Span);
     }
 
     /// <summary>

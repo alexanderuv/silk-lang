@@ -435,8 +435,8 @@ public sealed class DefaultMemberTests
             """);
 
     /// <summary>
-    /// A method that a type inherits from several interfaces counts for each of them, in whatever order they are listed.
-    /// It is left out only where every one of them is extended by an interface with a method that fits.
+    /// A method that a type inherits from several interfaces counts for each of them, in whatever order they are listed. It is left out only
+    /// where every one of them is extended by an interface with a method that fits, or where an abstract class has it itself.
     /// </summary>
     [Theory]
     [InlineData("L, B", "Int")]
@@ -459,7 +459,7 @@ public sealed class DefaultMemberTests
                 Print("${k.F(1)} ${partial.F(1)} ${partial.Call()}")
             }
             """,
-            $"{expected} {expected} {expected}\n");
+            $"{expected} Int Int\n");
 
     /// <summary>
     /// On <c>super</c>, an abstract method leaves out no default that fits, whether its interface extends the one of the

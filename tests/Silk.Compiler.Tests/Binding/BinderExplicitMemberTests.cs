@@ -713,9 +713,6 @@ public sealed class BinderExplicitMemberTests
             abstract class Overrides : Leaves() { override {{overrides}} }
             abstract class Again : Overrides() { override {{overrides}} }
             class Below : Again(), J { override func J.F() = "E"; override let J.P = "E" }
-            abstract class OnlyOne : C(), B
-            abstract class JoinsOne : OnlyOne(), J
-            class OfOne : JoinsOne() { override {{overrides}} }
             open class Apart : A { override func A.F() = "A"; override let A.P = "A" }
             open class ApartToo : Apart(), B { override func B.F() = "B"; override let B.P = "B" }
             abstract class Declares : ApartToo(), J { func F(): Int = 6; let P: Int = 6 }
@@ -724,7 +721,7 @@ public sealed class BinderExplicitMemberTests
             class D : C2(), J { override func F(): Int = 6; override let P: Int = 6 }
             func Main() { }
             """,
-            "SILK2198 18:7: 'D' does not implement 'J.F(): String' and 'J.P: String'");
+            "SILK2198 15:7: 'D' does not implement 'J.F(): String' and 'J.P: String'");
 
     /// <summary>
     /// Below a class that leaves the joined members out, an <c>override</c> of the plain name implements them only where the
@@ -1139,7 +1136,10 @@ public sealed class BinderExplicitMemberTests
     [InlineData("open func F(n: Int): Any = n", "open class P : X(), B\nclass D : P() { func T(): Int = super.F(); func U(): String = self.F() }", "SILK2198 4:12: 'P' does not implement 'B.F(Int): String'")]
     [InlineData("open func F(n: Int): Any = n", "open class P : X(), B\nclass D : P() { override func F(n: Int): String = \"D\"; func T(): Int = super.F() }", "SILK2198 4:12: 'P' does not implement 'B.F(Int): String'")]
     [InlineData("open func F(n: Int): Any = n", "open class P : X(), B\nclass D : P(), B { override func B.F(n: Int) = \"D\"; func T(): Int = super.F() }", "SILK2198 4:12: 'P' does not implement 'B.F(Int): String'")]
-    [InlineData("open func F(n: Int): Any = n", "abstract class P : X(), B\nclass D : P() { func T(): String = super.F() }", "SILK2198 5:7: 'D' does not implement 'B.F(Int): String'")]
+    [InlineData(
+        "open func F(n: Int): Any = n",
+        "abstract class P : X(), B\nclass D : P() { func T(): String = super.F() }",
+        "SILK2377 4:16: 'P' leaves out 'F', but 'X.F' and 'B.F' have different types; declare it 'abstract override' or implement it\n3:32: 'X.F' is declared here\n1:20: 'B.F' is declared here")]
     [InlineData(
         "protected open func F(n: Int) = \"X$n\"",
         "abstract class P : X(), B\nclass D : P() { func T(): Int = super.F() }",

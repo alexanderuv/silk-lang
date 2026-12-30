@@ -142,7 +142,7 @@ A type lists its interfaces in the order of the source, each followed by those t
 
 ### Members That an Abstract Class Leaves Out
 
-In C#, an abstract class has to declare an abstract member for everything in its interfaces that it doesn't implement. In Silk it doesn't, so the compiler adds these members. Otherwise C# code couldn't extend the class, and neither could a Silk program that can't see the interface.
+In C#, an abstract class has to declare an abstract member for everything in its interfaces that it doesn't implement. In Silk it doesn't if the declarations agree, so the compiler adds these members. Otherwise C# code couldn't extend the class, and neither could a Silk program that can't see the interface.
 
 ```silk
 public interface Shape { func Area(): Double }

@@ -93,12 +93,9 @@ internal static class GeneratedMethods
         if (type is not ClassSymbol @class)
             yield break;
 
-        foreach (var member in @class.LeftOutMembers)
-        {
-            IEnumerable<FunctionSymbol?> methods = member is PropertySymbol property ? [property.Getter, property.Setter] : [(MethodSymbol)member];
-            foreach (var method in methods.OfType<FunctionSymbol>())
-                yield return WithoutBody(method);
-        }
+        var leftOut = type.Methods.Concat<MemberSymbol>(type.Properties).Where(static own => own.DeclaredAt is null);
+        foreach (var method in leftOut.SelectMany(static own => own.Methods))
+            yield return WithoutBody(method);
 
         foreach (var (member, implementation) in @class.LeftOutBridges)
         {

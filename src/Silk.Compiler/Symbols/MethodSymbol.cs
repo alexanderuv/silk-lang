@@ -60,14 +60,9 @@ internal sealed class MethodSymbol(
 
     public override bool IsMutating => isMutating || DeclaringType is StructSymbol && IsMarked(ModifierKind.Mutating);
 
-    /// <summary>Gets whether the method is marked <c>override</c>, or generated as if it were.</summary>
-    public bool IsOverride => isOverride || IsMarkedOverride;
-
-    public override bool IsLeftOut => IsGenerated && IsAbstract && DeclaringType is ClassSymbol;
+    public override bool IsMarkedOverride => isOverride || base.IsMarkedOverride;
 
     public override bool IsAbstract => isAbstract || base.IsAbstract;
-
-    public override bool CanBeOverridden => isOverride || base.CanBeOverridden;
 
     protected override bool LacksBody => Declaration is { Body: null };
 
@@ -76,7 +71,7 @@ internal sealed class MethodSymbol(
             || _implementedByBridge is not null
             || IsOpen
             || IsAbstract
-            || IsOverride
+            || IsMarkedOverride
             || IsForOthersInInterface;
 
     protected override bool IsForOthersInInterface => !IsForwarder && base.IsForOthersInInterface;
@@ -145,9 +140,22 @@ internal sealed class MethodSymbol(
     public static MethodSymbol CreateSlotBridge(ClassSymbol declaringType, FunctionSymbol overridden, FunctionSymbol overriding)
         => new(declaringType, $"{overridden.ContainingType?.FullName}.{overridden.Name}", overridden, isAbstract: false, isMutating: false, typeSource: overriding);
 
-    /// <summary>Creates one of the <see cref="ClassSymbol.LeftOutMembers"/>.</summary>
+    /// <summary>
+    /// Creates the abstract method that <paramref name="declaringType"/> has for <paramref name="member"/>, one of an interface that it leaves
+    /// to its subclasses.
+    /// </summary>
     public static MethodSymbol CreateLeftOut(ClassSymbol declaringType, FunctionSymbol member)
-        => new(declaringType, member.Name, CopyParameters(member), member.ReturnType, isAbstract: true, isOverride: true) { TypeSource = member };
+        => new(
+            declaringType,
+            member.Name,
+            [.. member.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i, isVararg: parameter.IsVararg, referenceKind: parameter.ReferenceKind))],
+            member.ReturnType,
+            isAbstract: true,
+            isOverride: true)
+        {
+            TypeSource = member,
+            IsGenerated = false,
+        };
 
     /// <summary>
     /// Creates one of the <see cref="DeclaredTypeSymbol.Forwarders"/>, which types of another assembly can call too.
@@ -180,7 +188,11 @@ internal sealed class MethodSymbol(
     private static ParameterSymbol[] CopyParameters(FunctionSymbol function)
         => [.. function.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))];
 
-    public bool IsGenerated => Declaration is null;
+    /// <summary>
+    /// Gets whether the compiler decides what this does. An abstract method that it adds to a class stands for one that the program could
+    /// write, and runs what the program has for it.
+    /// </summary>
+    public bool IsGenerated { get; private init; } = declaration is null;
 
     public override string DisplayName => $"{DeclaringType.Name}.{Name}";
 

@@ -638,7 +638,8 @@ public sealed class NullabilityTests
         "SILK2198 2:7: 'C' does not implement 'IGappedManifest.Items(): Array<String?>', 'IGappedManifest.Rows(): Array<Array<String?>>' and 'IGappedManifest.Tags: Array<String?>'",
         "SILK2225 2:27: 'C' cannot inherit both 'FullManifest.Labels' and 'IGappedManifest.Labels' because no return type fits both")]
     [InlineData("class C : FilledItemList(), IGappedManifest", "SILK2198 2:7: 'C' does not implement 'IGappedManifest.Items(): Array<String?>'")]
-    [InlineData("abstract class B : GappedManifest(), IItemList; class C : B()", "SILK2198 2:55: 'C' does not implement 'IItemList.Items(): Array<String>'")]
+    [InlineData("abstract class B : GappedManifest(), IItemList; class C : B()",
+        "SILK2377 2:16: 'B' leaves out 'Items', but 'GappedManifest.Items' and 'IItemList.Items' have different types; implement it explicitly, as 'override func IItemList.Items'")]
     // Without annotations, the array and its elements may be null.
     [InlineData("class C : UnmarkedManifest(), IManifest",
         "SILK2198 2:7: 'C' does not implement 'IManifest.Items(): Array<String>', 'IManifest.Rows(): Array<Array<String>>' and 'IManifest.Tags: Array<String>'",

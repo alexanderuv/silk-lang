@@ -646,8 +646,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public bool LacksOverride(MemberSymbol own, MemberSymbol member)
         => own.ContainingType is DeclaredTypeSymbol declaring
-            // What the compiler generates as an override needs no modifier.
-            && !own.IsMarkedOverride && own is not MethodSymbol { IsOverride: true }
+            && !own.IsMarkedOverride
             && FindMembersToImplementAgain(own, declaring).Any(shared => shared.Contains(member) && shared.All(other => FitsAsDeclared(own, other)));
 
     /// <summary>

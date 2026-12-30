@@ -66,7 +66,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         {
             var method = methods[function.Symbol];
             bodyOffsets[method] = MethodBodyEmitter.EmitFunction(context, function);
-            if (function.Symbol is MethodSymbol { IsGenerated: true } or AccessorSymbol { Property.IsLeftOut: true })
+            if (function.Symbol is MethodSymbol { IsGenerated: true })
                 MarkAsGenerated(layout.GetHandle(method));
             if (stubs.TryGetValue(function.Symbol, out var stub))
             {

@@ -125,7 +125,8 @@ internal abstract class MemberSymbol : ValueSymbol
     /// </summary>
     public virtual bool IsLeftOut => false;
 
-    public bool IsMarkedOverride => ContainingType is not null && IsMarked(ModifierKind.Override);
+    /// <summary>Gets whether the member is marked <c>override</c>, or generated as if it were.</summary>
+    public virtual bool IsMarkedOverride => ContainingType is not null && IsMarked(ModifierKind.Override);
 
     /// <summary>
     /// Gets whether another member may override or implement this one, if no <see cref="DeclarationObstacle"/> prevents

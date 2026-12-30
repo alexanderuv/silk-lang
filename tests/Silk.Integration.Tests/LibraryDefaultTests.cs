@@ -302,7 +302,7 @@ public sealed class LibraryDefaultTests
             public class Both : A, V { override func A.F() = 4; override func V.F() = 6; override let A.P: Int = 5; override let V.P: Int = 7 }
             public interface One { let Same: One }
             public interface Other { let Same: Other }
-            public abstract class Two : One, Other
+            public interface Two : One, Other
             public interface Steps { func Up(); func Twice() { Up(); Up() }; var W: Int get() = 1 set(value) { Up() } }
             public struct Changes(var N: Int) : Steps { override mutating func Up() { N += 1 } }
             """;
@@ -316,9 +316,9 @@ public sealed class LibraryDefaultTests
     [Theory]
     [InlineData(
         "class C : K() { override let P = 1; override var Q = 1; func T() { super.P = 2; super.P += 1; super.P++ } }",
-        "SILK2234 1:74: Cannot call 'I.P' with 'super' because it is abstract",
-        "SILK2234 1:87: Cannot call 'I.P' with 'super' because it is abstract",
-        "SILK2234 1:101: Cannot call 'I.P' with 'super' because it is abstract")]
+        "SILK2234 1:74: Cannot call 'K.P' with 'super' because it is abstract",
+        "SILK2234 1:87: Cannot call 'K.P' with 'super' because it is abstract",
+        "SILK2234 1:101: Cannot call 'K.P' with 'super' because it is abstract")]
     [InlineData(
         "class C : I { override let P = 1; override var Q = 1; func T() { super.P = 2; super<I>.P = 2 } }",
         "SILK2234 1:72: Cannot call 'I.P' with 'super' because it is abstract",
@@ -328,7 +328,7 @@ public sealed class LibraryDefaultTests
     [InlineData(
         "abstract class C : D() { func T() { super.P = 2; super.Q = 2 } }",
         "SILK2085 1:43: Cannot assign to 'J.P' because it has no setter",
-        "SILK2234 1:56: Cannot call 'I.Q' with 'super' because it is abstract")]
+        "SILK2234 1:56: Cannot call 'D.Q' with 'super' because it is abstract")]
     [InlineData(
         "struct S(var N: Int) : I { override let P = 1; override var Q: Int get() = super.Q mutating set(v) { N = super.P; super.Q = v; super.P = v } }",
         "SILK2234 1:82: Cannot call 'I.Q' with 'super' because it is abstract",
@@ -595,7 +595,7 @@ public sealed class LibraryDefaultTests
             func Main() { }
             """,
             "SILK2085 1:34: Cannot assign to 'I.P' because it has no setter",
-            "SILK2234 2:43: Cannot call 'J.P' with 'super' because it is abstract");
+            "SILK2234 2:43: Cannot call 'L.P' with 'super' because it is abstract");
     }
 
     /// <summary>
@@ -802,7 +802,7 @@ public sealed class LibraryDefaultTests
     [Fact]
     public Task DefaultsOfSeveralLibraries_AreInheritedAndOverridden() => AssertRunsWithLibrariesAsync(
         [
-            "public interface A { func F() = \"A\"; func G(): String }; public abstract class K : A",
+            "public interface A { func F() = \"A\"; func G() = \"A\" }; public abstract class K : A",
             """
             public abstract class L : K() { override func F() = "L" + super.F() }
             public interface M : A { override func G() = "M" }
@@ -824,8 +824,7 @@ public sealed class LibraryDefaultTests
         """);
 
     /// <summary>
-    /// A class that implements one of two members again leaves the other to the interface which implements that explicitly, also
-    /// if the library class between lists both interfaces.
+    /// A class that implements one of two members again leaves the other to the interface which implements that explicitly.
     /// </summary>
     [Fact]
     public Task ExplicitImplementationInAnInterface_StaysBesideOneOfTheClass() => AssertRunsWithLibraryAsync(
@@ -834,8 +833,7 @@ public sealed class LibraryDefaultTests
         public interface ZI : VM { func G(): Int }
         public interface ZQ { func G(): Int }
         public interface ZD : ZI { override func ZI.G(): Int = 1 }
-        public abstract class Base : ZI, ZQ
-        public open class Mid : Base(), ZD, ZQ { override func ZQ.G(): Int = 3 }
+        public open class Mid : ZD, ZQ { override func ZQ.G(): Int = 3 }
         """,
         """
         open class C : Mid(), ZQ { override func ZQ.G(): Int = 5 }
@@ -981,46 +979,44 @@ public sealed class LibraryDefaultTests
         public interface I { func F(): Any; let P: Any }
         public interface K { func F(): String; let P: String }
         internal interface H : I { override func I.F(): String = "H"; override var I.P: String get() = "HP" }
-        public abstract class A : H, K { func Show() { Print("${(self as I).F()} ${(self as K).F()} ${(self as I).P} ${(self as K).P}") } }
+        public abstract class A : H, K { abstract override func F(): String; abstract override let P: String; func Show() { Print("${(self as I).F()} ${(self as K).F()} ${(self as I).P} ${(self as K).P}") } }
         public interface Same { func F(): Any }
         public abstract class B : H { override let P: Any = 1; func Show() { Print("${(self as I).F()}") } }
         public abstract class OfSame : B(), Same
-        public abstract class Both : H, I, Same { override let P: Any = 1; func Show() { Print((self as I).F()) } }
+        public abstract class Both : H, I, Same { abstract override func F(): Any; override let P: Any = 1; func Show() { Print((self as I).F()) } }
         public open class Open : H { func Show() { Print("${(self as I).F()}") } }
         public abstract class OfOpen : Open(), Same
         """;
 
     /// <summary>
-    /// An interface that the program cannot use implements a member explicitly. That stays beside a member like it that an abstract
-    /// class leaves out and a subclass implements, publicly or explicitly.
+    /// An interface that the program cannot use implements a member explicitly. An abstract one like it of a class with that interface
+    /// implements it again, but not one that only a subclass leaves out.
     /// </summary>
     [Fact]
-    public Task HiddenExplicitImplementation_StaysBesideAMemberThatALibraryLeavesOut() => AssertRunsWithLibraryAsync(
+    public Task HiddenExplicitImplementation_IsReplacedByAMemberThatTheClassLeavesOut() => AssertRunsWithLibraryAsync(
         LibraryWithHiddenExplicit,
         """
         class C : A() { override func F(): String = "C"; override let P: String = "CP" }
-        class D : A(), K { override func K.F(): String = "D"; override let K.P: String = "DP" }
         class E : OfOpen() { override func F(): String = "E" }
-        func Main() { C().Show(); D().Show(); E().Show(); Print((E() as Same).F()) }
+        func Main() { C().Show(); E().Show(); Print((E() as Same).F()) }
         """,
-        "H C HP CP\nH D HP DP\nH\nE\n");
+        "C C CP CP\nH\nE\n");
 
     /// <summary>
     /// The members have the same signature, so .NET would run that of the subclass for both. The library has a bridge to the hidden
-    /// body.
+    /// body, unless the class with the hidden interface declares the member itself.
     /// </summary>
     [Fact]
     public Task HiddenExplicitImplementation_StaysBesideAMemberWithTheSameSignature() => AssertRunsWithLibraryAsync(
         LibraryWithHiddenExplicit,
         """
         class C : OfSame() { override func F(): String = "C" }
-        class D : OfSame(), Same { override func Same.F(): Any = "D" }
         class E : OfSame() { override func F(): Any = "E" }
         class G : Both() { override func F(): Any = "G" }
         func Show(b: B, same: Same) { b.Show(); Print(same.F()) }
-        func Main() { Show(C(), C()); Show(D(), D()); Show(E(), E()); G().Show(); Print((G() as Same).F()) }
+        func Main() { Show(C(), C()); Show(E(), E()); G().Show(); Print((G() as Same).F()) }
         """,
-        "H\nC\nH\nD\nH\nE\nH\nG\n");
+        "H\nC\nH\nE\nG\nG\n");
 
     private const string LibraryWithHiddenSetter = """
         public interface I { let P: Int }
@@ -1092,11 +1088,11 @@ public sealed class LibraryDefaultTests
         "A\nC\n");
 
     /// <summary>
-    /// A library class lists an interface again and leaves the member to the explicit implementation that it inherits. A member of a
-    /// subclass implements it again only if that subclass lists the interface, too.
+    /// A library class inherits an explicit implementation and leaves out a member like it. That implements the member again only if
+    /// the class or a subclass lists the interface.
     /// </summary>
     [Fact]
-    public Task InterfaceListedAgainInTheLibrary_IsImplementedAgainWhereASubclassListsIt() => AssertRunsWithLibraryAsync(
+    public Task InterfaceListedAgainInTheLibrary_IsImplementedAgain() => AssertRunsWithLibraryAsync(
         """
         public interface I { func F(): Any }
         public interface K { func F(): Any }
@@ -1109,10 +1105,10 @@ public sealed class LibraryDefaultTests
         class C : M() { override func F(): Any = "C" }
         class D : Again() { override func F(): Any = "D" }
         class E : Once() { override func F(): Any = "E" }
-        class G : Again(), I { override func F(): Any = "G" }
+        class G : Once(), I { override func F(): Any = "G" }
         func Main() { Print((C() as I).F()); Print((D() as I).F()); Print((E() as I).F()); Print((G() as I).F()) }
         """,
-        "Explicit\nExplicit\nExplicit\nG\n");
+        "C\nD\nExplicit\nG\n");
 
     /// <summary>
     /// An unrelated member below a library class with an explicit implementation from an interface leaves that as it is. The bridge
@@ -1178,21 +1174,21 @@ public sealed class LibraryDefaultTests
 
     /// <summary>A subclass that leaves out such a member is reported. .NET could not load it.</summary>
     [Theory]
-    [InlineData(LibraryWithHiddenOverrides, "class C : A()", "SILK2198 1:7: 'C' does not implement 'H.F(): String' and 'H.P: String'")]
-    [InlineData(LibraryWithHiddenOverrides, "abstract class B : A(), I; class C : B()", "SILK2198 1:34: 'C' does not implement 'H.F(): String' and 'H.P: String'")]
+    [InlineData(LibraryWithHiddenOverrides, "class C : A() { override func F() = \"C\" }", "SILK2198 1:7: 'C' does not implement 'A.P: String'")]
+    [InlineData(LibraryWithHiddenOverrides, "abstract class B : A(), I; class C : B() { override let P = \"C\" }", "SILK2198 1:34: 'C' does not implement 'A.F(): String'")]
     [InlineData(
         "public interface I { func F() = 1 }; internal interface H : I { override func F(): Int }; public abstract class A : H, I",
         "class C : A()",
-        "SILK2198 1:7: 'C' does not implement 'H.F(): Int'")]
+        "SILK2198 1:7: 'C' does not implement 'A.F(): Int'")]
     [InlineData(
         "public open class O { protected interface N { func F(): Int } }",
         "class X : O() { internal abstract class P : O.N }; class Y : X.P()",
-        "SILK2198 1:58: 'Y' does not implement 'N.F(): Int'")]
-    [InlineData(LibraryWithHiddenSetter, "class C : A()", "SILK2198 1:7: 'C' does not implement 'H.P: Int'")]
+        "SILK2198 1:58: 'Y' does not implement 'P.F(): Int'")]
+    [InlineData(LibraryWithHiddenSetter, "class C : A()", "SILK2198 1:7: 'C' does not implement 'A.P: Int'")]
     [InlineData(
         LibraryWithHiddenSetter,
         "interface J : I { override var P: Int get() = 3 set(v) { } }; class C : A(), J",
-        "SILK2267 1:78: 'C' inherits 'P' from both 'H' and 'J'; override it to choose one")]
+        "SILK2198 1:69: 'C' does not implement 'A.P: Int'")]
     public void HiddenMemberThatASubclassLeavesOut_IsReported(string library, string program, string expected)
         => AssertDiagnosticsAsInOneProgram(library, program, expected);
 
@@ -1200,12 +1196,13 @@ public sealed class LibraryDefaultTests
     /// An interface of C# takes the body away from a member that a class of the library has only as a default.
     /// </summary>
     [Theory]
-    [InlineData("public open class A : System.IGreeter { override let Target: String = \"a\" }", "class C : A(), System.ISilentGreeter")]
+    [InlineData("public open class A : System.IGreeter { override let Target: String = \"a\" }", "class C : A(), System.ISilentGreeter", "IGreeter")]
     [InlineData(
         "public open class Z : System.IGreeter { override let Target: String = \"z\" }; public abstract class A : Z(), System.ISilentGreeter",
-        "class C : A()")]
-    public void DefaultOfTheLibraryThatADotNetInterfaceTakesAway_IsLeftOut(string library, string program)
-        => AssertDiagnosticsAsInOneProgram(TestReferences.WithLibrary, library, program, "SILK2198 1:7: 'C' does not implement 'IGreeter.Greeting: String'");
+        "class C : A()",
+        "A")]
+    public void DefaultOfTheLibraryThatADotNetInterfaceTakesAway_IsLeftOut(string library, string program, string owner)
+        => AssertDiagnosticsAsInOneProgram(TestReferences.WithLibrary, library, program, $"SILK2198 1:7: 'C' does not implement '{owner}.Greeting: String'");
 
     /// <summary>
     /// Asserts that <paramref name="program"/> has exactly <paramref name="errors"/>, whether <paramref name="library"/> is

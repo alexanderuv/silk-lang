@@ -1223,6 +1223,12 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' does not implement {1}{2}",
             severity: DiagnosticSeverity.Error);
 
+        public static readonly DiagnosticDescriptor LeftOutMemberDiffers = new(
+            id: "SILK2377",
+            title: "Declarations of a member that an abstract class leaves out disagree",
+            messageFormat: "'{0}' leaves out '{1}', but '{2}' and '{3}' {4}{5}",
+            severity: DiagnosticSeverity.Error);
+
         public static readonly DiagnosticDescriptor DefaultValueInOverride = new(
             id: "SILK2199",
             title: "Default value in an override",

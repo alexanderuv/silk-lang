@@ -449,7 +449,7 @@ public sealed class DotNetInterfaceTests
             "SILK2198 2:7: 'A' does not implement 'IGauge.Raise(Int, String): Int' and 'IGauge.Unit: String'",
             "SILK2122 2:24: 'Level' must be marked 'override' because it overrides 'IGauge.Level'",
             "SILK2198 3:8: 'B' does not implement 'IDisposable.Dispose()'",
-            "SILK2198 5:7: 'D' does not implement 'IDisposable.Dispose()'",
+            "SILK2198 5:7: 'D' does not implement 'C.Dispose()'",
             "SILK2198 7:7: 'F' does not implement 'IGreeter.Greeting: String'",
             "SILK2122 9:30: 'Dispose' must be marked 'override' because it overrides 'IDisposable.Dispose'",
             "SILK2065 10:24: The type 'Hermit' has no member named 'Greeting'");
@@ -485,7 +485,7 @@ public sealed class DotNetInterfaceTests
             "SILK2198 5:12: 'B' does not implement 'IGreeter.Greeting: String'",
             "SILK2198 6:7: 'C' does not implement 'IGreeter.Greeting: String'",
             "SILK2198 7:7: 'D' does not implement 'IGreeter.Greeting: String'",
-            "SILK2198 9:7: 'F' does not implement 'IGreeter.Greeting: String'",
+            "SILK2198 9:7: 'F' does not implement 'E.Greeting: String'",
             "SILK2198 11:7: 'H' does not implement 'IGreeter.Greet(Int): String' and 'IGreeter.Greeting: String'",
             "SILK2198 13:7: 'J' does not implement 'IGreeter.Greeting: String'",
             "SILK2225 15:16: 'L' cannot inherit both 'K.Value' and 'ICell.Value' because no return type fits both",
@@ -1217,7 +1217,7 @@ public sealed class DotNetInterfaceTests
         AssertDiagnostics(
             library.Options,
             "import System\nabstract class C : Base(), ILoudGreeter { func Use() { super.Greeting = \"c\" } }\nfunc Main() { }",
-            "SILK2234 2:62: Cannot call 'IGreeter.Greeting' with 'super' because it is abstract");
+            "SILK2234 2:62: Cannot call 'Base.Greeting' with 'super' because it is abstract");
     }
 
     /// <summary>
@@ -2020,18 +2020,18 @@ public sealed class DotNetInterfaceTests
             class M : Quiet() { override func Hush(): Int = 1 }
             func Main() { }
             """,
-            "SILK2198 2:7: 'A' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 3:7: 'B' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 4:7: 'C' does not implement 'IDisposable.Dispose()'",
-            "SILK2198 6:7: 'D' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 7:12: 'E' does not implement 'Sized.Area(): Int' and 'Sized.Width: Int'",
-            "SILK2198 9:7: 'G' does not implement 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 10:7: 'H' does not implement 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2122 10:26: 'Area' must be marked 'override' because it overrides 'Sized.Area'",
-            "SILK2198 11:7: 'I' does not implement 'Both.Own()', 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 12:7: 'J' does not implement 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 14:7: 'L' does not implement 'Sized.Width: Int'",
-            "SILK2125 14:68: 'Area(Int)' overrides nothing; 'Sized' declares 'Area()'",
+            "SILK2198 2:7: 'A' does not implement 'Shape.Name: String', 'Shape.Width: Int' and 'Shape.Area(): Int'",
+            "SILK2198 3:7: 'B' does not implement 'Shape.Name: String', 'Shape.Width: Int' and 'Shape.Area(): Int'",
+            "SILK2198 4:7: 'C' does not implement 'Handle.Dispose()'",
+            "SILK2198 6:7: 'D' does not implement 'Shape.Name: String', 'Shape.Width: Int' and 'Shape.Area(): Int'",
+            "SILK2198 7:12: 'E' does not implement 'Shape.Width: Int' and 'Shape.Area(): Int'",
+            "SILK2198 9:7: 'G' does not implement 'Shape.Name: String' and 'Shape.Width: Int'",
+            "SILK2198 10:7: 'H' does not implement 'Shape.Name: String' and 'Shape.Width: Int'",
+            "SILK2122 10:26: 'Area' must be marked 'override' because it overrides 'Shape.Area'",
+            "SILK2198 11:7: 'I' does not implement 'Both.Own()', 'Both.Dispose()', 'Shape.Name: String', 'Shape.Width: Int' and 'Shape.Area(): Int'",
+            "SILK2198 12:7: 'J' does not implement 'Shape.Name: String', 'Shape.Width: Int', 'Shape.Area(): Int' and 'IDisposable.Dispose()'",
+            "SILK2198 14:7: 'L' does not implement 'Shape.Width: Int'",
+            "SILK2125 14:68: 'Area(Int)' overrides nothing; 'Shape' declares 'Area()'",
             "SILK2198 15:7: 'M' does not implement 'Quiet.Whisper(): Int'");
     }
 

@@ -99,17 +99,16 @@ public sealed class EmitterInterfaceTests
         """;
 
     /// <summary>
-    /// A class that another assembly can extend has an abstract member for each one that it leaves to its subclasses, unless
-    /// these may not see a type in the signature.
+    /// An abstract class has an abstract member for each one that it leaves to its subclasses, unless these may not see a type in
+    /// the signature.
     /// </summary>
     [Fact]
     public void AbstractClass_DeclaresTheMembersThatItLeavesOut() => WithTypes(LeavesOut, static type =>
     {
         const MethodAttributes Abstract = NewVirtual | MethodAttributes.Abstract;
         Assert.Equal(["Size"], type("First").GetProperties(Declared).Select(static property => property.Name));
-        Assert.All([type("NotPublic"), type("Outer").GetNestedType("Inner", BindingFlags.NonPublic)!], static type => Assert.Empty(InheritanceOf(type)));
         Assert.All(
-            [type("First"), type("Outer").GetNestedType("Shown", BindingFlags.NonPublic)!],
+            [type("First"), type("NotPublic"), type("Outer").GetNestedType("Inner", BindingFlags.NonPublic)!, type("Outer").GetNestedType("Shown", BindingFlags.NonPublic)!],
             static type =>
             {
                 Assert.Equal([("Read", Abstract), ("get_Size", Abstract)], InheritanceOf(type));

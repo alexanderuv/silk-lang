@@ -307,7 +307,7 @@ public sealed class BinderInterfaceTests
             class C : Base(), A
             class D : A { override func F() { } }{{Main}}
             """,
-            "SILK2198 5:7: 'C' does not implement 'Base.Own()', 'A.P: Int', 'A.F()', 'Top.T(Int): Int' and 'B.Q: String'",
+            "SILK2198 5:7: 'C' does not implement 'Base.T(Int): Int', 'Base.Q: String', 'Base.Own()', 'A.P: Int' and 'A.F()'\n5:7: 'Base' leaves 'Top.T' and 'B.Q' to its subclasses, which must override 'Base.T' and 'Base.Q'",
             "SILK2198 6:7: 'D' does not implement 'A.P: Int' and 'Top.T(Int): Int'");
 
     /// <summary>
@@ -364,7 +364,7 @@ public sealed class BinderInterfaceTests
             class C : B() { override let P: Int = 1 }
             class D : B(){{Main}}
             """,
-            "SILK2198 5:7: 'D' does not implement 'I.P: Int'");
+            "SILK2198 5:7: 'D' does not implement 'A.P: Int'\n5:7: 'A' leaves 'I.P' to its subclasses, which must override 'A.P'");
 
     // ---- Several interfaces with the same member ----
 
@@ -1301,12 +1301,14 @@ public sealed class BinderInterfaceTests
 
     /// <summary>
     /// A class that can be created is reported for an inherited member whose type does not fit, and the overrides of it in
-    /// subclasses are not. An <c>abstract</c> class leaves that to its subclasses.
+    /// subclasses are not. An <c>abstract</c> class has to implement the interface apart.
     /// </summary>
     [Theory]
     [InlineData("open class C : A(), I", Conflict)]
     [InlineData("open class C : A(), I; abstract class E : C()", Conflict, "", "E")]
-    [InlineData("abstract class C : A(), I", OfTheOverride)]
+    [InlineData(
+        "abstract class C : A(), I",
+        "SILK2377 3:16: 'C' leaves out 'F', but 'A.F' and 'I.F' have different types; implement it explicitly, as 'override func I.F'\n2:26: 'A.F' is declared here\n1:20: 'I.F' is declared here")]
     [InlineData("open class C : A()", OfTheOverride, ", I")]
     public void MemberOfABaseClassThatDoesNotFit_IsReportedOnce(string classes, string error, string listed = "", string baseClass = "C")
         => AssertErrors($"interface I {{ func F(): String }}\nopen class A {{ open func F(): Int = 1 }}\n{classes}\nclass D : {baseClass}(){listed} {{\noverride func F(): Int = 2 }}{Main}", error);
@@ -1351,7 +1353,9 @@ public sealed class BinderInterfaceTests
     /// </summary>
     [Theory]
     [InlineData("class D : C(), K", "SILK2225 5:16: 'D' cannot inherit both 'A.F' and 'K.F' because no return type fits both\n2:26: 'A.F' is declared here\n1:54: 'K.F' is declared here")]
-    [InlineData("abstract class B : C(), K; class D : B()", "SILK2198 5:34: 'D' does not implement 'K.F(): String'")]
+    [InlineData(
+        "abstract class B : C(), K; class D : B()",
+        "SILK2377 5:16: 'B' leaves out 'F', but 'A.F' and 'K.F' have different types; implement it explicitly, as 'override func K.F'\n2:26: 'A.F' is declared here\n1:54: 'K.F' is declared here")]
     public void SubclassBelowAConflict_IsReportedForAnotherInterfaceThatItLists(string subclasses, string error)
         => AssertErrors(
             $"interface I {{ func F(): String }}; interface K {{ func F(): String }}\nopen class A {{ open func F(): Int = 1 }}\nopen class C : A(), I\n\n{subclasses}{Main}",

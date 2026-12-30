@@ -273,10 +273,10 @@ public sealed class InterfaceMemberTests
         """).AssertSameAsync("SILK2330 1:16: The method 'Q.get_P' cannot implement the getter of 'I.P'; implement the property explicitly, as 'override let I.P'");
 
     /// <summary>
-    /// A member that a class implements only explicitly is not one of its subclasses.
+    /// A use means the member that the class leaves out, also beside one that it implements only explicitly.
     /// </summary>
     [Fact]
-    public Task MemberOfInterfaceJoinedInTheLibrary_IsOnlyInItsInterface() => new SplitProgram(
+    public Task MemberLeftOutBesideAnExplicitOne_IsUsed() => new SplitProgram(
         """
         public interface A { let F: String }
         public interface B { let F: Any }
@@ -288,11 +288,7 @@ public sealed class InterfaceMemberTests
         class C2 : C1(), E { override let F: String = "c" }
         func Use(c: C1) { Print(c.F) }
         func Main() { Use(C2()) }
-        """).AssertKnownBugAsync(
-        585,
-        expected: "SILK2315 2:27: 'C0' implements 'B.F' only for 'B'; convert it to 'B' first",
-        whole: "SILK2315 2:27: 'C0' implements 'B.F' only for 'B'; convert it to 'B' first",
-        split: "c\n");
+        """).AssertSameAsync("c\n");
 
     /// <summary>
     /// An interface that the program cannot use does not change which member a use means.
@@ -313,12 +309,12 @@ public sealed class InterfaceMemberTests
         """).AssertSameAsync("c3\n");
 
     /// <summary>
-    /// Defaults do not conflict where a member of the .NET base class comes before them.
+    /// Defaults do not conflict where a member of the .NET base class comes before them, so only that it does not fit is reported.
     /// </summary>
     [Theory]
-    [InlineData("func Load(): Any", "func Load(): String", "func Load(): Any = \"p3\"", "func P.Load(): Any = \"x\"")]
-    [InlineData("let Origin: Any", "let Origin: String", "var Origin: Any get() = \"p3\"", "var P.Origin: Any get() = \"x\"")]
-    public Task DefaultsBesideAMemberOfDotNet_AreNotAmbiguous(string member, string overriding, string @default, string @explicit) => new SplitProgram(
+    [InlineData("func Load(): Any", "func Load(): String", "func Load(): Any = \"p3\"", "func P.Load(): Any = \"x\"", "Load", "func P2.Load")]
+    [InlineData("let Origin: Any", "let Origin: String", "var Origin: Any get() = \"p3\"", "var P.Origin: Any get() = \"x\"", "Origin", "let P2.Origin")]
+    public Task DefaultsBesideAMemberOfDotNet_AreNotAmbiguous(string member, string overriding, string @default, string @explicit, string name, string advice) => new SplitProgram(
         $$"""
         public interface P { {{member}} }
         public interface P2 : P { override {{overriding}} }
@@ -329,7 +325,8 @@ public sealed class InterfaceMemberTests
         """
         abstract class A : K(), X, P2
         func Main() { }
-        """).AssertSameAsync("");
+        """).AssertSameAsync(
+            $"SILK2377 1:16: 'A' leaves out '{name}', but 'CountedTape.{name}' and 'P2.{name}' have different types; implement it explicitly, as 'override {advice}'");
 
     /// <summary>
     /// The member of a .NET base class comes before an explicit default and an implicit one.
@@ -398,10 +395,10 @@ public sealed class InterfaceMemberTests
         split: "set\nTape.Origin\n");
 
     /// <summary>
-    /// Both members have an implementation, so none is missing.
+    /// The class of C# implements the member explicitly, which still leaves the abstract one of its base class.
     /// </summary>
     [Fact]
-    public Task ImplementationInAnotherLanguage_Counts() => new SplitProgram(
+    public Task ExplicitImplementationInAnotherLanguage_LeavesTheAbstractMember() => new SplitProgram(
         """
         public interface I1 { func F(): String }
         public interface I2 { func F(): String }
@@ -414,11 +411,7 @@ public sealed class InterfaceMemberTests
         """)
     {
         Between = "public abstract class C1 : C0(), I2 { override func I2.F() = \"x\" }",
-    }.AssertKnownBugAsync(
-        601,
-        expected: "1 x\n",
-        whole: "1 x\n",
-        split: "SILK2198 2:7: 'D' does not implement 'C0.F(): String'");
+    }.AssertSameAsync("SILK2198 2:7: 'D' does not implement 'C0.F(): String'");
 
     /// <summary>
     /// A class whose base class implements the member does not get it from an explicit default instead.
@@ -568,10 +561,10 @@ public sealed class InterfaceMemberTests
         """).AssertSameAsync(expected);
 
     /// <summary>
-    /// A default implements a member that the library leaves out, also below a class of another language.
+    /// A default does not implement a member that the library leaves out, also below a class of another language.
     /// </summary>
     [Fact]
-    public Task DefaultBelowAnotherLanguage_ImplementsAMemberLeftOut() => new SplitProgram(
+    public Task DefaultBelowAnotherLanguage_ImplementsNoMemberLeftOut() => new SplitProgram(
         """
         public interface E { let Target: String }
         public interface J : E { override var Target: String get() = "J" }
@@ -579,15 +572,11 @@ public sealed class InterfaceMemberTests
         """,
         """
         class D : M(), J
-        func Main() { let d: Any = D(); Print("${(d as IGreeter).Target} ${(d as E).Target}") }
+        func Main() { }
         """)
     {
         Between = "public abstract class M : C()",
-    }.AssertKnownBugAsync(
-        620,
-        expected: "hermit J\n",
-        whole: "hermit J\n",
-        split: "SILK2198 1:7: 'D' does not implement 'M.Target: String'");
+    }.AssertSameAsync("SILK2198 1:7: 'D' does not implement 'C.Target: String'");
 
     /// <summary>
     /// A member that may return null does not implement one that never does.

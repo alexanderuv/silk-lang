@@ -197,6 +197,7 @@ internal sealed partial class Binder : IMemberCheckContext
         _inference.Allow();
         _checks.CheckMembersBesideInferred();
         _checks.InferMembersBesideExplicit();
+        _checks.CheckLeftOutBesideInferred();
         _checks.CheckInheritedDefaults();
         _checks.InferOverriddenTypes();
         // A subclass is not reported again for what an override is reported for here.

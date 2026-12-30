@@ -76,7 +76,9 @@ public sealed class BinderDefaultMemberTests
     {
         var types = $"interface A {{ {first} }}\ninterface B {{ {second} }}\n";
         AssertErrors($"{types}class C : A, B{Main}", $"SILK2267 3:14: 'C' inherits 'F' from both 'A' and 'B'; override it to choose one{Notes}");
-        AssertErrors($"{types}abstract class C : A, B{Main}", $"SILK2267 3:23: 'C' inherits 'F' from both 'A' and 'B'; override it to choose one{Notes}");
+        AssertErrors($"{types}abstract class C : A, B{Main}", first == "func F(): Int" || second == "func F(): Int"
+            ? $"SILK2377 3:16: 'C' leaves out 'F', but 'A.F' and 'B.F' don't both have a body; declare it 'abstract override' or implement it{Notes}"
+            : $"SILK2267 3:23: 'C' inherits 'F' from both 'A' and 'B'; override it to choose one{Notes}");
         AssertErrors($"{types}interface C : A, B{Main}", $"SILK2267 3:18: 'C' inherits 'F' from both 'A' and 'B'; override it to choose one{Notes}");
     }
 
@@ -235,7 +237,7 @@ public sealed class BinderDefaultMemberTests
     [InlineData("open class E { func F(n: Int = 3) { } }; class C : E(), A", "3:57", "E", "A", "3:21", "1:20")]
     [InlineData("open class E : A { override func F(n: Int) { } }; class C : E(), B", "3:66")]
     [InlineData("open class E : A { override func F(n: Int) { } }; class C : E(), B { override func F(n: Int) { } }", "3:84")]
-    [InlineData("abstract class E : A, B; class C : E() { override func F(n: Int) { } }", "3:56")]
+    [InlineData("abstract class E : A, B; class C : E() { override func F(n: Int) { } }", "3:16")]
     [InlineData("interface D : A, B { override func F(n: Int) }; class C : D { override func F(n: Int) { } }", "3:36")]
     public void DefaultValuesFromTwoDeclarations_AreReportedOnce(
         string declarations, string at, string first = "A", string second = "B", string firstAt = "1:20", string secondAt = "2:20")
@@ -286,8 +288,8 @@ public sealed class BinderDefaultMemberTests
             """,
             "SILK2065 9:59: The type 'Animal' has no member named 'Bark'",
             "SILK2085 9:73: Cannot assign to 'Top.P' because it has no setter",
-            "SILK2234 9:86: Cannot call 'Top.A' with 'super' because it is abstract",
-            "SILK2234 9:103: Cannot call 'Top.B' with 'super' because it is abstract",
+            "SILK2234 9:86: Cannot call 'Shown.A' with 'super' because it is abstract\n9:86: 'Shown' leaves 'Hidden.A' to its subclasses, which must override 'Shown.A'",
+            "SILK2234 9:103: Cannot call 'Shown.B' with 'super' because it is abstract\n9:103: 'Shown' leaves 'Hidden.B' to its subclasses, which must override 'Shown.B'",
             "SILK2269 10:80: 'super.C' could mean 'Other.C' or 'Top.C'; name one with 'super<Other>' or 'super<Outer.Shown>'\n3:38: 'Other.C' is declared here\n2:94: 'Top.C' is declared here");
 
     /// <summary>

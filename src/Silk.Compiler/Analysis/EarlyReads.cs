@@ -184,7 +184,7 @@ internal sealed class EarlyReads
     /// </summary>
     private static bool IsOfDotNet(FunctionSymbol member) => member switch
     {
-        MetadataMethod or MethodSymbol { IsOverride: true, Overridden: null, Implemented.Count: 0 } => true,
+        MetadataMethod or MethodSymbol { IsMarkedOverride: true, Overridden: null, Implemented.Count: 0 } => true,
         { Overridden: { } overridden } when IsOfDotNet(overridden) => true,
         AccessorSymbol { Property: var property } => property.Implemented.Any(implemented
             => (member == property.Getter ? implemented.GetMethod : implemented.SetMethod) is { } accessor && IsOfDotNet(accessor)),

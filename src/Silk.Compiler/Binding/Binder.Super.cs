@@ -196,14 +196,14 @@ internal sealed partial class Binder
                 ReportUnsupported(name, "Using a member of 'Any' on 'super' of an interface");
                 return false;
             case MethodSymbol { IsAbstract: true }:
-                ReportAbstractOnSuper(super, function.EnclosingType!.Name, function.Name, name);
+                ReportAbstractOnSuper(super, function, name);
                 return false;
             // A virtual call would run the override that no program can name, but this one would skip it.
             case MetadataMethod { NamedBy: { Obstacle: { } obstacle } implementation }:
                 ReportObstacle(name, implementation.DeclaringType, implementation.MemberName, obstacle);
                 return false;
             case MetadataMethod { IsAbstract: true } method:
-                ReportAbstractOnSuper(super, method.DeclaringType.SilkName, method.Name, name);
+                ReportAbstractOnSuper(super, method, name);
                 return false;
             default:
                 return true;
@@ -230,14 +230,13 @@ internal sealed partial class Binder
         => InterfacesOnSuperOf(super) is { } type && OverridesInInterfacesOf(type, method).Exists(static other => !other.IsNamed);
 
     /// <summary>
-    /// Reports the use at <paramref name="span"/> of the member <paramref name="name"/> of <paramref name="owner"/> on
-    /// <paramref name="super"/>, although it is <c>abstract</c>, unless the header of the type that the code is in has an error, so
-    /// that the type may inherit an implementation.
+    /// Reports the use at <paramref name="span"/> of <paramref name="member"/> on <paramref name="super"/>, although it is
+    /// <c>abstract</c>, unless the header of the type that the code is in has an error, so that the type may inherit an implementation.
     /// </summary>
-    private void ReportAbstractOnSuper(BoundSelfExpression super, string owner, string name, TextSpan span)
+    private void ReportAbstractOnSuper(BoundSelfExpression super, MemberSymbol member, TextSpan span)
     {
-        if (super.Type is not DeclaredTypeSymbol { HasUnknownSupertypes: true })
-            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, span, owner, name);
+        if (super.Type is DeclaredTypeSymbol { HasUnknownSupertypes: false } type)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, span, _checks.NotesOnLeftOut(type, [member], span), member.Owner.Name, member.MemberName);
     }
 
     /// <summary>
@@ -247,7 +246,7 @@ internal sealed partial class Binder
     private void ReportHiddenOnSuper(FunctionSymbol running, MemberSymbol named, BoundSelfExpression super, TextSpan name)
     {
         if (running.IsAbstract)
-            ReportAbstractOnSuper(super, named.Owner.Name, named.Name, name);
+            ReportAbstractOnSuper(super, named, name);
         else
             ReportUnsupported(name, "Using a member on 'super' that an interface which the program cannot use overrides");
     }
@@ -259,13 +258,13 @@ internal sealed partial class Binder
     private bool CheckPropertyOfSuper(ValueMemberSymbol member, BoundExpression? receiver, TextSpan name)
     {
         if (receiver is not BoundSelfExpression { SuperType: not null } super
-            || member is not PropertySymbol { DeclaringType: { } type } property
+            || member is not PropertySymbol { DeclaringType: not null } property
             || !super.FindRunning(property.Getter).IsAbstract)
         {
             return true;
         }
 
-        ReportAbstractOnSuper(super, type.Name, member.Name, name);
+        ReportAbstractOnSuper(super, member, name);
         return false;
     }
 
@@ -284,7 +283,7 @@ internal sealed partial class Binder
             return true;
         }
 
-        ReportAbstractOnSuper(super, member.Owner.Name, member.MemberName, name);
+        ReportAbstractOnSuper(super, member, name);
         return false;
     }
 
@@ -326,7 +325,7 @@ internal sealed partial class Binder
             if (method.Obstacle is { } obstacle)
                 ReportObstacle(name, property.DeclaringType, property.MemberName, obstacle);
             else if (method.IsAbstract)
-                ReportAbstractOnSuper(super, property.DeclaringType.SilkName, property.MemberName, name);
+                ReportAbstractOnSuper(super, property, name);
             else
                 return true;
 

@@ -389,8 +389,8 @@ public sealed class AccessorNameTests
             "SILK2330 6:54: The getter of 'C.Rank' cannot implement the method 'System.IGetsRank.get_Rank'; implement it explicitly, as 'override func System.IGetsRank.get_Rank'");
 
     /// <summary>
-    /// An abstract class of a Silk library can leave members of its interfaces to its subclasses. The error for the member that
-    /// .NET would take stands for the missing one, also in subclasses. A member that .NET does not take leaves it missing.
+    /// A member of the other kind overrides none of those that an abstract class of a Silk library leaves to its subclasses. An interface that
+    /// the subclass can't see is reported only where it has a body.
     /// </summary>
     [Fact]
     public void MemberThatALibraryLeavesOut_IsReportedOnce()
@@ -401,25 +401,16 @@ public sealed class AccessorNameTests
             """
             import Shapes
             open class A : Shape() { open let X: Int = 1; open func get_Y(): Int = 1 }
-            open class B : Shape(), Sized { open let X: Int = 1; open func get_Y(): Int = 1 }
-            open class C : Shape() { let X: Int = 1; open func get_Y(): Int = 1 }
             abstract class D : Shape() { open let X: Int = 1 }
             class E : D()
             open class F : Hidden() { open let X: Int = 1 }
             class G : Concealed(), Public { let X: Int = 1 }
             func Main() { }
             """,
-            "SILK2330 2:35: The getter of 'A.X' cannot implement the method 'Sized.get_X'; list 'Sized' and implement it explicitly, as 'override func Sized.get_X'",
-            "SILK2330 2:57: The method 'A.get_Y' cannot implement the getter of 'Sized.Y'; list 'Sized' and implement the property explicitly, as 'override let Sized.Y'",
-            "SILK2330 3:42: The getter of 'B.X' cannot implement the method 'Sized.get_X'; implement it explicitly, as 'override func Sized.get_X'",
-            "SILK2330 3:64: The method 'B.get_Y' cannot implement the getter of 'Sized.Y'; implement the property explicitly, as 'override let Sized.Y'",
-            "SILK2330 4:30: The getter of 'C.X' cannot implement the method 'Sized.get_X'; list 'Sized' and implement it explicitly, as 'override func Sized.get_X'",
-            "SILK2330 4:52: The method 'C.get_Y' cannot implement the getter of 'Sized.Y'; list 'Sized' and implement the property explicitly, as 'override let Sized.Y'",
-            "SILK2330 5:39: The getter of 'D.X' cannot implement the method 'Sized.get_X'; list 'Sized' and implement it explicitly, as 'override func Sized.get_X'",
-            "SILK2198 6:7: 'E' does not implement 'Sized.Y: Int'",
-            "SILK2330 7:36: The getter of 'F.X' cannot implement the method 'Shapes.Secret.get_X'; give the property another name",
-            "SILK2330 8:37: The getter of 'G.X' cannot implement the method 'Shapes.Private.get_X'",
-            "SILK2330 8:37: The getter of 'G.X' cannot implement the method 'Public.get_X'; implement it explicitly, as 'override func Public.get_X'");
+            "SILK2198 2:12: 'A' does not implement 'Shape.Y: Int' and 'Shape.get_X(): Int'",
+            "SILK2198 4:7: 'E' does not implement 'Shape.Y: Int' and 'Shape.get_X(): Int'",
+            "SILK2330 5:36: The getter of 'F.X' cannot implement the method 'Shapes.Secret.get_X'; give the property another name",
+            "SILK2198 6:7: 'G' does not implement 'Concealed.get_X(): Int'");
     }
 
     private const string LeavesOut =
