@@ -429,6 +429,14 @@ internal static class TestLibraries
 
         IEnumerable<Draft> Drafts(MethodDeclarationSyntax method, Dictionary<string, string?> data)
         {
+            // One with an initializer has more than these two parts, so it is left out.
+            foreach (var split in method.DescendantNodes().OfType<ObjectCreationExpressionSyntax>()
+                .Where(split => split is { Type: IdentifierNameSyntax { Identifier.Text: "SplitProgram" }, Initializer: null }))
+            {
+                if (split.ArgumentList is { Arguments: [var library, var program] } && Text(library.Expression, data) is { } declarations && Text(program.Expression, data) is { } main)
+                    yield return new Draft(Sources.Place(split), [WithImport(declarations)], WithImport(main));
+            }
+
             foreach (var call in method.DescendantNodes().OfType<InvocationExpressionSyntax>())
             {
                 ExpressionSyntax[] arguments = [.. call.ArgumentList.Arguments.Select(argument => argument.Expression)];
