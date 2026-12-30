@@ -336,13 +336,15 @@ public sealed class InterfaceMemberTests
     /// <summary>
     /// Defaults do not conflict where a member of the .NET base class comes before them.
     /// </summary>
-    [Fact]
-    public Task DefaultsBesideAMemberOfDotNet_AreNotAmbiguous() => new SplitProgram(
-        """
-        public interface P { func Load(): Any }
-        public interface P2 : P { override func Load(): String }
-        public interface P3 : P { override func Load(): Any = "p3" }
-        public interface X : P { override func P.Load(): Any = "x" }
+    [Theory]
+    [InlineData("func Load(): Any", "func Load(): String", "func Load(): Any = \"p3\"", "func P.Load(): Any = \"x\"")]
+    [InlineData("let Origin: Any", "let Origin: String", "var Origin: Any get() = \"p3\"", "var P.Origin: Any get() = \"x\"")]
+    public Task DefaultsBesideAMemberOfDotNet_AreNotAmbiguous(string member, string overriding, string @default, string @explicit) => new SplitProgram(
+        $$"""
+        public interface P { {{member}} }
+        public interface P2 : P { override {{overriding}} }
+        public interface P3 : P { override {{@default}} }
+        public interface X : P { override {{@explicit}} }
         public abstract class K : CountedTape(), P3
         """,
         """
@@ -584,37 +586,41 @@ public sealed class InterfaceMemberTests
         split: "SILK2066 1:25: 'F' is protected and cannot be used here");
 
     /// <summary>
-    /// Two defaults conflict in an abstract class, also over a C# class that implements the member explicitly.
+    /// Two defaults conflict in an abstract class over a C# class that implements the member explicitly, unless that implementation
+    /// has the type of one of them and so comes before it.
     /// </summary>
-    [Fact]
-    public Task DefaultsOverAnExplicitMemberOfDotNet_AreAmbiguous() => new SplitProgram(
-        """
-        public interface S2 : ILoader { override func Load(): String = "S2" }
-        public interface S3 : ILoader { override func Load(): String = "S3" }
+    [Theory]
+    [InlineData("func Load(): String =", "func Load(): String =", "SILK2267 1:27: 'A3' inherits 'Load' from both 'S2' and 'S3'; override it to choose one")]
+    [InlineData("var Origin: String get() =", "var Origin: String get() =", "SILK2267 1:27: 'A3' inherits 'Origin' from both 'S2' and 'S3'; override it to choose one")]
+    [InlineData("func Load(): String =", "func Load(): Any =", "")]
+    [InlineData("var Origin: String get() =", "var Origin: Any get() =", "")]
+    public Task DefaultsOverAnExplicitMemberOfDotNet_AreAmbiguous(string member, string other, string expected) => new SplitProgram(
+        $$"""
+        public interface S2 : ILoader { override {{member}} "S2" }
+        public interface S3 : ILoader { override {{other}} "S3" }
         public abstract class A0 : ExplicitLoader(), S2
         """,
         """
         abstract class A3 : A0(), S3
         func Main() { }
-        """).AssertKnownBugAsync(
-        616,
-        expected: "SILK2267 1:27: 'A3' inherits 'Load' from both 'S2' and 'S3'; override it to choose one",
-        whole: "SILK2267 1:27: 'A3' inherits 'Load' from both 'S2' and 'S3'; override it to choose one",
-        split: "");
+        """).AssertSameAsync(expected);
 
     /// <summary>
     /// A member that a C# class implements explicitly is apart from one of another type that the class leaves out.
     /// </summary>
-    [Fact]
-    public Task ExplicitMemberOfDotNet_DoesNotConflict() => new SplitProgram(
-        """
-        public interface E { let Target: Int }
-        public abstract class C : Hermit(), E
+    [Theory]
+    [InlineData("func Load(): Int", "func E.Load() = 1", "Load()", "1 43\n")]
+    [InlineData("let Origin: Int", "let E.Origin = 1", "Origin", "1 42\n")]
+    public Task ExplicitMemberOfDotNet_DoesNotConflict(string member, string @explicit, string use, string expected) => new SplitProgram(
+        $$"""
+        public interface E { {{member}} }
+        public abstract class C : ExplicitLoader(), E
         """,
-        """
-        abstract class D : C(), IGreeter
-        func Main() { }
-        """).AssertSameAsync("");
+        $$"""
+        abstract class D : C(), ILoader
+        class F : D(), E { override {{@explicit}} }
+        func Main() { let f: Any = F(); Print("${(f as E).{{use}}} ${(f as ILoader).{{use}}}") }
+        """).AssertSameAsync(expected);
 
     /// <summary>
     /// A default implements a member that the library leaves out, also below a class of another language.

@@ -79,16 +79,16 @@ internal sealed partial class InheritedMembers
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="member"/>, one of an interface,
     /// and no class of Silk between them has a member like it, which comes first also if it does not fit or is not
     /// <c>public</c>. One that overrides .NET members in another interface is implemented with them, unless it says
-    /// more than they do, also about null, and the .NET base class does not have that interface. A type with an error says no more.
+    /// more than they do, also about null, and no class outside Silk has that interface. A type with an error says no more.
     /// </summary>
     public bool IsImplementedByDotNet(DeclaredTypeSymbol type, MemberSymbol member)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } || MembersLike(type, member).FirstOrDefault() is { } closest && ComesBefore(closest))
             return false;
 
-        var isInterfaceOfBase = type.HasDotNetInterface(member.ContainingType);
+        var dotNetHasInterface = MetadataTypeSymbol.FindOutsideSilk(type)?.HasSupertype(member.ContainingType) is true;
         return member.Methods.All(method => method.CalledThrough is { IsEmpty: false } overridden
-            ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || memberTypes.TypeOf(method) == TypeSymbol.Error || memberTypes.TypeOf(other).DotNetType == memberTypes.TypeOf(method).DotNetType) && IsRunByDotNet(dotNet, method))
+            ? overridden.All(other => other is MetadataMethod dotNet && (dotNetHasInterface || memberTypes.TypeOf(method) == TypeSymbol.Error || memberTypes.TypeOf(other).DotNetType == memberTypes.TypeOf(method).DotNetType) && IsRunByDotNet(dotNet, method))
             : method is MetadataMethod dotNet && IsRunByDotNet(dotNet, method));
 
         // One of a class of a library does not if the library has the interface, and so settled what implements it.
