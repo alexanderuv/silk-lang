@@ -134,6 +134,16 @@ public sealed class SharedNameTests
         func Main() { Book().F() }
         """, "true\nFriday\n1\nvalue 5 texttype 1\n", WithLibrary);
 
+    /// <summary>
+    /// As in C#, the property stays hidden also where a value is meant.
+    /// </summary>
+    [Fact]
+    public async Task InheritedDotNetProperty_IsHiddenByATypeOfTheLibrary()
+    {
+        await AssertRunsAsync("class Book : Reprint() { func F() { Print(DayOfWeek.Text) } }\nfunc Main() { Book().F() }", "Reprint.DayOfWeek\n", WithLibrary);
+        AssertDiagnostics(WithLibrary, "func Main() { Print(Reprint().DayOfWeek) }", "SILK2072 1:31: 'Reprint.DayOfWeek' is static; use it through the type 'Reprint'");
+    }
+
     [Fact]
     public void ValueThatMayBeNull_IsReportedWhereItIsMeant() => AssertDiagnostics(WithLibrary, """
         class Book : Edition() {
@@ -151,14 +161,21 @@ public sealed class SharedNameTests
         open class Base(let Number: Int)
         class Release(let Version: Int) : Base(Version)
         class Later(let Version: System.Version) : Base(Version.Major + Version.Parse("1.2").Minor)
+        interface Counted { var Part: Int get() = 1 }
+        open class Whole { class Part { let Size: Int = 8 } }
+        class Both : Whole(), Counted { func F() { Print("${Part} ${self.Part} ${Part.ToString()} ${Part().Size}") } }
+        func OfTested(value: Counted) { if value is Whole { Print(value.Part) } }
         func Main() {
+            Both().F()
+            Print("${Both().Part} ${Whole.Part().Size}")
+            OfTested(Both())
             let Random = 4
             let s: Random = Random()
             Print(s.Next(1) + Random)
             Print(Release(7).Number)
             Print(Later(System.Version(3, 0)).Number)
         }
-        """, "4\n7\n5\n");
+        """, "1 1 1 8\n1 8\n1\n4\n7\n5\n");
 
     /// <summary>
     /// The first part of a name is a namespace where the type of that name has no member with the next part.

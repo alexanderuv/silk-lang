@@ -579,11 +579,7 @@ public sealed class InterfaceMemberTests
         """,
         """
         func Main() { Print(B().F()) }
-        """).AssertKnownBugAsync(
-        614,
-        expected: "SILK2315 1:25: 'J' implements 'I.F' only for 'I'; convert it to 'I' first",
-        whole: "SILK2315 1:25: 'J' implements 'I.F' only for 'I'; convert it to 'I' first",
-        split: "SILK2066 1:25: 'F' is protected and cannot be used here");
+        """).AssertSameAsync("SILK2315 1:25: 'J' implements 'I.F' only for 'I'; convert it to 'I' first");
 
     /// <summary>
     /// Two defaults conflict in an abstract class over a C# class that implements the member explicitly, unless that implementation

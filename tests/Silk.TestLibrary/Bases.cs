@@ -554,6 +554,17 @@ public class Edition
     protected int Random { get; } = 4;
 }
 
+/// <summary>A class that hides an inherited property with a type.</summary>
+public class Reprint : Edition
+{
+    /// <summary>Hides the property.</summary>
+    public new class DayOfWeek
+    {
+        /// <summary>Gets a text.</summary>
+        public static string Text => "Reprint.DayOfWeek";
+    }
+}
+
 /// <summary>A class with static methods and others of the same names.</summary>
 public class Gauge
 {

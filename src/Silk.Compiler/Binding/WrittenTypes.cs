@@ -258,7 +258,7 @@ internal sealed class WrittenTypes(ProgramTypes programTypes, MembersOfTypes mem
     {
         string[] parts = [.. names.Select(static name => name.Text)];
         var (types, next, isFirstMissing, hidden, isGeneric) = missing;
-        if (testOperator is not null && types is [.., var target] && !target.IsWithoutValues && members.HasMemberOfObject(target, parts[next], scope))
+        if (testOperator is not null && types is [.., var target] && !target.IsWithoutValues && members.FindMemberOfObject(target, parts[next], scope) is not null)
         {
             var type = string.Join('.', parts[..next]);
             var (cast, access) = testOperator == "as?" ? ("as?", "?.") : ("as", ".");

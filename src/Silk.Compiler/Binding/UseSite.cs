@@ -13,17 +13,18 @@ namespace Silk.Compiler.Binding;
 /// </param>
 internal readonly record struct UseSite(Scope Scope, TypeSymbol? Receiver)
 {
-    /// <summary>
-    /// Gets whether the use is known to be through the type itself, so that it means no instance member. Without a
-    /// <see cref="Receiver"/>, it can also be on <c>super</c>.
-    /// </summary>
-    public bool IsThroughType { get; private init; }
+    /// <summary>Gets what the member is used through, which decides between a static member and another one of two interfaces.</summary>
+    public UsedThrough Through { get; private init; }
+
+    /// <summary>Gets whether the use is through the type itself, so that it means no instance member.</summary>
+    public bool IsThroughType => Through == UsedThrough.Type;
 
     /// <summary>
     /// Gets the use in <paramref name="scope"/> of a member of <paramref name="type"/>: through the type itself if
     /// <paramref name="isStatic"/>, and otherwise on a value of it.
     /// </summary>
-    public static UseSite Of(NamedType type, bool isStatic, Scope scope) => new(scope, isStatic || type.IsSuper ? null : type.Type) { IsThroughType = isStatic };
+    public static UseSite Of(NamedType type, bool isStatic, Scope scope)
+        => new(scope, isStatic || type.IsSuper ? null : type.Type) { Through = isStatic ? UsedThrough.Type : UsedThrough.Value };
 
     /// <summary>
     /// Gets the use in <paramref name="scope"/> of a member of <paramref name="receiver"/>, or of a static one or one of
@@ -34,4 +35,14 @@ internal readonly record struct UseSite(Scope Scope, TypeSymbol? Receiver)
 
     /// <summary>Gets the same use of a member that needs no object if <paramref name="isStatic"/>.</summary>
     public UseSite ForMember(bool isStatic) => isStatic ? this with { Receiver = null } : this;
+}
+
+internal enum UsedThrough
+{
+    /// <summary>Through a type or a value, as a name alone is, or where it is not known through which.</summary>
+    Either,
+
+    Value,
+
+    Type,
 }
