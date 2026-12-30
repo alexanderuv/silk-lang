@@ -498,8 +498,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Completes <paramref name="candidates"/>, the methods <paramref name="name"/> that a call on <paramref name="type"/> can
-    /// mean, with what the interfaces of the type say about them.
+    /// Adds to <paramref name="candidates"/> what the interfaces of <paramref name="type"/> say about them. They are those of a call
+    /// of <paramref name="name"/> on the type, or without a receiver in the code of the type.
     /// </summary>
     private Candidates CandidatesOn(NamedType type, Candidates candidates, string name, bool isStatic, UseSite site)
     {
