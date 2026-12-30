@@ -12,24 +12,15 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Runs <paramref name="declare"/>, which declares the member <paramref name="name"/> of <paramref name="type"/>, and
-    /// calls <see cref="UnknownMembers.Add"/> if that reports an error or the member <see cref="IsOpenInFinalClass"/>.
+    /// calls <see cref="UnknownMembers.Add"/> if that reports an error.
     /// </summary>
     private void DeclareMember(DeclaredTypeSymbol type, Token name, Action declare)
     {
         var reported = _diagnostics.Count;
         declare();
-        var member = name.Value as string ?? "";
-        if (_diagnostics.HasErrorsAfter(reported) || IsOpenInFinalClass(type, member))
-            _unknownMembers.Add(type, member);
+        if (_diagnostics.HasErrorsAfter(reported))
+            _unknownMembers.Add(type, name.Value as string ?? "");
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> is a class that cannot be extended and has declared an <c>open</c> member
-    /// <paramref name="name"/> so far. Either of the two is wrong, whether <see cref="CheckFinalClasses"/> reports that or something else
-    /// explains it.
-    /// </summary>
-    private bool IsOpenInFinalClass(DeclaredTypeSymbol type, string name)
-        => type is ClassSymbol @class && _openMembersOfFinalClasses.GetValueOrDefault(@class, []).Exists(member => member.Name == name);
 
     /// <summary>
     /// Calls <see cref="UnknownMembers.Add"/> if <paramref name="member"/> has a parameter or a written type that is not known.

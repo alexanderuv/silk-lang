@@ -164,9 +164,8 @@ internal sealed partial class Binder
             }
 
             // One with a modifier is meant to be a property too.
-            var name = syntax.Name.Value as string ?? "";
-            if ((syntax.IsProperty || syntax.Modifiers.Any()) && (parameter.Type == TypeSymbol.Error || _diagnostics.HasErrorsAfter(reported) || IsOpenInFinalClass(type, name)))
-                _unknownMembers.Add(type, name);
+            if ((syntax.IsProperty || syntax.Modifiers.Any()) && (parameter.Type == TypeSymbol.Error || _diagnostics.HasErrorsAfter(reported)))
+                _unknownMembers.Add(type, syntax.Name.Value as string ?? "");
         }
 
         // Without any constructor, a type has one without parameters.
@@ -722,7 +721,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="modifiers"/>, those of a class or of one of its members, can be combined and fit
-    /// the class, or reports those that do not. An <c>open</c> in a class that cannot be extended is reported by <see cref="CheckFinalClasses"/>.
+    /// the class, or reports those that do not. An <c>open</c> member of a class that cannot be extended is not known
+    /// from here on, and is reported by <see cref="CheckFinalClasses"/>.
     /// </summary>
     /// <param name="modifiers">The modifiers, each once.</param>
     /// <param name="target">What they are on.</param>
@@ -757,6 +757,7 @@ internal sealed partial class Binder
             if (!_openMembersOfFinalClasses.TryGetValue(type, out var openMembers))
                 _openMembersOfFinalClasses.Add(type, openMembers = []);
             openMembers.Add((member, open.Span));
+            _unknownMembers.Add(type, member);
             valid.Remove(open);
         }
 

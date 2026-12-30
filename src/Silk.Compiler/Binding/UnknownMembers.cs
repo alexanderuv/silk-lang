@@ -5,7 +5,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members that are not known because of an error that has been reported: those that failed themselves, by their names, those that a
+/// The members that are not known because of an error: those that failed themselves, by their names, those that a
 /// type may inherit from a supertype that is unknown, and those of which a type inherits several and must choose. A use that may mean one of
 /// them reports nothing.
 /// </summary>
@@ -91,7 +91,7 @@ internal sealed class UnknownMembers(ProgramTypes types, CoreTypes core)
         => types.SelfAndSupertypesOf(type).Any(inherited => _conflictingUnnamed.Contains((inherited, unnamed.DeclaringType, unnamed.Name)));
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> itself has a member <paramref name="name"/> that has been reported (see <see cref="Add"/>).
+    /// Gets whether <paramref name="type"/> itself has a member <paramref name="name"/> that has an error (see <see cref="Add"/>).
     /// A use of the name may mean that one, whatever other members have it.
     /// </summary>
     public bool HasFailed(DeclaredTypeSymbol type, string name) => _failed.Contains((type, name));
