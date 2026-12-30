@@ -13,32 +13,13 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Analysis;
 
 /// <summary>
-/// Follows every path through a function body to find out which code is
-/// reachable and which values are assigned at each point. It reports:
-/// <list type="bullet">
-/// <item>reading a local, or passing it to a <c>ref</c> parameter, where it is not assigned on every path;</item>
-/// <item>assigning a <c>let</c>, or passing it to an <c>out</c> parameter, where it may already have been assigned;</item>
-/// <item>a function that returns a value whose end is reachable.</item>
-/// </list>
-/// Other rules are told what happens on the paths, and report it themselves: <see cref="PathEnds"/> that a statement is unreachable,
-/// <see cref="ObjectConstruction"/> what is wrong with code that creates an object, and <see cref="EarlyReads"/> an initializer at the
-/// top level that uses a function which reads the property being initialized or a later one.
+/// Follows every path through code to find out what can be reached and what is assigned at each point. It runs before
+/// lowering, so that it sees what the source says.
 /// </summary>
 /// <remarks>
-/// The analysis runs on the bound tree, before lowering, which shows what the source says. Where it takes a decision to say what a
-/// construct runs as, such as which entry of a <c>when</c> is its <c>else</c>, the bound node has the answer for the lowerer as well.
-/// <para>
-/// It walks the tree with an abstract <see cref="State"/>. Branches split the state and
-/// join it again afterwards. A condition ends in two states, one where it is true and one where it is
-/// false, and a value that may be null in one where it is null and one where it is not, so a branch
-/// starts with what is assigned on the paths that enter it. A loop can be left through its condition or a <c>break</c>,
-/// and its head is reached from its entry, the end of its body, or a <c>continue</c>; it
-/// is walked repeatedly, without reporting, until the state at its head stops changing,
-/// and then once more to report. Each walk of an outer loop reaches an inner one with the
-/// state of the walk before, joined with that of more paths. So the inner loop goes on from
-/// the head it had, and is not walked to find its head again if no path added anything:
-/// the time does not double with each nested loop.
-/// </para>
+/// Branches split the <see cref="State"/> and join it again. A condition ends in one state where it is true and one where
+/// it is false, and a value that may be null in one where it is null and one where it is not.
+/// A loop is walked without reporting until the state at its head stops changing, and then once more to report.
 /// </remarks>
 internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
 {
@@ -46,42 +27,39 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     private readonly CoreTypes _core;
     private State _state;
 
-    // The locals that start with a value, and so are assigned wherever they can be used. They are not in the state, which each
-    // branch copies.
+    // The locals that start with a value. They are not in the state, which each branch copies.
     private readonly HashSet<VariableSymbol> _initialized = [];
 
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
 
-    // What is assigned after a value that is tested later, by the local that holds it, where that is null and where it is not: the
-    // subject of a 'when', and an argument that runs before a call reads its copies of structs.
+    // What is assigned after a value that is tested later, by the local that holds it: the subject of a 'when', or an
+    // argument that runs before a call reads its copies of structs.
     private readonly Dictionary<VariableSymbol, (State WhenNull, State WhenPresent)> _stored = [];
 
-    // The local that stands for each operand of a comparison, or argument of a call, while the ones after it are walked.
+    // The local that stands for an operand of a comparison, or an argument of a call, while those after it are walked.
     private readonly Dictionary<BoundExpression, VariableSymbol> _operands = [];
 
-    // What is assigned in the innermost 'try' around the code being walked, or null outside one.
+    // Null outside a 'try'.
     private HashSet<ValueSymbol>? _assignedInTry;
 
-    // The 'return's of a constructor found so far in the innermost 'try' with a 'finally' whose 'try' or 'catch' blocks are being
-    // walked, with what is assigned at each, or null outside one.
+    // The 'return's of a constructor in the innermost 'try' with a 'finally', which has not been walked yet, or null
+    // outside one.
     private List<(SyntaxNode Syntax, State Path)>? _returns;
 
-    // The states at the jumps to each loop's exit and to its continue point.
     private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
     private readonly Dictionary<LoopTarget, List<State>> _continues = new();
 
-    // Those found so far in the innermost 'try' with a 'finally' whose 'try' or 'catch' blocks are being walked, each with the index of its
-    // state, or null outside one. A loop in the 'try' may have ended.
+    // The jumps in the innermost 'try' with a 'finally', as for the returns. A loop in the 'try' may have ended.
     private List<(Dictionary<LoopTarget, List<State>> Jumps, LoopTarget Loop, int Index)>? _jumpsInTry;
 
     // The state last found at the head of each loop.
     private readonly Dictionary<LoopTarget, State> _heads = new();
 
-    // The loops whose bodies enclose the code being walked, innermost on top.
+    // Innermost on top.
     private readonly Stack<LoopTarget> _enclosingLoops = new();
 
-    // Where what the walked code uses is recorded, or null if that is not needed.
+    // Null if what the code uses is not needed.
     private readonly EarlyReads.Code? _code;
 
     private FlowAnalysis(DiagnosticBag diagnostics, CoreTypes core, EarlyReads.Code? code, State start)
@@ -98,21 +76,17 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     private ObjectConstruction? Construction { get; init; }
 
     /// <summary>
-    /// Gets the <see cref="Construction"/> to tell what happens, or <see langword="null"/> on the walks that do not report, so that it
-    /// hears of each place once.
+    /// Gets the <see cref="Construction"/> to tell what happens, or <see langword="null"/> on the walks that do not
+    /// report, so that it hears of each place once.
     /// </summary>
     private ObjectConstruction? Listener => _reporting ? Construction : null;
 
     /// <summary>
-    /// Gets the constructor whose body the code is, or <see langword="null"/> for other code and for one with <c>self(...)</c> in its header.
+    /// Gets the constructor whose body this is, or <see langword="null"/> for other code and for one that delegates.
     /// </summary>
     private ConstructorSymbol? Constructor { get; init; }
 
-    /// <summary>
-    /// Analyzes the parameter defaults and the body of every constructor and function of
-    /// <paramref name="program"/>, and the initializers of its types and of its top-level properties.
-    /// The code that has one of the <paramref name="errors"/> of the parser and the binder is left out.
-    /// </summary>
+    /// <summary>Analyzes all code of a program, except what has one of the <paramref name="errors"/>.</summary>
     public static FlowAnalysisResult Analyze(BoundProgram program, CodeWithErrors errors)
     {
         var diagnostics = new DiagnosticBag();
@@ -137,9 +111,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             AddFound(found);
         }
 
-        // An initializer that names a top-level property too early is reported by the binder. After one that never ends, the
-        // next one can't be reached. One of a property whose type is unknown is no assignment. The first one that
-        // can't be reached may be one that is left out; the ones after it are then not reported.
+        // After an initializer that never ends, the next one can't be reached. If that one is left out because of an
+        // error, the ones after it are not reported.
         FlowAnalysis? before = null;
         foreach (var store in program.Properties.Initializers.Statements.OfType<BoundFieldAssignmentStatement>())
         {
@@ -206,9 +179,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         void AddFound(DiagnosticBag found) => diagnostics.AddRangeExcept(found, PathEnds.FindUncertain(found));
     }
 
-    /// <summary>
-    /// Reports that the end of <paramref name="function"/>, which returns a value or <c>Nothing</c>, can be reached.
-    /// </summary>
     private static void ReportEnd(BoundFunction function, DiagnosticBag diagnostics)
     {
         var symbol = function.Symbol;
@@ -229,12 +199,9 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Analyzes the code that creates the objects of <paramref name="type"/>. The initializers run in
-    /// every constructor that does not delegate, after its call of the base constructor, so they are walked
-    /// once, and the body of each of these constructors goes on from where they end. In one that delegates,
-    /// the other constructor has assigned every property. <paramref name="earlyReads"/>, if any, gets what the code uses.
+    /// Analyzes the code that creates the objects of a type. The initializers are walked once, and the body of each
+    /// constructor that does not delegate goes on from where they end.
     /// </summary>
-    /// <returns>The rules that were checked, which have what the code adds to the result.</returns>
     private static ObjectConstruction AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics, CoreTypes core, EarlyReads? earlyReads)
     {
         var construction = new ObjectConstruction(diagnostics, type, isDelegated: false);
@@ -260,8 +227,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             baseCalls.Add(constructor, call._state);
         }
 
-        // The initializers run right after the base call. So if none ends, the first of them is the first code that can't be reached,
-        // unless a statement in the header of each constructor has been reported for that. An interface has no constructors.
+        // If no base call ends, the first initializer can't be reached. It is reported, unless a statement in the
+        // header of each constructor has been.
         var afterBaseCalls = baseCalls.Values.Where(static called => !called.Ends.IsReported)
             .DefaultIfEmpty(baseCalls.Values.FirstOrDefault(start))
             .Aggregate(State.Join);
@@ -272,8 +239,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             initializers.Visit(initializer);
         }
 
-        // The body of a constructor comes after the initializers, unless its base call never ends. If no path gets out of the
-        // initializers, each body is reported, unless one of them has been.
+        // If no path gets out of the initializers, each body is reported, unless one of them has been.
         var initialized = initializers._state;
         var bodies = baseCalls.ToDictionary(static call => call.Key, call => call.Value.IsReachable ? initialized.CloneForOtherCode() : call.Value);
         foreach (var constructor in type.Constructors)
@@ -298,12 +264,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return construction;
     }
 
-    // ---- Statements ----
-
-    /// <summary>
-    /// Visits <paramref name="statements"/>, those of the block with <paramref name="syntax"/>. The first one that can't be reached is
-    /// reported once.
-    /// </summary>
+    /// <summary>Visits the statements of a block. The first one that can't be reached is reported.</summary>
     private void VisitStatements(SyntaxNode? syntax, IReadOnlyList<BoundStatement> statements)
     {
         foreach (var statement in statements)
@@ -314,9 +275,9 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Enters <paramref name="block"/>, visits its statements, and reports its value, which the caller visits, if that can't be reached.
+    /// Visits the statements of a block, and reports its value if that can't be reached. The caller visits the value
+    /// and passes the result to <see cref="State.Leave"/> after that.
     /// </summary>
-    /// <returns>What <see cref="PathEnds.EnterBlock"/> returns, for <see cref="State.Leave"/> after the value.</returns>
     private PathEnds? VisitStatementsOf(BoundBlockExpression block)
     {
         var blockEnd = _state.Ends.EnterBlock(block.Syntax);
@@ -326,8 +287,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Reports <paramref name="statement"/> if it is the first one that can't be reached, and not <see langword="null"/>. The walks of a
-    /// loop that do not report leave it to the one that does.
+    /// Reports the statement if it is the first one that can't be reached. The walks of a loop that do not report leave
+    /// it to the one that does.
     /// </summary>
     private void ReportIfUnreachable(SyntaxNode? statement)
     {
@@ -335,17 +296,13 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             _state.Ends.Report(statement, _diagnostics);
     }
 
-    /// <summary>
-    /// Goes on from <paramref name="state"/> in <paramref name="branch"/>, one of the two of <paramref name="conditional"/>, and reports
-    /// it like a statement if it can't be reached.
-    /// </summary>
+    /// <summary>Goes on in a branch, and reports it like a statement if it can't be reached.</summary>
     private void EnterBranch(BoundIfExpression conditional, BoundExpression? branch, State state)
     {
         _state = state;
         ReportIfUnreachable(PathEnds.FindBranch(conditional, branch));
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitBlockStatement(BoundBlockStatement node)
     {
         var blockEnd = _state.Ends.EnterBlock(node.Syntax);
@@ -354,11 +311,9 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitExpressionStatement(BoundExpressionStatement node)
         => Visit(node.Expression);
 
-    /// <inheritdoc/>
     protected internal override object? VisitVariableDeclaration(BoundVariableDeclaration node)
     {
         if (node.Initializer is { } initializer)
@@ -372,7 +327,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitAssignmentStatement(BoundAssignmentStatement node)
     {
         Visit(node.Value);
@@ -380,7 +334,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node)
     {
         if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver } && IsSelf(receiver))
@@ -394,19 +347,16 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         if (node.Field is BackingFieldSymbol { IsStatic: true, Property: var stored })
             _code?.Writes.Add(stored);
 
-        // The field of an unassigned struct does not assign the struct, so its variable is read. The other
-        // fields of 'self' are inherited ones, which the base constructor has left assigned.
+        // Assigning a field does not assign the struct that it is in, so the variable of the struct is read.
         if (!IsSelf(node.Receiver))
             VisitOptional(node.Receiver);
         Visit(node.Value);
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitSelfAssignmentStatement(BoundSelfAssignmentStatement node)
         => Visit(node.Value);
 
-    /// <inheritdoc/>
     protected internal override object? VisitElementAssignmentStatement(BoundElementAssignmentStatement node)
     {
         Visit(node.Array);
@@ -415,7 +365,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitWhileStatement(BoundWhileStatement loop)
     {
         var head = FindLoopHead(loop.Target, state =>
@@ -431,12 +380,11 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         _state = condition.WhenTrue;
         VisitLoopBody(loop.Target, loop.Body);
 
-        // `while true` only ends through a break.
+        // 'while true' only ends through a 'break'.
         _state = JoinJumps(IsConstant(loop.Condition, true) ? condition.WhenFalse.End() : condition.WhenFalse, _breaks[loop.Target]);
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitDoWhileStatement(BoundDoWhileStatement loop)
     {
         var head = FindLoopHead(loop.Target, state =>
@@ -455,9 +403,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <summary>
-    /// Follows a <c>for</c> over a range. The range may be empty or end after any number of runs of the body, which nothing here tells.
-    /// </summary>
+    /// <summary>Follows a <c>for</c> over a range, which may be empty.</summary>
     protected internal override object? VisitForRangeStatement(BoundForRangeStatement loop)
     {
         Visit(loop.Lower);
@@ -476,10 +422,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <summary>
-    /// Visits a loop body and returns the state at the loop's continue point, where
-    /// the end of the body and every <c>continue</c> meet.
-    /// </summary>
+    /// <summary>Visits the body of a loop and returns the state where its end and every <c>continue</c> meet.</summary>
     private State VisitLoopBody(LoopTarget target, BoundStatement body)
     {
         _continues[target] = [];
@@ -490,16 +433,13 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// The state where <paramref name="end"/>, the end of the body of a loop or its normal exit, and the <paramref name="jumps"/> to
-    /// there meet. A jump that a <c>finally</c> block keeps from getting there is none.
+    /// Joins the end of a loop or of its body with the jumps to there. One that a <c>finally</c> block keeps from
+    /// getting there doesn't count.
     /// </summary>
     private static State JoinJumps(State end, List<State> jumps)
         => jumps.Where(static jump => jump.IsReachable).Aggregate(end, State.Join);
 
-    /// <summary>
-    /// Records the state at a jump to <paramref name="target"/>, unless no path gets to the jump. Code after the jump is
-    /// unreachable.
-    /// </summary>
+    /// <summary>Records the state at a jump. Code after it can't be reached.</summary>
     private void Jump(Dictionary<LoopTarget, List<State>> jumps, LoopTarget target)
     {
         if (_state.IsReachable)
@@ -514,12 +454,12 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Finds the state at the head of the loop of <paramref name="target"/>: the join of the
-    /// state on entry and the states on every path back to the head. <paramref name="iterate"/>
-    /// walks one iteration from a head state and returns the state it branches back with.
-    /// Nothing is reported while iterating, and nothing is iterated if the state on entry
-    /// adds nothing to the head found when the loop was last walked.
+    /// Finds the state at the head of a loop, without reporting. It goes on from the one found when the loop was last
+    /// walked, so that the time does not double with each nested loop.
     /// </summary>
+    /// <param name="iterate">
+    /// Walks the loop once from the state at its head, and returns the state that goes back there.
+    /// </param>
     private State FindLoopHead(LoopTarget target, Func<State, State> iterate)
     {
         var walked = _heads.GetValueOrDefault(target);
@@ -541,27 +481,19 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     private static bool IsConstant(BoundExpression condition, bool value)
         => condition is BoundLiteralExpression { Value.Type: SpecialType.Bool } literal && literal.Value.BooleanValue == value;
 
-    // ---- Expressions ----
-
-    /// <inheritdoc/>
     protected internal override object? VisitLiteralExpression(BoundLiteralExpression node) => null;
 
-    /// <inheritdoc/>
     protected internal override object? VisitTypedConstantExpression(BoundTypedConstantExpression node) => null;
 
-    /// <inheritdoc/>
     protected internal override object? VisitVariableExpression(BoundVariableExpression node)
     {
         Read(node.Variable, node.Syntax.Span);
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitParameterExpression(BoundParameterExpression node) => null;
 
-    /// <summary>
-    /// Checks a use of the whole object. A use of one of its members does not get here.
-    /// </summary>
+    /// <summary>Checks a use of the whole object. A use of one of its members does not get here.</summary>
     protected internal override object? VisitSelfExpression(BoundSelfExpression node)
     {
         if (!node.IsOnlyCompared)
@@ -569,9 +501,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <summary>
-    /// Gets whether <paramref name="receiver"/> is <c>self</c>, smart-cast or not.
-    /// </summary>
+    /// <summary>Gets whether this is <c>self</c>, smart-cast or not.</summary>
     private static bool IsSelf(BoundExpression? receiver) => FindSelf(receiver) is not null;
 
     private static BoundSelfExpression? FindSelf(BoundExpression? receiver) => receiver switch
@@ -580,7 +510,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         _ => receiver as BoundSelfExpression,
     };
 
-    /// <inheritdoc/>
     protected internal override object? VisitFieldExpression(BoundFieldExpression node)
     {
         if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver } && IsSelf(receiver))
@@ -593,10 +522,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitArrayCreationExpression(BoundArrayCreationExpression node) => null;
 
-    /// <inheritdoc/>
     protected internal override object? VisitElementExpression(BoundElementExpression node)
     {
         Visit(node.Array);
@@ -604,13 +531,11 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitCallExpression(BoundCallExpression node) => VisitCall(node);
 
     /// <summary>
-    /// Follows <paramref name="node"/> and returns the states where it gives <c>true</c> and where it gives <c>false</c>, or
-    /// <see langword="null"/> if they do not differ. <see cref="_state"/> is the state after either. Where a .NET method says that an
-    /// argument is not null, the arguments of a safe call in it have run.
+    /// Follows a call and returns the states where it gives <c>true</c> and <c>false</c>, or <see langword="null"/> if
+    /// they do not differ. <see cref="_state"/> is then the state after either.
     /// </summary>
     private (State WhenTrue, State WhenFalse)? VisitCall(BoundCallExpression node)
     {
@@ -634,9 +559,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         if (receiver is not BoundSelfExpression)
             VisitOptional(node.Receiver);
 
-        // Of a local passed to a `ref` or `out` parameter, an argument takes only the address. The
-        // call itself, which runs after every argument, reads the first kind and overwrites the
-        // second. Of a field or an element, what holds it is read in its turn.
+        // A 'ref' or 'out' argument takes only the address of a local. The call, which runs after every argument, reads
+        // the first kind and overwrites the second.
         List<(BoundVariableExpression Local, bool IsRead)>? references = null;
         List<(VariableSymbol Argument, State WhenNull, State WhenPresent, CallResults NotNullAfter)>? tested = null;
         for (var i = 0; i < node.Arguments.Count; i++)
@@ -687,8 +611,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Follows <paramref name="onCopies"/>, what a call runs as that changes structs which properties hold, and returns what
-    /// <see cref="VisitCall"/> does. The structs are stored back between the call and the use of its result, which is in a local.
+    /// Follows a call that changes copies of structs, which are stored back between the call and the use of its result.
     /// </summary>
     private (State WhenTrue, State WhenFalse)? VisitCallOnCopies(BoundBlockExpression onCopies)
     {
@@ -719,9 +642,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             : null;
     }
 
-    /// <summary>
-    /// Follows <paramref name="call"/>, a call on <c>self</c>, after its arguments.
-    /// </summary>
     private void CallMemberOfObject(BoundCallExpression call)
     {
         Listener?.Call(call, _state);
@@ -733,30 +653,24 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             _state.AssumeAssigned(property);
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitUnaryExpression(BoundUnaryExpression node)
         => Visit(node.Operand);
 
-    /// <inheritdoc/>
     protected internal override object? VisitIncrementExpression(BoundIncrementExpression node)
     {
         Read(node.Variable, node.Syntax.Span);
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitConversionExpression(BoundConversionExpression node)
         => Visit(node.Operand);
 
-    /// <inheritdoc/>
     protected internal override object? VisitTypeTestExpression(BoundTypeTestExpression node)
         => Visit(node.Operand);
 
-    /// <inheritdoc/>
     protected internal override object? VisitCastExpression(BoundCastExpression node)
         => Visit(node.Operand);
 
-    /// <inheritdoc/>
     protected internal override object? VisitNotNullExpression(BoundNotNullExpression node)
     {
         if (VisitNullable(node.Operand) is { } outcomes)
@@ -764,9 +678,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <summary>
-    /// Follows a <c>??</c>, whose right operand runs only where the left one is null.
-    /// </summary>
+    /// <summary>Follows a <c>??</c>, whose right operand runs only where the left one is null.</summary>
     protected internal override object? VisitNullCoalescingExpression(BoundNullCoalescingExpression node)
     {
         _state = FollowCoalescing(node, VisitWithOneOutcome).First;
@@ -774,8 +686,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Follows <paramref name="node"/>, and returns the states after it for two outcomes of its value, which are not the same object.
-    /// For those of each operand, it calls <paramref name="follow"/>.
+    /// Follows a <c>??</c> and returns the states after it for two outcomes of its value. <paramref name="follow"/>
+    /// returns those of an operand.
     /// </summary>
     private (State First, State Second) FollowCoalescing(BoundNullCoalescingExpression node, Func<BoundExpression, (State First, State Second)> follow)
     {
@@ -788,8 +700,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Follows <paramref name="receiver"/>, that of a safe call or the left operand of a <c>??</c>, and returns the states where it is
-    /// null, and where it is not and <paramref name="present"/> holds it. One whose type is not nullable counts as never null.
+    /// Follows the left operand of a <c>??</c>, or the receiver of a safe call, and returns the states where it is
+    /// null, and where <paramref name="present"/> holds it.
     /// </summary>
     private (State WhenNull, State WhenPresent) TestReceiver(BoundExpression receiver, VariableSymbol present)
     {
@@ -807,7 +719,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return (_state.Clone(), _state);
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitSafeCallExpression(BoundSafeCallExpression node)
     {
         var (isNull, isPresent) = TestReceiver(node.Receiver, node.Present);
@@ -817,12 +728,11 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitWhenExpression(BoundWhenExpression node)
         => Visit(EnterWhen(node));
 
     /// <summary>
-    /// Follows the subject of <paramref name="node"/>, if any, and returns what runs after it. If that is only the body of an entry,
+    /// Follows the subject of a <c>when</c> and returns what runs after it. If that is only the body of an entry,
     /// because nothing is left to test, it is reported like a statement.
     /// </summary>
     private BoundExpression EnterWhen(BoundWhenExpression node)
@@ -837,11 +747,9 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return conditionals;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitWhenEntry(BoundWhenEntry node)
         => throw new UnreachableException("The entries of a 'when' are followed as its conditionals.");
 
-    /// <inheritdoc/>
     protected internal override object? VisitRangeTestExpression(BoundRangeTestExpression node)
     {
         Visit(node.Value);
@@ -850,16 +758,12 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitStringTemplateExpression(BoundStringTemplateExpression node)
     {
         VisitAsText(node.Parts);
         return null;
     }
 
-    /// <summary>
-    /// Visits <paramref name="values"/>, each of which is converted to text once it has been evaluated.
-    /// </summary>
     private void VisitAsText(IEnumerable<BoundExpression> values)
     {
         foreach (var value in values)
@@ -870,7 +774,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         }
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitBlockExpression(BoundBlockExpression node)
     {
         var blockEnd = VisitStatementsOf(node);
@@ -880,9 +783,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Follows a <c>try</c>. An exception may come before or after each assignment in its block. So in a <c>catch</c>, what
-    /// was not assigned before the <c>try</c> may be unassigned, and what the block assigns anywhere may be assigned. The same holds in
-    /// <c>finally</c>, which comes after all blocks, and which every path out of them goes through, also one that jumps out of a loop.
+    /// Follows a <c>try</c>. An exception may come at any point of its block, so in a <c>catch</c> or <c>finally</c>,
+    /// what the block assigns may be assigned or not.
     /// </summary>
     protected internal override object? VisitTryExpression(BoundTryExpression node)
     {
@@ -891,8 +793,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Follows <paramref name="node"/> as <see cref="VisitTryExpression"/> says, and returns the states after it for two outcomes of its
-    /// value, which are not the same object. For those of each <c>try</c> and <c>catch</c> block, it calls <paramref name="follow"/>.
+    /// Follows a <c>try</c> and returns the states after it for two outcomes of its value. <paramref name="follow"/>
+    /// returns those of a block.
     /// </summary>
     private (State First, State Second) FollowTry(BoundTryExpression node, Func<BoundExpression, (State First, State Second)> follow)
     {
@@ -916,7 +818,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             (first, second) = (State.Join(first, ends.First), State.Join(second, ends.Second));
         }
 
-        // After the 'try' too, an assignment counts that a jump follows.
+        // An assignment that a jump follows also counts after the 'try'.
         foreach (var value in _assignedInTry)
         {
             first.MayAssign(value);
@@ -956,9 +858,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return (first, second);
     }
 
-    /// <summary>
-    /// Declares the variable of a <c>catch</c>, whose block <see cref="FollowTry"/> follows.
-    /// </summary>
     protected internal override object? VisitCatchClause(BoundCatchClause node)
     {
         if (node.Variable is { } variable)
@@ -966,7 +865,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitThrowExpression(BoundThrowExpression node)
     {
         VisitOptional(node.Exception);
@@ -974,7 +872,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitReturnExpression(BoundReturnExpression node)
     {
         VisitOptional(node.Value);
@@ -984,8 +881,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Checks that a constructor has assigned every property at <paramref name="syntax"/>, a <c>return</c>, once the innermost
-    /// <c>finally</c> block that runs after it, if any, has been walked.
+    /// Checks that a constructor has assigned every property at a <c>return</c>, once the <c>finally</c> block that
+    /// runs after it has been walked.
     /// </summary>
     private void Return(SyntaxNode syntax)
     {
@@ -999,41 +896,34 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             _returns.Add((syntax, _state));
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitBreakExpression(BoundBreakExpression node)
     {
         Jump(_breaks, node.Target);
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitContinueExpression(BoundContinueExpression node)
     {
         Jump(_continues, node.Target);
         return null;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitErrorExpression(BoundErrorExpression node)
         => throw new UnreachableException("Code with an error is not analyzed.");
 
-    /// <inheritdoc/>
     protected internal override object? VisitConcatenationExpression(BoundConcatenationExpression node) => throw OnlyInLoweredCode(node);
 
-    /// <inheritdoc/>
     protected internal override object? VisitCoalesceExpression(BoundCoalesceExpression node) => throw OnlyInLoweredCode(node);
 
-    /// <inheritdoc/>
     protected internal override object? VisitUnreachableStatement(BoundUnreachableStatement node) => throw OnlyInLoweredCode(node);
 
     private static UnreachableException OnlyInLoweredCode(BoundNode node) => new($"Only the lowerer makes a '{node.GetType().Name}'.");
 
-    /// <inheritdoc/>
     protected internal override object? VisitBinaryExpression(BoundBinaryExpression binary)
     {
         switch (binary.Operator.Kind)
         {
-            // The right operand of && and || only runs on some paths.
+            // The right operand only runs on some paths.
             case BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr:
                 var (whenTrue, whenFalse) = VisitCondition(binary);
                 _state = State.Join(whenTrue, whenFalse);
@@ -1056,7 +946,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             _code?.MayRunOverridesOfDotNet = true;
     }
 
-    /// <inheritdoc/>
     protected internal override object? VisitIfExpression(BoundIfExpression ifExpression)
     {
         var condition = VisitCondition(ifExpression.Condition);
@@ -1072,11 +961,9 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    // ---- Conditions ----
-
     /// <summary>
-    /// Follows <paramref name="condition"/>, of type <c>Bool</c>, and returns the states where it is true and where it is
-    /// false, which are not the same object. The caller goes on from either.
+    /// Follows a condition and returns the states where it is true and false, which are not the same object. The caller
+    /// goes on from either.
     /// </summary>
     private (State WhenTrue, State WhenFalse) VisitCondition(BoundExpression condition)
     {
@@ -1158,8 +1045,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Follows both operands of <paramref name="comparison"/>, and returns the states where the left one, or the right one unless
-    /// <paramref name="isLeft"/>, is null and where it is not.
+    /// Follows both operands of a comparison, and returns the states where one of them is null and where it is not.
     /// </summary>
     private (State WhenNull, State WhenPresent) VisitWithNullable(BoundBinaryExpression comparison, bool isLeft)
     {
@@ -1181,8 +1067,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Goes on after <paramref name="operand"/>, which ends in <paramref name="whenNull"/> or <paramref name="whenPresent"/>, and
-    /// returns the local that stands for it, with which <see cref="State.Where"/> tells the two apart after the code that follows.
+    /// Goes on after an operand, and returns the local that stands for it. With that, <see cref="State.Where"/> tells
+    /// the two outcomes apart after the code that follows.
     /// </summary>
     private VariableSymbol StoreOperand(BoundExpression operand, State whenNull, State whenPresent)
     {
@@ -1193,8 +1079,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Gets whether <paramref name="operand"/> of an equality rules null out for the other one. One that the program casts to a
-    /// type that may be null, or to a reference type, does not. The conversion of an operand for the operator has the syntax of the operand.
+    /// Gets whether an operand of an equality rules out that the other one is null. One that the program casts to a
+    /// type that may be null, or to a reference type, does not.
     /// </summary>
     private static bool ExcludesNull(BoundExpression operand)
     {
@@ -1208,8 +1094,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Gets whether <paramref name="value"/> is known not to be null: it is a literal, of a value type, or the local of a safe call or
-    /// <c>??</c>, which holds the receiver or left operand once that is not null.
+    /// Gets whether a value is known not to be null. The local of a safe call or <c>??</c> holds a value only where
+    /// there is one.
     /// </summary>
     private static bool IsNeverNull(BoundExpression value) => value switch
     {
@@ -1219,8 +1105,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     };
 
     /// <summary>
-    /// Follows <paramref name="expression"/> and returns the states where its value is null and where it is not, or
-    /// <see langword="null"/> if they do not differ. Then <see cref="_state"/> is the state after it.
+    /// Follows an expression and returns the states where its value is null and where it is not, or
+    /// <see langword="null"/> if they do not differ. <see cref="_state"/> is then the state after it.
     /// </summary>
     private (State WhenNull, State WhenPresent)? VisitNullable(BoundExpression expression)
     {
@@ -1299,8 +1185,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Follows <paramref name="value"/>, which <paramref name="variable"/> holds from here on, and remembers what is assigned where it is
-    /// null and where it is not for the code that tests the local.
+    /// Follows a value that a local holds from here on, and remembers what is assigned where it is null and where it is
+    /// not.
     /// </summary>
     private void Store(VariableSymbol variable, BoundExpression value)
     {
@@ -1320,9 +1206,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         }
     }
 
-    /// <summary>
-    /// Returns the states after a condition that is always <paramref name="value"/>.
-    /// </summary>
     private (State WhenTrue, State WhenFalse) ConstantCondition(bool value)
         => NegateUnless(value, (_state, State.Impossible(_state)));
 
@@ -1333,8 +1216,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         => keep ? condition : Negate(condition);
 
     /// <summary>
-    /// Returns the states after <c>&amp;&amp;</c>, or after <c>||</c> unless <paramref name="isAnd"/>, from those after its
-    /// operands. The right one is followed from where the left one does not decide the result.
+    /// Joins the states after the operands of <c>&amp;&amp;</c> or <c>||</c>. Those of the right one start where the
+    /// left one does not decide.
     /// </summary>
     private static (State WhenTrue, State WhenFalse) ShortCircuit(
         bool isAnd, (State WhenTrue, State WhenFalse) left, (State WhenTrue, State WhenFalse) right)
@@ -1343,8 +1226,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             : (State.Join(left.WhenTrue, right.WhenTrue), right.WhenFalse);
 
     /// <summary>
-    /// Returns the states after a test for a value that is not null, from the <paramref name="outcomes"/> of the value. The test
-    /// may also ask for more, and so be false for one that is not null.
+    /// Returns the states after a test whether a value is there. The test may also ask for more, and so be false for
+    /// one that is.
     /// </summary>
     private (State WhenTrue, State WhenFalse) WhetherPresent((State WhenNull, State WhenPresent)? outcomes, bool mayBeFalseIfPresent = false)
     {
@@ -1352,9 +1235,7 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return (whenPresent, mayBeFalseIfPresent ? State.Join(whenNull, whenPresent) : whenNull);
     }
 
-    /// <summary>
-    /// Returns <paramref name="outcomes"/>, or the current state for both where they do not differ.
-    /// </summary>
+    /// <summary>Returns the outcomes, or the current state for both where they do not differ.</summary>
     private (State WhenNull, State WhenPresent) Split((State WhenNull, State WhenPresent)? outcomes)
         => outcomes ?? (_state.Clone(), _state);
 
@@ -1364,11 +1245,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             Visit(node);
     }
 
-    // ---- Locals and properties ----
-
-    /// <summary>
-    /// Checks that <paramref name="variable"/> is assigned where it is read.
-    /// </summary>
     private void Read(VariableSymbol variable, TextSpan span)
     {
         // One that starts with a value counts as assigned.
@@ -1377,22 +1253,16 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
 
         Report(DiagnosticDescriptors.Binder.UnassignedVariable, span, variable.Name);
 
-        // Report each one once per path.
+        // Reported once per path.
         _state.AssumeAssigned(variable);
     }
 
-    /// <summary>
-    /// Follows a read of <paramref name="property"/> of the object that the code is in.
-    /// </summary>
     private void Read(PropertySymbol property, TextSpan span)
     {
         Listener?.Read(property, span, _state);
         _state.AssumeAssigned(property);
     }
 
-    /// <summary>
-    /// Records that <paramref name="variable"/> is assigned, and checks that a <c>let</c> is not assigned again.
-    /// </summary>
     private void Assign(VariableSymbol variable, TextSpan span)
     {
         // Every other assignment of it may be the one to leave out.
@@ -1402,9 +1272,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         MarkAssigned(variable);
     }
 
-    /// <summary>
-    /// Follows an assignment of <paramref name="property"/> of the object that the code is in.
-    /// </summary>
     private void Assign(PropertySymbol property, TextSpan span)
     {
         Listener?.Assign(property, span, _state);
@@ -1424,9 +1291,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// What is known at one point of the body: whether it can be reached, or else where the paths to it end, and which
-    /// locals and properties are not assigned on some path to it, or are assigned on at
-    /// least one. Where paths split and meet, the two kinds of values are alike.
+    /// What is known at one point of the code: whether it can be reached, and what is not assigned on some path to it,
+    /// or assigned on at least one.
     /// </summary>
     private sealed class State : IAssignedValues
     {
@@ -1434,8 +1300,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         private readonly HashSet<ValueSymbol> _maybeUnassigned;
         private readonly HashSet<ValueSymbol> _maybeAssigned;
 
-        // The values that may be assigned only where a local that stands for an operand or subject is null, or only where it
-        // is not, each with that local. Once a value is assigned after the local, that says nothing about it any longer.
+        // The values that may be assigned only where a local is null, or only where it is not, each with that local.
+        // Once a value is assigned after the local, that says nothing about it any longer.
         private ImmutableHashSet<(VariableSymbol Stored, ValueSymbol Value)> _assignedInOneOutcome;
 
         private State(
@@ -1448,53 +1314,38 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             _maybeAssigned = maybeAssigned;
         }
 
-        /// <summary>
-        /// Gets where the paths that would get here end, or that one gets here.
-        /// </summary>
+        /// <summary>Gets where the paths end that would get here.</summary>
         public PathEnds Ends { get; }
 
-        /// <inheritdoc/>
         public bool IsReachable => Ends.IsReachable;
 
-        /// <summary>
-        /// The state where code starts that assigns <paramref name="properties"/>.
-        /// </summary>
         public static State Start(ImmutableArray<PropertySymbol> properties) => new(PathEnds.None, [.. properties], []);
 
-        /// <summary>
-        /// The state that no path gets to because of the <paramref name="ends"/>. It joins as the identity with one that can be reached.
-        /// </summary>
+        /// <summary>The state that no path gets to. Joining it with one that can be reached gives that one.</summary>
         private static State Unreachable(PathEnds ends) => new(ends, [], []);
 
-        /// <summary>
-        /// The state after an expression or a loop here that never completes. If no path gets here, they have ended before.
-        /// </summary>
+        /// <summary>The state after something that never completes.</summary>
         public State End() => Unreachable(Ends.End());
 
         /// <summary>
-        /// The state after a block that ends here, for which <see cref="PathEnds.EnterBlock"/> has returned <paramref name="blockEnd"/>.
+        /// The state after a block that ends here. <see cref="PathEnds.EnterBlock"/> has returned
+        /// <paramref name="blockEnd"/> for it.
         /// </summary>
         public State Leave(PathEnds? blockEnd) => IsReachable || blockEnd is null ? this : Unreachable(blockEnd);
 
         /// <summary>
-        /// The state where a constant condition has the other value than it always has after <paramref name="state"/>. No path gets
-        /// there, so everything is assigned on each, and nothing on any. The code there still counts as reachable: only
-        /// loops tell constant conditions apart.
+        /// The state where a constant condition has the value that it never has. Everything counts as assigned there,
+        /// but the code still counts as reachable: only loops tell constant conditions apart.
         /// </summary>
         public static State Impossible(State state) => new(state.Ends, [], [], state._assignedInOneOutcome);
 
         public State Clone() => Clone(Ends);
 
-        /// <summary>
-        /// A copy for one of several pieces of code that all come next (see <see cref="PathEnds.ForOtherCode"/>).
-        /// </summary>
+        /// <summary>A copy for one of several pieces of code that all come next.</summary>
         public State CloneForOtherCode() => Clone(Ends.ForOtherCode());
 
         private State Clone(PathEnds ends) => new(ends, new(_maybeUnassigned), new(_maybeAssigned), _assignedInOneOutcome);
 
-        /// <summary>
-        /// The state where the paths of <paramref name="a"/> and <paramref name="b"/> meet.
-        /// </summary>
         public static State Join(State a, State b)
         {
             if (!a.IsReachable && !b.IsReachable)
@@ -1512,8 +1363,8 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         }
 
         /// <summary>
-        /// The state after an operand is stored in <paramref name="stored"/>, where the paths on which it is null and those on
-        /// which it is not meet. <see cref="Where"/> tells them apart again.
+        /// The state after an operand is stored, where the paths on which it is null and those on which it is not meet.
+        /// <see cref="Where"/> tells them apart again.
         /// </summary>
         public static State JoinOutcomes(VariableSymbol stored, State whenNull, State whenPresent)
         {
@@ -1527,10 +1378,10 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             return joined;
         }
 
-        /// <summary>
-        /// The state after <paramref name="path"/> has gone through a <c>finally</c> block, whose end is reached in <paramref name="end"/> and
-        /// which assigns <paramref name="assigned"/> anywhere. If the block does not complete, neither does the path.
-        /// </summary>
+        /// <summary>The state after a path has gone through a <c>finally</c> block.</summary>
+        /// <param name="path">The state before the block.</param>
+        /// <param name="end">The state at the end of the block.</param>
+        /// <param name="assigned">What the block assigns anywhere.</param>
         public static State Through(State path, State end, HashSet<ValueSymbol> assigned)
         {
             if (!path.IsReachable)
@@ -1546,15 +1397,13 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             return through;
         }
 
-        /// <inheritdoc/>
         public bool IsAssigned(ValueSymbol value) => !_maybeUnassigned.Contains(value);
 
-        /// <inheritdoc/>
         public bool MayBeAssigned(ValueSymbol value) => _maybeAssigned.Contains(value);
 
         /// <summary>
-        /// Starts tracking a local at its declaration without a value. A declaration inside a loop
-        /// runs again on each iteration, so any earlier assignment is forgotten.
+        /// Starts tracking a local that is declared without a value. In a loop it is declared again each time, so an
+        /// earlier assignment is forgotten.
         /// </summary>
         public void Declare(ValueSymbol variable)
         {
@@ -1562,18 +1411,12 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             _maybeAssigned.Remove(variable);
         }
 
-        /// <summary>
-        /// Records an assignment of <paramref name="value"/>.
-        /// </summary>
         public void Assign(ValueSymbol value)
         {
             AssumeAssigned(value);
             MayAssign(value);
         }
 
-        /// <summary>
-        /// Records that <paramref name="value"/> may have been assigned, or not.
-        /// </summary>
         public void MayAssign(ValueSymbol value)
         {
             // It makes no difference for a local that may be assigned again.
@@ -1584,15 +1427,12 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             _assignedInOneOutcome = _assignedInOneOutcome.Except(_assignedInOneOutcome.Where(pair => pair.Value == value));
         }
 
-        /// <summary>
-        /// Makes <paramref name="value"/> count as assigned from here on, after an error.
-        /// </summary>
+        /// <summary>Makes a value count as assigned from here on, after an error.</summary>
         public void AssumeAssigned(ValueSymbol value) => _maybeUnassigned.Remove(value);
 
         /// <summary>
-        /// Gets the state here for only the paths that came through <paramref name="outcome"/>, one of the two that
-        /// <paramref name="stored"/> had when it was stored, and not through <paramref name="other"/>: what differs between them
-        /// is as in the first, unless it was assigned since.
+        /// Gets the state here for only the paths that came through <paramref name="outcome"/> when
+        /// <paramref name="stored"/> was stored, and not through <paramref name="other"/>.
         /// </summary>
         public State Where(VariableSymbol stored, State outcome, State other)
         {

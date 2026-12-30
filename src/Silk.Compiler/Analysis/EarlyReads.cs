@@ -10,39 +10,30 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Analysis;
 
 /// <summary>
-/// Finds the initializers at the top level that use a function which reads the property being initialized or a later one,
-/// which still is zero or null. <see cref="FlowAnalysis"/> records what each piece of code uses while it
-/// follows it, so no code is walked again here.
+/// Finds the initializers at the top level that use a function which reads a property before it has its value. An
+/// override that may run instead of the function is not followed, but the advice what to declare first is left out
+/// where it could be wrong because of that.
 /// </summary>
-/// <remarks>
-/// A use counts for the member that it names, as that is declared: an override that may run instead is not followed, nor is an
-/// <c>Equals</c> or <c>ToString</c> that only an operator, a string template or .NET code runs. They only leave the advice out,
-/// where they could use a property that the advice would move, or would move another one past. What code changes in an
-/// object does not count there.
-/// </remarks>
 internal sealed class EarlyReads
 {
-    // What each function and constructor runs, by its symbol, a default value by its parameter, and the initializers of a
-    // type by the type.
+    // By function or constructor, by parameter for a default value, and by type for its initializers.
     private readonly Dictionary<Symbol, Code> _code = [];
 
-    // The properties at the top level with an initializer, in source order, each with what it runs.
+    // In source order, each with what it runs.
     private readonly List<(PropertySymbol Property, Code Code)> _initializers = [];
     private readonly Dictionary<PropertySymbol, int> _positions = [];
 
-    // What FindLastNeeded finds, once it is needed.
+    // Found once it is needed.
     private int[]? _lastNeeded;
 
     /// <summary>
-    /// Gets where to record what <paramref name="owner"/> runs: a function, a constructor, a parameter with a default value,
-    /// or a type, for its property initializers and <c>init</c> blocks. A constructor that runs those also has the type in
-    /// <see cref="Code.Runs"/>.
+    /// Gets where to record what <paramref name="owner"/> runs: a function, a constructor, a parameter with a default
+    /// value, or a type for its initializers.
     /// </summary>
     public Code CodeOf(Symbol owner) => CollectionsMarshal.GetValueRefOrAddDefault(_code, owner, out _) ??= new Code();
 
     /// <summary>
-    /// Adds the initializer of <paramref name="property"/>, one at the top level, after those before it, and gets where to
-    /// record what it runs.
+    /// Adds the initializer of a property after those before it, and gets where to record what it runs.
     /// </summary>
     public Code AddInitializer(PropertySymbol property)
     {
@@ -53,8 +44,8 @@ internal sealed class EarlyReads
     }
 
     /// <summary>
-    /// Reports each use in an initializer of a function that reads the property being initialized or a later one, once for
-    /// each such property. All of the program has been recorded.
+    /// Reports each function in an initializer that reads a property too early, once for each such property. All of the
+    /// program must have been recorded.
     /// </summary>
     public void Report(DiagnosticBag diagnostics)
     {
@@ -81,26 +72,19 @@ internal sealed class EarlyReads
     }
 
     /// <summary>
-    /// Gets whether <paramref name="property"/> can be declared above <paramref name="initialized"/>, an earlier one, so that each
-    /// initializer still finds what it needs. All of the program has been recorded, but an initializer without a type, because of an
-    /// error, is not among those here.
+    /// Gets whether a property can be declared above an earlier one, so that each initializer still finds what it
+    /// needs. All of the program must have been recorded.
     /// </summary>
     public bool CanDeclareAbove(PropertySymbol property, PropertySymbol initialized)
         => property != initialized
             && _positions.TryGetValue(property, out var position)
             && (_lastNeeded ??= FindLastNeeded())[position] < _initializers.Count(other => other.Property.DeclaredAt.Start < initialized.DeclaredAt.Start);
 
-    /// <summary>
-    /// Finds which code that the initializers lead to uses itself through other code. What <paramref name="runs"/> leads to
-    /// from one component has a lower number.
-    /// </summary>
+    /// <summary>Groups code that uses itself through other code. What a group runs has a lower number.</summary>
     private IReadOnlyDictionary<Code, int> FindComponents(Func<Code, IEnumerable<Code>> runs)
         => StronglyConnectedComponents<Code>.Find(_initializers.Select(static initializer => initializer.Code), runs);
 
-    /// <summary>
-    /// Finds, for each piece of code in <paramref name="components"/>, the properties that <paramref name="own"/> gives for it
-    /// or for any code that it <paramref name="runs"/>, directly or not.
-    /// </summary>
+    /// <summary>Collects what each piece of code has itself and through all code that it runs.</summary>
     private static Dictionary<Code, IReadOnlySet<PropertySymbol>> Collect(
         IReadOnlyDictionary<Code, int> components, Func<Code, IEnumerable<Code>> runs, Func<Code, IReadOnlySet<PropertySymbol>> own)
     {
@@ -125,9 +109,8 @@ internal sealed class EarlyReads
     }
 
     /// <summary>
-    /// Gets whether <paramref name="property"/> does not have its value yet while the initializer of
-    /// <paramref name="initialized"/> runs: it is that property, or its own initializer runs later. After an error that leaves
-    /// open how it gets its value, it counts as if it had none.
+    /// Gets whether a property has no value yet while the initializer of <paramref name="initialized"/> runs. After an
+    /// error that leaves open how it gets one, it counts as if it had none.
     /// </summary>
     private bool IsReadTooEarly(PropertySymbol property, PropertySymbol initialized)
         => _positions.TryGetValue(property, out var position)
@@ -136,14 +119,9 @@ internal sealed class EarlyReads
             && property.Modifiers.All(static modifier => modifier.Kind != ModifierKind.Const);
 
     /// <summary>
-    /// Finds, for each initializer, the last one before it that must stay before it, so that its property can only be declared
-    /// above one after that:
-    /// <list type="bullet">
-    /// <item>that of a property which it names or may read, or may assign, since the other one would undo that;</item>
-    /// <item>one that may assign a property which it may use, or use one that it may assign.</item>
-    /// </list>
+    /// Finds the last initializer that must stay before each one, or -1 if there is none. That is one whose property it
+    /// uses or assigns, one that assigns a property it uses, or one that uses a property it assigns.
     /// </summary>
-    /// <returns>For each initializer, the position of the other one, or -1 if there is none.</returns>
     private int[] FindLastNeeded()
     {
         var members = _code.Where(static entry => entry.Key is MethodSymbol or AccessorSymbol)
@@ -165,7 +143,8 @@ internal sealed class EarlyReads
         foreach (var (position, (_, code)) in _initializers.Index())
         {
             HashSet<PropertySymbol> used = [.. code.Names, .. uses[code]];
-            // One that may use any may need a property that is not among these, because its own initializer has an error.
+            // One that may use any may need a property that is not among these, because its own initializer has an
+            // error.
             needed[position] = any.IsSubsetOf(used) ? position : used.Select(property => Math.Max(Before(position, property), lastWrites.GetValueOrDefault(property, -1)))
                 .Concat(writes[code].Select(property => lastUses.GetValueOrDefault(property, -1)))
                 .DefaultIfEmpty(-1)
@@ -182,7 +161,7 @@ internal sealed class EarlyReads
         int Before(int position, PropertySymbol property)
             => _positions.TryGetValue(property, out var declared) && declared < position ? declared : -1;
 
-        // Any member of the name may be the override that runs.
+        // Any member with the name may be the override that runs.
         IEnumerable<Code> CodeThatMayRunBy(Code code)
         {
             var overrides = code.Calls.Select(static call => call.Function)
@@ -204,7 +183,7 @@ internal sealed class EarlyReads
     private static string NameOf(FunctionSymbol member) => member.MetadataName[(member.MetadataName.LastIndexOf('.') + 1)..];
 
     /// <summary>
-    /// Gets whether .NET code can call <paramref name="member"/>, because it is one of .NET or overrides or implements one.
+    /// Gets whether .NET code can call the member, because it is one of .NET or overrides or implements one.
     /// </summary>
     private static bool IsOfDotNet(FunctionSymbol member) => member switch
     {
@@ -219,8 +198,8 @@ internal sealed class EarlyReads
         => code.Calls.SelectMany(CodeRunBy).Concat(code.Runs).Distinct();
 
     /// <summary>
-    /// Gets the code of the program that <paramref name="call"/> runs: the function as it is declared, and the default values
-    /// of the parameters that no argument fills.
+    /// Gets the code that a call runs: the function as it is declared, and the defaults of the parameters without an
+    /// argument.
     /// </summary>
     private IEnumerable<Code> CodeRunBy(BoundCallExpression call)
     {
@@ -238,8 +217,8 @@ internal sealed class EarlyReads
     private IEnumerable<Code> FindCode(Symbol owner) => _code.TryGetValue(owner, out var code) ? [code] : [];
 
     /// <summary>
-    /// Finds the name of what <paramref name="call"/> uses, and where the program writes it. There is none for a call that the
-    /// program does not write, such as that of <c>ToString</c> in a string template. An import may give a type another name.
+    /// Finds what a call names and where, or <see langword="null"/> for a call that the program does not write, such as
+    /// <c>ToString</c> in a string template.
     /// </summary>
     private static (string Name, TextSpan Span)? FindUse(BoundCallExpression call)
     {
@@ -248,9 +227,7 @@ internal sealed class EarlyReads
         return written == name || call is { Function: ConstructorSymbol, Syntax: CallExpression } ? (name, span) : null;
     }
 
-    /// <summary>
-    /// What a piece of code uses where it can be reached. The properties are those at the top level.
-    /// </summary>
+    /// <summary>What a piece of code uses where it can be reached. The properties are those at the top level.</summary>
     internal sealed class Code
     {
         /// <summary>Gets the calls, also those that the program does not write.</summary>
@@ -259,30 +236,26 @@ internal sealed class EarlyReads
         /// <summary>Gets the code that it runs besides that of its calls.</summary>
         public List<Code> Runs { get; } = [];
 
-        /// <summary>Gets the properties whose backing fields it reads, itself or through a generated getter.</summary>
+        /// <summary>Gets the properties that it reads itself or through a generated getter.</summary>
         public HashSet<PropertySymbol> Reads { get; } = [];
 
-        /// <summary>Gets the properties whose backing fields it assigns, itself or through a generated setter.</summary>
+        /// <summary>Gets the properties that it assigns itself or through a generated setter.</summary>
         public HashSet<PropertySymbol> Writes { get; } = [];
 
-        /// <summary>Gets the <see cref="Reads"/> and the <see cref="Writes"/>.</summary>
         public IReadOnlySet<PropertySymbol> Uses => Writes.Count == 0 ? Reads : [.. Reads, .. Writes];
 
         /// <summary>Gets the properties that it names, also where it can't be reached.</summary>
         public HashSet<PropertySymbol> Names { get; } = [];
 
         /// <summary>
-        /// Gets or sets whether it uses .NET code or a generated method, or compares objects, which can run what overrides a
-        /// member of .NET.
+        /// Gets or sets whether it uses .NET code or a generated method, or compares objects, which can run what
+        /// overrides a member of .NET.
         /// </summary>
         public bool MayRunOverridesOfDotNet { get; set; }
 
         /// <summary>Gets or sets whether an error hides some of what it uses.</summary>
         public bool HasError { get; set; }
 
-        /// <summary>
-        /// Records <paramref name="call"/>, which can be reached if <paramref name="isReachable"/> is <see langword="true"/>.
-        /// </summary>
         public void Add(BoundCallExpression call, bool isReachable)
         {
             var property = call.Function is AccessorSymbol { Property: { IsStatic: true } named } ? named : null;
@@ -298,8 +271,8 @@ internal sealed class EarlyReads
         }
 
         /// <summary>
-        /// Records what gives the text of <paramref name="value"/> for a string template, <c>String + value</c> or <c>Print</c>. That
-        /// does not depend on the type that a conversion gives the value, also in a branch, as in <see cref="Lowering.TextConversion"/>.
+        /// Records what gives the text of a value. That does not depend on the type that a conversion gives the value,
+        /// as in <see cref="Lowering.TextConversion"/>.
         /// </summary>
         public void AddTextOf(BoundExpression value, CoreTypes core)
         {
