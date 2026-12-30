@@ -52,40 +52,22 @@ internal sealed partial class Binder : IMemberCheckContext
     // The text of the program.
     private SourceText _source => _unit.Source;
 
-    // The types that the program declares, set when binding starts.
-    private ProgramTypes _types
+    // Who answers about the types and members of the program, set when binding starts.
+    private ProgramAnswers _program
     {
-        get => field ?? throw new UnreachableException("The types are declared before anything looks for them.");
+        get => field ?? throw new UnreachableException("The types are declared before anything looks for them or their members.");
         set;
     }
 
-    // The members of the types, by their names, set with the types.
-    private MembersOfTypes _members
-    {
-        get => field ?? throw new UnreachableException("Members are not looked up before the types are declared.");
-        set;
-    }
+    private ProgramTypes _types => _program.Types;
 
-    // The members that the types inherit, set with the types.
-    private InheritedMembers _inherited
-    {
-        get => field ?? throw new UnreachableException("Members are not looked up before the types are declared.");
-        set;
-    }
+    private UnknownMembers _unknownMembers => _program.Unknown;
 
-    // The checks of the members, set with the types.
-    private MemberChecks _checks
-    {
-        get => field ?? throw new UnreachableException("Nothing is checked before the types are declared.");
-        set;
-    }
+    private InheritedMembers _inherited => _program.Inherited;
 
-    // The members that are not known because of an error, set with the types.
-    private UnknownMembers _unknownMembers
-    {
-        get => field ?? throw new UnreachableException("Members are not looked up before the types are declared.");
-        set;
-    }
+    private MembersOfTypes _members => _program.Members;
+
+    private MemberChecks _checks => _program.Checks;
 
     // The code with a syntax error in it, which is not checked, set when binding starts.
     private BrokenNodes _broken = new();
@@ -133,11 +115,12 @@ internal sealed partial class Binder : IMemberCheckContext
         // Pass 1: Collect the names of types, which imports and signatures may refer to.
         var declarations = new TypeDeclarations(unit, _topLevelScope, _core);
         CheckTypeNames(declarations);
-        _types = new ProgramTypes(declarations, _topLevelScope, _core);
-        _unknownMembers = new UnknownMembers(_types, _core);
-        _inherited = new InheritedMembers(_types, _unknownMembers, _inference, _core);
-        _members = new MembersOfTypes(_types, _unknownMembers, _inherited, _core, _topLevelScope);
-        _checks = new MemberChecks(this, _programDiagnostics, _source, _types, _unknownMembers, _inherited, _members, _inference, _core);
+        var types = new ProgramTypes(declarations, _topLevelScope, _core);
+        var unknown = new UnknownMembers(types, _core);
+        var inherited = new InheritedMembers(types, unknown, _inference, _core);
+        var members = new MembersOfTypes(types, unknown, inherited, _core, _topLevelScope);
+        var checks = new MemberChecks(this, _programDiagnostics, _source, types, unknown, inherited, members, _inference, _core);
+        _program = new ProgramAnswers(types, unknown, inherited, members, checks);
         DeclareMembersNamedLikeTypes();
         _types.Resolve(unit.Imports, _members);
         CheckImports();
@@ -204,7 +187,7 @@ internal sealed partial class Binder : IMemberCheckContext
 
         // Pass 3: Bind the constructors, the accessors and the function bodies, in declaration order.
         // A body or an initializer may already have been bound to infer its type for an earlier use.
-        List<BoundDeclaredType> types = [.. _types.InOrder.Select(BindConstruction)];
+        List<BoundDeclaredType> boundTypes = [.. _types.InOrder.Select(BindConstruction)];
         var properties = BindTopLevelInitializers();
         List<BoundFunction> boundFunctions =
         [
@@ -214,7 +197,7 @@ internal sealed partial class Binder : IMemberCheckContext
         ];
         _checks.CheckMembersBesideExplicit();
         CheckAssumedDefaults();
-        CheckDefaultValuesOnStructs(types, properties, boundFunctions);
+        CheckDefaultValuesOnStructs(boundTypes, properties, boundFunctions);
         ReportInferenceCycles();
         DefineBridges();
         FindTypesNeededInAssembly();
@@ -240,7 +223,7 @@ internal sealed partial class Binder : IMemberCheckContext
         var diagnostics = CollectDiagnostics();
         RephraseOperatorsMeantForNull(diagnostics);
         return new BoundProgram(
-            types: types,
+            types: boundTypes,
             properties: properties,
             functions: boundFunctions,
             mainFunction: mainFunction,
