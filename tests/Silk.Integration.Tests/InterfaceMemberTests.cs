@@ -292,8 +292,8 @@ public sealed class InterfaceMemberTests
         func Main() { Use(C2()) }
         """).AssertKnownBugAsync(
         585,
-        expected: "SILK2315 2:27: 'C0' implements 'B.F' only for 'B'; use it on '(c as B)'",
-        whole: "SILK2315 2:27: 'C0' implements 'B.F' only for 'B'; use it on '(c as B)'",
+        expected: "SILK2315 2:27: 'C0' implements 'B.F' only for 'B'; convert it to 'B' first",
+        whole: "SILK2315 2:27: 'C0' implements 'B.F' only for 'B'; convert it to 'B' first",
         split: "c\n");
 
     /// <summary>
@@ -579,8 +579,8 @@ public sealed class InterfaceMemberTests
         func Main() { Print(B().F()) }
         """).AssertKnownBugAsync(
         614,
-        expected: "SILK2315 1:25: 'J' implements 'I.F' only for 'I'; use it on '(B() as I)'",
-        whole: "SILK2315 1:25: 'J' implements 'I.F' only for 'I'; use it on '(B() as I)'",
+        expected: "SILK2315 1:25: 'J' implements 'I.F' only for 'I'; convert it to 'I' first",
+        whole: "SILK2315 1:25: 'J' implements 'I.F' only for 'I'; convert it to 'I' first",
         split: "SILK2066 1:25: 'F' is protected and cannot be used here");
 
     /// <summary>

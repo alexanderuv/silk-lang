@@ -1173,8 +1173,8 @@ public sealed class ExplicitImplementationTests
         "SILK2015 33:57: An array property in a struct body is not yet supported by the compiler",
         "SILK2313 35:79: 'IGreeter' has no member that 'IGreeter.Quote' could implement; 'IGreeter' declares 'Quote(text: String?)'",
         "SILK2313 36:56: 'ISecret' has no member that 'ISecret.Read' could implement",
-        "SILK2315 37:19: 'C' implements 'ILabeled.Name' only for 'ILabeled'; use it on '(C() as ILabeled)'",
-        "SILK2285 37:53: Calling the default 'IGreeter.Greeting' would change a copy of 'M', because its 'ICountedGreeter.Count' is 'mutating'; convert it to 'IGreeter' first and use that value, as in 'let i: IGreeter = M(1)'");
+        "SILK2315 37:19: 'C' implements 'ILabeled.Name' only for 'ILabeled'; convert it to 'ILabeled' first",
+        "SILK2285 37:53: Calling the default 'IGreeter.Greeting' would change a copy of 'M', because its 'ICountedGreeter.Count' is 'mutating'; convert it to 'IGreeter' first and use that value");
 
     // The example of explicit implementation in the language specification.
     private const string Example = """
@@ -1219,7 +1219,7 @@ public sealed class ExplicitImplementationTests
     [Fact]
     public void ExampleOfTheSpecification_IsAnErrorOnTheClass() => AssertDiagnostics(
         $"{Example}\nfunc Main() {{ Lines().Next() }}",
-        "SILK2315 23:23: 'Lines' implements 'Next' only for 'Reader' and 'Counter'; use it on '(Lines() as Reader)' or '(Lines() as Counter)'");
+        "SILK2315 23:23: 'Lines' implements 'Next' only for 'Reader' and 'Counter'; convert it to 'Reader' or 'Counter' first");
 
     /// <summary>
     /// The branches need no common type, because each is converted to the type of the interface member.

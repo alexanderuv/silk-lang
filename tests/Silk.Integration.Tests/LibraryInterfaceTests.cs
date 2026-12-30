@@ -689,8 +689,8 @@ public sealed class LibraryInterfaceTests
     [InlineData("class C : M { }", "SILK2198 1:7: 'C' does not implement 'M.P: String' and 'M.N: Int'")]
     // The explicit implementation is no member.
     [InlineData("class C : E; func G(e: E, c: C) { e.F(); c.F() }",
-        "SILK2315 1:37: 'E' implements 'D.F' only for 'D'; use it on '(e as D)'",
-        "SILK2315 1:44: 'E' implements 'D.F' only for 'D'; use it on '(c as D)'")]
+        "SILK2315 1:37: 'E' implements 'D.F' only for 'D'; convert it to 'D' first",
+        "SILK2315 1:44: 'E' implements 'D.F' only for 'D'; convert it to 'D' first")]
     // Neither default comes before the other.
     [InlineData("class C : L, R",
         "SILK2267 1:14: 'C' inherits 'F' from both 'L' and 'R'; override it to choose one")]
@@ -702,15 +702,15 @@ public sealed class LibraryInterfaceTests
         "SILK2211 1:62: Property 'N' must be declared with 'var' because 'M.N' has a setter")]
     // A member that only the interface of the base class implements explicitly.
     [InlineData("class C : Bound(), D; func G(c: C) { c.F() }",
-        "SILK2315 1:40: 'E' implements 'D.F' only for 'D'; use it on '(c as D)'")]
+        "SILK2315 1:40: 'E' implements 'D.F' only for 'D'; convert it to 'D' first")]
     [InlineData("func G(w: Word) { w.`class`() }",
-        "SILK2315 1:21: 'Word' implements 'in.class' only for 'in'; use it on '(w as `in`)'")]
+        "SILK2315 1:21: 'Word' implements 'in.class' only for 'in'; convert it to '`in`' first")]
     [InlineData("func G(n: Box.Nested) { n.F() }",
-        "SILK2315 1:27: 'Nested' implements 'I.F' only for 'I'; use it on '(n as Box.I)'")]
+        "SILK2315 1:27: 'Nested' implements 'I.F' only for 'I'; convert it to 'Box.I' first")]
     // Of a method and a property, the message names the kind that is used. The type itself has neither.
     [InlineData("func G(k: Kinds) { k.F; k.F() }; func H() { Kinds.F }",
-        "SILK2315 1:22: 'Kinds' implements 'Named.F' only for 'Named'; use it on '(k as Named)'",
-        "SILK2315 1:27: 'Kinds' implements 'D.F' only for 'D'; use it on '(k as D)'",
+        "SILK2315 1:22: 'Kinds' implements 'Named.F' only for 'Named'; convert it to 'Named' first",
+        "SILK2315 1:27: 'Kinds' implements 'D.F' only for 'D'; convert it to 'D' first",
         "SILK2065 1:51: The type 'Kinds' has no member named 'F'")]
     // One error for both of the methods that an interface overrides together.
     [InlineData("class C : Gets { let X: Int = 1 }",

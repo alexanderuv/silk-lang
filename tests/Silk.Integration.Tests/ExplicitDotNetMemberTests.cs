@@ -99,8 +99,8 @@ public sealed class ExplicitDotNetMemberTests
                 AssertDiagnostics(
                     options,
                     "class D : M(), J { func Use() { super.F(); F() } }; func Main() { }",
-                    "SILK2315 1:39: 'C' implements 'J.F' only for 'J'; use it on '(self as J)'",
-                    "SILK2315 1:44: 'C' implements 'J.F' only for 'J'; use it on '(self as J)'");
+                    "SILK2315 1:39: 'C' implements 'J.F' only for 'J'; convert 'self' to 'J' first",
+                    "SILK2315 1:44: 'C' implements 'J.F' only for 'J'; convert 'self' to 'J' first");
                 return Task.CompletedTask;
             });
 
@@ -197,7 +197,7 @@ public sealed class ExplicitDotNetMemberTests
             TestReferences.WithLibrary,
             $"public interface K : {extended} {{ override var Target: String get() = \"K\" }}",
             "import System; class D : Recluse(), K; func Use() { D().Target }",
-            $"SILK2315 1:57: 'D' implements 'Target' only for '{first}' and '{second}'; use it on '(D() as {first})' or '(D() as {second})'");
+            $"SILK2315 1:57: 'D' implements 'Target' only for '{first}' and '{second}'; convert it to '{first}' or '{second}' first");
 
     /// <summary>
     /// A member of Silk that is not <c>public</c> cannot implement the interface. An abstract class leaves that to
@@ -301,16 +301,16 @@ public sealed class ExplicitDotNetMemberTests
             TestReferences.WithLibrary,
             Library,
             $"import System; {Program}",
-            $"SILK2315 1:51: {Property("self")}",
-            $"SILK2315 1:66: {Method("self")}",
-            $"SILK2315 2:18: {Property("C()")}",
-            $"SILK2315 2:30: {Method("C()")}",
-            $"SILK2315 2:45: {Property("D()")}",
-            $"SILK2315 2:57: {Method("D()")}",
-            $"SILK2315 2:72: {Property("O()")}");
+            $"SILK2315 1:51: {Property("'self'")}",
+            $"SILK2315 1:66: {Method("'self'")}",
+            $"SILK2315 2:18: {Property("it")}",
+            $"SILK2315 2:30: {Method("it")}",
+            $"SILK2315 2:45: {Property("it")}",
+            $"SILK2315 2:57: {Method("it")}",
+            $"SILK2315 2:72: {Property("it")}");
 
-        static string Property(string receiver) => $"'Hermit' implements 'IGreeter.Target' only for 'IGreeter'; use it on '({receiver} as IGreeter)'";
-        static string Method(string receiver) => $"'Hermit' implements 'IDisposable.Dispose' only for 'IDisposable'; use it on '({receiver} as IDisposable)'";
+        static string Property(string value) => $"'Hermit' implements 'IGreeter.Target' only for 'IGreeter'; convert {value} to 'IGreeter' first";
+        static string Method(string value) => $"'Hermit' implements 'IDisposable.Dispose' only for 'IDisposable'; convert {value} to 'IDisposable' first";
     }
 
     /// <summary>
