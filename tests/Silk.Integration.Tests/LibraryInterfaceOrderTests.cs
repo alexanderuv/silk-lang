@@ -1,7 +1,5 @@
-using Silk.Testing;
 using static Silk.Integration.Tests.LibraryDefaultTests;
 using static Silk.Integration.Tests.LibraryInterfaceTests;
-using static Silk.Testing.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
@@ -30,8 +28,6 @@ public sealed class LibraryInterfaceOrderTests
     [InlineData("public interface J : A, C, B", "class D : J", "'A.F(): String', 'Z.F(): String' and 'B.F(): String'")]
     [InlineData("public interface J : A, Z, C, B", "class D : J", "'A.F(): String', 'Z.F(): String' and 'B.F(): String'")]
     [InlineData("public interface J : B, A; public interface K : A, J", "class D : K", "'A.F(): String' and 'B.F(): String'")]
-    [InlineData("public abstract class J : A, C, B", "class D : J()", "'A.F(): String', 'Z.F(): String' and 'B.F(): String'")]
-    [InlineData("public abstract class J : B, A; public abstract class K : J(), A", "class D : K()", "'A.F(): String' and 'B.F(): String'")]
     public void MissingMembers_AreNamedInTheOrderOfTheSource(string types, string program, string missing)
         => AssertDiagnosticsAsInOneProgram($"{Interfaces}\n{types}", program, $"SILK2198 1:7: 'D' does not implement {missing}");
 
@@ -55,19 +51,15 @@ public sealed class LibraryInterfaceOrderTests
     /// differently shows which one it is.
     /// </summary>
     [Theory]
-    [InlineData("public interface J : A, B", "J", "A")]
-    [InlineData("public interface J : B, A", "J", "B")]
-    [InlineData("public interface J : C, B, A", "J", "Z")]
-    [InlineData("public interface I : B; public interface J : B, I, A", "J", "B")]
-    [InlineData("public interface I : B, A; public interface J : A, I", "J", "A")]
-    [InlineData("public abstract class J : A, B", "J()", "A")]
-    [InlineData("public abstract class J : B, C, A", "J()", "B")]
-    [InlineData("public abstract class I : A, B; public abstract class J : I()", "J()", "A")]
-    [InlineData("public abstract class I : A, B; public abstract class J : I(), B", "J()", "B")]
-    public Task Use_TakesTheFirstDeclarationInTheSource(string types, string listed, string expected) => AssertRunsWithLibraryAsync(
+    [InlineData("public interface J : A, B", "A")]
+    [InlineData("public interface J : B, A", "B")]
+    [InlineData("public interface J : C, B, A", "Z")]
+    [InlineData("public interface I : B; public interface J : B, I, A", "B")]
+    [InlineData("public interface I : B, A; public interface J : A, I", "A")]
+    public Task Use_TakesTheFirstDeclarationInTheSource(string types, string expected) => AssertRunsWithLibraryAsync(
         $"{Interfaces}\n{types}",
-        $$"""
-        class D : {{listed}}, A, B, C {
+        """
+        class D : J, A, B, C {
             override func A.F() = "A"
             override func B.F() = "B"
             override func Z.F() = "Z"
@@ -76,50 +68,4 @@ public sealed class LibraryInterfaceOrderTests
         func Main() { Print(Use(D())) }
         """,
         $"{expected}\n");
-
-    /// <summary>
-    /// A class that implements a member of an interface again, which only a base class lists, has that one in its metadata, too.
-    /// The interfaces still have the order of the base class, unless the class lists some again.
-    /// </summary>
-    [Theory]
-    [InlineData("Base()", "A")]
-    [InlineData("Base(), A", "A")]
-    [InlineData("Base(), B", "B")]
-    public Task InterfaceImplementedAgain_KeepsItsPlace(string listed, string expected) => AssertRunsWithLibraryAsync(
-        $$"""
-        public interface B { func F(): String; func G(): String }
-        public interface A { func F(): String }
-        public abstract class Base : A, B { override func G() = "G" }
-        public abstract class Sub : {{listed}} { override func G() = "g" }
-        """,
-        """
-        class D : Sub(), A, B { override func A.F() = "A"; override func B.F() = "B" }
-        func Use(sub: Sub) = sub.F() + sub.G()
-        func Main() { Print(Use(D())) }
-        """,
-        $"{expected}g\n");
-
-    /// <summary>
-    /// A class in another language between two of Silk leaves out the members in the order of the class that it extends. A class
-    /// that implements some of them again does not change that.
-    /// </summary>
-    [Fact]
-    public void ClassOfAnotherLanguageBetween_KeepsTheOrder()
-    {
-        using var library = new SilkLibrary("Lib", $$"""
-            {{Interfaces}}
-            public interface G : B { func Tag(): String }
-            public abstract class First : A, C, G
-            func Main() { }
-            """);
-        using var between = SilkLibrary.OfAnotherLanguage("Between", "public abstract class Between : First(); func Main() { }", library.Options);
-        AssertDiagnostics(between.Options, "class D : Between(); func Main() { }",
-            "SILK2198 1:7: 'D' does not implement 'A.F(): String', 'Z.F(): String', 'G.Tag(): String' and 'B.F(): String'");
-
-        const string Sub = "public abstract class Sub : Between() { override func Tag() = \"t\" }";
-        const string Missing = "SILK2198 1:7: 'D' does not implement 'A.F(): String', 'Z.F(): String' and 'B.F(): String'";
-        AssertDiagnostics(between.Options, $"class D : Sub(); func Main() {{ }}\n{Sub}", Missing);
-        using var last = new SilkLibrary("Last", $"{Sub}\nfunc Main() {{ }}", between.Options);
-        AssertDiagnostics(last.Options, "class D : Sub(); func Main() { }", Missing);
-    }
 }

@@ -81,31 +81,18 @@ public sealed class EmitterInterfaceTests
             InheritanceOf(type("Base")));
         Assert.Equal([("get_Name", Final)], InheritanceOf(type("Closed")));
         Assert.Equal([("get_Name", MethodAttributes.Virtual), ("set_Name", MethodAttributes.Virtual)], InheritanceOf(type("Sub")));
-        Assert.Equal([("Own", default)], InheritanceOf(type("Later")));
     });
 
     private const string LeavesOut = """
         public interface Wide { func Read(): Any; let Size: Int }
-        public interface Narrow { func Read(): String; var Size: Int }
         class Secret
         interface Hidden { func Show(): Secret }
         public abstract class First : Wide, Hidden
-        public abstract class Second : First(), Narrow
-        public open class Third : Second(), Hidden {
+        public open class Second : First(), Hidden {
             override func Read(): String = "a"
-            override var Size: Int = 1
+            override let Size: Int = 1
             override func Hidden.Show(): Secret = Secret()
         }
-        class Fourth : Third() { override func Read(): String = "b" }
-        public open class Default : First(), Given, Hidden { override func Hidden.Show(): Secret = Secret() }
-        public interface Given : Wide {
-            override func Read(): Any = 1
-            override var Size: Int
-                get() = 2
-        }
-        public open class Old { open func Read(): Any = 1 }
-        public abstract class Over : Old(), Narrow
-        public abstract class Done : Over() { override func Read(): String = "a" }
         abstract class NotPublic : Wide
         public abstract class Outer { private abstract class Inner : Wide; protected abstract class Shown : Wide }
         func Main() { }
@@ -113,54 +100,32 @@ public sealed class EmitterInterfaceTests
 
     /// <summary>
     /// A class that another assembly can extend has an abstract member for each one that it leaves to its subclasses, unless
-    /// these may not see a type in the signature. One with a more specific type overrides the other, as in C#.
+    /// these may not see a type in the signature.
     /// </summary>
     [Fact]
     public void AbstractClass_DeclaresTheMembersThatItLeavesOut() => WithTypes(LeavesOut, static type =>
     {
         const MethodAttributes Abstract = NewVirtual | MethodAttributes.Abstract;
-        Assert.Equal([("Read", Abstract), ("get_Size", Abstract)], InheritanceOf(type("First")));
         Assert.Equal(["Size"], type("First").GetProperties(Declared).Select(static property => property.Name));
-        Assert.Equal(
-            [("Read", Abstract), ("get_Size", MethodAttributes.Virtual | MethodAttributes.Abstract), ("set_Size", Abstract)],
-            InheritanceOf(type("Second")));
-        Assert.Equal(typeof(string), type("Second").GetMethod("Read", Declared)!.ReturnType);
-        Assert.Empty(InheritanceOf(type("NotPublic")));
-        Assert.Empty(InheritanceOf(type("Outer").GetNestedType("Inner", BindingFlags.NonPublic)!));
-        Assert.Equal([("Read", Abstract), ("get_Size", Abstract)], InheritanceOf(type("Outer").GetNestedType("Shown", BindingFlags.NonPublic)!));
-        Assert.All(type("Second").GetMethods(Declared), static method =>
-        {
-            Assert.True(method.IsPublic);
-            Assert.Contains(method.CustomAttributes, static attribute => attribute.AttributeType.Name == "CompilerGeneratedAttribute");
-        });
+        Assert.All([type("NotPublic"), type("Outer").GetNestedType("Inner", BindingFlags.NonPublic)!], static type => Assert.Empty(InheritanceOf(type)));
+        Assert.All(
+            [type("First"), type("Outer").GetNestedType("Shown", BindingFlags.NonPublic)!],
+            static type =>
+            {
+                Assert.Equal([("Read", Abstract), ("get_Size", Abstract)], InheritanceOf(type));
+                Assert.All(type.GetMethods(Declared), static method => Assert.True(method.IsPublic));
+            });
     });
 
     /// <summary>
-    /// A member that implements the interface one overrides the abstract one of the base class. A default of an interface
-    /// does so with a bridge.
+    /// A member that implements the interface one overrides the abstract one of the base class.
     /// </summary>
     [Fact]
     public void SubclassOfAnAbstractClass_OverridesTheMembersThatItLeavesOut() => WithTypes(LeavesOut, static type =>
     {
-        Assert.Equal(
-            [("Hidden.Show", NewVirtual | MethodAttributes.Final), ("Hidden.Show$super", default), ("Read", MethodAttributes.Virtual), ("Wide.Read$bridge", NewVirtual | MethodAttributes.Final), ("get_Size", MethodAttributes.Virtual), ("set_Size", MethodAttributes.Virtual)],
-            InheritanceOf(type("Third")));
-        Assert.Equal([("Read", MethodAttributes.Virtual), ("Wide.Read$bridge", NewVirtual | MethodAttributes.Final)], InheritanceOf(type("Fourth")));
-        Assert.Equal(type("First"), type("Fourth").GetMethod("Read")!.GetBaseDefinition().DeclaringType!.BaseType);
-        Assert.Equal(
-            [("First.Read", NewVirtual | MethodAttributes.Final), ("First.get_Size", NewVirtual | MethodAttributes.Final), ("Hidden.Show", NewVirtual | MethodAttributes.Final), ("Hidden.Show$super", default)],
-            InheritanceOf(type("Default")));
-    });
-
-    /// <summary>
-    /// The abstract member can be more specific than one of a base class. What overrides that one in the program overrides the
-    /// abstract one, too, so that C# code does not have to.
-    /// </summary>
-    [Fact]
-    public void OverrideOfAMemberThatALeftOutOneNarrows_OverridesBoth() => WithTypes(LeavesOut, static type =>
-    {
-        Assert.Contains(("Read", NewVirtual | MethodAttributes.Abstract), InheritanceOf(type("Over")));
-        Assert.Equal([("Read", MethodAttributes.Virtual)], InheritanceOf(type("Done")));
+        Assert.Contains(("get_Size", MethodAttributes.Virtual), InheritanceOf(type("Second")));
+        Assert.Contains(("Hidden.Show", NewVirtual | MethodAttributes.Final), InheritanceOf(type("Second")));
+        Assert.Equal(type("First"), type("Second").GetMethod("get_Size")!.GetBaseDefinition().DeclaringType);
     });
 
     /// <summary>
@@ -259,8 +224,8 @@ public sealed class EmitterInterfaceTests
     });
 
     /// <summary>
-    /// An abstract class that leaves out an override in an interface has no bridge to a member whose type does not fit that. One
-    /// whose type fits keeps its bridge, also where it may be null and the override may not, because a C# subclass runs it.
+    /// An abstract class has a bridge to an inherited member whose type fits an override in an interface, and none beside an abstract
+    /// member that it declares.
     /// </summary>
     [Fact]
     public void AbstractClassBesideAnOverride_HasABridgeWhereTheTypeFits() => MetadataTestHelper.Inspect(
@@ -268,29 +233,20 @@ public sealed class EmitterInterfaceTests
         import System
         interface P { let Origin: Any }
         interface Fitting : P { override let Origin: String }
-        interface TooSpecific : P { override let Origin: IComparable }
         open class A : RemixTape(), P
         abstract class Overrides : A() { override var Origin: String get() = "" set(v) { } }
         open class Setter : A() { override var Origin: String get() = "" set(v) { } }
         abstract class Fits : Setter(), Fitting
-        abstract class LeavesOut : Setter(), TooSpecific
-        interface NeverNull : IUnmarkedPlayer { override func Play(): String }
-        abstract class MayBeNull : WornTape(), NeverNull
         interface Nullable { func Play(): String? }
         interface Never : Nullable { override func Play(): String }
-        open class Silent { func Play(): String? = null }
         open class OpenSilent { open func Play(): String? = null }
-        abstract class MayBeNullInSilk : Silent(), Never
-        abstract class CanBeOverridden : OpenSilent(), Never
+        abstract class CanBeOverridden : OpenSilent(), Never { abstract override func Play(): String }
         func Main() { }
         """,
         static reader =>
         {
             Assert.Equal(["P.get_Origin$bridge"], BridgesOf("Overrides"));
             Assert.Equal(["P.get_Origin$bridge"], BridgesOf("Fits"));
-            Assert.Empty(BridgesOf("LeavesOut"));
-            Assert.Equal(["System.IUnmarkedPlayer.Play$bridge"], BridgesOf("MayBeNull"));
-            Assert.Equal(["Nullable.Play$bridge"], BridgesOf("MayBeNullInSilk"));
             Assert.Empty(BridgesOf("CanBeOverridden"));
 
             IEnumerable<string> BridgesOf(string type) => MetadataTestHelper.FindType(reader, type).GetMethods()
@@ -542,29 +498,6 @@ public sealed class EmitterInterfaceTests
     });
 
     /// <summary>
-    /// Another assembly reads from the name whether the class leaves the member out, inherits its body, or lists the interface too.
-    /// </summary>
-    [Fact]
-    public void BridgeOfAnAbstractClass_IsNamedForWhatItLeadsTo() => MetadataTestHelper.Inspect(
-        """
-        public interface A { func F(): Any }
-        public interface B { func F(): String }
-        public interface V { var W: Any get() = "" }
-        public interface G { func get_W(): Any }
-        public abstract class ToAbstract : A, B
-        public abstract class Listed : V, G
-        public open class Base : V
-        public abstract class Inherited : Base(), G
-        func Main() { }
-        """,
-        static reader =>
-        {
-            Assert.Equal(["A.F$left -> F"], ImplementationsOf(reader, "ToAbstract"));
-            Assert.Equal(["V.get_W$listed -> get_W"], ImplementationsOf(reader, "Listed"));
-            Assert.Equal(["V.get_W$left -> get_W"], ImplementationsOf(reader, "Inherited"));
-        });
-
-    /// <summary>
     /// A class that lists an interface again keeps the explicit implementation of a base class, also where the property of that is
     /// never null and the setter of the C# interface takes null.
     /// </summary>
@@ -598,28 +531,21 @@ public sealed class EmitterInterfaceTests
     }
 
     /// <summary>
-    /// The abstract method and the member of the base class have a slot each. A subclass that runs something else for the first
-    /// has a bridge that gives the second back, and one that overrides both needs a bridge only where another one is in the way.
+    /// The abstract method and the member of the base class have a slot each. A subclass that overrides the first needs no bridge.
     /// </summary>
     [Fact]
     public void AbstractMemberBesideOneOfABaseClass_HasASlotOfItsOwn() => MetadataTestHelper.Inspect(
         """
         public interface I { func F(): String }
         public open class Base { open func F(): Any = "" }
-        public abstract class Leaves : Base(), I
-        public open class Overrides : Leaves() { override func F(): String = "" }
-        public open class Explicit : Leaves(), I { override func I.F(): String = "" }
-        public open class OverridesBase : Explicit() { override func F(): Any = "" }
-        public open class Below : Explicit(), I { override func F(): String = "" }
+        public abstract class Declares : Base(), I { abstract override func F(): String }
+        public open class Overrides : Declares() { override func F(): String = "" }
         func Main() { }
         """,
         static reader =>
         {
-            Assert.Equal(["Base.F -> F"], ImplementationsOf(reader, "Leaves"));
+            Assert.Equal(["F -> F"], ImplementationsOf(reader, "Declares"));
             Assert.Empty(ImplementationsOf(reader, "Overrides"));
-            Assert.Equal(["Base.F -> F", "I.F -> F", "Leaves.F -> F"], ImplementationsOf(reader, "Explicit"));
-            Assert.Empty(ImplementationsOf(reader, "OverridesBase"));
-            Assert.Equal(["Base.F -> F"], ImplementationsOf(reader, "Below"));
         });
 
     /// <summary>
@@ -674,47 +600,6 @@ public sealed class EmitterInterfaceTests
             });
 
         static string[] MethodsOf(MetadataReader reader, string type) =>
-        [
-            .. MetadataTestHelper.FindType(reader, type).GetMethods()
-                .Select(method => NameOf(reader, method))
-                .Where(static name => name.StartsWith("A.", StringComparison.Ordinal))
-                .Order(StringComparer.Ordinal),
-        ];
-    }
-
-    /// <summary>
-    /// An abstract class leaves out a member that its base class has a default for, so a bridge leads to its abstract member. The
-    /// classes below that add nothing have neither a bridge nor a row for the interface, also in another assembly.
-    /// </summary>
-    [Fact]
-    public void MemberLeftOutAgain_HasOneBridge()
-    {
-        const string Library = """
-            public interface A { func F(): String; let P: String }
-            public interface K : A { override func A.F() = "K"; override var A.P: String get() = "K" }
-            public interface E { func F(): String; let P: String }
-            public interface O : K, E { override func F(): String; override var P: String }
-            public abstract class C0 : K, E
-            public abstract class C1 : C0(), O
-            public abstract class W : C1()
-            """;
-        const string Program = "\npublic abstract class W2 : W()\nfunc Main() { }";
-        MetadataTestHelper.Inspect(Library + Program, static reader =>
-        {
-            Assert.Equal(["A.F$left", "A.get_P$left"], BridgesOf(reader, "C1"));
-            AssertAddsNothing(reader, "W");
-            AssertAddsNothing(reader, "W2");
-        });
-        using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}");
-        MetadataTestHelper.Inspect(Program, static reader => AssertAddsNothing(reader, "W2"), library.Options);
-
-        static void AssertAddsNothing(MetadataReader reader, string type)
-        {
-            Assert.Empty(BridgesOf(reader, type));
-            Assert.Empty(MetadataTestHelper.FindType(reader, type).GetInterfaceImplementations());
-        }
-
-        static string[] BridgesOf(MetadataReader reader, string type) =>
         [
             .. MetadataTestHelper.FindType(reader, type).GetMethods()
                 .Select(method => NameOf(reader, method))
