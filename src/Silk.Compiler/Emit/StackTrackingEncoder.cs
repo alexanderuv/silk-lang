@@ -4,38 +4,15 @@ using System.Reflection.Metadata.Ecma335;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// Writes the IL of one method body and tracks the evaluation-stack depth of every
-/// instruction it writes, so the method header's <c>maxstack</c> is the peak depth
-/// the code actually reaches.
+/// Writes the IL of a method body and tracks how many values are on the stack, for the <c>maxstack</c> of the method.
+/// An instruction that would make the body invalid throws, because it is a bug of the emitter.
 /// </summary>
 /// <remarks>
-/// <para>
-/// After an instruction that never falls through (<c>br</c>, <c>leave</c>, <c>endfinally</c>, <c>ret</c>, <c>throw</c>, <c>rethrow</c>)
-/// the code that follows is unreachable until a label that a branch from reachable code
-/// already targets; that label's depth is the depth recorded at the branch.
-/// </para>
-/// <para>
-/// The emitter still writes unreachable code (after a nested <c>return</c>, say), unless the encoder
-/// omits it, and <c>maxstack</c> must cover it too (ECMA-335 III.1.7.5): it starts from an empty stack,
-/// or at a label from the deepest branch to it, and a pop from an empty stack leaves it
-/// empty, since such code may consume values that a reachable path would have pushed.
-/// </para>
-/// <para>
-/// A depth that would go negative, a <c>ret</c> with anything on the stack besides the
-/// return value, and branches that reach a label at different depths are emitter bugs
-/// that would make the method invalid, so they throw.
-/// </para>
-/// <para>
-/// So does a branch while the address of a variable, a field or an element is on the stack. That is
-/// valid IL, but the JIT of .NET 10 can compile it wrongly.
-/// </para>
+/// <c>maxstack</c> must also cover code that never runs. It starts there from an empty stack, and a pop from an empty one
+/// leaves it empty, because a path that runs would have pushed the value.
 /// </remarks>
-/// <param name="returnsValue">
-/// Whether the method's <c>ret</c> leaves a return value on the stack.
-/// </param>
-/// <param name="omitsUnreachable">
-/// Whether instructions and protected regions that can't be reached are left out.
-/// </param>
+/// <param name="returnsValue">Whether the method returns a value.</param>
+/// <param name="omitsUnreachable">Whether code that never runs is left out.</param>
 internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreachable = false)
 {
     private readonly bool _returnsValue = returnsValue;
@@ -43,50 +20,31 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
     private readonly Dictionary<LabelHandle, int> _unreachableLabelDepths = new();
     private readonly HashSet<LabelHandle> _markedLabels = [];
 
-    // How many values are below each address on the stack, from the bottom
+    // How many values are below each address on the stack. A branch over an address is valid IL, but the JIT of .NET 10
+    // can compile it wrongly, so it throws.
     private readonly Stack<int> _addresses = [];
 
     private readonly InstructionEncoder _encoder = new(new BlobBuilder(), new ControlFlowBuilder());
 
-    /// <summary>
-    /// Whether instructions and protected regions that can't be reached are left out.
-    /// </summary>
     public bool OmitsUnreachable { get; } = omitsUnreachable;
 
-    /// <summary>
-    /// The offset of the next instruction.
-    /// </summary>
     public int Offset => _encoder.Offset;
 
     /// <summary>
-    /// The number of values on the stack before the next instruction. In unreachable
-    /// code, the depth assumed for <c>maxstack</c>: it starts from an empty stack, or at a
-    /// label from the deepest branch to it, and never drops below 0.
+    /// How many values are on the stack. In code that never runs, it is only what <c>maxstack</c> has to cover.
     /// </summary>
     public int Depth { get; private set; }
 
-    /// <summary>
-    /// The largest depth any instruction leaves on the stack.
-    /// </summary>
     public int MaxDepth { get; private set; }
 
-    /// <summary>
-    /// Whether the next instruction can run: control falls through to it or a branch in
-    /// reachable code targets it.
-    /// </summary>
+    /// <summary>Whether the next instruction can run.</summary>
     public bool IsReachable { get; private set; } = true;
 
-    /// <summary>
-    /// Whether the last instruction that was written is unreachable.
-    /// </summary>
+    /// <summary>Whether the last instruction that was written never runs.</summary>
     public bool EndsUnreachable { get; private set; }
 
-    // Whether the next instruction is left out
     private bool IsOmitted => OmitsUnreachable && !IsReachable;
 
-    /// <summary>
-    /// Writes an instruction without an operand.
-    /// </summary>
     public void OpCode(ILOpCode code)
     {
         if (!StartInstruction())
@@ -151,18 +109,12 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.OpCode(code);
     }
 
-    /// <summary>
-    /// Writes the metadata token operand of the previous instruction.
-    /// </summary>
     public void Token(EntityHandle handle)
     {
         if (!IsOmitted)
             _encoder.Token(handle);
     }
 
-    /// <summary>
-    /// Pushes a 32-bit integer constant.
-    /// </summary>
     public void LoadConstantI4(int value)
     {
         if (!StartInstruction())
@@ -172,9 +124,6 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.LoadConstantI4(value);
     }
 
-    /// <summary>
-    /// Pushes a 64-bit integer constant.
-    /// </summary>
     public void LoadConstantI8(long value)
     {
         if (!StartInstruction())
@@ -184,9 +133,6 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.LoadConstantI8(value);
     }
 
-    /// <summary>
-    /// Pushes a 32-bit floating-point constant.
-    /// </summary>
     public void LoadConstantR4(float value)
     {
         if (!StartInstruction())
@@ -196,9 +142,6 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.LoadConstantR4(value);
     }
 
-    /// <summary>
-    /// Pushes a 64-bit floating-point constant.
-    /// </summary>
     public void LoadConstantR8(double value)
     {
         if (!StartInstruction())
@@ -208,9 +151,6 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.LoadConstantR8(value);
     }
 
-    /// <summary>
-    /// Pushes a string literal.
-    /// </summary>
     public void LoadString(UserStringHandle handle)
     {
         if (!StartInstruction())
@@ -220,10 +160,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.LoadString(handle);
     }
 
-    /// <summary>
-    /// Pushes the local in <paramref name="slot"/>, which <paramref name="isAddress"/> says holds
-    /// the address of a variable.
-    /// </summary>
+    /// <param name="isAddress">Whether the local holds the address of a variable.</param>
     public void LoadLocal(int slot, bool isAddress = false)
     {
         if (!StartInstruction())
@@ -236,9 +173,6 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.LoadLocal(slot);
     }
 
-    /// <summary>
-    /// Pops a value into the local in <paramref name="slot"/>.
-    /// </summary>
     public void StoreLocal(int slot)
     {
         if (!StartInstruction())
@@ -248,10 +182,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.StoreLocal(slot);
     }
 
-    /// <summary>
-    /// Pushes the argument at <paramref name="index"/>, which <paramref name="isAddress"/> says is
-    /// the address of a variable. That of the struct that a method is called on is <see cref="LoadSelfAddress"/>.
-    /// </summary>
+    /// <param name="isAddress">Whether the argument is the address of a variable.</param>
     public void LoadArgument(int index, bool isAddress = false)
     {
         if (!StartInstruction())
@@ -264,14 +195,8 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.LoadArgument(index);
     }
 
-    /// <summary>
-    /// Pushes argument 0 of a method of a struct, the address of the struct that it is called on.
-    /// </summary>
     public void LoadSelfAddress() => LoadArgument(0, isAddress: true);
 
-    /// <summary>
-    /// Pops a value into the argument at <paramref name="index"/>.
-    /// </summary>
     public void StoreArgument(int index)
     {
         if (!StartInstruction())
@@ -281,9 +206,6 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.StoreArgument(index);
     }
 
-    /// <summary>
-    /// Pushes the address of the local in <paramref name="slot"/>.
-    /// </summary>
     public void LoadLocalAddress(int slot)
     {
         if (!StartInstruction())
@@ -293,9 +215,6 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.LoadLocalAddress(slot);
     }
 
-    /// <summary>
-    /// Pushes the address of the argument at <paramref name="index"/>.
-    /// </summary>
     public void LoadArgumentAddress(int index)
     {
         if (!StartInstruction())
@@ -305,9 +224,6 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.LoadArgumentAddress(index);
     }
 
-    /// <summary>
-    /// Writes a <c>call</c>, which pops the arguments and pushes the result, if any.
-    /// </summary>
     public void Call(CallTarget target)
     {
         if (!StartInstruction())
@@ -318,8 +234,8 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
     }
 
     /// <summary>
-    /// Writes a <c>callvirt</c>, which has the stack effect of <see cref="Call"/>. The receiver
-    /// is an object, or, with <paramref name="constrainedType"/>, the address of a value of that type.
+    /// Writes a <c>callvirt</c>. With <paramref name="constrainedType"/>, the receiver is the address of a value of
+    /// that type.
     /// </summary>
     public void CallVirtual(CallTarget target, EntityHandle constrainedType = default)
     {
@@ -337,10 +253,6 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.Token(target.Method);
     }
 
-    /// <summary>
-    /// Writes a <c>newobj</c>, which pops the arguments of the constructor
-    /// <paramref name="target"/> and pushes the new object or struct.
-    /// </summary>
     public void NewObject(CallTarget target)
     {
         if (!StartInstruction())
@@ -351,15 +263,8 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.Token(target.Method);
     }
 
-    /// <summary>
-    /// Defines a label to branch to and mark later.
-    /// </summary>
     public LabelHandle DefineLabel() => _encoder.DefineLabel();
 
-    /// <summary>
-    /// Writes a branch to <paramref name="label"/>, which runs at the depth the branch
-    /// leaves. Only <c>br</c> and <c>leave</c>, which empties the stack, never fall through.
-    /// </summary>
     public void Branch(ILOpCode code, LabelHandle label)
     {
         if (!StartInstruction())
@@ -393,8 +298,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
     }
 
     /// <summary>
-    /// Marks <paramref name="label"/> at the next instruction. Code after an instruction
-    /// that never falls through becomes reachable again if a branch targets the label.
+    /// Marks the next instruction as the target of <paramref name="label"/>, which can make it reachable again.
     /// </summary>
     public void MarkLabel(LabelHandle label)
     {
@@ -417,19 +321,14 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _encoder.MarkLabel(label);
     }
 
-    /// <summary>
-    /// Starts a <c>try</c> block at the next instruction, where the stack must be empty unless it never runs.
-    /// </summary>
+    /// <summary>Starts a <c>try</c> block, where the stack must be empty unless it never runs.</summary>
     public ProtectedRegion BeginTry()
     {
         Check(!IsReachable || Depth == 0, $"The 'try' at IL offset {Offset} starts with {Depth} value(s) on the stack.");
         return new ProtectedRegion(MarkBoundary(), IsReachable);
     }
 
-    /// <summary>
-    /// Ends the <c>try</c> block of <paramref name="region"/>, or its last handler, and starts one for exceptions of
-    /// <paramref name="exceptionType"/>. It can run if the <c>try</c> can, and the exception is on the stack.
-    /// </summary>
+    /// <summary>Starts a handler, which can run if the <c>try</c> block can. The exception is on the stack.</summary>
     public void BeginCatch(ProtectedRegion region, EntityHandle exceptionType)
     {
         region.Handlers.Add((EndBlock(), exceptionType));
@@ -438,9 +337,6 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
             Adjust(pop: 0, push: 1);
     }
 
-    /// <summary>
-    /// Ends the <c>try</c> block of <paramref name="region"/>, which has no other handler, and starts its <c>finally</c> block.
-    /// </summary>
     public void BeginFinally(ProtectedRegion region)
     {
         region.Handlers.Add((EndBlock(), null));
@@ -448,8 +344,8 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
     }
 
     /// <summary>
-    /// Ends the last handler of <paramref name="region"/>. A region in another one ends before it, so inner ones are listed first,
-    /// as the runtime needs them to be (ECMA-335 I.12.4.2).
+    /// Ends the last handler. A region in another one ends first, so inner ones are listed first, as the runtime needs
+    /// them.
     /// </summary>
     public void EndTry(ProtectedRegion region)
     {
@@ -468,16 +364,14 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         }
     }
 
-    /// <summary>
-    /// Ends a block that control leaves only by <c>leave</c>, <c>endfinally</c>, <c>throw</c>, <c>rethrow</c> or a loop without an end.
-    /// </summary>
+    /// <summary>Ends a block, whose end control never reaches.</summary>
     private LabelHandle EndBlock()
     {
         Check(!IsReachable, $"Control falls out of a protected block at IL offset {Offset}.");
         return MarkBoundary();
     }
 
-    // No branch targets it, so it says nothing about the stack.
+    // No branch goes to it, so it says nothing about the stack.
     private LabelHandle MarkBoundary()
     {
         var label = _encoder.DefineLabel();
@@ -486,8 +380,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
     }
 
     /// <summary>
-    /// Records the current depth as the depth at <paramref name="label"/>, which every
-    /// path to the label must agree on.
+    /// Records how many values are on the stack at a label. Every path to it must have the same number.
     /// </summary>
     private void RecordLabelDepth(LabelHandle label)
     {
@@ -503,10 +396,6 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         _labelDepths[label] = Depth;
     }
 
-    /// <summary>
-    /// Writes the method body to <paramref name="stream"/>, with the peak depth as its
-    /// <c>maxstack</c>, and returns the body's offset in the stream.
-    /// </summary>
     public int AddMethodBody(MethodBodyStreamEncoder stream, StandaloneSignatureHandle localVariablesSignature)
         => stream.AddMethodBody(
             _encoder,
@@ -514,9 +403,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
             localVariablesSignature: localVariablesSignature,
             attributes: MethodBodyAttributes.InitLocals);
 
-    /// <summary>
-    /// Records whether the next instruction can run, and returns whether to write it.
-    /// </summary>
+    /// <summary>Records whether the next instruction can run, and returns whether to write it.</summary>
     private bool StartInstruction()
     {
         if (IsOmitted)
@@ -526,10 +413,6 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         return true;
     }
 
-    /// <summary>
-    /// Marks the code after an instruction that never falls through as unreachable,
-    /// starting from an empty stack.
-    /// </summary>
     private void EndReachability()
     {
         IsReachable = false;
@@ -557,9 +440,6 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
         MaxDepth = Math.Max(MaxDepth, Depth);
     }
 
-    /// <summary>
-    /// Records that the next instruction pops <paramref name="pop"/> values and pushes an address.
-    /// </summary>
     private void PushAddress(int pop)
     {
         Adjust(pop, push: 1);
@@ -572,26 +452,16 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
             throw new InvalidOperationException(message);
     }
 
-    /// <summary>
-    /// A <c>try</c> block with its handlers, which are written after it.
-    /// </summary>
-    /// <param name="start">The start of the block.</param>
     /// <param name="isReachable">Whether the block can run.</param>
     internal sealed class ProtectedRegion(LabelHandle start, bool isReachable)
     {
-        /// <summary>
-        /// Gets the start of the <c>try</c> block.
-        /// </summary>
         public LabelHandle Start { get; } = start;
 
-        /// <summary>
-        /// Gets whether the <c>try</c> block can run, and so its handlers.
-        /// </summary>
         public bool IsReachable { get; } = isReachable;
 
         /// <summary>
-        /// Gets the start of each handler, where the block before it ends, and the type of its exceptions, or <see langword="null"/> for a
-        /// <c>finally</c> block.
+        /// Gets the start of each handler, where the block before it ends, and its type, or <see langword="null"/> for
+        /// a <c>finally</c>.
         /// </summary>
         public List<(LabelHandle Start, EntityHandle? ExceptionType)> Handlers { get; } = [];
     }
