@@ -82,7 +82,7 @@ internal sealed partial class Binder
     {
         var name = syntax.Name;
         var found = LookUpValue(syntax, context);
-        var value = (found as MemberLookup.Found)?.Member;
+        var value = found.First;
         if (syntax.TypeArguments is not null)
         {
             if (!ReportTypeArguments(syntax, functions: [], _types.LookUpType(name, context.Scope)) && BindIdentifierExpression(syntax, context).Type != TypeSymbol.Error)
@@ -116,14 +116,11 @@ internal sealed partial class Binder
         var lookup = _types.LookUpType(name, context.Scope);
         var isNamespace = _types.HasNamespace(name);
 
-        // Where the name can mean several inherited properties, it does not mean a type as well, whatever type the first one
-        // has. Reading it reports the ambiguity, unless the class has been reported for it.
-        var isAmbiguous = value is ValueMemberSymbol inherited && context.EnclosingType is { } user
-            && (_unknownMembers.IsInConflict(user, inherited) || _inherited.FindAmbiguousProperty(user, inherited, new UseSite(context.Scope, user)) is not null
-                || _members.FindAmbiguousStaticMember(user, inherited, context.Scope) is not null);
         // A property whose type is not known may have that type. The code can use the type also where there is no object yet.
         var untyped = context.RunsBeforeObject && valueType == TypeSymbol.Error && value is PropertySymbol { DeclaringType: not null } own ? own : null;
-        if (valueType is not null && !isAmbiguous && lookup is { IsErroneous: false, Types: [var only] } && (only.Type == valueType.DotNetType || untyped is not null))
+        // Where the name can mean several inherited properties, it does not mean a type as well, whatever type the first one
+        // has. Reading it reports the ambiguity.
+        if (valueType is not null && found is not MemberLookup.Ambiguous && lookup is { IsErroneous: false, Types: [var only] } && (only.Type == valueType.DotNetType || untyped is not null))
             return new ValueOrTypeMeaning(syntax, only);
 
         // What is wrong with the type has been reported.
@@ -316,18 +313,19 @@ internal sealed partial class Binder
     private Meaning? ResolveName(IdentifierExpression syntax, BindingContext context)
     {
         var lookup = LookUpValue(syntax, context);
-        var found = (lookup as MemberLookup.Found)?.Member;
+        var found = lookup.First;
+        if (found is PropertySymbol used)
+            _ = TypeOfUsed(used, syntax.Identifier.Span, context);
         switch (found)
         {
             case VariableSymbol or ParameterSymbol:
                 return new LocalMeaning(found);
-            case PropertySymbol property:
-                _ = TypeOfUsed(property, syntax.Identifier.Span, context);
-                return TryBindOwner(property, syntax, context, out var owner) ? new ValueMemberMeaning(property, owner) : null;
-            case MetadataValueMember member:
-                return ResolveInheritedMember(member, syntax, context);
             case BackingFieldSymbol field:
                 return new ValueMemberMeaning(field, OwnerOfField(field.Property, syntax, context));
+            case PropertySymbol { DeclaringType: null } property:
+                return CheckIsInitialized(property, syntax, context) ? new ValueMemberMeaning(property, Receiver: null) : null;
+            case ValueMemberSymbol member:
+                return ResolveMemberOfSelf(member, lookup, syntax, context);
             case FunctionSymbol function:
                 return new MethodMeaning(function, Receiver: null);
         }

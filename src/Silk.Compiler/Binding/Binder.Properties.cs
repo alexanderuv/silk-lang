@@ -203,25 +203,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds what <paramref name="property"/>, whose type is known, belongs to where
-    /// <paramref name="syntax"/> uses it by its name alone: <c>self</c>, or nothing if it is one at the
-    /// top level. Reports why it cannot be used there: there is no <c>self</c>, or an initializer names
-    /// itself or a stored property after it, the type inherits another property that the name can mean, or
-    /// the property is a default one that would change a copy of a struct.
+    /// Checks that <paramref name="property"/>, one at the top level whose type is known, has its value where <paramref name="syntax"/> uses it,
+    /// or reports that an initializer at the top level uses its own property or a stored one after it.
     /// </summary>
-    /// <returns>Whether the property can be used.</returns>
-    private bool TryBindOwner(PropertySymbol property, IdentifierExpression syntax, BindingContext context, out BoundSelfExpression? owner)
+    private bool CheckIsInitialized(PropertySymbol property, IdentifierExpression syntax, BindingContext context)
     {
-        if (property.DeclaringType is not null)
-        {
-            owner = BindSelfExpression(syntax, context, usedByName: property) as BoundSelfExpression;
-            return owner is { Type: DeclaredTypeSymbol type }
-                && CheckNotAmbiguous(_inherited.UnlessAmbiguous(type, property, new UseSite(context.Scope, type)), new MemberUse(NamedTypeOf(type), property.Name, syntax.Identifier.Span, IsStatic: false, context))
-                && CheckDefaultOnStruct(property, owner, syntax.Identifier.Span, context);
-        }
-
         // Nothing more is reported about a property whose own error says that its type or value is not known.
-        owner = null;
         if (context.InitializerOf is not { DeclaringType: null } initialized
             || !property.HasBackingField
             || property.Type == TypeSymbol.Error

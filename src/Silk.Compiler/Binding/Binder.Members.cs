@@ -186,12 +186,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Checks that <paramref name="lookup"/>, of a member that is known, decided for it, or reports which others the name can mean in
-    /// <paramref name="use"/>.
-    /// </summary>
-    private bool CheckNotAmbiguous(MemberLookup lookup, in MemberUse use) => !Report(lookup, use) && lookup is MemberLookup.Found;
-
-    /// <summary>
     /// Reports why <paramref name="lookup"/> found no member for <paramref name="use"/>, or several, if that is so.
     /// </summary>
     /// <returns>Whether it is.</returns>

@@ -294,22 +294,16 @@ internal sealed partial class InheritedMembers
     {
         if (unknown.IsInConflict(type, property))
             return new MemberLookup.Unknown();
-        if (FindAmbiguousProperty(type, property, site) is not { } other)
+        if (property.ContainingType is not { IsInterface: true }
+            || EffectiveMembersOf(type, property.Name, isSuper: false, site).FirstOrDefault(other => other is ValueMemberSymbol && IsAmbiguous(type, property, other)) is not { } other)
+        {
             return new MemberLookup.Found(property);
+        }
 
         return type is DeclaredTypeSymbol declared && unknown.IsUnchecked(declared, property.Name)
             ? new MemberLookup.Unknown()
             : new MemberLookup.Ambiguous([property, other]);
     }
-
-    /// <summary>
-    /// Finds the property that a use of <paramref name="property"/> in <paramref name="type"/> can mean as well (see
-    /// <see cref="UnlessAmbiguous(NamedTypeSymbol, ValueMemberSymbol, UseSite)"/>), or returns <see langword="null"/> if there is none.
-    /// </summary>
-    public MemberSymbol? FindAmbiguousProperty(NamedTypeSymbol type, ValueMemberSymbol property, UseSite site)
-        => property.ContainingType is { IsInterface: true }
-            ? EffectiveMembersOf(type, property.Name, isSuper: false, site).FirstOrDefault(other => other is ValueMemberSymbol && IsAmbiguous(type, property, other))
-            : null;
 
     /// <summary>
     /// Gets the methods and properties that <paramref name="type"/> has from its interfaces, without the <c>private</c> ones
