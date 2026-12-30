@@ -845,6 +845,20 @@ public interface IDimmer : ILamp
     string Shine(long level);
 }
 
+/// <summary>A class whose first overload is static, but not the second.</summary>
+public class Crank
+{
+    /// <summary>Is static.</summary>
+    public static void Turn(int times)
+    {
+    }
+
+    /// <summary>Needs an object.</summary>
+    public void Turn()
+    {
+    }
+}
+
 /// <summary>An interface that is not related to the other lamps.</summary>
 public interface ITorch
 {

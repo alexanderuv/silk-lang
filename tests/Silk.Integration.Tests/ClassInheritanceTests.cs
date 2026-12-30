@@ -1104,6 +1104,8 @@ public sealed class ClassInheritanceTests
               class In { func G() { Speed; Wheels; Describe(); Kind(); Created; Hidden; Secret(); Print(MaxWheels); Speed = 1; ToString(); Speed.Foo; Kind; Missing(); MemberwiseClone() } }
             }
             class A : Awkward(1) { class In { func G() { Maybe; Changed } } }
+            abstract class B : ICountedPile, IShortReel { class In { func G() { Count; Spin(1) } } }
+            class C : Crank() { class In { func G() { Turn() } } }
             func Main() { }
             """,
             "SILK2067 2:25: 'V.Speed' is not static; use it through a value of type 'V'",
@@ -1120,7 +1122,10 @@ public sealed class ClassInheritanceTests
             "SILK2002 2:145: The function 'Missing' does not exist",
             "SILK2066 2:156: 'MemberwiseClone' is protected and cannot be used here",
             "SILK2067 4:46: 'A.Maybe' is not static; use it through a value of type 'A'",
-            "SILK2068 4:53: 'Awkward.Changed' needs events, which is not yet supported by the compiler");
+            "SILK2068 4:53: 'Awkward.Changed' needs events, which is not yet supported by the compiler",
+            "SILK2067 5:69: 'B.Count' is not static; use it through a value of type 'B'",
+            "SILK2067 5:76: 'B.Spin' is not static; use it through a value of type 'B'",
+            "SILK2067 6:43: 'C.Turn' is not static; use it through a value of type 'C'");
 
     /// <summary>
     /// A <c>private</c> nested type of a base class hides nothing, and neither does a type hide an inherited method

@@ -654,14 +654,32 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     }
 
     /// <summary>
-    /// Looks up the member or nested type that <paramref name="name"/> alone means in <paramref name="type"/>, whose code is in
-    /// <paramref name="scope"/>, but that this code cannot use so, or returns <see langword="null"/> if there is none.
+    /// Finds the innermost type around <paramref name="type"/> in whose own code <paramref name="name"/> alone would mean a member. The search
+    /// stops at a type that may inherit one that is not known.
+    /// </summary>
+    /// <returns>The type and whether its member failed, or <see langword="null"/> if no type has one.</returns>
+    public (DeclaredTypeSymbol Outer, bool HasFailed)? FindTypeAroundWith(DeclaredTypeSymbol type, string name, Scope scope)
+    {
+        for (var inner = type; inner.DeclaringType is { } outer && !unknown.MayInherit(inner, name, isStatic: false); inner = outer)
+        {
+            var hasFailed = unknown.MayMeanFailed(outer, name);
+            if (hasFailed || FindNamedMember(outer, name, scope) is MemberSymbol)
+                return (outer, hasFailed);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Looks up the member or nested type <paramref name="name"/> of <paramref name="type"/>, whose code is in <paramref name="scope"/>, or
+    /// of a type around it, that this code cannot use by the name alone. Returns <see langword="null"/> if there is none.
     /// </summary>
     public MemberLookup? LookUpUnusableName(DeclaredTypeSymbol type, string name, bool isCall, Scope scope)
         => inherited.LookUpExplicit(NamedTypeOf(type), name, isCall, new UseSite(scope, type))
-            ?? MemberLookup.MissingIf(FindInaccessible(type, name, new UseSite(scope, type))
+            ?? MemberLookup.MissingIf(
+                type.SelfAndTypesAround.Select(around => FindInaccessible(around, name, new UseSite(scope, around))).FirstOrDefault(static reason => reason is not null)
                 ?? (types.FindHiddenInheritedType(name, scope) is { } hidden ? new MissingMember.Inaccessible(hidden, new UseSite(scope, Receiver: null)) : null)
-                ?? scope.TypesWithNestedAround.Prepend(type).Select(around => FindUnusable(around, name, scope)).FirstOrDefault(static reason => reason is not null)
+                ?? type.SelfAndTypesAround.Select(around => FindUnusable(around, name, scope)).FirstOrDefault(static reason => reason is not null)
                 ?? FindInaccessibleOfAny(name, scope));
 
     /// <summary>

@@ -7,7 +7,6 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
-using static Silk.Compiler.Binding.UnusableMembers;
 
 namespace Silk.Compiler.Binding;
 
@@ -148,12 +147,10 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports why <paramref name="name"/>, which means no value or only a top-level function, is
-    /// no member that the code in a type can use: it is only a parameter of the primary
-    /// constructor, or a member of a class around the type, which needs an object of that
-    /// class. A member that has been reported itself is not reported again.
+    /// Reports that <paramref name="name"/>, which means no value or only a top-level function, is a parameter of the primary constructor
+    /// or a member of a class around the type. The name alone means neither.
     /// </summary>
-    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
+    /// <returns>Whether it is one, also if nothing is reported because the member is not known.</returns>
     private bool ReportNameOfNoMember(string name, TextSpan span, BindingContext context)
     {
         if (context.EnclosingType is not { } type)
@@ -165,60 +162,11 @@ internal sealed partial class Binder
             return true;
         }
 
-        // A name that a type may inherit does not mean a member of a class further out.
-        for (var inner = type; inner.DeclaringType is { } outer && !_unknownMembers.MayInherit(inner, name, isStatic: false); inner = outer)
-        {
-            var site = new UseSite(context.Scope, outer);
-            DeclaredTypeSymbol[] declaring = [.. _types.SelfAndSupertypesOf(outer)];
-            if (declaring.Any(declared => _unknownMembers.HasFailed(declared, name)))
-                return true;
-
-            if (!declaring.Any(declared => declared.FindProperty(name) is not null || declared.Methods.Any(method => method.Name == name)))
-            {
-                if (outer is ClassSymbol { DotNetBaseClass: { } dotNet } && ReportNameOfDotNetMember(outer, dotNet, name, span, context))
-                    return true;
-                continue;
-            }
-
-            // An object of the class would not help with a private member of a base class, unless the class inherits another one.
-            MissingMember? hidden = null;
-            if (!declaring.Any(declared => _members.DeclaresMember(NamedTypeOf(declared), name, site)))
-            {
-                if (_unknownMembers.MayInherit(outer, name, isStatic: false))
-                    return true;
-                hidden = _members.FindInaccessible(outer, name, site);
-            }
-
-            _diagnostics.Add(MissingMemberError(hidden ?? new MissingMember.OfOtherKind(IsStatic: false), new MemberUse(NamedTypeOf(outer), name, span, IsStatic: true, context)));
-            return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Reports that <paramref name="name"/> alone, in a type nested in <paramref name="outer"/>, does not mean the
-    /// member that <paramref name="outer"/> inherits from <paramref name="dotNet"/>: an instance member needs an
-    /// object, and a static one is used through the class.
-    /// </summary>
-    /// <returns>Whether there is such a member, a method or a value; otherwise nothing is reported.</returns>
-    private bool ReportNameOfDotNetMember(DeclaredTypeSymbol outer, MetadataTypeSymbol dotNet, string name, TextSpan span, BindingContext context)
-    {
-        var site = new UseSite(context.Scope, outer);
-        if (_members.FindMember(NamedTypeOf(dotNet), name, site) is not { Declaring: var declaring, Member: null or { Kind: MetadataMemberKind.Method or MetadataMemberKind.PropertyOrField } } found)
+        if (_members.FindTypeAroundWith(type, name, context.Scope) is not var (outer, hasFailed))
             return false;
 
-        if (!found.IsUsable)
-        {
-            if (!_unknownMembers.MayInherit(outer, name, isStatic: false))
-                _diagnostics.Add(InaccessibleError(span, name, found.AsHidden(), site));
-            return true;
-        }
-
-        var isStatic = found.Member is not null
-            ? declaring.FindValueMember(name) is { IsStatic: true }
-            : declaring.Methods.Concat(declaring.ProtectedMethods).Where(method => method.IsNamed(name)).All(static method => method.IsStatic);
-        _diagnostics.Add(WrongKindError(name, span, NamedTypeOf(outer), isStatic: !isStatic, context));
+        if (!hasFailed)
+            _diagnostics.Add(WrongKindError(name, span, NamedTypeOf(outer), isStatic: _members.HasMemberOfObject(NamedTypeOf(outer), name, context.Scope), context));
         return true;
     }
 

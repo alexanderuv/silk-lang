@@ -132,6 +132,32 @@ public sealed class BinderConstructionTests
             "SILK2067 5:8: 'C.F' is not static; use it through a value of type 'C'",
             "SILK2067 6:16: 'C.A' is not static; use it through a value of type 'C'");
 
+    /// <summary>
+    /// The error names the innermost member that the code could use on an object, so not a private one of a base class.
+    /// </summary>
+    [Fact]
+    public void MemberOfSeveralTypesAroundTheType_IsTheInnermostThatAnObjectHas()
+        => AssertErrors(
+            """
+            func Top() { }
+            open class Base { private var Hidden: Int = 1 }
+            class Outer {
+            var Hidden: Int = 1; var Failed: Missing = 1
+            class Middle : Base(), Missing2 {
+            var Failed: Int = 1
+            class Inner { func F() {
+            Failed
+            Top } } }
+            class Other : Base() { class Inner { func F() {
+            Hidden } } } }
+            func Main() { }
+            """,
+            "SILK2014 4:34: The type 'Missing' could not be found",
+            "SILK2014 5:24: The type 'Missing2' could not be found",
+            "SILK2067 8:1: 'Middle.Failed' is not static; use it through a value of type 'Middle'",
+            "SILK2084 9:1: 'Top' is a function and must be called",
+            "SILK2067 11:1: 'Outer.Hidden' is not static; use it through a value of type 'Outer'");
+
     [Fact]
     public void ClassWithOnlyAConstructorWithParameters_IsNotCreatedWithoutArguments()
         => AssertErrors("class C { init(x: Int) { } }\nfunc Main() { C() }", "SILK2050 2:17: No argument for parameter 'x' of 'C'");
