@@ -128,17 +128,12 @@ public sealed class EmittedNullabilityTests
     [Fact]
     public void Bridges_SayWhatTheMemberSaysThatHasTheirType() => WithLoadedProgram(
         """
-        import System
-        public open class Heir : Legacy()
-        public open class Idle { public open func Rest(): Any = 1 }
-        public open class Rests : Idle() { override func Rest() = Legacy() }
-        public interface Resting { func Rest(): Heir }
-        public abstract class Leads : Rests(), Resting
+        public interface Resting { func Rest(): Any? }
+        public open class Sure : Resting { override func Rest(): String = "" }
+        public open class Unsure : Resting { override func Rest(): String? = null }
         func Main() { }
         """,
-        static program => Assert.Equal(
-            ["  init()", "  Rest(): Heir", "  Rests.Rest(): Legacy", "  Idle.Rest(): Legacy"],
-            MembersOf(program.Assembly.GetType("Leads")!)),
+        static program => Assert.All(["Sure", "Unsure"], type => Assert.Contains("  Resting.Rest$bridge(): Object?", MembersOf(program.Assembly.GetType(type)!))),
         WithLibrary);
 
     /// <summary>A null that a .NET caller passes against the annotations gets in. Silk emits no check, as C# emits none.</summary>

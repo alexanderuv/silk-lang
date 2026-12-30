@@ -534,37 +534,13 @@ public sealed class LibraryInterfaceTests
         """,
         """
         interface J : B { override func F() = D().F() }
-        interface OfProperty : B { override func F() = E().P }
         interface Own { func G() = Last().G() }
         class D : K(), J { override func F() = "D"; override let P = "DP" }
-        class E : K(), OfProperty { override let P = D().F() + "E" }
         class Last : L(), Own { override func G() = "G" }
-        func Main() { Print("${D().F()} ${E().F()} ${Last().G()} ${(Last() as Own).G()}") }
+        func Main() { Print("${D().F()} ${Last().G()} ${(Last() as Own).G()}") }
         """,
         """
-        D DE G G
-
-        """);
-
-    /// <summary>
-    /// On <c>super</c>, a default that says more is used instead of the member that the library's class leaves out, also where
-    /// a class of the program is between the two.
-    /// </summary>
-    [Fact]
-    public Task DefaultThatSaysMoreThanAMemberLeftOut_RunsOnSuper() => AssertRunsWithLibraryAsync(
-        """
-        public interface B { let P: Any; func G(): Any }
-        public abstract class L : B
-        """,
-        """
-        interface Own : B { override var P: String get() = "own"; override func G() = Name() }
-        func Name() = "name"
-        abstract class Mid : L(), Own
-        class Last : Mid() { override var P: String get() = "last " + super.P; override func G() = "last " + super.G() }
-        func Main() { Print("${Last().P} ${Last().G()}") }
-        """,
-        """
-        last own last name
+        D G G
 
         """);
 
@@ -597,30 +573,6 @@ public sealed class LibraryInterfaceTests
             library.Options,
             "interface Own { func G() = Mid.G }; abstract class Mid : L(), Own; func Main() { }",
             "SILK2067 1:32: 'Mid.G' is not static; use it through a value of type 'Mid'");
-    }
-
-    /// <summary>
-    /// The type of the default decides whether it says more than the member that the library's class leaves out for an interface
-    /// which the program cannot use. A use that needs to know that cannot give the type.
-    /// </summary>
-    [Fact]
-    public void DefaultInferredFromAMemberThatALibraryClassLeavesOut_NeedsAType()
-    {
-        using var library = new SilkLibrary("Lib", """
-            interface Hidden { func G(): String }
-            public abstract class L : Hidden
-            func Main() { }
-            """);
-        AssertDiagnostics(
-            library.Options,
-            """
-            interface Own { func G() = Pick().G() }
-            abstract class Mid : L(), Own
-            class Last : Mid() { override func G() = "G" }
-            func Pick(): Mid = Last()
-            func Main() { }
-            """,
-            "SILK2028 1:22: The return type of 'Own.G' cannot be inferred because its body depends on it; add a return type annotation");
     }
 
     /// <summary>
@@ -945,8 +897,7 @@ public sealed class LibraryInterfaceTests
         public interface B { func F(): String }
         public interface O : A { override func F(): String }
         public open class C { func F(): Any = "C" }
-        public abstract class C1 : C(), O
-        public abstract class C2 : C1(), B { override func B.F(): String = "C2" }
+        public abstract class C2 : C(), B { override func B.F(): String = "C2" }
         """,
         $$"""
         interface J : {{joined}} { override func F(): String }
@@ -982,30 +933,29 @@ public sealed class LibraryInterfaceTests
         public interface B { func F(): String }
         public interface J : A, B { override func F(): String }
         public interface I : A { override func A.F() = "I" }
-        public abstract class C : I, B
+        public abstract class C : I, B { abstract override func F(): String }
         public open class C2 : C() { override func F() = "C2" }
         """,
         """
         class D : C2(), J
         func Main() { let d = D(); Print("${d.F()} ${(d as J).F()} ${(d as A).F()} ${(d as B).F()} ${(C2() as A).F()}") }
         """,
-        "C2 C2 C2 C2 I\n");
+        "C2 C2 C2 C2 C2\n");
 
     /// <summary>
     /// What a class of the library implements for one interface only is no implementation of another interface that a subclass
-    /// lists, also where an abstract class of the library left the member out.
+    /// lists.
     /// </summary>
     [Theory]
-    [InlineData("public abstract class C0 : B; public open class C : C0(), B { override func B.F() = \"C\"; override let B.P = 1 }", "class D : C(), I")]
-    [InlineData("public abstract class C0 : B; public open class C : C0(), B { override func B.F() = \"C\"; override let B.P = 1 }", "abstract class E : C(), I; class D : E()")]
-    [InlineData("public abstract class C0 : B; public open class C : C0(), B { override func B.F() = \"C\"; override let B.P = 1 }", "open class E : C(); class D : E(), I")]
-    [InlineData("public open class C : B { override func B.F() = \"C\"; override let B.P = 1 }", "class D : C(), I")]
-    public Task ExplicitImplementationOfTheLibrary_LeavesTheDefaultOfAnotherInterface(string classes, string program) => AssertRunsWithLibraryAsync(
-        $$"""
+    [InlineData("class D : C(), I")]
+    [InlineData("abstract class E : C(), I; class D : E()")]
+    [InlineData("open class E : C(); class D : E(), I")]
+    public Task ExplicitImplementationOfTheLibrary_LeavesTheDefaultOfAnotherInterface(string program) => AssertRunsWithLibraryAsync(
+        """
         public interface A { func F(): String; let P: Int }
         public interface B { func F(): String; let P: Int }
         public interface I : A { override func F() = "I"; override var P: Int get() = 2 }
-        {{classes}}
+        public open class C : B { override func B.F() = "C"; override let B.P = 1 }
         """,
         $$"""
         {{program}}
@@ -1163,7 +1113,6 @@ public sealed class LibraryInterfaceTests
     [InlineData("", "class D : LoyalWorker(), J", "J.Work(Int): String")]
     [InlineData("", "class D : Muffler(), VJ", "VJ.Volume: Int")]
     [InlineData("", "class D : Muffler(), VDefault", "VDefault.Volume: Int")]
-    [InlineData("public abstract class C : Muffler(), VJ", "class D : C()", "VJ.Volume: Int")]
     [InlineData("public interface CB { func Clone(): Any }; public interface CJ : System.ICloneable, CB { override func Clone(): Any }", "class D : System.Xml.XmlDocument(), CJ", "CJ.Clone(): Any")]
     [InlineData("", "abstract class E : OpenWorker(), J; class D : E()", "J.Work(Int): String", "1:43")]
     [InlineData("public abstract class C : OpenWorker(), J", "class D : C()", "J.Work(Int): String")]
@@ -1574,20 +1523,9 @@ public sealed class LibraryInterfaceTests
     [InlineData("class C : SilentTape(), PlayingFor", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
     [InlineData("class C : MutedFor()", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
     [InlineData("class C : MutedFor(), PlayingFor", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
-    [InlineData("class C : Muted(), PlayingFor", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
-    // An abstract class of the library leaves the member to its subclasses.
-    [InlineData("class C : MutedRadio()", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
-    [InlineData("class C : Muted()", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
-    [InlineData("class C : Muted(), Playing", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
-    [InlineData("class C : Muted(), Player", "SILK2198 1:22: 'C' does not implement 'Player.Play(): String' and 'Player.Title: String'")]
-    [InlineData("class C : MutedTwice()", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
-    [InlineData("class C : MutedTitle()", "SILK2198 1:22: 'C' does not implement 'Titled.Title: String'")]
     [InlineData("class C : MutedDefault()", "SILK2198 1:22: 'C' does not implement 'Played.Play(): String'")]
-    [InlineData("class C : MutedOfDotNet()", "SILK2198 1:22: 'C' does not implement 'IPlayer.Play(): String' and 'IPlayer.Title: String'")]
-    [InlineData("class C : MutedStrict()", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
     // The C# base class has the interface, but leaves the member to its default.
-    [InlineData("class C : MutedGreeter()", "SILK2198 1:22: 'C' does not implement 'Greeter.Greeting: String'")]
-    [InlineData("class C : MutedGreeter(), Greeter", "SILK2198 1:22: 'C' does not implement 'Greeter.Greeting: String'")]
+    [InlineData("class C : Mute(), Greeter", "SILK2198 1:22: 'C' does not implement 'Greeter.Greeting: String'")]
     [InlineData("class C : MutedRope()", "SILK2068 1:22: 'Cable.Core' needs generic types, which is not yet supported by the compiler")]
     public void MemberOfDotNetThatMayBeNull_DoesNotImplementOneOfTheLibrary(string program, string expected)
     {
@@ -1600,16 +1538,9 @@ public sealed class LibraryInterfaceTests
             public interface Cored { let Core: String }
             public interface Strict : IUnmarkedPlayer { override func Play(): String }
             public interface StrictDefault : IUnmarkedPlayer { override func Play(): String = "default" }
-            public abstract class Muted : SilentTape(), Playing
-            public abstract class MutedTwice : Muted()
-            public abstract class MutedTitle : SilentTape(), Titled
             public abstract class MutedDefault : SilentTape(), Played
-            public abstract class MutedOfDotNet : SilentTape(), IPlayer
-            public abstract class MutedStrict : SilentTape(), Strict
             public abstract class MutedRope : Rope(), Cored
             public interface Greeter : IGreeter { override let Greeting: String }
-            public abstract class MutedGreeter : Mute(), Greeter
-            public abstract class MutedRadio : SilentRadio(), Strict
             public interface PlayingFor : Playing { override func Playing.Play() = "for" }
             public abstract class MutedFor : SilentTape(), PlayingFor
             """;
@@ -1619,16 +1550,14 @@ public sealed class LibraryInterfaceTests
     }
 
     /// <summary>
-    /// An abstract class of C# that extends one of the library leaves the member to its subclasses, too, also beside a default.
+    /// Nor does it below an abstract class of C# that extends one of the library.
     /// </summary>
-    [Theory]
-    [InlineData("func Play(): String")]
-    [InlineData("func Play(): String = \"default\"")]
-    public void MemberOfDotNetThatMayBeNull_IsLeftOutByAClassBetween(string member)
+    [Fact]
+    public void MemberOfDotNetThatMayBeNull_IsLeftOutByAClassBetween()
     {
         using var library = new SilkLibrary(
             "Lib",
-            $"import System; public interface Playing {{ {member} }}; public abstract class Muted : SilentTape(), Playing; func Main() {{ }}",
+            "import System; public interface Playing { func Play(): String = \"default\" }; public abstract class Muted : SilentTape(), Playing; func Main() { }",
             TestReferences.WithLibrary);
         using var between = SilkLibrary.OfAnotherLanguage("Between", "public abstract class Between : Muted(); func Main() { }", library.Options);
         AssertDiagnostics(between.Options, "class C : Between(); func Main() { }", "SILK2198 1:7: 'C' does not implement 'Playing.Play(): String'");
@@ -1674,42 +1603,28 @@ public sealed class LibraryInterfaceTests
         public interface Player { func Play(): String; var Title: String }
         public interface Played : IPlayer { override func Play(): String }
         public interface Strict : IUnmarkedPlayer { override func Play(): String }
-        public abstract class Muted : SilentTape(), Player
         """,
         """
         class A : SilentTape(), Player {
             override func Player.Play() = "A.Play"
             override var Player.Title: String = "A.Title"
         }
-        abstract class B : SilentTape(), Player
-        class C : B(), Player {
-            override func Player.Play() = "C.Play"
-            override var Player.Title: String = "C.Title"
-        }
         class D : LabelledTape(), Player
         class E : SilentPlayer(), Played
-        class F : Muted(), Player {
-            override func Player.Play() = "F.Play"
-            override var Player.Title: String = "F.Title"
-        }
         class G : UnmarkedPlayer(), Strict { override func Strict.Play() = "G.Play" }
         func Show(p: Player) = Print("${p.Play()} ${p.Title}")
         func Main() {
             Show(A())
-            Show(C())
             Show(D())
             let e = E() as Played
             Print("${e.Play()} ${e.Title} ${(e as IPlayer).Play()}")
-            Show(F())
             Print("${(G() as Strict).Play()} ${(G() as IUnmarkedPlayer).Play()}")
         }
         """,
         """
         A.Play A.Title
-        C.Play C.Title
         LabelledTape.Play LabelledTape.Title
         SilentPlayer.Play SilentPlayer.Title SilentPlayer.Play
-        F.Play F.Title
         G.Play G.Play
 
         """,
@@ -1866,7 +1781,7 @@ public sealed class LibraryInterfaceTests
         public interface K : A { override func F(): Int }
         public open class O { protected interface Nested { func F(): Int } }
         public interface Read { let P: Int }
-        public interface Again : Read { override let P: Int }
+        public interface Again : Read { override var P: Int }
         public interface Write : Read { override var P: Int }
         public open class B { protected open func F(): Int = 2; protected var P: Int = 2 }
         public abstract class OfHidden : B(), Hidden

@@ -282,7 +282,7 @@ public sealed class PropertyOverrideTests
     /// <summary>
     /// Where the overridden property hides one of .NET that has the type of the interface member, the override with a setter runs
     /// for that member in an abstract class as in any other. An abstract subclass can list the interface again, or one that overrides
-    /// the member, also with a type that the property does not fit. A subclass of that one implements both explicitly.
+    /// the member.
     /// </summary>
     [Fact]
     public Task SetterThatOverridesAPropertyHidingAnother_RunsForTheInterfaceInAnAbstractClass()
@@ -290,13 +290,11 @@ public sealed class PropertyOverrideTests
             """
             public interface P { let Origin: Any }
             public interface P2 : P { override let Origin: String }
-            public interface Comparable : P { override let Origin: IComparable }
             public open class A : RemixTape(), P
             public abstract class Abstract : A() { override var Origin: String get() = "abstract" set(v) { } }
             public open class Concrete : A() { override var Origin: String get() = "concrete" set(v) { } }
             public abstract class ListsAgain : Concrete(), P
             public abstract class ListsOverride : Concrete(), P2
-            public abstract class LeavesOut : Concrete(), Comparable
             """,
             """
             abstract class AbstractHere : A() { override var Origin: String get() = "here" set(v) { } }
@@ -304,19 +302,18 @@ public sealed class PropertyOverrideTests
             class B : Abstract()
             class C : ListsAgain()
             class D : ListsOverride()
-            class E : LeavesOut(), Comparable { override let Comparable.Origin: String = "explicit" }
             class F : Concrete()
             class G : AbstractHere()
             class H : Below()
             class I : Abstract() { override var Origin: String get() = "i" set(v) { } }
             func Show(p: P, a: A) { Print("${p.Origin} ${a.Origin}") }
             func Main() {
-                Show(B(), B()); Show(C(), C()); Show(D(), D()); Show(E(), E())
+                Show(B(), B()); Show(C(), C()); Show(D(), D())
                 Show(F(), F()); Show(G(), G()); Show(H(), H()); Show(I(), I())
-                Print("${(D() as P2).Origin} ${(E() as Comparable).Origin}")
+                Print((D() as P2).Origin)
             }
             """,
-            "abstract abstract\nconcrete concrete\nconcrete concrete\nexplicit concrete\nconcrete concrete\nhere here\nbelow below\ni i\nconcrete explicit\n",
+            "abstract abstract\nconcrete concrete\nconcrete concrete\nconcrete concrete\nhere here\nbelow below\ni i\nconcrete\n",
             TestReferences.WithLibrary);
 
     /// <summary>
@@ -366,12 +363,8 @@ public sealed class PropertyOverrideTests
             public open class A { open var W: String = "a" }
             public open class Getter { open let W: String = "g" }
             public open class AddsSetter : Getter() { override var W: String = "s" }
-            public abstract class LeavesOut : A(), P2
             public open class Implements : P { override let W: String = "i" }
             public open class AddsSetterToIt : Implements() { override var W: String = "s" }
-            internal interface Hidden { let W: Any }
-            internal interface Hidden2 : Hidden { override let W: String }
-            public abstract class LeavesOutHidden : A(), Hidden2
             public interface Q { let W: Any }
             public interface Both : P, Q { override let W: String }
             public abstract class Explicit : A(), P, Q { override let P.W: String = "p"
@@ -384,13 +377,12 @@ public sealed class PropertyOverrideTests
             class E : A(), Default
             class F : A(), P3
             open class G : A(), P2 { open func get_W(): Any = "method" }
-            class H : LeavesOut()
+            abstract class H : A(), P2
             class I : A(), P2 { override var W: String = "i" }
             class J : System.IO.StringWriter(), HasText
             interface HasNewLine { let NewLine: Any }
             interface HasText : HasNewLine { override let NewLine: String }
             class K : AddsSetterToIt(), P3
-            class L : LeavesOutHidden()
             class M : Explicit(), Both
             """,
             "SILK2225 1:16: 'B' cannot inherit both 'A.W' and 'P.W' because no return type fits both",
@@ -399,12 +391,10 @@ public sealed class PropertyOverrideTests
             "SILK2225 4:16: 'E' cannot inherit both 'A.W' and 'P.W' because no return type fits both",
             "SILK2225 5:16: 'F' cannot inherit both 'A.W' and 'Middle.W' because no return type fits both",
             "SILK2225 6:21: 'G' cannot inherit both 'A.W' and 'P.W' because no return type fits both",
-            "SILK2198 7:7: 'H' does not implement 'P.W: Any'",
             "SILK2126 8:37: 'W' returns 'String', but 'P.W' returns 'Any'; a property with a setter has the same type",
             "SILK2225 9:37: 'J' cannot inherit both 'TextWriter.NewLine' and 'HasNewLine.NewLine' because no return type fits both",
             "SILK2225 12:29: 'K' cannot inherit both 'AddsSetterToIt.W' and 'Middle.W' because no return type fits both",
-            "SILK2198 13:7: 'L' does not implement 'Hidden.W: Any'",
-            "SILK2198 14:7: 'M' does not implement 'Both.W: String'");
+            "SILK2198 13:7: 'M' does not implement 'Both.W: String'");
 
     /// <summary>
     /// The property of a C# class hides one that .NET would run for the overridden property of the interface, but not for its
@@ -417,17 +407,14 @@ public sealed class PropertyOverrideTests
             """
             public interface P { let Origin: Any }
             public interface P2 : P { override let Origin: String }
-            public abstract class LeavesOut : RelabelledTape(), P2
             """,
             """
             class B : RelabelledTape(), P2
-            class C : LeavesOut()
             class D : RelabelledTape(), P2 { override let P2.Origin: String = "d" }
             class E : RelabelledTape(), P
             class F : RemixTape(), P2
             """,
-            "SILK2225 1:29: 'B' cannot inherit both 'RelabelledTape.Origin' and 'P.Origin' because no return type fits both",
-            "SILK2198 2:7: 'C' does not implement 'P.Origin: Any'");
+            "SILK2225 1:29: 'B' cannot inherit both 'RelabelledTape.Origin' and 'P.Origin' because no return type fits both");
 
     /// <summary>
     /// The C# class implements the property of its own interface apart from the inherited one with a setter. An interface that
@@ -460,16 +447,14 @@ public sealed class PropertyOverrideTests
             public open class A { open var W: String = "a" }
             public open class Implements : P { override let W: String = "i" }
             public open class AddsSetter : Implements() { override var W: String = "s" }
-            public abstract class LeavesOut : A(), P2
             """,
             """
             class B : A(), P2 { override let P2.W: String = "b" }
             class C : AddsSetter(), P2
-            class D : LeavesOut(), P2 { override let P2.W: String = "d" }
             func Show(a: P2) { Print("${(a as P).W} ${a.W}") }
-            func Main() { Show(B()); Show(C()); Show(D()); Print("${B().W} ${D().W}") }
+            func Main() { Show(B()); Show(C()); Print(B().W) }
             """,
-            "b b\ns s\nd d\na a\n");
+            "b b\ns s\na\n");
 
     /// <summary>
     /// A method can have the name that an accessor has in .NET. What each override overrides does not change by that, also

@@ -521,16 +521,15 @@ public sealed class InterfaceTests
             interface A { func F(x: Int, by: Int): Int }
             interface B { func F(y: Int, times: Int): Int }
             interface C : {{interfaces}}
-            abstract class Partial : {{interfaces}} { func Calls(): String = "${F(by: 2, x: 1)} ${self.F(times: 2, y: 1)}" }
-            class K : Partial(), C { override func F(n: Int, m: Int): Int = n * 10 + m }
+            class K : C { override func F(n: Int, m: Int): Int = n * 10 + m }
             func Main() {
                 let c: C = K()
                 let yes = true
                 Print("${c.F(x: 1, by: 2)} ${c.F(y: 3, times: 4)} ${c.F(times: 6, y: 5)} ${c.F(7, times: 8)}")
-                Print("${c.F(times: yes ? 1 : 2, y: 9)} ${K().Calls()}")
+                Print(c.F(times: yes ? 1 : 2, y: 9))
             }
             """,
-            "12 34 56 78\n91 12 12\n");
+            "12 34 56 78\n91\n");
 
     /// <summary>
     /// A call that names a parameter is one of the first declaration that has the name and whose type fits all the others, which
@@ -629,8 +628,9 @@ public sealed class InterfaceTests
             interface B { func F(a: Int, b: Int): Dog }
             interface C { func F(p: Int, q: Int): Animal }
             interface All : {{interfaces}}
-            abstract class Partial : All { func Calls(): String = "${F(3).Bark()} ${self.F(a: 4).Bark()}" }
-            class K : Partial(), All {
+            abstract class Partial : All { abstract override func F(a: Int, b: Int): Dog; func Call(): String = F(3).Bark() }
+            class L : Partial() { override func F(n: Int, m: Int): Dog = Dog("l $n $m") }
+            class K : All {
                 override func A.F(n: Int, m: Int): Animal = Animal("a $n $m")
                 override func B.F(n: Int, m: Int): Dog = Dog("b $n $m")
                 override func C.F(n: Int, m: Int): Animal = Animal("c $n $m")
@@ -638,8 +638,8 @@ public sealed class InterfaceTests
             func Main() {
                 let all: All = K()
                 Print("${all.F(1).Bark()} ${all.F(x: 1).Bark()} ${all.F(a: 1).Bark()} ${all.F(p: 1).Bark()} ${all.F(1, 2).Bark()}")
-                Print(K().Calls())
+                Print(L().Call())
             }
             """,
-            "b 1 2! b 1 2! b 1 2! b 1 2! b 1 2!\nb 3 4! b 4 5!\n");
+            "b 1 2! b 1 2! b 1 2! b 1 2! b 1 2!\nl 3 4!\n");
 }

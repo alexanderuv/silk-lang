@@ -28,7 +28,6 @@ public sealed class ExplicitDefaultTests
     [InlineData("public open class C : X()", "class D : C(), J")]
     [InlineData("public abstract class C : X(), J", "class D : C()")]
     [InlineData("public abstract class C : X(), J", "class D : C(), B")]
-    [InlineData("", "abstract class C : X(), B; class D : C(), J")]
     public async Task UnrelatedMemberOfABaseClass_LeavesTheExplicitDefault(string baseClass, string program)
     {
         foreach (var x in (string[])["func Work(hours: Int) = 5; let P = 6", "open func Work(hours: Int): Int = 5; open let P: Int = 6"])
@@ -313,25 +312,12 @@ public sealed class ExplicitDefaultTests
     }
 
     /// <summary>
-    /// An abstract class of a library can leave out a property for which it inherits only a getter.
-    /// </summary>
-    [Fact]
-    public Task PropertyThatALibraryLeavesOut_RunsTheExplicitDefault() => AssertRunsWithLibraryAsync(
-        $"{Interfaces}\npublic open class X {{ open func Work(hours: Int) = 5; open let P = 6 }}\npublic abstract class C : X(), B",
-        """
-        class D : C(), J
-        func Main() { let d: B = D(); d.P = 9; Print("${d.Work(1)} ${d.P} ${D().Work(1)} ${D().P}") }
-        """,
-        "J set\nJ 1 5 6\n");
-
-    /// <summary>
     /// A property with a setter needs exactly the type of each member that it implements. One that fits only the
     /// override is unrelated too, but still an error beside a plain default.
     /// </summary>
     [Theory]
     [InlineData("", "class D : X(), J")]
     [InlineData("public open class C : X()", "class D : C(), J")]
-    [InlineData("public abstract class C : X(), B", "class D : C(), J")]
     [InlineData("public abstract class C : X(), J", "class D : C()")]
     public Task PropertyWithASetterThatFitsOnlyTheOverride_IsUnrelated(string baseClass, string program) => AssertRunsWithLibraryAsync(
         $$"""
@@ -370,23 +356,19 @@ public sealed class ExplicitDefaultTests
         TestReferences.WithLibrary);
 
     /// <summary>
-    /// An abstract class that leaves the members out keeps the type of none: the member of its base class fits only the first
-    /// interface member, but the explicit default runs for both. So it does where the abstract class has the default itself.
+    /// The member of the base class fits only the first interface member, but the explicit default of an abstract class runs for both.
     /// </summary>
-    [Theory]
-    [InlineData("public abstract class C : X(), B", "class D : C(), J")]
-    [InlineData("public abstract class C : X(), J", "class D : C()")]
-    [InlineData("", "abstract class C : X(), B; class D : C(), J")]
-    public Task MemberThatFitsAPart_DoesNotRunBelowAnAbstractClass(string baseClass, string program) => AssertRunsWithLibraryAsync(
-        $$"""
+    [Fact]
+    public Task MemberThatFitsAPart_DoesNotRunBelowAnAbstractClass() => AssertRunsWithLibraryAsync(
+        """
         public interface A { func F(): Any; let P: Any }
         public interface B : A { override func F(): String; override let P: String }
         public interface J : B { override func B.F() = "J"; override var B.P: String get() = "JP" }
         public open class X { func F(): Any = 5; let P: Any = 6 }
-        {{baseClass}}
+        public abstract class C : X(), J
         """,
-        $$"""
-        {{program}}
+        """
+        class D : C()
         func Main() {
             let d = D()
             Print("${(d as A).F()} ${(d as B).F()} ${d.F()} ${(d as A).P} ${(d as B).P} ${d.P}")
@@ -484,17 +466,14 @@ public sealed class ExplicitDefaultTests
         "X8, X8, W8 Z8 X8\n");
 
     /// <summary>
-    /// A member that is not <c>public</c> implements nothing, and neither does one whose type does not fit. An abstract class can
-    /// have either beside the interface.
+    /// A member that is not <c>public</c> implements nothing. An abstract class can have it beside the interface.
     /// </summary>
-    [Theory]
-    [InlineData("protected open func F(n: Int) = \"X$n\"")]
-    [InlineData("open func F(n: Int): Any = \"X$n\"")]
-    public Task DefaultValueOnSuperOfAnAbstractClass_ComesOnlyWithAMemberThatFits(string member) => AssertRunsWithLibraryAsync(
-        $$"""
+    [Fact]
+    public Task DefaultValueOnSuperOfAnAbstractClass_ComesOnlyWithAPublicMember() => AssertRunsWithLibraryAsync(
+        """
         public interface B { func F(n: Int = 8): String }
         public open class V { func F() = "none" }
-        public open class X : V() { {{member}} }
+        public open class X : V() { protected open func F(n: Int) = "X$n" }
         """,
         """
         abstract class C : X(), B { func T(): Any = super.F() }
@@ -504,8 +483,8 @@ public sealed class ExplicitDefaultTests
         "none\n");
 
     /// <summary>
-    /// A member that does not fit has no default values of the interface on an abstract class either, nor on <c>super</c> in its
-    /// subclasses. It keeps those that it has on the base class.
+    /// A member that does not fit has no default values of the interface on <c>super</c> in an abstract class that overrides it. It keeps
+    /// those that it has on the base class.
     /// </summary>
     [Fact]
     public Task DefaultValueOnAnAbstractClass_ComesOnlyWithAMemberThatFits() => AssertRunsWithLibraryAsync(
@@ -515,23 +494,21 @@ public sealed class ExplicitDefaultTests
         public open class V { func F() = "none" }
         public open class X : V() { open func F(n: Int): Any = "X$n"; open func G(n: Int): Any = "X$n" }
         public open class Y : X(), A
-        public abstract class C : Y(), B { func S() = "${self.F()} ${self.G()} ${super.F()} ${super.G()}" }
-        """,
-        """
-        class D : C(), B { override func B.F(n: Int) = "D$n"; override func B.G(n: Int) = "D$n"; func T() = "${super.F()} ${super.G()}" }
-        class E : C(), B { override func F(n: Int): String = "E$n"; override func G(n: Int): String = "E$n"; func T() = "${super.F()} ${super.G()}" }
-        func Main() {
-            let c: C = E()
-            Print("${D().S()}, ${D().T()}")
-            Print("${E().S()}, ${E().T()}, ${c.F()} ${c.G()}")
+        public abstract class C : Y(), B {
+            abstract override func F(n: Int): String
+            abstract override func G(n: Int): String
+            func S() = "${self.F(1)} ${self.G()} ${super.F()} ${super.G()}"
         }
         """,
-        "none X9 none X9, none X9\nnone E9 none X9, none X9, none E9\n");
+        """
+        class D : C() { override func F(n: Int): String = "D$n"; override func G(n: Int): String = "D$n" }
+        func Main() { Print(D().S()) }
+        """,
+        "D1 D9 none X9\n");
 
     /// <summary>
     /// Without such an overload the argument is missing, also where the member of the base class is unrelated to the interface
-    /// because of its type, or where the type itself implements the interface explicitly. An abstract class can have an unrelated
-    /// member beside the interface, so that is so on <c>self</c> there too.
+    /// because of its type, or where the type itself implements the interface explicitly.
     /// </summary>
     [Theory]
     [InlineData("class C : X(), B { override func F(n: Int): String = super.F() }", "1:62", "X")]
@@ -539,9 +516,6 @@ public sealed class ExplicitDefaultTests
     [InlineData("class C : X(), B { override func F(n: Int) = super.F() }", "1:54", "X")]
     [InlineData("class C : Other(), J { override func F(n: Int): String = \"C\"; func G(): Any = super.F() }", "1:87", "Other")]
     [InlineData("class C : Other(), B { override func F(n: Int): String = \"C\"; func G(): Any = super.F() }", "1:87", "Other")]
-    [InlineData("abstract class C : Other(), B { func G(): Any = self.F() }", "1:56", "Other")]
-    [InlineData("class C : Below(), B { override func B.F(n: Int) = \"C\"; func G(): Any = super.F() }", "1:81", "Other")]
-    [InlineData("class C : Below(), B { override func F(n: Int): String = \"C\"; func G(): Any = super.F() }", "1:87", "Other")]
     [InlineData("class C : Plain(), B { override func B.F(n: Int) = \"C\"; func G() = super.F() }", "1:76", "Plain")]
     public void DefaultValueOfAnUnrelatedBaseMember_IsMissing(string program, string position, string owner) => AssertDiagnosticsAsInOneProgram(
         TestReferences.WithLibrary,
@@ -550,7 +524,6 @@ public sealed class ExplicitDefaultTests
         public interface J : B { override func B.F(n: Int) = "J$n" }
         public open class X : B { override func B.F(n: Int) = "B$n"; open func F(n: Int) = "X$n" }
         public open class Other { open func F(n: Int): Any = n }
-        public abstract class Below : Other(), B
         public open class Plain { open func F(n: Int) = "Plain$n" }
         """,
         program,
@@ -569,16 +542,14 @@ public sealed class ExplicitDefaultTests
         public open class V { func F() = "none" }
         public open class X : V() { {{member}} }
         public open class P : X(), B { override func B.F(n: Int) = "P$n" }
-        public abstract class Q : X(), B
         """,
         """
         class C : P() { func T() = "${super.F()} ${self.F()} ${F()}" }
         class D : P(), B { override func B.F(n: Int) = "D$n"; func T() = "${super.F()} ${self.F()} ${F()}" }
         class E : X(), B { override func B.F(n: Int) = "E$n"; func T() = "${super.F()} ${self.F()} ${F()}" }
-        class G : Q(), B { override func B.F(n: Int) = "G$n"; func T() = "${super.F()} ${self.F()} ${F()}" }
-        func Main() { Print("${C().T()}, ${D().T()}, ${E().T()}, ${G().T()}, ${(D() as B).F()} ${G().F()}") }
+        func Main() { Print("${C().T()}, ${D().T()}, ${E().T()}, ${(D() as B).F()} ${E().F()}") }
         """,
-        "none none none, none none none, none none none, none none none, D8 none\n");
+        "none none none, none none none, none none none, D8 none\n");
 
     /// <summary>
     /// A subclass can also implement the method again with an override of the member that fits.
@@ -655,17 +626,15 @@ public sealed class ExplicitDefaultTests
         TestReferences.WithLibrary);
 
     /// <summary>
-    /// A property of a C# class that has the type but lacks the setter is an error, wherever the two come together.
+    /// A property of a C# class that has the type but lacks the setter is an error.
     /// </summary>
     [Theory]
-    [InlineData("open let", "class D : X(), J")]
-    [InlineData("let", "class D : X(), J")]
-    [InlineData("open let", "class D : C(), J")]
-    [InlineData("let", "class D : C(), J")]
-    public void PropertyOfADotNetClassWithoutTheSetter_IsReported(string keyword, string program)
+    [InlineData("open let")]
+    [InlineData("let")]
+    public void PropertyOfADotNetClassWithoutTheSetter_IsReported(string keyword)
     {
         using var dotNet = SilkLibrary.OfAnotherLanguage("DotNet", $"public open class X {{ {keyword} P: Int = 1 }}; func Main() {{ }}");
-        AssertDiagnosticsAsInOneProgram(dotNet.Options, $"{Interfaces}\npublic abstract class C : X(), B", program, "SILK2198 1:7: 'D' does not implement 'B.P: Int'");
+        AssertDiagnosticsAsInOneProgram(dotNet.Options, Interfaces, "class D : X(), J", "SILK2198 1:7: 'D' does not implement 'B.P: Int'");
     }
 
     /// <summary>

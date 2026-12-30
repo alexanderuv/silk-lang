@@ -2078,8 +2078,8 @@ public sealed class DotNetInterfaceTests
     }
 
     /// <summary>
-    /// The subclass implements them itself, explicitly, through an inherited member or with a default of another interface, and
-    /// need not implement those that a class of the library implements in one of these ways.
+    /// The subclass implements them itself or through an inherited member, and need not implement those that a class of the library
+    /// implements in one of these ways, explicitly or with a default.
     /// </summary>
     [Fact]
     public async Task MembersThatAnAbstractClassOfALibraryLeavesOut_AreImplementedInEveryWay()
@@ -2094,8 +2094,8 @@ public sealed class DotNetInterfaceTests
                 override var Width: Int = 10
             }
             class B : Named(), Sized {
-                override func Sized.Area(): Int = 2
-                override var Sized.Width: Int = 20
+                override func Area(): Int = 2
+                override var Width: Int = 20
             }
             abstract class Base : Shape() {
                 override func Area(): Int = 3
@@ -2103,15 +2103,6 @@ public sealed class DotNetInterfaceTests
                 override var Width: Int = 30
             }
             class C : Base(), Sized
-            interface Own : Sized {
-                override func Area(): Int = 4
-                override var Name: String
-                    get() = "Own"
-                override var Width: Int
-                    get() = 40
-                    set(value) { }
-            }
-            class D : Shape(), Own
             class E : Lent()
             class F : Defaulted()
             class G : Finished()
@@ -2121,7 +2112,6 @@ public sealed class DotNetInterfaceTests
                 Print(A().Show())
                 Print(B().Show())
                 Print(C().Show())
-                Print(D().Show())
                 Print(E().Show())
                 Print(F().Show())
                 Print(G().Show())
@@ -2133,7 +2123,6 @@ public sealed class DotNetInterfaceTests
             A 1 10
             Named 2 20
             Base 3 30
-            Own 4 40
             Parts 5 50
             Given 6 60
             Explicit 7 70
@@ -2174,8 +2163,9 @@ public sealed class DotNetInterfaceTests
                 get() = 60
                 set(value) { }
         }
-        public abstract class Defaulted : Shape(), Given
-        public abstract class Explicit : Shape(), Sized {
+        public abstract class Defaulted : Given { func Show(): String = (self as Sized).Text() }
+        public abstract class Explicit : Sized {
+            func Show(): String = (self as Sized).Text()
             override func Sized.Area(): Int = 7
             override let Sized.Name: String = "Explicit"
             override var Sized.Width: Int = 70

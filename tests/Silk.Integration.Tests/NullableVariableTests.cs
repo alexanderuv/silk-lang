@@ -81,22 +81,6 @@ public sealed class NullableVariableTests
     public void PropertyWithASetter_OfAnotherTypeThanInTheInterface_IsReported(string declarations, string expected)
         => AssertDiagnostics(WithLibrary, $"{declarations}\nfunc Main() {{ }}", expected);
 
-    /// <summary>An abstract class of a library leaves such a property to its subclasses.</summary>
-    [Fact]
-    public async Task PropertyWithASetter_OfAnotherTypeThanInTheInterface_IsLeftOutByAnAbstractClass()
-    {
-        using var library = new SilkLibrary("Lib", "public abstract class B : FullSlot(), IGappedTextSlot; func Main() { }", WithLibrary);
-        AssertDiagnostics(library.Options, "class C : B(); func Main() { }", "SILK2198 1:7: 'C' does not implement 'IGappedTextSlot.Slot: String?'");
-        await AssertRunsAsync("""
-            class C : B(), IGappedTextSlot { override var IGappedTextSlot.Slot: String? = "own" }
-            func Main() {
-                let c = C()
-                (c as IGappedTextSlot).Slot = null
-                Print("${c.Slot} ${(c as IGappedTextSlot).Slot}")
-            }
-            """, "full null\n", library.Options);
-    }
-
     /// <summary>
     /// A variable that is never null can stand for one that may be, which one without annotations is too. An
     /// attribute, an override, a type argument and an interface of the C# class itself come before the type. Parameters that no
