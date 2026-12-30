@@ -255,6 +255,20 @@ public sealed class BinderNestedTypeTests
             $"class C {{\n{members}\nfunc F(x: X) {{ X(1, 2) }} }}\nfunc Main() {{ C().X(1); C.X(1).Y }}",
             $"SILK2015 {error} is not yet supported by the compiler");
 
+    /// <summary>
+    /// Which type the name means is not known, so nothing is said about its visibility.
+    /// </summary>
+    [Theory]
+    [InlineData("private class X\npublic class X", "SILK2003 3:14: A symbol named 'X' is already defined in this scope")]
+    [InlineData("private class X\nprivate class X", "SILK2003 3:15: A symbol named 'X' is already defined in this scope")]
+    [InlineData("\nprivate class X<T>", "SILK2015 3:16: A generic class is not yet supported by the compiler")]
+    public void PrivateTypeThatFailed_IsNotReportedAsPrivate(string types, string error)
+        => AssertErrors(
+            $"open class P {{\n{types} }}\nclass C : P() {{\noverride func X() {{ }} }}\nfunc Main() {{\nlet b: C.X? = null }}",
+            error,
+            "SILK2124 5:15: 'X' overrides nothing; no base type of 'C' has a member named 'X'",
+            "SILK2014 7:8: The type 'C.X' could not be found");
+
     [Fact]
     public void NamesThatOnlyTypesFurtherOutHave_AreFree()
         => AssertNoDiagnostics("class A { class B { class A { class Program }\nfunc F(): A.Program = A.Program() } }\nclass B\nfunc Main() { A.B.A() }");

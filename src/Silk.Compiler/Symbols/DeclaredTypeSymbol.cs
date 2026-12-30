@@ -262,6 +262,13 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
             .Concat(Declaration.NamesOfMembers)
             .Concat(Declaration.Members.OfType<TypeDeclaration>().Select(static nested => nested.Name.Value).OfType<string>());
 
+    /// <inheritdoc/>
+    /// <remarks>The methods of <c>Any</c> are not there (see <see cref="IsMethodOfAny"/>).</remarks>
+    public override IEnumerable<OwnMember> OwnMembersNamed(string name)
+        => Properties.Where(property => property.Name == name)
+            .Concat<MemberSymbol>(FindMethods(name).Where(method => !IsMethodOfAny(method)))
+            .Select(member => OwnMember.Of(member, this));
+
     public override IEnumerable<MemberSymbol> ExplicitMembers => _explicitMethods.Concat<MemberSymbol>(_explicitProperties);
 
     /// <summary>Gets the <see cref="ExplicitMembers"/> that are methods, in source order.</summary>

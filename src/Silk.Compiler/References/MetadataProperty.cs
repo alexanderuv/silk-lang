@@ -42,8 +42,8 @@ internal sealed class MetadataProperty : MetadataValueMember
         : base(declaringType, explicitName?.Name ?? name, type, assignedType: type, isStatic: false, MemberObstacle.Worst(getter?.Obstacle, setter?.Obstacle))
     {
         OwnObstacle = Obstacle;
-        Getter = getter is null ? null : new MetadataAccessor(MetadataMember.PublicVisibility, getter);
-        Setter = setter is null ? null : new MetadataAccessor(MetadataMember.PublicVisibility, setter);
+        Getter = getter is null ? null : new MetadataAccessor(Visibility.Public.Keyword, getter);
+        Setter = setter is null ? null : new MetadataAccessor(Visibility.Public.Keyword, setter);
         Implemented = implemented;
         ExplicitName = explicitName;
     }
@@ -72,8 +72,12 @@ internal sealed class MetadataProperty : MetadataValueMember
 
     public override FunctionSymbol? SetMethod => Setter?.Method;
 
-    public override Visibility Visibility
-        => Getter?.Method is { IsProtected: false } || Setter?.Method is { IsProtected: false } ? Visibility.Public : Visibility.Protected;
+    public override Visibility Visibility => (Getter?.Method, Setter?.Method) switch
+    {
+        ({ IsProtected: false }, _) or (_, { IsProtected: false }) => Visibility.Public,
+        (null, null) => Visibility.Private,
+        _ => Visibility.Protected,
+    };
 
     public override Visibility SetterVisibility => SetMethod?.Visibility ?? Visibility.Private;
 
@@ -228,7 +232,7 @@ internal sealed class MetadataProperty : MetadataValueMember
 
         MetadataAccessor? ReadAccessor(MethodDefinitionHandle accessor)
             => accessor.IsNil ? null : new MetadataAccessor(
-                MetadataMember.VisibilityOf(reader.GetMethodDefinition(accessor).Attributes),
+                MetadataVisibility.Of(reader.GetMethodDefinition(accessor).Attributes).Keyword,
                 declaringType.Methods.FirstOrDefault(method => method.Handle == accessor) ?? declaringType.ProtectedMethods.FirstOrDefault(method => method.Handle == accessor));
     }
 }

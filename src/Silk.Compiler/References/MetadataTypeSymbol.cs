@@ -1026,7 +1026,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public string? FindHiddenIndexerVisibility() => Assembly.Read(reader =>
     {
         var access = FindIndexers(reader).Select(handle => AccessOf(reader, handle)).Where(static access => access != MethodAttributes.Public).ToList();
-        return access.Count == 0 ? null : MetadataMember.VisibilityOf(access.Max());
+        return access.Count == 0 ? null : MetadataVisibility.Of(access.Max()).Keyword;
     });
 
     /// <summary>
@@ -1105,7 +1105,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                     ? MemberObstacle.UnknownFeature
                     : null;
 
-            var visibility = VisibilityOf(definition.Attributes);
+            var visibility = MetadataVisibility.Of(definition.Attributes).Declared;
             var isReadOnly = MetadataAttributes.HasReadOnly(reader, attributes);
             return new MetadataTypeSymbol(references, assembly, handle, declaringType, @namespace, name, arity, visibility, isReadOnly)
             {
@@ -1121,14 +1121,6 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 },
             };
         });
-
-    private static Visibility VisibilityOf(TypeAttributes attributes) => (attributes & TypeAttributes.VisibilityMask) switch
-    {
-        TypeAttributes.Public or TypeAttributes.NestedPublic => Visibility.Public,
-        TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem => Visibility.Protected,
-        TypeAttributes.NestedPrivate => Visibility.Private,
-        _ => Visibility.Internal,
-    };
 
     /// <summary>
     /// Gets the name of a type without the arity that <paramref name="metadataName"/>, for a
@@ -1171,16 +1163,42 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         .Select(handle => _references.GetSymbol(Assembly, handle))
         .MinBy(static type => type.Arity));
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The methods that a program can use come first, the public ones before the others.
+    /// </remarks>
+    public override IEnumerable<OwnMember> OwnMembersNamed(string name)
+    {
+        foreach (var method in MethodsNamed(name))
+            yield return OwnMember.Of(method);
+
+        // C# writes a finalizer as '~T()', so its name is taken but nothing can use it.
+        foreach (var finalizer in ProtectedMethods.Where(method => method.IsNamed(name) && method.IsFinalizer))
+            yield return OwnMember.Of(finalizer) with { Visibility = null, Symbol = null };
+
+        if (DescribeOtherMember(name) is { } other)
+        {
+            yield return other with
+            {
+                Symbol = other.Kind switch
+                {
+                    OwnMemberKind.PropertyOrField => FindValueMember(name),
+                    OwnMemberKind.NestedType => FindNestedType(name),
+                    OwnMemberKind.GenericNestedType => FindGenericNestedType(name),
+                    _ => null,
+                },
+            };
+        }
+    }
+
     /// <summary>
-    /// Finds the member <paramref name="name"/> that this type declares and that
-    /// <see cref="Methods"/> does not have: one that is not a method, or else a method that is
-    /// not public. It says what the name is, and why it cannot be used if it cannot;
-    /// <see cref="FindValueMember"/> reads a public property, field or constant.
+    /// Describes the member <paramref name="name"/> that is not a method, or else the method that no program can use. It has no
+    /// <see cref="OwnMember.Symbol"/> yet.
     /// </summary>
-    public MetadataMember? FindOtherMember(string name) => Assembly.Read(reader =>
+    private OwnMember? DescribeOtherMember(string name) => Assembly.Read(reader =>
     {
         if (FindOverride(name) is not null)
-            return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.PublicVisibility, IsStatic: false);
+            return Describe(OwnMemberKind.PropertyOrField, MetadataVisibility.Public, isStatic: false);
 
         var definition = reader.GetTypeDefinition(_handle);
         foreach (var handle in definition.GetEvents())
@@ -1189,21 +1207,20 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (reader.StringComparer.Equals(@event.Name, name))
             {
                 var adder = @event.GetAccessors().Adder;
-                return new MetadataMember(name, MetadataMemberKind.Event, MetadataMember.VisibilityOf(AccessOf(reader, adder)), IsStatic(adder));
+                return Describe(OwnMemberKind.Event, MetadataVisibility.Of(AccessOf(reader, adder)), IsStatic(adder));
             }
         }
 
         if (FindProperty(reader, name) is { IsNil: false } property)
         {
             var accessors = reader.GetPropertyDefinition(property).GetAccessors();
-            return new MetadataMember(
-                name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(AccessOf(reader, property)), IsStatic(accessors.Getter) || IsStatic(accessors.Setter));
+            return Describe(OwnMemberKind.PropertyOrField, MetadataVisibility.Of(AccessOf(reader, property)), IsStatic(accessors.Getter) || IsStatic(accessors.Setter));
         }
 
         if (FindField(reader, name) is { IsNil: false } field)
         {
             var attributes = reader.GetFieldDefinition(field).Attributes;
-            return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(attributes), attributes.HasFlag(FieldAttributes.Static));
+            return Describe(OwnMemberKind.PropertyOrField, MetadataVisibility.Of(attributes), attributes.HasFlag(FieldAttributes.Static));
         }
 
         // Types that differ only in their type parameters have the same name in Silk. The one
@@ -1211,37 +1228,39 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         var nestedType = definition.GetNestedTypes()
             .Select(reader.GetTypeDefinition)
             .Where(nested => WithoutArity(reader.GetString(nested.Name)) == name)
-            .Select(nested => new MetadataMember(
-                name,
-                reader.StringComparer.Equals(nested.Name, name) ? MetadataMemberKind.NestedType : MetadataMemberKind.GenericNestedType,
-                MetadataMember.VisibilityOf(nested.Attributes),
-                IsStatic: true))
-            .MaxBy(static member => (member.Kind == MetadataMemberKind.NestedType, member.IsPublic));
+            .Select(nested => Describe(
+                reader.StringComparer.Equals(nested.Name, name) ? OwnMemberKind.NestedType : OwnMemberKind.GenericNestedType,
+                MetadataVisibility.Of(nested.Attributes),
+                isStatic: true))
+            .MaxBy(static member => (member.Kind == OwnMemberKind.NestedType, member.IsPublic));
         if (nestedType is not null)
             return nestedType;
 
         // Of several overloads, the most visible one is the closest to being usable, and then one that is not static.
         return definition.GetMethods()
             .Select(reader.GetMethodDefinition)
-            .Where(method => !IsPublic(method) && !method.Attributes.HasFlag(MethodAttributes.SpecialName) && reader.StringComparer.Equals(method.Name, name))
+            .Where(method => !IsPublic(method) && !IsProtectedAccess(method.Attributes)
+                && !method.Attributes.HasFlag(MethodAttributes.SpecialName) && reader.StringComparer.Equals(method.Name, name))
             .OrderByDescending(static method => method.Attributes & MethodAttributes.MemberAccessMask)
             .ThenBy(static method => method.Attributes & MethodAttributes.Static)
-            .Select(method => new MetadataMember(
-                name, MetadataMemberKind.Method, MetadataMember.VisibilityOf(method.Attributes), method.Attributes.HasFlag(MethodAttributes.Static)))
+            .Select(method => Describe(OwnMemberKind.Method, MetadataVisibility.Of(method.Attributes), method.Attributes.HasFlag(MethodAttributes.Static)))
             .FirstOrDefault();
+
+        OwnMember Describe(OwnMemberKind kind, MetadataVisibility visibility, bool isStatic) => new(this, name, kind, isStatic, visibility.Visibility, visibility.Keyword);
 
         bool IsStatic(MethodDefinitionHandle accessor) => !accessor.IsNil && reader.GetMethodDefinition(accessor).Attributes.HasFlag(MethodAttributes.Static);
     });
 
     /// <summary>
-    /// Gets the <see cref="Methods"/> that a use of <paramref name="name"/> can mean. Those that the type leaves out for an interface are used
-    /// through that.
+    /// Gets the methods that a use of <paramref name="name"/> can mean, the public ones before the <c>protected</c>. Finalizers are no members
+    /// in Silk, and those that the type leaves out for an interface are used through that.
     /// </summary>
-    public IEnumerable<MetadataMethod> MethodsNamed(string name) => Methods.Where(method => method.IsNamed(name) && !method.IsLeftOut);
+    public IEnumerable<MetadataMethod> MethodsNamed(string name)
+        => Methods.Concat(ProtectedMethods).Where(method => method.IsNamed(name) && !method.IsLeftOut && !method.IsFinalizer);
 
     /// <summary>
-    /// Finds the property, field or constant <paramref name="name"/> that this type declares; an
-    /// indexer is not found by its name. Whether it is public is <see cref="FindOtherMember"/>'s to say.
+    /// Finds the property, field or constant <paramref name="name"/> that this type declares, also if no program can use it. An
+    /// indexer is not found by its name.
     /// </summary>
     public MetadataValueMember? FindValueMember(string name)
     {
@@ -1305,7 +1324,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .Where(method => method.Name == name && method.Parameters.Count == parameterCount && (method.IsVirtual || !method.IsStatic))
             .Select(static method => method.DeclarationObstacle)
             .FirstOrDefault(static reason => reason is not null)
-            ?? (FindOtherMember(name) is { Kind: MetadataMemberKind.Event } ? UndeclarableMember.Event : null);
+            ?? (OwnMembersNamed(name).Any(static member => member.Kind == OwnMemberKind.Event) ? UndeclarableMember.Event : null);
 
     /// <summary>
     /// Finds the method that a program calls to run <paramref name="method"/> on an object of this class: that one, or the
@@ -1823,15 +1842,6 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         overriding.RemoveAll(own => overriding.Exists(other => other.Type.ExtendedInterfaces.Contains(own.Type)));
         return overriding.Count == 0 ? method.IsAbstract : overriding.Exists(static own => own.IsAbstract);
     }
-
-    /// <summary>
-    /// Gets whether this interface itself declares a public member <paramref name="name"/> that is
-    /// used on an object, also one that no program can use.
-    /// </summary>
-    public bool DeclaresInstanceMember(string name)
-        => Methods.Any(method => method.IsNamed(name) && !method.IsStatic)
-            || FindOtherMember(name) is { IsPublic: true, Kind: var kind }
-                && (kind == MetadataMemberKind.Event || kind == MetadataMemberKind.PropertyOrField && FindValueMember(name) is { IsStatic: false });
 
     private ImmutableArray<MemberSymbol> FindLeftOutMembers()
     {

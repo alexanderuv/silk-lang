@@ -364,6 +364,38 @@ public sealed class SharedAnswersTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Base", "Size", "public PropertyOrField")]
+    [InlineData("Base", "Plain", "public Method")]
+    [InlineData("Base", "Kept", "protected PropertyOrField")]
+    [InlineData("Shape", "Area", "public Method")]
+    [InlineData("Outer", "Shown", "public static NestedType")]
+    [InlineData("Outer", "Inner", "protected static NestedType")]
+    [InlineData("Derived", "Plain", "")]
+    public void OwnMembers_AreTheSameInTheProgramAndInALibrary(string type, string name, string expected)
+    {
+        Assert.Equal(expected, DescribeOwn(DeclaredType(type), name));
+        Assert.Equal(expected, DescribeOwn(TypeOf(_library.Options, "", type), name));
+    }
+
+    [Theory]
+    [InlineData("Workshop", "Tools", "protected PropertyOrField")]
+    [InlineData("Workshop", "Safe", "private protected PropertyOrField, unusable")]
+    [InlineData("Workshop", "Count", "internal Method, unusable, without symbol")]
+    [InlineData("Workshop", "Drawer", "private protected static NestedType, unusable")]
+    [InlineData("Object", "Finalize", "protected Method, unusable, without symbol")]
+    [InlineData("IBell", "Tested", "public static Event, without symbol")]
+    [InlineData("ISafe", "Lean", "protected static Method; protected Method")]
+    public void OwnMembersOfAnotherLanguage(string type, string name, string expected)
+        => Assert.Equal(expected, DescribeOwn(TypeOf(TestReferences.WithLibrary, "System", type), name));
+
+    private static string DescribeOwn(NamedTypeSymbol type, string name) => string.Join("; ", type.OwnMembersNamed(name).Select(member =>
+    {
+        Assert.Same(type, member.DeclaringType);
+        return $"{member.VisibilityKeyword}{(member.IsStatic ? " static" : "")} {member.Kind}"
+            + $"{(member.Visibility is null ? ", unusable" : "")}{(member.Symbol is null ? ", without symbol" : "")}";
+    }));
+
+    [Theory]
     [InlineData("System.DayOfWeek", "Public of another language enum: ")]
     [InlineData("System.DateTime", "Public of another language readonly")]
     [InlineData("System.IO.Stream", "Public of another language abstract extensible")]

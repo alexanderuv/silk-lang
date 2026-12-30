@@ -23,6 +23,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
         : base(declaringType, name, type, assignedType, attributes.HasFlag(FieldAttributes.Static), obstacle)
     {
         Handle = handle;
+        Visibility = MetadataVisibility.Of(attributes).Declared;
         IsConstant = attributes.HasFlag(FieldAttributes.Literal);
         IsReadOnly = attributes.HasFlag(FieldAttributes.InitOnly);
         IsVolatile = isVolatile;
@@ -32,6 +33,8 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
     }
 
     public FieldDefinitionHandle Handle { get; }
+
+    public override Visibility Visibility { get; }
 
     /// <summary>Gets whether this is a constant, which has a value but no storage.</summary>
     public bool IsConstant { get; }

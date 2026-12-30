@@ -32,7 +32,7 @@ public sealed class MembersOfTypesTests
         var memberTypes = new TypeInference();
         var comparison = new MemberComparison(types, memberTypes, TestReferences.Core);
         var inherited = new InheritedMembers(types, unknown, memberTypes, comparison, TestReferences.Core);
-        var members = new MembersOfTypes(types, unknown, inherited, TestReferences.Core, scope);
+        var members = new MembersOfTypes(types, unknown, inherited, TestReferences.Core);
         types.Resolve(unit.Imports, members);
         return (members, types);
     }

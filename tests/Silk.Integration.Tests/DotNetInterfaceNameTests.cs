@@ -40,6 +40,9 @@ public sealed class DotNetInterfaceNameTests
         class C : ISafe { func T() { Spin(); Code; Heft } }
         struct S : ISafe { override func Shut() { } }
         func Use(c: C, s: S, bolt: C.Bolt) { c.Open(); s.Dials; C.Heft; S.Bolt() }
+        func UseOverloads(c: C) { c.Lean(); c.Tilt() }
+        class D : Closet() { public class E : Closet.IHinge }
+        func UseHinge(e: D.E) { e.Creaked; e.Swing() }
         func Main() { }
         """,
         "SILK2066 1:30: 'Spin' is private and cannot be used here",
@@ -50,7 +53,11 @@ public sealed class DotNetInterfaceNameTests
         "SILK2066 3:40: 'Open' is internal and cannot be used here",
         "SILK2066 3:50: 'Dials' is internal and cannot be used here",
         "SILK2065 3:59: The type 'C' has no member named 'Heft'",
-        "SILK2065 3:67: The type 'S' has no member named 'Bolt'");
+        "SILK2065 3:67: The type 'S' has no member named 'Bolt'",
+        "SILK2066 4:29: 'Lean' is protected and cannot be used here",
+        "SILK2066 4:39: 'Tilt' is protected and cannot be used here",
+        "SILK2065 6:27: The type 'E' has no member named 'Creaked'",
+        "SILK2065 6:38: The type 'E' has no member named 'Swing'");
 
     /// <summary>
     /// A member that cannot be used does not hide one further out.
