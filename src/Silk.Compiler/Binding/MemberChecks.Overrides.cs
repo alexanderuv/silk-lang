@@ -473,7 +473,7 @@ internal sealed partial class MemberChecks
         if (member.ContainingType is DeclaredTypeSymbol type && member.Implemented.Any(implemented => unknown.IsInConflict(type, implemented)))
             return true;
 
-        var isInferred = IsTypeInferred(member);
+        var isInferred = member.IsTypeInferred;
         if (isInferred)
             _overrides.Add(member, overridden);
         if (!IsCheckedOnceInferred(overridden))
@@ -487,7 +487,7 @@ internal sealed partial class MemberChecks
     /// Gets whether the type of <paramref name="overridden"/> is inferred, or that of a member which it overrides or implements, so
     /// that whether it fits is not known at first.
     /// </summary>
-    private bool IsCheckedOnceInferred(MemberSymbol overridden) => IsTypeInferred(overridden) || _overridesOfInferred.ContainsKey(overridden);
+    private bool IsCheckedOnceInferred(MemberSymbol overridden) => overridden.IsTypeInferred || _overridesOfInferred.ContainsKey(overridden);
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, just inferred for <paramref name="member"/>, fits what the member
@@ -592,7 +592,7 @@ internal sealed partial class MemberChecks
         Stack<(MemberSymbol Member, MemberSymbol? Overridden)> pending = [];
         for (var current = member; current is not null;)
         {
-            if (!IsTypeKnown(current) || !current.Implemented.All(IsTypeKnown))
+            if (!current.IsTypeKnown || !current.Implemented.All(static member => member.IsTypeKnown))
                 return false;
             if (_checkedOverridesOfInferred.Contains(current) || !_overridesOfInferred.TryGetValue(current, out var overridden))
                 break;
@@ -847,7 +847,7 @@ internal sealed partial class MemberChecks
             var isValid = CheckOverrideVisibility(declaration.Modifiers, replaced, replaced.Visibility, type)
                 & !ReportDefaultValues(declaration, replaced, type)
                 && mutating is null;
-            if (!method.IsReturnTypeInferred)
+            if (!method.IsTypeInferred)
                 return CheckOverrideType(method, method.ReturnType, replaced, Diagnostics) && isValid;
             _overrides.Add(method, replaced);
             return isValid;

@@ -61,16 +61,6 @@ internal static class MemberQuestions
     };
 
     /// <summary>
-    /// Gets whether the program leaves out the type of <paramref name="member"/>, so that it is inferred from the body.
-    /// </summary>
-    public static bool IsTypeInferred(MemberSymbol member) => member is FunctionSymbol { IsReturnTypeInferred: true } or PropertySymbol { IsTypeInferred: true };
-
-    /// <summary>
-    /// Gets whether asking for the type of <paramref name="member"/> infers nothing: it is written, or has been inferred.
-    /// </summary>
-    public static bool IsTypeKnown(MemberSymbol member) => member is not (FunctionSymbol { IsReturnTypeKnown: false } or PropertySymbol { IsTypeKnown: false });
-
-    /// <summary>
     /// Gets whether <paramref name="member"/> can be read.
     /// </summary>
     public static bool HasGetter(MemberSymbol member) => PropertyOf(member) is ValueMemberSymbol { GetMethod: not null };

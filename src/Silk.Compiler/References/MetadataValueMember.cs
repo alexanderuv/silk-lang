@@ -24,7 +24,7 @@ internal abstract class MetadataValueMember(
     public override string Name { get; } = name;
 
     /// <inheritdoc/>
-    public override TypeSymbol Type { get; } = type;
+    protected override TypeSymbol WrittenType { get; } = type;
 
     /// <inheritdoc/>
     public override TypeSymbol AssignedType { get; } = assignedType;

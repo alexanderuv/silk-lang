@@ -43,7 +43,7 @@ internal sealed class TypeInference : IMemberTypes
     public TypeSymbol TypeOf(MemberSymbol member) => member.Type;
 
     /// <inheritdoc/>
-    public bool CanCompare(IEnumerable<MemberSymbol> members) => CanInfer && Current is null || members.All(MemberQuestions.IsTypeKnown);
+    public bool CanCompare(IEnumerable<MemberSymbol> members) => CanInfer && Current is null || members.All(static member => member.IsTypeKnown);
 
     /// <summary>
     /// Infers the type of <paramref name="symbol"/> for a read of it, and completes <paramref name="type"/>: with the error type on a cycle.
