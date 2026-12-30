@@ -100,7 +100,7 @@ internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? Expe
     /// </summary>
     /// <param name="member">The function or property.</param>
     public static ExpressionUse Inferring(MemberSymbol member)
-        => member is MethodSymbol { ExplicitName: not null } or PropertySymbol { ExplicitName: not null } ? Expecting(TypeSymbol.Error) : Value;
+        => member.IsExplicit ? Expecting(TypeSymbol.Error) : Value;
 
     /// <summary>
     /// Gets the use of a value that takes its own type and is compared with one of

@@ -120,15 +120,15 @@ internal sealed partial class MemberChecks
         if (unknown.IsUnchecked(type, own.Name) || unknown.IsUnchecked(type, ofInterface.Name))
             return;
 
-        var owner = TypeNames.Of(OwnerOf(own), OwnerOf(ofInterface)).First;
+        var owner = TypeNames.Of(own.Owner, ofInterface.Owner).First;
         var @interface = NameIn(types, slot.ContainingType!, types.BodyOf(type));
-        var isDeclaredHere = OwnerOf(own) == type;
+        var isDeclaredHere = own.Owner == type;
         var advice = (member is null ? null : AdviceToImplementExplicitly(type, member, member is FunctionSymbol ? "it" : "the property"))
             // Under another name, a class that must have the member would only be reported because it has none.
             ?? (member is not null && IsAbstractIn(type, member) && type is not ClassSymbol { IsAbstract: true } ? null : $"give the {(found.IsSpecialName ? "property" : "method")} another name");
         Diagnostics.Report(
             DiagnosticDescriptors.Binder.AccessorForMethod,
-            isDeclaredHere && DeclaredAtOf(own) is { } declaredAt ? declaredAt : SpanOfListed(type, OwnerOf(ofInterface)),
+            isDeclaredHere && DeclaredAtOf(own) is { } declaredAt ? declaredAt : SpanOfListed(type, ofInterface.Owner),
             [.. isDeclaredHere ? [] : NotesAt(DeclaredAtOf(own), owner, own.Name), .. NotesAt(DeclaredAtOf(ofInterface), @interface, ofInterface.Name)],
             Describe(found, own, owner),
             Describe(slot, ofInterface, @interface),
@@ -185,7 +185,7 @@ internal sealed partial class MemberChecks
             var overriding = leftOutMember is FunctionSymbol method
                 ? type.Methods.Where(own => own.Name == method.Name)
                     .Concat(inheritedMembers.InheritedMethodsOf(type, method.Name))
-                    .FirstOrDefault(own => !IsLeftOut(own) && MemberSignatures.AreSame(own, method, LookupLevels.Of(type)))
+                    .FirstOrDefault(own => !own.IsLeftOut && MemberSignatures.AreSame(own, method, LookupLevels.Of(type)))
                 : (MemberSymbol?)type.FindProperty(leftOutMember.Name) ?? inheritedMembers.PropertiesToInheritOf(type, leftOutMember.Name).FirstOrDefault();
             return overriding is null ? abstractMethod
                 : MethodsToMatch(leftOutMember, overriding).FirstOrDefault(pair => pair.Member == abstractMethod).Implementation ?? abstractMethod;
@@ -357,7 +357,7 @@ internal sealed partial class MemberChecks
             // No program could override the method if it cannot name the interface, and the other language broke its own promise.
             foreach (var slot in settling.Supertypes.Types.Where(supertype => supertype.IsInterface && type.CanUse(supertype)).SelectMany(static supertype => supertype.InterfaceSlots))
             {
-                var implements = own.Overridden is { } overridden && IsOfOtherLanguage(overridden) && settling.Runs(overridden, slot);
+                var implements = own.Overridden is { } overridden && overridden.IsOfOtherLanguage && settling.Runs(overridden, slot);
                 if (slot.Parameters.Count == own.Parameters.Count
                     && (MemberSignatures.RefusesNull(own, slot) || MayReturnNullUnlike(own, slot))
                     && (implements || IsMatchedAgain(own, slot))
@@ -409,7 +409,7 @@ internal sealed partial class MemberChecks
     /// default instead, and an override of Silk that may be null is reported itself.
     /// </summary>
     private bool MayBeNullBesideExplicitOverride(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, MemberSymbol member)
-        => IsOfOtherLanguage(member)
+        => member.IsOfOtherLanguage
             && SlotsInLibraryOf(member).Any(slot => dotNet.Implements(slot)
                 && FindOverridingInSilk(type, slot) is { } overriding
                 && inheritedMembers.DiffersInNull(type, slot, overriding, slot.IsNeverNull)

@@ -26,9 +26,7 @@ internal sealed partial class MemberChecks
     private bool BindOverrideInInterface(MemberSymbol member, ImmutableArray<MemberSymbol> overridden, InterfaceSymbol type)
     {
         // One without 'override', which is an error, is linked too, so that nothing more is reported about the two.
-        var (isOverride, span, modifiers) = member is PropertySymbol property
-            ? (property.IsOverride, property.DeclaredAt, property.Modifiers)
-            : (((MethodSymbol)member).IsOverride, DeclarationOf((MethodSymbol)member).Name.Span, DeclarationOf((MethodSymbol)member).Modifiers);
+        var span = member is PropertySymbol property ? property.DeclaredAt : DeclarationOf((MethodSymbol)member).Name.Span;
         if (ReportUndeclarableDefault(member, overridden, span, type))
             return false;
         if (member is PropertySymbol overriding)
@@ -36,7 +34,7 @@ internal sealed partial class MemberChecks
         else
             Implement((MethodSymbol)member, type, overridden, compared: null);
 
-        if (!isOverride)
+        if (!member.IsMarkedOverride)
         {
             ReportMissingOverride(member, overridden[0], type);
             return false;
@@ -45,7 +43,7 @@ internal sealed partial class MemberChecks
         var hasDefaults = member is MethodSymbol method && ReportDefaultValues(DeclarationOf(method), overridden[0], type);
         if (member is MethodSymbol withDefaults)
             CheckDefaultValues(withDefaults);
-        var hasRightVisibility = CheckOverrideVisibility(modifiers, overridden[0], Visibility.Public, type);
+        var hasRightVisibility = CheckOverrideVisibility(ModifiersOf(member), overridden[0], Visibility.Public, type);
         return CheckTypeAgainst(overridden, member) && hasRightVisibility && !hasDefaults;
     }
 
@@ -178,8 +176,8 @@ internal sealed partial class MemberChecks
     private void ReportSeveralDefaults(DeclaredTypeSymbol type, string name, FunctionSymbol first, FunctionSymbol second, TextSpan span)
     {
         (first, second) = (FindDeclarationOfDefaults(type, first), FindDeclarationOfDefaults(type, second));
-        var names = new TypeNames([OwnerOf(first), OwnerOf(second)]);
-        var (one, other) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
+        var names = new TypeNames([first.Owner, second.Owner]);
+        var (one, other) = (names.Of(first.Owner), names.Of(second.Owner));
         Diagnostics.Report(
             DiagnosticDescriptors.Binder.SeveralDefaultValues,
             span,
@@ -272,7 +270,7 @@ internal sealed partial class MemberChecks
                     && FindDefaultsTogether(type, method) is [var one, var other, ..]
                     && !HasSeveralDefaultsInBaseClass(type, method))
                 {
-                    ReportSeveralDefaults(type, first.Name, one, other, SpanOfListed(type, OwnerOf(same[^1])));
+                    ReportSeveralDefaults(type, first.Name, one, other, SpanOfListed(type, same[^1].Owner));
                 }
             }
         }
@@ -379,7 +377,7 @@ internal sealed partial class MemberChecks
 
             if (type is not InterfaceSymbol)
             {
-                ReportConflict(type, other, member, SpanOfListed(type, OwnerOf(members[^1])));
+                ReportConflict(type, other, member, SpanOfListed(type, members[^1].Owner));
                 unknown.AddConflict(type, members[0]);
             }
 
@@ -396,7 +394,7 @@ internal sealed partial class MemberChecks
             return;
 
         var (first, second) = @default == unimplemented[0] ? (@default, unimplemented[1]) : (unimplemented[0], @default);
-        if (!ReportUndeclarableDefault(first, unimplemented, SpanOfListed(type, OwnerOf(second)), type))
+        if (!ReportUndeclarableDefault(first, unimplemented, SpanOfListed(type, second.Owner), type))
             ReportSeveralImplementations(type, first, first, second);
         unknown.AddConflict(type, members[0]);
     }
@@ -410,11 +408,11 @@ internal sealed partial class MemberChecks
         if (unknown.IsUnchecked(type, member.Name))
             return;
 
-        var names = new TypeNames([type, OwnerOf(first), OwnerOf(second)]);
-        var (one, other) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
+        var names = new TypeNames([type, first.Owner, second.Owner]);
+        var (one, other) = (names.Of(first.Owner), names.Of(second.Owner));
         Diagnostics.Report(
             DiagnosticDescriptors.Binder.SeveralDefaults,
-            SpanOfListed(type, OwnerOf(second)),
+            SpanOfListed(type, second.Owner),
             [.. NotesAt(DeclaredAtOf(first), one, first.Name), .. NotesAt(DeclaredAtOf(second), other, second.Name)],
             names.Of(type),
             member.Name,

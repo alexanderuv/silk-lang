@@ -17,6 +17,7 @@ namespace Silk.Compiler.Symbols;
 /// <param name="visibility">The visibility of a generated method.</param>
 /// <param name="isAbstract">Whether a generated method has no body.</param>
 /// <param name="isMutating">Whether a generated method of a struct changes it.</param>
+/// <param name="isOverride">Whether a generated method overrides another.</param>
 /// <param name="explicitName">The name of a method that implements one of an interface explicitly, or <see langword="null"/>.</param>
 internal sealed class MethodSymbol(
     DeclaredTypeSymbol declaringType,
@@ -27,6 +28,7 @@ internal sealed class MethodSymbol(
     Visibility visibility = Visibility.Public,
     bool isAbstract = false,
     bool isMutating = false,
+    bool isOverride = false,
     ExplicitName? explicitName = null)
     : FunctionSymbol(explicitName?.Name ?? name, parameters, returnType, intrinsic: null, declaration)
 {
@@ -78,11 +80,14 @@ internal sealed class MethodSymbol(
     /// <inheritdoc/>
     public override bool IsMutating { get; } = isMutating || declaringType is StructSymbol && HasModifier(declaration, ModifierKind.Mutating);
 
-    /// <summary>
-    /// Gets whether the method overrides one of a base type or implements one of an interface: it is declared
-    /// <c>override</c>, or generated in place of one that is.
-    /// </summary>
-    public bool IsOverride { get; init; } = HasModifier(declaration, ModifierKind.Override);
+    /// <inheritdoc/>
+    public override bool IsMarkedOverride => HasModifier(Declaration, ModifierKind.Override);
+
+    /// <summary>Gets whether the method is marked <c>override</c>, or generated as if it were.</summary>
+    public bool IsOverride => isOverride || IsMarkedOverride;
+
+    /// <inheritdoc/>
+    public override bool IsLeftOut => IsGenerated && IsAbstract && DeclaringType is ClassSymbol;
 
     /// <summary>
     /// Gets whether the method is <c>open</c>, so that a subclass can override it.
@@ -214,7 +219,7 @@ internal sealed class MethodSymbol(
     /// the class leaves to its subclasses (see <see cref="ClassSymbol.LeftOutMembers"/>).
     /// </summary>
     public static MethodSymbol CreateLeftOut(ClassSymbol declaringType, FunctionSymbol member)
-        => new(declaringType, member.Name, CopyParameters(member), member.ReturnType, isAbstract: true) { IsOverride = true, ReturnTypeSource = member };
+        => new(declaringType, member.Name, CopyParameters(member), member.ReturnType, isAbstract: true, isOverride: true) { ReturnTypeSource = member };
 
     /// <summary>
     /// Creates one of the <see cref="DeclaredTypeSymbol.Forwarders"/>, which calls <paramref name="implementation"/>, an

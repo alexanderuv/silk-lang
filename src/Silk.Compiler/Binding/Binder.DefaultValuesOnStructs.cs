@@ -231,7 +231,7 @@ internal sealed partial class Binder
         // On 'super' the member itself runs, because a struct sees every interface that it lists. An abstract one is no default,
         // which is reported where its accessors or the method are checked.
         var isOnSuper = receiver is BoundSelfExpression { SuperType: not null };
-        if (isOnSuper && IsAbstract(member))
+        if (isOnSuper && member.IsAbstract)
             return true;
 
         var ofInterface = _inherited.FindRunningDefault(type, member);

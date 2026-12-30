@@ -77,7 +77,7 @@ internal sealed partial class Binder
         // What may be null keeps its bridge for the subclasses in C#, unless the abstract member can override it. An explicit
         // implementation has been compared with what it is written for, and runs for the others whatever they say about null.
         Misfits MisfitsOfBridge(MemberSymbol running)
-            => IsExplicit(running) ? Misfits.Visibility | Misfits.Null | Misfits.SetterNull
+            => running.IsExplicit ? Misfits.Visibility | Misfits.Null | Misfits.SetterNull
                 : IsOverridable(running) ? Misfits.Visibility
                 : Misfits.Visibility | Misfits.Null;
 

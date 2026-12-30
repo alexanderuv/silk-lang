@@ -85,7 +85,7 @@ internal sealed partial class MemberChecks
         if (implemented.FirstOrDefault(static other => other.DeclarationObstacle is not null) is not { } undeclarable)
             return false;
 
-        ReportUndeclarableMember(type, OwnerOf(undeclarable), member.Name, undeclarable.DeclarationObstacle!, span);
+        ReportUndeclarableMember(type, undeclarable.Owner, member.Name, undeclarable.DeclarationObstacle!, span);
         return true;
     }
 
@@ -120,7 +120,7 @@ internal sealed partial class MemberChecks
     private bool CheckInterfaceMember(MemberSymbol member, InterfaceSymbol type)
     {
         var span = DeclaredAtOf(member)!.Value;
-        var isOverride = IsMarkedOverride(member);
+        var isOverride = member.IsMarkedOverride;
         var overridden = FindMembersToImplement(member, type);
         if (!overridden.IsEmpty)
         {
@@ -189,10 +189,10 @@ internal sealed partial class MemberChecks
         if (unknown.IsUnchecked(type, first.Name))
             return;
 
-        var names = new TypeNames([type, OwnerOf(first), OwnerOf(second), memberTypes.TypeOf(first)]);
+        var names = new TypeNames([type, first.Owner, second.Owner, memberTypes.TypeOf(first)]);
         ImmutableArray<DiagnosticNote> notes = [.. NoteAt(first), .. NoteAt(second)];
         var (specific, general) = comparison.DifferByBoxing(first, second) ? (first, second) : (second, first);
-        if (OwnerOf(first) is StructSymbol)
+        if (first.Owner is StructSymbol)
         {
             // Every method that the struct declares has been compared itself, so this one is generated.
             Diagnostics.Report(
@@ -229,9 +229,9 @@ internal sealed partial class MemberChecks
             Diagnostics.Report(DiagnosticDescriptors.Binder.NoCommonReturnType, span, notes, names.Of(type), QualifiedName(first), QualifiedName(second));
         }
 
-        string QualifiedName(MemberSymbol member) => $"{names.Of(OwnerOf(member))}.{member.Name}";
+        string QualifiedName(MemberSymbol member) => $"{names.Of(member.Owner)}.{member.Name}";
 
-        ImmutableArray<DiagnosticNote> NoteAt(MemberSymbol member) => NotesAt(DeclaredAtOf(member), names.Of(OwnerOf(member)), member.Name);
+        ImmutableArray<DiagnosticNote> NoteAt(MemberSymbol member) => NotesAt(DeclaredAtOf(member), names.Of(member.Owner), member.Name);
     }
 
     /// <summary>
@@ -325,14 +325,14 @@ internal sealed partial class MemberChecks
             var inherited = unfitting.GetValueOrDefault(member) ?? (none is { Reason: not ReasonNotToRun.NotPublic } ? none.Rejected : null);
             if (none is { Reason: ReasonNotToRun.NeedsGenericTypes, Rejected: { } fitting, Unusable: { Obstacle: { } obstacle } method })
             {
-                Diagnostics.Add(ObstacleError(SpanOfListed(type, OwnerOf(member)), method.DeclaringType, fitting.Name, obstacle));
+                Diagnostics.Add(ObstacleError(SpanOfListed(type, member.Owner), method.DeclaringType, fitting.Name, obstacle));
                 reported.Add(member);
             }
             else if (inherited is not null
-                && OwnObstacleOf(inherited) is null
+                && inherited.OwnObstacle is null
                 && (!comparison.CanHaveOneImplementation(inherited, member) || comparison.DifferByNullWithSetter(inherited, member))
                 // One that the checked class has too changes nothing, unless it is the only one.
-                && type.Interfaces.Where(listing => core.IsSubtype(listing, OwnerOf(member))).OrderBy(checkedInterfaces.Contains).FirstOrDefault() is { } listed)
+                && type.Interfaces.Where(listing => core.IsSubtype(listing, member.Owner)).OrderBy(checkedInterfaces.Contains).FirstOrDefault() is { } listed)
             {
                 ReportConflict(type, inherited, member, types.WhereListed(type, listed).Span);
                 reported.Add(member);
@@ -377,7 +377,7 @@ internal sealed partial class MemberChecks
             => dotNetBase is not null
                 && SlotsInLibraryOf(member).Any(slot => dotNetBase.FindMatchFor(slot) is { } match
                     && inheritedMembers.FindUnlikeFor(type, match, slot) is { } unlike
-                    && !IsOfOtherLanguage(unlike)
+                    && !unlike.IsOfOtherLanguage
                     && !inheritedMembers.IsImplementedByDotNet(type, slot)
                     && IsImplementedInBase(slot)
                     && !inheritedMembers.DefaultsLikeMethods(type).Any(found => found.Slot == slot))
@@ -487,10 +487,10 @@ internal sealed partial class MemberChecks
     private void ReportNotPublic(DeclaredTypeSymbol type, MemberSymbol own, MemberSymbol member, string advice)
     {
         // An override marked 'public' has been reported, and the member that it overrides is the reason.
-        while (HasOtherVisibilityThanWritten(own) && OverriddenBy(own) is { } overridden)
+        while (HasOtherVisibilityThanWritten(own) && own.Overridden is { } overridden)
             own = overridden;
 
-        var owner = TypeNames.Of(OwnerOf(own), OwnerOf(member)).First;
+        var owner = TypeNames.Of(own.Owner, member.Owner).First;
         var @interface = NameIn(types, member.ContainingType!, types.BodyOf(type));
         // The name alone is not enough where the type has several methods of the name.
         var parameters = member is FunctionSymbol method
@@ -502,14 +502,14 @@ internal sealed partial class MemberChecks
             ? ParameterTypes(method, new TypeNames(TypesIn(method)))
             : "";
         // The generated 'Copy' of a struct is declared nowhere.
-        var declaredHere = OwnerOf(own) == type ? DeclaredAtOf(own) : null;
+        var declaredHere = own.Owner == type ? DeclaredAtOf(own) : null;
         Diagnostics.Report(
             DiagnosticDescriptors.Binder.ImplementationNotPublic,
-            declaredHere ?? SpanOfListed(type, OwnerOf(member)),
+            declaredHere ?? SpanOfListed(type, member.Owner),
             declaredHere is null ? NotesAt(DeclaredAtOf(own), owner, own.Name) : [],
             $"{owner}.{own.Name}{parameters}",
             $"{@interface}.{member.Name}{parameters}",
-            VisibilityOf(own).Keyword,
+            own.Visibility.Keyword,
             advice);
     }
 
@@ -518,7 +518,7 @@ internal sealed partial class MemberChecks
     /// overrides, which is reported (see <see cref="CheckOverrideVisibility"/>).
     /// </summary>
     private static bool HasOtherVisibilityThanWritten(MemberSymbol member)
-        => Visibility.FindModifier(ModifiersOf(member), member.ContainingType as DeclaredTypeSymbol) is { Kind.Visibility: var written } && written != VisibilityOf(member);
+        => Visibility.FindModifier(ModifiersOf(member), member.ContainingType as DeclaredTypeSymbol) is { Kind.Visibility: var written } && written != member.Visibility;
 
     /// <summary>
     /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, is not marked <c>override</c> though it
@@ -530,7 +530,7 @@ internal sealed partial class MemberChecks
     {
         var isOfInterface = inherited.ContainingType is { IsInterface: true };
         var isImplementation = isOfInterface && type is not InterfaceSymbol;
-        var isOverride = IsAbstract(inherited) || isOfInterface && ImplementedBy(member).Any(IsAbstract) || MayHaveTypeOf(member, inherited);
+        var isOverride = inherited.IsAbstract || isOfInterface && ImplementedBy(member).Any(static other => other.IsAbstract) || MayHaveTypeOf(member, inherited);
         Diagnostics.Report(
             isImplementation ? DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember : DiagnosticDescriptors.Binder.MissingOverride,
             DeclaredAtOf(member)!.Value,
@@ -542,7 +542,7 @@ internal sealed partial class MemberChecks
     }
 
     private static string InsteadOfOverride(MemberSymbol member, MemberSymbol inherited)
-        => ModifierAdvice.InsteadOfOverride(ModifiersOf(member), VisibilityOf(inherited));
+        => ModifierAdvice.InsteadOfOverride(ModifiersOf(member), inherited.Visibility);
 
     /// <summary>
     /// Gets whether <paramref name="member"/> could override <paramref name="inherited"/> as far as their types tell.
@@ -612,7 +612,7 @@ internal sealed partial class MemberChecks
     /// </summary>
     private bool IsCheckedInBaseClass(MemberSymbol member, MemberSymbol implemented)
     {
-        if (member is not (MethodSymbol { Overridden: not null } or PropertySymbol { Overridden: not null }))
+        if (member.Overridden is null)
             return false;
 
         var (type, owner) = ((DeclaredTypeSymbol)member.ContainingType!, implemented.ContainingType!);

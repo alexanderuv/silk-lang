@@ -50,8 +50,8 @@ internal sealed partial class InheritedMembers
     public FunctionSymbol? FindUnlikeFor(DeclaredTypeSymbol type, MetadataMethod inherited, FunctionSymbol member)
     {
         var running = FindRunningFor(type, inherited, member);
-        var fits = !IsOfOtherLanguage(member) || member is not MetadataMethod slot ? MemberSignatures.TakeSameNulls(running, member)
-            : !MemberSignatures.RefusesNull(running, slot) || IsOfOtherLanguage(running) && !IsOverriddenInSilk(type, slot);
+        var fits = !member.IsOfOtherLanguage || member is not MetadataMethod slot ? MemberSignatures.TakeSameNulls(running, member)
+            : !MemberSignatures.RefusesNull(running, slot) || running.IsOfOtherLanguage && !IsOverriddenInSilk(type, slot);
         return fits ? null : running;
     }
 

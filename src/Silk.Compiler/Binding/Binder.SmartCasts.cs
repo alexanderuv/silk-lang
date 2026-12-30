@@ -575,7 +575,7 @@ internal sealed partial class Binder
     /// assigns it is ignored: code sees that only through an object that is still being created.
     /// </summary>
     private static bool IsStable(PropertySymbol property)
-        => property is { IsMutable: false, HasBackingField: true, HasCustomAccessor: false, IsOverride: false, CanBeOverridden: false, DeclaringType: not InterfaceSymbol };
+        => property is { IsMutable: false, HasBackingField: true, HasCustomAccessor: false, IsMarkedOverride: false, CanBeOverridden: false, DeclaringType: not InterfaceSymbol };
 
     /// <summary>
     /// Gets whether a value that has all of <paramref name="types"/> has <paramref name="type"/> too. One of a type that is not

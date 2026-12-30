@@ -24,7 +24,7 @@ internal sealed partial class MemberChecks
     /// </summary>
     private void CheckHidingMembers(DeclaredTypeSymbol type, HashSet<string> failed)
     {
-        foreach (var property in type.Properties.Where(property => !property.IsOverride && !failed.Contains(property.Name)))
+        foreach (var property in type.Properties.Where(property => !property.IsMarkedOverride && !failed.Contains(property.Name)))
             Check(property, property.DeclaredAt);
         foreach (var nested in (type as ClassSymbol)?.NestedTypes.DistinctBy(static nested => nested.Name) ?? [])
             Check(nested, nested.Declaration.Name.Span);
@@ -79,7 +79,7 @@ internal sealed partial class MemberChecks
         else
         {
             // An 'override' is meant to implement the member itself.
-            if (hidden is MemberSymbol { ContainingType.IsInterface: true } && !(member is MemberSymbol own && IsMarkedOverride(own)))
+            if (hidden is MemberSymbol { ContainingType.IsInterface: true } && member is not MemberSymbol { IsMarkedOverride: true })
             {
                 MemberSymbol[] all = [.. inheritedMembers.InheritedFromInterfaces(type, name).Where(inherited => inheritedMembers.IsHiddenInInterface(inherited, member))];
                 notes = [.. notes, .. NotesOnExplicitMembers(type, all, all.Length + 1, span)];
@@ -106,7 +106,7 @@ internal sealed partial class MemberChecks
         ];
         // The inherited method may implement one of another language itself.
         var ofInterface = inherited.ContainingType is { IsInterface: true } ? inherited
-            : method.Implemented.OrderBy(member => IsOfOtherLanguage(member) && IsOfOtherLanguage(inherited)).FirstOrDefault();
+            : method.Implemented.OrderBy(member => member.IsOfOtherLanguage && inherited.IsOfOtherLanguage).FirstOrDefault();
         // In an interface, an explicit implementation would be a default for a member that has none.
         if (ofInterface is not null
             && !(type is InterfaceSymbol && ofInterface.IsAbstract)

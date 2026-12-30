@@ -28,9 +28,7 @@ internal abstract class MetadataFunction(
     /// <inheritdoc/>
     public override NamedTypeSymbol ContainingType => DeclaringType;
 
-    /// <summary>
-    /// Gets whether the member overrides one of a base type.
-    /// </summary>
+    /// <summary>Gets whether the function overrides one of a base class.</summary>
     public abstract bool IsOverride { get; }
 
     /// <inheritdoc/>

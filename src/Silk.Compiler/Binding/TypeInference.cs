@@ -40,7 +40,7 @@ internal sealed class TypeInference : IMemberTypes
     public void Allow() => CanInfer = true;
 
     /// <inheritdoc/>
-    public TypeSymbol TypeOf(MemberSymbol member) => MemberQuestions.TypeOf(member);
+    public TypeSymbol TypeOf(MemberSymbol member) => member.Type;
 
     /// <inheritdoc/>
     public bool CanCompare(IEnumerable<MemberSymbol> members) => CanInfer && Current is null || members.All(MemberQuestions.IsTypeKnown);

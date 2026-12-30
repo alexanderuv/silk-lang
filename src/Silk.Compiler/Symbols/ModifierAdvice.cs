@@ -76,7 +76,7 @@ internal static class ModifierAdvice
     {
         var isMeantToBeLess = required is { } inherited
             ? inherited != property.Visibility
-            : !property.IsOverride && written != property.Visibility && written != Visibility.Public && property.Visibility != Visibility.Private;
+            : !property.IsMarkedOverride && written != property.Visibility && written != Visibility.Public && property.Visibility != Visibility.Private;
         return isMeantToBeLess ? "" : $"; remove '{written.Keyword}'";
     }
 

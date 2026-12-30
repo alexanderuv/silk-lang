@@ -9,32 +9,11 @@ namespace Silk.Compiler.Symbols;
 /// </summary>
 internal abstract class ValueMemberSymbol : MemberSymbol
 {
-    /// <summary>Gets the type of the member's value.</summary>
-    public abstract TypeSymbol Type { get; }
-
     /// <summary>
     /// Gets the type of the values that can be assigned to the member. It is <see cref="Type"/>, except that an attribute of a
     /// .NET member can say that only one of the two may be null.
     /// </summary>
     public virtual TypeSymbol AssignedType => Type;
-
-    /// <summary>
-    /// Gets whether the member says that its value is never a null reference (see <see cref="TypeSymbol.IsNeverNullReference"/>), so
-    /// that one that may be does not fit it. It is <see langword="false"/> for a property without a getter, which gives no value.
-    /// </summary>
-    public virtual bool IsNeverNull => Type.IsNeverNullReference;
-
-    /// <summary>
-    /// Gets whether the member holds a reference that may be null (see <see cref="TypeSymbol.MayBeNullReference"/>).
-    /// </summary>
-    /// <param name="type">
-    /// Its type, which for a member of the program may only just have been inferred. One of a library knows more than the type
-    /// says, and does not need it.
-    /// </param>
-    public virtual bool MayBeNull(TypeSymbol type) => type.MayBeNullReference;
-
-    /// <summary>Gets whether the member is used without an instance.</summary>
-    public abstract bool IsStatic { get; }
 
     /// <summary>Gets what the member is, as an error says it: a property, a field or a constant.</summary>
     public abstract string KindName { get; }
@@ -56,21 +35,13 @@ internal abstract class ValueMemberSymbol : MemberSymbol
     /// </summary>
     public virtual bool HasSetter => SetMethod is not null;
 
-    /// <summary>Gets where the member can be used, and read.</summary>
-    public virtual Visibility Visibility => Visibility.Public;
-
     /// <summary>Gets where the member can be assigned if it <see cref="HasSetter"/>.</summary>
     public virtual Visibility SetterVisibility => Visibility;
 
     /// <summary>
-    /// Gets whether the member is a property without a body, which subclasses or implementing types supply.
-    /// </summary>
-    public virtual bool IsAbstract => false;
-
-    /// <summary>
     /// Gets the property of a base class that this one overrides, or <see langword="null"/> if there is none.
     /// </summary>
-    public virtual ValueMemberSymbol? Overridden => null;
+    public override ValueMemberSymbol? Overridden => null;
 
     /// <summary>
     /// Gets the interface properties that this one implements in the interfaces that its class or struct has, or overrides

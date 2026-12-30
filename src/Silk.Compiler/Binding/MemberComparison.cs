@@ -87,7 +87,7 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
 
         var haveSetter = HasSetter(first) || HasSetter(second);
         // A 'T' fits a 'T?' too. For a property of another language, what its setter takes is compared apart.
-        if (!haveSetter || IsOfOtherLanguage(first) || IsOfOtherLanguage(second))
+        if (!haveSetter || first.IsOfOtherLanguage || second.IsOfOtherLanguage)
             (type, other) = (type.DotNetType, other.DotNetType);
 
         return type == other
@@ -134,9 +134,9 @@ internal sealed class MemberComparison(ProgramTypes types, IMemberTypes memberTy
     /// </summary>
     public bool DifferByNullWithSetter(MemberSymbol found, MemberSymbol member)
         => !HasSetter(member) ? MisfitsOf(found, member).HasFlag(Misfits.SetterNull)
-            : IsFromLibrary(found)
+            : found.IsFromLibrary
                 && HasSetter(found)
-                && IsOfOtherLanguage(member)
+                && member.IsOfOtherLanguage
                 && memberTypes.TypeOf(found) != memberTypes.TypeOf(member)
                 && (MisfitsOf(found, member) & (Misfits.Null | Misfits.SetterNull)) != Misfits.None;
 

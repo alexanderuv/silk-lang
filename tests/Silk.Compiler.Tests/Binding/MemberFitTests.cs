@@ -85,7 +85,7 @@ public sealed class MemberFitTests
         var program = BinderTestHelper.Bind($"class A {{ let P: String = \"\" }}\ninterface I {{ {other} }}\nfunc Main() {{ }}").Program;
         var (member, implemented) = (MemberOf(TypeIn(program, "A")), MemberOf(TypeIn(program, "I")));
 
-        Assert.Equal(expected, MemberFit.Find(member, TypeSymbol.Error, implemented, MemberQuestions.TypeOf(implemented), IsSubtype).ToString());
+        Assert.Equal(expected, MemberFit.Find(member, TypeSymbol.Error, implemented, implemented.Type, IsSubtype).ToString());
     }
 
     /// <summary>So is a type that Silk does not have, whichever of the two members has it.</summary>
@@ -102,7 +102,7 @@ public sealed class MemberFitTests
     }
 
     private static Misfits Find(MemberSymbol member, MemberSymbol other)
-        => MemberFit.Find(member, MemberQuestions.TypeOf(member), other, MemberQuestions.TypeOf(other), IsSubtype);
+        => MemberFit.Find(member, member.Type, other, other.Type, IsSubtype);
 
     /// <summary>All that the tests need to know about types.</summary>
     private static bool IsSubtype(TypeSymbol type, TypeSymbol supertype) => type == TypeSymbol.String && supertype.NonNullable == TypeSymbol.Any;

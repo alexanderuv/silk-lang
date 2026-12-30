@@ -211,8 +211,8 @@ internal sealed class PropertySymbol : ValueMemberSymbol
             : _declaredSetterVisibility is { } ofSetter && ofSetter.IsLessThan(Visibility) ? ofSetter
             : Visibility;
 
-    /// <summary>Gets whether the property is declared <c>override</c>.</summary>
-    public bool IsOverride => DeclaringType is not null && Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override);
+    /// <inheritdoc/>
+    public override bool IsMarkedOverride => DeclaringType is not null && Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override);
 
     /// <summary>
     /// Gets whether the property is <c>open</c>, so that a subclass can override it.
@@ -225,10 +225,8 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// </summary>
     public override bool IsAbstract => IsLeftOut || HasModifier(ModifierKind.Abstract) || DeclaringType is InterfaceSymbol && ExplicitName is null && !HasCustomAccessor;
 
-    /// <summary>
-    /// Gets whether the compiler adds the property for one of an interface (see <see cref="ClassSymbol.LeftOutMembers"/>).
-    /// </summary>
-    public bool IsLeftOut { get; }
+    /// <inheritdoc/>
+    public override bool IsLeftOut { get; }
 
     /// <summary>
     /// Gets whether the property is <c>final</c>, which only makes a difference for an override. Beside
@@ -242,7 +240,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// an error.
     /// </summary>
     public bool CanBeOverridden
-        => (IsOpen || IsAbstract || IsOverride || Overridden is not null || !Implemented.IsEmpty || IsPublicInInterface) && !IsFinal;
+        => (IsOpen || IsAbstract || IsMarkedOverride || Overridden is not null || !Implemented.IsEmpty || IsPublicInInterface) && !IsFinal;
 
     // Only the interface itself uses a 'private' one.
     private bool IsPublicInInterface => DeclaringType is InterfaceSymbol && Visibility != Visibility.Private;
@@ -364,10 +362,10 @@ internal sealed class BackingFieldSymbol(PropertySymbol property) : ValueMemberS
     /// <summary>Gets the name of the field in .NET.</summary>
     public override string Name => $"<{Property.MetadataName}>k__BackingField";
 
-    /// <inheritdoc cref="ValueMemberSymbol.Type"/>
+    /// <inheritdoc/>
     public override TypeSymbol Type => Property.Type;
 
-    /// <inheritdoc cref="ValueMemberSymbol.IsStatic"/>
+    /// <inheritdoc/>
     public override bool IsStatic => Property.IsStatic;
 
     /// <inheritdoc/>
@@ -455,7 +453,7 @@ internal sealed class AccessorSymbol(
     /// <c>private</c>, so it is not virtual then.
     /// </remarks>
     public override bool IsVirtual
-        => Property.ExplicitName is not null || (Property.IsOpen || Property.IsAbstract || Property.IsOverride || Property.DeclaringType is InterfaceSymbol)
+        => Property.ExplicitName is not null || (Property.IsOpen || Property.IsAbstract || Property.IsMarkedOverride || Property.DeclaringType is InterfaceSymbol)
             && (Overridden is not null || ImplementsAnother || !Property.IsFinal && Visibility != Visibility.Private);
 
     /// <inheritdoc/>

@@ -403,7 +403,7 @@ internal sealed partial class Binder
 
             type = type switch
             {
-                StructSymbol @struct when @struct.FindProperty(member) is { } property => TypeOf(property),
+                StructSymbol @struct when @struct.FindProperty(member) is { } property => property.Type,
                 MetadataTypeSymbol dotNet when dotNet.FindValueMember(member) is { } value => value.Type,
                 _ => TypeSymbol.Error,
             };

@@ -26,6 +26,7 @@ public sealed class SharedAnswersTests : IDisposable
         public interface Shape { func Area(): Int; let Sides: Int }
         public interface Flat : Shape { override var Sides: Int get() = 4 }
         public class Square : Shape { override func Shape.Area(): Int = 1; override let Shape.Sides: Int = 4 }
+        public abstract class Idle : Shape { public abstract func Rest(): Int; public abstract let Name: String }
         public struct Point(public let X: Int) { public func Sum(): Int = X }
         public struct Counter(public var Count: Int)
         public class Nulls(public let Known: String, public let Maybe: String?, public let MaybeNumber: Int?)
@@ -154,6 +155,38 @@ public sealed class SharedAnswersTests : IDisposable
             Assert.Equal("Base", property.Overridden?.ContainingType?.Name);
             Assert.Null(property.Overridden?.Overridden);
         });
+    }
+
+    [Theory]
+    [InlineData("Base", "Plain", "")]
+    [InlineData("Derived", "Size", "")]
+    [InlineData("Shape", "Area", "abstract")]
+    [InlineData("Shape", "Sides", "abstract")]
+    [InlineData("Idle", "Rest", "abstract")]
+    [InlineData("Idle", "Name", "abstract")]
+    [InlineData("Idle", "Area", "abstract left out")]
+    [InlineData("Idle", "Sides", "abstract left out")]
+    [InlineData("Square", "Area", "explicit")]
+    [InlineData("Square", "Sides", "explicit")]
+    public void Member_IsTheSameInTheProgramAndInALibrary(string type, string name, string expected)
+    {
+        var (inProgram, inLibrary) = (DeclaredType(type), TypeOf(_library.Options, "", type));
+        IEnumerable<MemberSymbol> leftOut = inProgram is ClassSymbol @class ? @class.LeftOutMembers : [];
+
+        Assert.Equal(expected, Describe(inProgram.InstanceMembers.Concat(inProgram.ExplicitMembers).Concat(leftOut)));
+        Assert.Equal(expected, Describe(inLibrary.InstanceMembers.Concat(inLibrary.ExplicitMembers)));
+
+        string Describe(IEnumerable<MemberSymbol> members)
+        {
+            var member = Assert.Single(members, member => member.SimpleName == name);
+            string?[] answers =
+            [
+                member.IsAbstract ? "abstract" : null,
+                member.IsLeftOut ? "left out" : null,
+                member.IsExplicit ? "explicit" : null,
+            ];
+            return string.Join(' ', answers.OfType<string>());
+        }
     }
 
     [Theory]
@@ -362,7 +395,7 @@ public sealed class SharedAnswersTests : IDisposable
             type.IsReadOnly ? "readonly" : null,
         ];
         var members = string.Join(' ', type.InstanceMembers
-            .Where(static member => member is FunctionSymbol { Visibility: Visibility.Public } or ValueMemberSymbol { Visibility: Visibility.Public })
+            .Where(static member => member.Visibility == Visibility.Public)
             .Select(static member => member.Name)
             .Except(generated));
         var @explicit = string.Concat(type.ExplicitMembers.Select(static member => $" {member.ExplicitName!.Member}"));
@@ -393,7 +426,7 @@ public sealed class SharedAnswersTests : IDisposable
 
     private static string DescribeNull(MemberSymbol member)
     {
-        var (isNeverNull, mayBeNull) = (MemberQuestions.IsNeverNull(member), MemberQuestions.MayBeNull(member, MemberQuestions.TypeOf(member)));
+        var (isNeverNull, mayBeNull) = (member.IsNeverNull, member.MayBeNull(member.Type));
         Assert.False(isNeverNull && mayBeNull);
         return isNeverNull ? "never null" : mayBeNull ? "may be null" : "";
     }

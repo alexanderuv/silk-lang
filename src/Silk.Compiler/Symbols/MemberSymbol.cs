@@ -1,7 +1,96 @@
+using System.Diagnostics;
+
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
 /// A function, or something with a value that is no variable, such as a property or a field. One at the top level has no
 /// containing type.
 /// </summary>
-internal abstract class MemberSymbol : ValueSymbol;
+internal abstract class MemberSymbol : ValueSymbol
+{
+    /// <summary>Gets the type that declares the member, or <see langword="null"/> if none does.</summary>
+    public virtual NamedTypeSymbol? ContainingType => null;
+
+    /// <summary>Gets the type that declares the member, as Silk names it. Only a member of a type can be asked.</summary>
+    public TypeSymbol Owner => ContainingType?.SilkType ?? throw new UnreachableException($"No type declares '{Name}'.");
+
+    /// <summary>Gets whether another assembly declares the member, so that the program has to take it as it is.</summary>
+    public bool IsFromLibrary => ContainingType is not (null or DeclaredTypeSymbol);
+
+    /// <summary>Gets whether no Silk compiler emitted the member, so that its nulls only mean what its own language checks.</summary>
+    public bool IsOfOtherLanguage => ContainingType is { IsFromSilk: false };
+
+    /// <summary>Gets the name in Silk, which for a constructor or an indexer is the keyword that declares one.</summary>
+    public virtual string MemberName => Name;
+
+    /// <summary>
+    /// Gets the name of a member that implements one of an interface explicitly, or <see langword="null"/> for any other.
+    /// </summary>
+    public virtual ExplicitName? ExplicitName => null;
+
+    /// <summary>Gets whether the member implements one of an interface explicitly.</summary>
+    public bool IsExplicit => ExplicitName is not null;
+
+    /// <summary>Gets the name without the interface before it.</summary>
+    public string SimpleName => ExplicitName?.Member ?? Name;
+
+    /// <summary>Gets the type of the value that the member has or returns.</summary>
+    public abstract TypeSymbol Type { get; }
+
+    /// <summary>
+    /// Gets whether the member says that its value is never a null reference (see <see cref="TypeSymbol.IsNeverNullReference"/>), so
+    /// that one that may be does not fit it.
+    /// </summary>
+    public virtual bool IsNeverNull => Type.IsNeverNullReference;
+
+    /// <summary>
+    /// Gets whether the value is a reference that may be null (see <see cref="TypeSymbol.MayBeNullReference"/>).
+    /// </summary>
+    /// <param name="type">
+    /// The type of the member, which may only just have been inferred. One of a library knows more than the type says, and does not
+    /// need it.
+    /// </param>
+    public virtual bool MayBeNull(TypeSymbol type) => type.MayBeNullReference;
+
+    /// <summary>Gets whether the member is used without an object.</summary>
+    public abstract bool IsStatic { get; }
+
+    /// <summary>Gets where the member can be used. The setter of a property can have a lower visibility.</summary>
+    public virtual Visibility Visibility => Visibility.Public;
+
+    /// <summary>Gets whether the member is <c>public</c> and used on an object.</summary>
+    public bool IsPublicInstance => Visibility == Visibility.Public && !IsStatic;
+
+    /// <summary>Gets whether the member has no body, so that subclasses or implementing types supply it.</summary>
+    public virtual bool IsAbstract => false;
+
+    /// <summary>
+    /// Gets whether the compiler adds the member to an abstract class for one of an interface that the class leaves to its
+    /// subclasses.
+    /// </summary>
+    public virtual bool IsLeftOut => false;
+
+    /// <summary>Gets whether the program marks the member with <c>override</c>, also where it implements one of an interface.</summary>
+    public virtual bool IsMarkedOverride => false;
+
+    /// <summary>
+    /// Gets the member of the closest base class that this one overrides, or <see langword="null"/> if there is none or it is not
+    /// known.
+    /// </summary>
+    public virtual MemberSymbol? Overridden => null;
+
+    /// <summary>Gets why a program cannot use the member, or <see langword="null"/> if it can.</summary>
+    public virtual MemberObstacle? Obstacle => null;
+
+    /// <summary>
+    /// Gets the <see cref="Obstacle"/> that a method or property has even if its type is not generic. Without one, only code that
+    /// names that type is a problem.
+    /// </summary>
+    public virtual MemberObstacle? OwnObstacle => null;
+
+    /// <summary>
+    /// Gets why the kind or signature of the member keeps the program from overriding or implementing it, or
+    /// <see langword="null"/> if they do not.
+    /// </summary>
+    public virtual string? DeclarationObstacle => null;
+}

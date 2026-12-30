@@ -42,7 +42,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
 
             var value = member.Kind == MetadataMemberKind.PropertyOrField ? declaring.FindValueMember(name) : null;
             if (value is not null
-                && (inherited.IsReplaced(type.Definition!, value) || IsPassedOverStatic(type.Definition!, value, site?.Scope ?? topLevelScope) || MemberQuestions.IsLeftOut(value)))
+                && (inherited.IsReplaced(type.Definition!, value) || IsPassedOverStatic(type.Definition!, value, site?.Scope ?? topLevelScope) || value.IsLeftOut))
             {
                 continue;
             }
@@ -194,7 +194,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
                     declaring with { PlainSuperOf = type.PlainSuperOf },
                     name,
                     site.IsThroughType,
-                    member => overrides.Keys.Any(overridden => MemberQuestions.IsLeftOut(overridden) && MemberSignatures.AreSameMember(member, overridden)))
+                    member => overrides.Keys.Any(overridden => overridden.IsLeftOut && MemberSignatures.AreSameMember(member, overridden)))
                     .OfType<FunctionSymbol>(),
             ];
         }
@@ -229,7 +229,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
     /// by its own type, also if the program knows that member only as an abstract one of a library's class.
     /// </summary>
     public static bool IsAtLevelOfOverridden(FunctionSymbol method)
-        => method is MethodSymbol { Overridden: { } overridden } && !MemberQuestions.IsLeftOut(overridden) || method is MethodSymbol { IsOverrideInInterface: true };
+        => method is MethodSymbol { Overridden: { } overridden } && !overridden.IsLeftOut || method is MethodSymbol { IsOverrideInInterface: true };
 
     /// <summary>
     /// Finds which of the .NET interfaces that <paramref name="type"/> extends the static member <paramref name="name"/> is
@@ -603,7 +603,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         {
             null => new MemberLookup.Missing(new MissingMember.NotFound()),
             VariableSymbol { IsOfFailedDeclaration: true } => new MemberLookup.Unknown(),
-            var member when unknown.MayMeanFailed(type, name)
+            MemberSymbol member when unknown.MayMeanFailed(type, name)
                 || member.ContainingType is DeclaredTypeSymbol declaring && unknown.MayMeanFailed(declaring, name)
                 || MayUseUnknownMember(NamedTypeOf(type), name, isStatic, scope) => new MemberLookup.Unknown(),
             var member => new MemberLookup.Found(member),
@@ -695,7 +695,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         => !unknown.HasFailed(type, name)
             && (types.BodyOf(type).LookupLocalType(name) is DeclaredTypeSymbol nested && (isUsedOn || IsVisible(nested, site.Scope))
                 || types.MembersOf(type).LookupLocalValueCandidates(name).OfType<MemberSymbol>().Any(member => isUsedOn
-                    || IsVisible(member, site) && !(type is InterfaceSymbol && member is PropertySymbol { IsOverride: true } or MethodSymbol { IsOverride: true })));
+                    || IsVisible(member, site) && !(type is InterfaceSymbol && member.IsMarkedOverride)));
 
     private NamedType NamedTypeOf(TypeSymbol type) => NamedType.Of(type, core);
 

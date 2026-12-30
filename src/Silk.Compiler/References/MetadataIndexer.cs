@@ -46,7 +46,7 @@ internal sealed class MetadataIndexer : MetadataFunction
 
     /// <inheritdoc/>
     /// <remarks>
-    /// <see cref="FunctionSymbol.IsAbstract"/> is always <see langword="false"/> here, also for an indexer without a body: the
+    /// <see cref="MemberSymbol.IsAbstract"/> is always <see langword="false"/> here, also for an indexer without a body: the
     /// choice among several on <c>super</c> does not tell those from the others. The accessors of <see cref="Property"/>
     /// answer it.
     /// </remarks>

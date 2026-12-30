@@ -25,9 +25,9 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
         : base(@namespace, declaringType, name, declaration, inheritedMethods)
     {
         EqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("other", this)], TypeSymbol.Bool);
-        ObjectEqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("obj", new NullableTypeSymbol(TypeSymbol.Any))], TypeSymbol.Bool) { IsOverride = true };
-        GetHashCodeMethod = new MethodSymbol(this, "GetHashCode", [], TypeSymbol.Int) { IsOverride = true };
-        ToStringMethod = new MethodSymbol(this, "ToString", [], TypeSymbol.String) { IsOverride = true };
+        ObjectEqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("obj", new NullableTypeSymbol(TypeSymbol.Any))], TypeSymbol.Bool, isOverride: true);
+        GetHashCodeMethod = new MethodSymbol(this, "GetHashCode", [], TypeSymbol.Int, isOverride: true);
+        ToStringMethod = new MethodSymbol(this, "ToString", [], TypeSymbol.String, isOverride: true);
         CommonMethods = [EqualsMethod, ObjectEqualsMethod, GetHashCodeMethod, ToStringMethod, .. CommonMethods];
     }
 

@@ -108,7 +108,7 @@ internal sealed partial class InheritedMembers
     /// class only while it is abstract. A class that has the interfaces implements the members of these instead.
     /// </summary>
     public bool IsInheritedIfLeftOut(NamedType type, MemberSymbol member)
-        => !IsLeftOut(member)
+        => !member.IsLeftOut
             || type.Definition!.StillLeavesOut(member)
                 && !((type.InheritedBy ?? type.PlainSuperOf) is { } inheriting && HasInterfacesOf(inheriting, member));
 
@@ -238,7 +238,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public bool LacksDotNetMember(DeclaredTypeSymbol type, MemberSymbol member)
     {
-        if (!IsLeftOut(member))
+        if (!member.IsLeftOut)
             return true;
 
         return !HasInterfacesOf(type, member)
@@ -250,7 +250,7 @@ internal sealed partial class InheritedMembers
     /// an interface of C# that no program can name.
     /// </summary>
     public bool HasOnlyUnnamedBody(DeclaredTypeSymbol type, MemberSymbol member)
-        => IsAbstract(member) && !IsAbstractIn(type, member) && FindRunning(type, member) is null;
+        => member.IsAbstract && !IsAbstractIn(type, member) && FindRunning(type, member) is null;
 
     /// <summary>
     /// Gets whether .NET runs <paramref name="leftOut"/>, a member that a Silk compiler added to a class of another assembly, for

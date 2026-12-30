@@ -99,7 +99,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     private bool InheritsRuntimeMatch(DeclaredTypeSymbol type, MemberSymbol member)
         => MembersLike(type, member).Any(own => own.ContainingType != type
-            && IsPublicInstanceMember(own)
+            && own.IsPublicInstance
             && IsTypeKnown(own)
             && MethodsToMatch(member, own).Any(static pair => pair.Implementation.IsVirtual)
             && HasRuntimeMatch(own, member));

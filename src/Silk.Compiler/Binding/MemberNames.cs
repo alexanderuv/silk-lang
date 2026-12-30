@@ -108,5 +108,5 @@ internal static class MemberNames
     /// Gets the type that a message names as the one that declares <paramref name="member"/>, which another one overrides:
     /// the generated methods of a struct stand for those of <c>Any</c> that they override.
     /// </summary>
-    public static TypeSymbol NamedOwnerOf(MemberSymbol member) => member is MethodSymbol { IsGenerated: true, DeclaringType: StructSymbol } ? TypeSymbol.Any : OwnerOf(member);
+    public static TypeSymbol NamedOwnerOf(MemberSymbol member) => member is MethodSymbol { IsGenerated: true, DeclaringType: StructSymbol } ? TypeSymbol.Any : member.Owner;
 }

@@ -292,6 +292,20 @@ public sealed class KeptDotNetImplementationTests
         "D D D\n",
         TestReferences.WithLibrary);
 
+    /// <summary>The compiler generates <c>ToString</c> for a struct, which does not choose between two inherited ones.</summary>
+    [Theory]
+    [InlineData("A, B")]
+    [InlineData("A, B, ICaption")]
+    public void GeneratedMethodOfAStruct_DoesNotSettleAConflict(string listed) => AssertDiagnostics(
+        TestReferences.WithLibrary,
+        $$"""
+        interface A : ICaption { override func ICaption.ToString(): String = "a" }
+        interface B : ICaption { override func ICaption.ToString(): String = "b" }
+        struct S(let X: Int) : {{listed}}
+        func Main() { let c: ICaption = S(1); Print(c.ToString()) }
+        """,
+        "SILK2267 3:27: 'S' inherits 'ToString' from both 'A' and 'B'; implement it explicitly, as 'override func ICaption.ToString'");
+
     private const string Conflicting = """
         public interface E { let Target: String; func Dispose() }
         public interface A { let Target: String; func Dispose() }

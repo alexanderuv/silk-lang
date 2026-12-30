@@ -119,7 +119,7 @@ internal static class MemberFit
     {
         if (expected == TypeSymbol.Error)
             return Misfits.None;
-        if (MemberQuestions.MayBeNull(member, type) && MemberQuestions.IsNeverNull(other))
+        if (member.MayBeNull(type) && other.IsNeverNull)
             return Misfits.Null;
 
         // Attributes can say something else about null for what is assigned than for what is read.
@@ -127,7 +127,7 @@ internal static class MemberFit
             return property.OwnObstacle is null && setter.DiffersInVariables(implemented, []) ? Misfits.SetterNull : Misfits.None;
 
         // For another language, a setter that takes no null is no reason not to implement a property without one.
-        var isCompared = MemberQuestions.HasSetter(other) || MemberQuestions.HasSetter(member) && !MemberQuestions.IsOfOtherLanguage(member);
+        var isCompared = MemberQuestions.HasSetter(other) || MemberQuestions.HasSetter(member) && !member.IsOfOtherLanguage;
         return isCompared && type != expected && type.NonNullable == expected.NonNullable ? Misfits.SetterNull : Misfits.None;
     }
 }

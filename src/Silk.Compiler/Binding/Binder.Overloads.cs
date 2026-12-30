@@ -328,7 +328,7 @@ internal sealed partial class Binder
     /// </summary>
     private static TypeSymbol TypeTakenBy(MemberSymbol member, TypeSymbol type) => type switch
     {
-        _ when !IsOfOtherLanguage(member) => type,
+        _ when !member.IsOfOtherLanguage => type,
         ArrayTypeSymbol array => array.ForArgument,
         NullableTypeSymbol { UnderlyingType: ArrayTypeSymbol array } => new NullableTypeSymbol(array.ForArgument),
         _ => type,
@@ -1040,7 +1040,7 @@ internal sealed partial class Binder
         }
 
         bool IsDeclaredInOtherLanguage(FunctionSymbol function)
-            => InterfaceMethodsFor(function, candidates) is { Count: > 0 } declarations ? declarations.TrueForAll(IsOfOtherLanguage) : IsOfOtherLanguage(function);
+            => InterfaceMethodsFor(function, candidates) is { Count: > 0 } declarations ? declarations.TrueForAll(static member => member.IsOfOtherLanguage) : function.IsOfOtherLanguage;
 
         // An override has the parameter types of what it overrides, and so have the declarations that several interfaces have.
         static bool IsOfDotNet(FunctionSymbol function)
