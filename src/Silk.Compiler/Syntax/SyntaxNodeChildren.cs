@@ -5,8 +5,8 @@ using System.Reflection;
 namespace Silk.Compiler.Syntax;
 
 /// <summary>
-/// Finds the children of a node by reflection, so that no type of node has to list them. Every public property that
-/// holds a node, or a list of nodes, holds children.
+/// Finds the children of a node by reflection, so that no type of node has to list them. They are in its public
+/// properties that hold a node, an <see cref="ImmutableArray{T}"/> or a <see cref="SeparatedList{T}"/>.
 /// </summary>
 internal static class SyntaxNodeChildren
 {

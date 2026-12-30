@@ -6,7 +6,7 @@ internal abstract class SyntaxNode
 {
     public abstract TextSpan Span { get; }
 
-    /// <summary>Gets the nodes directly in this one, in source order.</summary>
+    /// <summary>Gets the nodes directly in this one, in source order, in which a node declares its properties.</summary>
     public IEnumerable<SyntaxNode> Children => SyntaxNodeChildren.Of(this);
 
     /// <summary>Gets whether <paramref name="isMatch"/> accepts this node or one in it.</summary>

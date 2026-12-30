@@ -73,6 +73,7 @@ internal static partial class TokenSpelling
     /// </summary>
     public static string Of(Token token, SourceText source)
     {
+        // The lexer ends an interpolation that was left open with an empty '}', where its string ends too.
         if (token.Span.Length == 0 && token.Kind == TokenKind.InterpolationEnd)
             return Of(TokenKind.StringEnd);
 

@@ -3,7 +3,9 @@ namespace Silk.Compiler.Syntax;
 /// <summary>How tightly an operator binds, where a higher value binds tighter.</summary>
 internal enum Precedence
 {
-    /// <summary>Where parsing an expression starts: below every operator.</summary>
+    /// <summary>
+    /// Where parsing an expression starts. Assignment operators and <c>-></c> have it too, so they end the expression.
+    /// </summary>
     None = 0,
     /// <summary><c>c ? a : b</c></summary>
     Ternary = 15,
@@ -36,8 +38,8 @@ internal enum Precedence
     /// <summary><c>+</c>, <c>-</c>, <c>!</c>, <c>++</c>, <c>--</c></summary>
     Prefix = 130,
     /// <summary>
-    /// <c>++</c>, <c>--</c>, <c>!!</c>. The grammar has one level for these and for <see cref="Call"/>, which parses
-    /// the same way.
+    /// <c>++</c>, <c>--</c>, <c>!!</c>. The grammar has one level for these and <see cref="Call"/>, but two parse the
+    /// same, because a postfix operator has no right operand.
     /// </summary>
     Postfix = 140,
     /// <summary><c>()</c>, <c>[]</c>, <c>?[]</c>, <c>.</c>, <c>?.</c></summary>

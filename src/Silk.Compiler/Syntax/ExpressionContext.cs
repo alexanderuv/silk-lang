@@ -3,7 +3,9 @@ namespace Silk.Compiler.Syntax;
 /// <summary>What the code around an expression decides about how it is parsed.</summary>
 internal readonly struct ExpressionContext
 {
-    /// <summary>The number of <c>(</c> and <c>[</c> that are open around the expression.</summary>
+    /// <summary>
+    /// The number of <c>(</c> and <c>[</c> that are open around the expression, within the innermost braces.
+    /// </summary>
     public int BracketDepth { get; }
 
     /// <summary>

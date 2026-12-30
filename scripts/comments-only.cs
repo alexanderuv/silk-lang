@@ -27,7 +27,8 @@ var (files, linesBefore, linesAfter) = (0, 0, 0);
 foreach (var line in Git("diff", "--raw", "--no-renames", "--no-abbrev", @base, head).Split('\n', StringSplitOptions.RemoveEmptyEntries))
 {
     var (change, path) = (line.Split('\t')[0].TrimStart(':').Split(' '), line.Split('\t')[1]);
-    if (!path.StartsWith("src/", StringComparison.Ordinal))
+    // Git puts a path with unusual characters in quotes. Such a file is not compared, so it counts as a difference.
+    if (!path.TrimStart('"').StartsWith("src/", StringComparison.Ordinal))
     {
         Console.WriteLine($"not checked, because it is outside src/: {path}");
     }

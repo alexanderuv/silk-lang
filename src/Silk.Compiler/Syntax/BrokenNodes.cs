@@ -3,7 +3,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 
 namespace Silk.Compiler.Syntax;
 
-/// <summary>The nodes of a file with text in them that the parser abandoned.</summary>
+/// <summary>The nodes of a file that contain text which the parser abandoned.</summary>
 internal sealed class BrokenNodes
 {
     private readonly HashSet<SyntaxNode> _nodes = [];

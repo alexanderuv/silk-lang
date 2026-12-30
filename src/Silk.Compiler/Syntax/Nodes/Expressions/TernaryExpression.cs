@@ -16,7 +16,6 @@ internal sealed class TernaryExpression(
 
     public Expression WhenTrue { get; } = whenTrue;
 
-    /// <summary>Gets the <c>:</c>, or the token found in its place when it is missing.</summary>
     public Token ColonToken { get; } = colonToken;
 
     public Expression WhenFalse { get; } = whenFalse;
