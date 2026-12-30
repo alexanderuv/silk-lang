@@ -88,10 +88,10 @@ internal sealed class RunningMembers(UnknownMembers unknown, InheritedMembers in
     {
         List<MemberSymbol> withoutBody =
         [
-            .. FindShared(member, interfaces.SelectMany(PublicMembersOf)).Where(static shared => shared.IsAbstract && shared.Implemented.Count > 0),
+            .. FindShared(member, interfaces.SelectMany(static inherited => inherited.PublicMembers)).Where(static shared => shared.IsAbstract && shared.Implemented.Count > 0),
         ];
         // One that another interface overrides again takes nothing away.
-        if (withoutBody.Count > 0 && withoutBody.Except(interfaces.SelectMany(MembersOf).SelectMany(static own => own.Implemented)).Any())
+        if (withoutBody.Count > 0 && withoutBody.Except(interfaces.SelectMany(static inherited => inherited.DeclaredMembers).SelectMany(static own => own.Implemented)).Any())
             return null;
 
         return FindDefaultApart(interfaces, member);

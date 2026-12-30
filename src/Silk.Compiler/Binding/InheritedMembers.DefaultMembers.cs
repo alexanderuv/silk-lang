@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Binding.VisibilityRules;
-using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -27,7 +26,7 @@ internal sealed partial class InheritedMembers
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && site.Scope.IsIn(declared));
         var members = InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenInDotNet(type, member));
         if (type is InterfaceSymbol self && includesOwn)
-            members = PublicMembersOf(self).Where(own => own.Name == name && own.Implemented.Count > 0).Concat(members);
+            members = self.PublicMembers.Where(own => own.Name == name && own.Implemented.Count > 0).Concat(members);
         return isSuper
             ? WithoutOverridden(members).FindAll(member => IsNamedOnSuper(member, site))
             : WithoutOverridden(members.Where(member => IsVisible(member, site)));
@@ -333,7 +332,7 @@ internal sealed partial class InheritedMembers
     public MemberSymbol? FindRunningMember(NamedTypeSymbol type, MemberSymbol member)
         => FindExplicitImplementation(type, member)
             ?? (FindSettlingInterface(type, member) is not null ? member
-                : HasMemberLike(type, member) ? MembersOf(type).FirstOrDefault(own => ImplementedIn(type, own).Contains(member)) : FindRunningDefault(type, member));
+                : HasMemberLike(type, member) ? type.DeclaredMembers.FirstOrDefault(own => ImplementedIn(type, own).Contains(member)) : FindRunningDefault(type, member));
 
     /// <summary>
     /// Gets the one of <paramref name="methods"/> that a call which gives every argument means, if they are members of

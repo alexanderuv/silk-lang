@@ -131,7 +131,7 @@ internal sealed partial class MemberChecks
             return;
         }
 
-        Diagnostics.Report(DiagnosticDescriptors.Binder.EqualsWithoutHashCode, DeclarationOf(equals).Name.Span, type.Name);
+        Diagnostics.Report(DiagnosticDescriptors.Binder.EqualsWithoutHashCode, equals.GetDeclaration().Name.Span, type.Name);
 
         // A .NET class can have another 'Equals', such as a virtual one with two parameters.
         bool IsEqualsOfAny(MethodSymbol method)
@@ -169,11 +169,11 @@ internal sealed partial class MemberChecks
             toImplement = [];
 
         Implement(method, type, toImplement.Where(static other => other.DeclarationObstacle is null), overridden);
-        var isValid = !ReportUndeclarableDefault(method, inheritedMembers.InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
+        var isValid = !ReportUndeclarableDefault(method, inheritedMembers.InterfaceMembersLike(method, type).Concat(toImplement), method.GetDeclaration().Name.Span, type)
             && CheckOverride(method, type, overridden);
         CheckDefaultValues(method);
         if (method.IsMarkedOverride)
-            CheckShownTypes(Diagnostics, unknown, method, DeclarationOf(method));
+            CheckShownTypes(Diagnostics, unknown, method, method.GetDeclaration());
 
         // Whether a call means this method or the one that every class has is not known.
         if (!core.HidesMethodOfAny(method) && !core.HasSignatureOfAny(method) || isValid && !unknown.IsUnchecked(type, method.Name))
@@ -190,8 +190,8 @@ internal sealed partial class MemberChecks
         var toImplement = FindMembersToImplement(method, type);
         Implement(method, type, toImplement.Where(static other => other.DeclarationObstacle is null), compared: null);
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && MemberSignatures.HaveSameParameters(common, method));
-        var isValid = !ReportUndeclarableDefault(method, inheritedMembers.InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
-            && CheckOverrideInStruct(method, DeclarationOf(method), replaced);
+        var isValid = !ReportUndeclarableDefault(method, inheritedMembers.InterfaceMembersLike(method, type).Concat(toImplement), method.GetDeclaration().Name.Span, type)
+            && CheckOverrideInStruct(method, method.GetDeclaration(), replaced);
         CheckDefaultValues(method);
 
         // Whether a call means this method or the one that every type of the kind has is not known.
@@ -211,7 +211,7 @@ internal sealed partial class MemberChecks
     /// <returns>Whether nothing is reported. An inferred return type is checked when it is inferred.</returns>
     private bool CheckOverride(MethodSymbol method, ClassSymbol type, FunctionSymbol? overridden)
     {
-        var declaration = DeclarationOf(method);
+        var declaration = method.GetDeclaration();
         var span = declaration.Name.Span;
         if (!method.IsMarkedOverride)
         {
@@ -413,12 +413,12 @@ internal sealed partial class MemberChecks
         if (types.HierarchyOf(NamedType.Of(type, core)).Skip(1).SelectMany(declaring => membersOfTypes.FindHiddenMembers(declaring, name, site)).Concat(membersOfTypes.FindHiddenInInterfaces(type, name, site))
             .MinBy(hidden => hidden.Member is FunctionSymbol method && member is FunctionSymbol overriding && MemberSignatures.AreSame(method, overriding) ? 0 : 1) is { } inaccessible)
         {
-            var notes = NotesAt(DeclaredAtOf(inaccessible.Member), TypeNames.Of(type, inaccessible.Declaring).Second, name);
+            var notes = NotesAt(inaccessible.Member?.DeclaredAt, TypeNames.Of(type, inaccessible.Declaring).Second, name);
             HeldErrorsOf(member).Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, notes, name, inaccessible.Visibility);
         }
         else if (type.InterfacesOfDotNetBase
             .FirstOrDefault(inherited => inherited is MetadataTypeSymbol { IsPublicType: true }
-                && PublicMembersOf(inherited).Any(other => other.Name == name && (!type.IsOrImplements(inherited) || IsKeptFromLibrary(type, other)))) is { } unlisted)
+                && inherited.PublicMembers.Any(other => other.Name == name && (!type.IsOrImplements(inherited) || IsKeptFromLibrary(type, other)))) is { } unlisted)
         {
             // Only a class that lists the interface itself implements its members. It can list no hidden one.
             var (implementing, owner) = TypeNames.Of(type, unlisted);
@@ -529,12 +529,12 @@ internal sealed partial class MemberChecks
 
         var property = member as PropertySymbol;
         var syntax = member is FunctionSymbol function ? function.Declaration?.ReturnType : property?.TypeSyntax;
-        if ((syntax?.Span ?? DeclaredAtOf(member)) is not { } span)
+        if ((syntax?.Span ?? member.DeclaredAt) is not { } span)
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
 
         var (expected, owner) = (memberTypes.TypeOf(overridden), NamedOwnerOf(overridden));
         var names = new TypeNames([actual, expected, owner]);
-        var notes = NotesAt(DeclaredAtOf(overridden), names.Of(owner), overridden.Name);
+        var notes = NotesAt(overridden.DeclaredAt, names.Of(owner), overridden.Name);
         if (member.HasSetter || overridden.HasSetter)
         {
             diagnostics.Report(DiagnosticDescriptors.Binder.OverridePropertyTypeMismatch, span, notes, overridden.Name, InCode(types, expected, types.BodyOf(type)), names.Of(owner));
@@ -764,7 +764,7 @@ internal sealed partial class MemberChecks
         var method = missing as FunctionSymbol;
         // One marked 'override' is that of another member.
         var declared = method is null ? null : FindUnlike(type.Methods.Where(own => !own.IsMarkedOverride && own.Name == missing.Name && MemberSignatures.AreAlikeButForNull(own, method)));
-        if ((declared is null ? (type as ClassSymbol)?.BaseSpecifier?.Type.Span : DeclaredAtOf(declared)) is not { } span)
+        if ((declared is null ? (type as ClassSymbol)?.BaseSpecifier?.Type.Span : declared.DeclaredAt) is not { } span)
             return null;
 
         var inherited = method is null
@@ -802,7 +802,7 @@ internal sealed partial class MemberChecks
     private static IEnumerable<MemberSymbol> AbstractMembersOf(ClassSymbol type)
         => type.Methods.Concat<MemberSymbol>(type.Properties)
             .Where(static member => member.Visibility != Visibility.Private && member.IsAbstract)
-            .OrderBy(static member => DeclaredAtOf(member)?.Start);
+            .OrderBy(static member => member.DeclaredAt?.Start);
 
     /// <summary>
     /// Checks that <paramref name="method"/>, one of a struct, is marked <c>override</c> exactly when it implements an

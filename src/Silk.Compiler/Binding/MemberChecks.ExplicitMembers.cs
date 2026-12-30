@@ -58,8 +58,8 @@ internal sealed partial class MemberChecks
     private bool BindExplicitMember(MemberSymbol member, NamedTypeSymbol @interface, DeclaredTypeSymbol type)
     {
         var name = member.ExplicitName!;
-        var span = DeclaredAtOf(member)!.Value;
-        MemberSymbol[] named = [.. PublicMembersOf(@interface).Where(other => other.Name == name.Member)];
+        var span = member.DeclaredAt!.Value;
+        MemberSymbol[] named = [.. @interface.PublicMembers.Where(other => other.Name == name.Member)];
         if (Array.Find(named, other => MemberSignatures.AreSameMember(other, member)) is not { } target)
         {
             if (@interface.FindObstacleToImplement(name.Member, (member as FunctionSymbol)?.Parameters.Count) is { } reason)
@@ -68,7 +68,7 @@ internal sealed partial class MemberChecks
             }
             else
             {
-                MemberSymbol[] similar = named.Length > 0 ? named : [.. @interface.AllInterfaces.SelectMany(PublicMembersOf).Where(other => other.Name == name.Member)];
+                MemberSymbol[] similar = named.Length > 0 ? named : [.. @interface.MembersOfInterfaces.Where(other => other.Name == name.Member)];
                 // Of several overloads, one with as many parameters is meant, if there is only one.
                 var meant = similar.Length > 1 && member is FunctionSymbol { Parameters.Count: var count }
                     ? Array.FindAll(similar, other => other is FunctionSymbol method && method.Parameters.Count == count)
@@ -119,7 +119,7 @@ internal sealed partial class MemberChecks
         {
             var method = (MethodSymbol)member;
             Implement(method, type, implemented, compared: null);
-            isValid &= !ReportDefaultValues(DeclarationOf(method), target, type);
+            isValid &= !ReportDefaultValues(method.GetDeclaration(), target, type);
         }
 
         type.AddExplicitMember(member);
@@ -297,7 +297,7 @@ internal sealed partial class MemberChecks
     private bool ReportOverrideOfExplicit(MemberSymbol member, DeclaredTypeSymbol type, TextSpan span)
     {
         var found = type.AllInterfaces
-            .SelectMany(PublicMembersOf)
+            .SelectMany(static inherited => inherited.PublicMembers)
             .Where(other => other.Name == member.Name)
             .Select(other => inheritedMembers.FindExplicitImplementation(type, other))
             .FirstOrDefault(static other => other is not null);
@@ -351,10 +351,10 @@ internal sealed partial class MemberChecks
     /// </summary>
     private void CheckInheritedExplicitMembers(DeclaredTypeSymbol type)
     {
-        if (!type.AllInterfaces.SelectMany(MembersOf).Any(static member => member.IsExplicit))
+        if (!type.AllInterfaces.SelectMany(static inherited => inherited.DeclaredMembers).Any(static member => member.IsExplicit))
             return;
 
-        foreach (var member in type.AllInterfaces.SelectMany(PublicMembersOf).Where(static member => member.Implemented.Count == 0))
+        foreach (var member in type.MembersOfInterfaces.Where(static member => member.Implemented.Count == 0))
         {
             if (runningMembers.Find(type, member) is not RunningMember.Several(var first, var second) || OnlyLacksOverride(type, member))
             {

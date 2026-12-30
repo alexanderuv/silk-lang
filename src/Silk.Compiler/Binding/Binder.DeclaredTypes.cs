@@ -12,7 +12,6 @@ using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberChecks;
 using static Silk.Compiler.Binding.UnusableMembers;
 using static Silk.Compiler.Binding.VisibilityChecks;
-using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -246,11 +245,11 @@ internal sealed partial class Binder
         if (FindDeclaredProperty(function.EnclosingType, function.Name) is { } sameName)
         {
             // It is the second of the two that is reported, once for all functions before the property.
-            var isFirst = span.Start < sameName.DeclaredAt.Start;
+            var isFirst = span.Start < sameName.NameSpan.Start;
             if (!isFirst)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, function.Name);
             else if (!ScopeOf(function).LookupLocalValueCandidates(function.Name).Any(static value => value is FunctionSymbol))
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, sameName.DeclaredAt, function.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, sameName.NameSpan, function.Name);
             return isFirst;
         }
 
@@ -298,7 +297,7 @@ internal sealed partial class Binder
     private void ReportAccessorClash(FunctionSymbol function, PropertySymbol property)
         => _diagnostics.Report(
             DiagnosticDescriptors.Binder.MethodClashesWithAccessor,
-            DeclarationOf(function).Name.Span,
+            function.GetDeclaration().Name.Span,
             function is MethodSymbol ? "Method" : "Function",
             function.Name,
             property.Name);
@@ -325,7 +324,7 @@ internal sealed partial class Binder
         {
             ImmutableArray<DiagnosticNote> notes = usedByName switch
             {
-                PropertySymbol property => [new DiagnosticNote(property.DeclaredAt, $"'{property.Name}' is a property, so using it by its name alone uses 'self'")],
+                PropertySymbol property => [new DiagnosticNote(property.NameSpan, $"'{property.Name}' is a property, so using it by its name alone uses 'self'")],
                 MetadataValueMember member => [new DiagnosticNote(syntax.Span, $"'{member.Name}' is a {member.KindName}, so using it by its name alone uses 'self'")],
                 FunctionSymbol method =>
                 [

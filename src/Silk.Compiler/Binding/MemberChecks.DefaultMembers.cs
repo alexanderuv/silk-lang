@@ -26,7 +26,7 @@ internal sealed partial class MemberChecks
     private bool BindOverrideInInterface(MemberSymbol member, ImmutableArray<MemberSymbol> overridden, InterfaceSymbol type)
     {
         // One without 'override', which is an error, is linked too, so that nothing more is reported about the two.
-        var span = member is PropertySymbol property ? property.DeclaredAt : DeclarationOf((MethodSymbol)member).Name.Span;
+        var span = member.DeclaredAt!.Value;
         if (ReportUndeclarableDefault(member, overridden, span, type))
             return false;
         if (member is PropertySymbol overriding)
@@ -40,7 +40,7 @@ internal sealed partial class MemberChecks
             return false;
         }
 
-        var hasDefaults = member is MethodSymbol method && ReportDefaultValues(DeclarationOf(method), overridden[0], type);
+        var hasDefaults = member is MethodSymbol method && ReportDefaultValues(method.GetDeclaration(), overridden[0], type);
         if (member is MethodSymbol withDefaults)
             CheckDefaultValues(withDefaults);
         var hasRightVisibility = CheckOverrideVisibility(member.Modifiers, overridden[0], Visibility.Public, type);
@@ -104,7 +104,7 @@ internal sealed partial class MemberChecks
             return;
         }
 
-        ReportSeveralDefaults(method.DeclaringType, method.Name, first, second, DeclarationOf(method).Name.Span);
+        ReportSeveralDefaults(method.DeclaringType, method.Name, first, second, method.GetDeclaration().Name.Span);
     }
 
     /// <summary>
@@ -141,7 +141,7 @@ internal sealed partial class MemberChecks
         // The class of the method says what it implements. A class below may implement the same member with another one.
         var first = FindFirstWithDefaults(ofClass);
         return first.DeclaringType.Assembly.IsSilk
-            ? DefaultsRepeatedBy(first).FirstOrDefault(declared => CanUseOwnerOf(type, declared), first)
+            ? DefaultsRepeatedBy(first).FirstOrDefault(declared => type.CanUseOwnerOf(declared), first)
             : first;
     }
 
@@ -181,7 +181,7 @@ internal sealed partial class MemberChecks
         Diagnostics.Report(
             DiagnosticDescriptors.Binder.SeveralDefaultValues,
             span,
-            [.. NotesAt(DeclaredAtOf(first), one, name), .. NotesAt(DeclaredAtOf(second), other, name)],
+            [.. NotesAt(first.DeclaredAt, one, name), .. NotesAt(second.DeclaredAt, other, name)],
             name,
             $"{one}.{name}",
             $"{other}.{name}");
@@ -196,7 +196,7 @@ internal sealed partial class MemberChecks
     {
         foreach (var type in types.InOrder.Where(static type => type is not InterfaceSymbol && !type.HasUnknownSupertypes))
         {
-            foreach (var method in type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member is FunctionSymbol { HasDefaults: true } && HasExplicitMember(type, member.Name)))
+            foreach (var method in type.MembersOfInterfaces.Where(member => member is FunctionSymbol { HasDefaults: true } && HasExplicitMember(type, member.Name)))
             {
                 // An override comes after what it overrides (see 'InferOverriddenTypes').
                 foreach (var member in inheritedMembers.MembersLike(type, method).Reverse().Concat(FindSharedMembers(method, type)))
@@ -242,7 +242,7 @@ internal sealed partial class MemberChecks
         CheckInheritedExplicitMembers(type);
         CheckBodiesOfDotNet(type);
         CheckUnmatchedByDotNet(type);
-        HashSet<MemberSymbol> ofBaseClass = [.. type.InterfacesOfBaseClass.SelectMany(PublicMembersOf)];
+        HashSet<MemberSymbol> ofBaseClass = [.. type.InterfacesOfBaseClass.SelectMany(static inherited => inherited.PublicMembers)];
 
         // One that a base class or an interface implements explicitly conflicts with no other. If the type implements it again,
         // only the type of that member is wrong.
@@ -292,7 +292,7 @@ internal sealed partial class MemberChecks
         {
             var unmatched = inherited.InterfaceSlots
                 .Where(dotNetBase.HasUnmatchedMethodFor)
-                .Where(method => !PublicMembersOf(inherited).Any(member => IsOrHasAccessor(member, method) && unknown.IsInConflict(type, member)))
+                .Where(method => !inherited.PublicMembers.Any(member => IsOrHasAccessor(member, method) && unknown.IsInConflict(type, member)))
                 .Select(inherited.DescribeMemberOf)
                 .Where(member => member is { Obstacle: not null } or { IsAccessible: false } && !unknown.IsInConflict(type, member))
                 .DistinctBy(static member => member.Name);
@@ -326,7 +326,7 @@ internal sealed partial class MemberChecks
             }
 
             // Those that no program can name, such as an event, have accessors that are reported together.
-            if (PublicMembersOf(method.DeclaringType).FirstOrDefault(member => IsOrHasAccessor(member, method)) is not { } member)
+            if (method.DeclaringType.PublicMembers.FirstOrDefault(member => IsOrHasAccessor(member, method)) is not { } member)
             {
                 var unnamed = method.DeclaringType.DescribeMemberOf(method);
                 if (!inheritedMembers.IsImplementedByDotNet(type, unnamed, method)
@@ -413,7 +413,7 @@ internal sealed partial class MemberChecks
         Diagnostics.Report(
             DiagnosticDescriptors.Binder.SeveralDefaults,
             SpanOfListed(type, second.Owner),
-            [.. NotesAt(DeclaredAtOf(first), one, first.Name), .. NotesAt(DeclaredAtOf(second), other, second.Name)],
+            [.. NotesAt(first.DeclaredAt, one, first.Name), .. NotesAt(second.DeclaredAt, other, second.Name)],
             names.Of(type),
             member.Name,
             one,

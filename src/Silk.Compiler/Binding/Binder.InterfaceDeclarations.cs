@@ -115,14 +115,14 @@ internal sealed partial class Binder
         if (fieldUse is { } span)
             ReportNotInInterface(span, "a backing field");
         else if (property is { HasCustomAccessor: true } && (property.Getter.IsGenerated || property.Setter is { IsGenerated: true }))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultPropertyWithoutBody, property.DeclaredAt, property.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultPropertyWithoutBody, property.NameSpan, property.Name);
         if (property.ExplicitName is null)
         {
             CheckPrivateMember(syntax.Modifiers, property.HasCustomAccessor || syntax.Initializer is not null, syntax.Name.Span);
         }
         else if (property is { HasCustomAccessor: false } && syntax is { Initializer: null, Type: not null })
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, property.DeclaredAt, property.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, property.NameSpan, property.Name);
         }
     }
 

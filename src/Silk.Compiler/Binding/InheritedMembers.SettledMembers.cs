@@ -79,8 +79,8 @@ internal sealed partial class InheritedMembers
 
         var shared = FindSharedMembers(member, type);
         var others = member is MetadataIndexer
-            ? type.InterfacesOfObject.SelectMany(IndexersIn)
-            : type.InterfacesOfObject.SelectMany(PublicMembersOf).Where(other => other.Name == member.Name);
+            ? type.InterfacesOfObject.SelectMany(static inherited => inherited.Indexers)
+            : type.InterfacesOfObject.SelectMany(static inherited => inherited.PublicMembers).Where(other => other.Name == member.Name);
         return others.Any(other => (other is FunctionSymbol != member is FunctionSymbol || MemberSignatures.AreSameMember(other, member)) && !shared.Contains(other)) ? settling : null;
     }
 
@@ -89,7 +89,7 @@ internal sealed partial class InheritedMembers
     /// for one that <see cref="FindSettlingInterface"/> finds a body for.
     /// </summary>
     public bool IsTakenForSettled(DeclaredTypeSymbol type, MemberSymbol own)
-        => type.AllInterfaces.SelectMany(PublicMembersOf)
+        => type.MembersOfInterfaces
             .Any(member => HasRuntimeMatch(own, member) && FindSettlingInterface(type, member) is not null);
 
     /// <summary>

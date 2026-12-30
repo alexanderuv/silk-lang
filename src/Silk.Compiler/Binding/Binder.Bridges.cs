@@ -49,14 +49,14 @@ internal sealed partial class Binder
             var interfaces = type is ClassSymbol { HasAbstractBaseClass: true } ? type.AllInterfaces.Union(type.InterfacesOfDotNetBase) : type.ReimplementedInterfaces;
             ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges =
             [
-                .. interfaces.SelectMany(PublicMembersOf)
-                    .Where(member => IsKnownTo(type, member))
+                .. interfaces.SelectMany(static inherited => inherited.PublicMembers)
+                    .Where(type.Knows)
                     .SelectMany(member => BridgesFor(type, member, forwarders))
                     .DistinctBy(static bridge => bridge.Member),
             ];
             // No other assembly can call a method of an interface that it cannot use, but .NET lets it implement one.
-            type.Bridges = [.. bridges.Where(bridge => CanUseOwnerOf(type, bridge.Implementation))];
-            if (bridges.Except(type.Bridges).Select(static bridge => bridge.Member).FirstOrDefault(member => CanUseOwnerOf(type, member)) is { } needed)
+            type.Bridges = [.. bridges.Where(bridge => type.CanUseOwnerOf(bridge.Implementation))];
+            if (bridges.Except(type.Bridges).Select(static bridge => bridge.Member).FirstOrDefault(member => type.CanUseOwnerOf(member)) is { } needed)
                 ReportNeedForHidden(type, needed);
         }
 

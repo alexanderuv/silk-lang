@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
@@ -270,9 +271,12 @@ internal class FunctionSymbol(
     /// </summary>
     public FunctionDeclaration? Declaration { get; } = declaration;
 
+    /// <summary>Gets the <see cref="Declaration"/> of a function that is known to have one.</summary>
+    public FunctionDeclaration GetDeclaration() => Declaration ?? throw new UnreachableException($"Function '{Name}' has no declaration.");
+
     /// <summary>
     /// Gets where the program names what it declares, or <see langword="null"/> for a function that
     /// is built in, generated or a .NET one.
     /// </summary>
-    public virtual TextSpan? DeclaredAt => Declaration?.Name.Span;
+    public override TextSpan? DeclaredAt => Declaration?.Name.Span;
 }

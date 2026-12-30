@@ -6,7 +6,6 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.WrittenNames;
-using static Silk.Compiler.Symbols.MemberQuestions;
 using static Silk.Compiler.Symbols.NullableTypeSymbol;
 
 namespace Silk.Compiler.Binding;
@@ -60,7 +59,7 @@ internal sealed partial class Binder
             return;
 
         if (FindInCode(_types, type, _types.BodyScopeOf(function.EnclosingType)) is { } written)
-            _diagnostics.AddNote(error, new(DeclarationOf(function).Name.Span, $"'{function.DisplayName}' has no return type; add ': {written}'"));
+            _diagnostics.AddNote(error, new(function.GetDeclaration().Name.Span, $"'{function.DisplayName}' has no return type; add ': {written}'"));
     }
 
     /// <summary>

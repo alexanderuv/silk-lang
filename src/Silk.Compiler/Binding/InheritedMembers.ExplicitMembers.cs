@@ -18,14 +18,14 @@ internal sealed partial class InheritedMembers
     /// same name and parameters.
     /// </summary>
     public static ImmutableArray<MemberSymbol> FindSharedMembers(MemberSymbol member, NamedTypeSymbol type)
-        => FindShared(member, (type is DeclaredTypeSymbol declared ? declared.AllInterfaces : type.InterfacesOfObject).SelectMany(PublicMembersOf));
+        => FindShared(member, (type is DeclaredTypeSymbol declared ? declared.AllInterfaces : type.InterfacesOfObject).SelectMany(static inherited => inherited.PublicMembers));
 
     /// <summary>
     /// Gets what <see cref="FindSharedMembers"/> does, also among the interfaces that <paramref name="type"/> has only from its
     /// .NET base class. It has them itself once it lists one of them.
     /// </summary>
     public static ImmutableArray<MemberSymbol> FindSharedMembersWithBase(MemberSymbol member, DeclaredTypeSymbol type)
-        => FindShared(member, type.AllInterfaces.Union(type.InterfacesOfDotNetBase).SelectMany(PublicMembersOf));
+        => FindShared(member, type.AllInterfaces.Union(type.InterfacesOfDotNetBase).SelectMany(static inherited => inherited.PublicMembers));
 
     /// <summary>
     /// Finds the explicit implementation that runs for <paramref name="member"/>, one of an interface, in the objects of
@@ -86,7 +86,7 @@ internal sealed partial class InheritedMembers
             var inLibrary = library is null ? null : FindInLibrary(library, members);
             if (includesOwn || current != type)
             {
-                MemberSymbol[] own = [.. (library is null ? MembersOf(current) : library.ExplicitMembers).Where(own => own.Implemented.Any(members.Contains))];
+                MemberSymbol[] own = [.. (library is null ? current.DeclaredMembers : library.ExplicitMembers).Where(own => own.Implemented.Any(members.Contains))];
                 if ((Array.Find(own, own => own.Implemented.Contains(members[0])) ?? own.FirstOrDefault()) is { } closest)
                 {
                     found.Add(closest);
@@ -370,7 +370,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public static List<MemberSymbol> FindClosestOverrides(IEnumerable<NamedTypeSymbol> interfaces, MemberSymbol member)
     {
-        List<MemberSymbol> overrides = [.. interfaces.SelectMany(MembersOf).Where(other => other.Implemented.Contains(member))];
+        List<MemberSymbol> overrides = [.. interfaces.SelectMany(static inherited => inherited.DeclaredMembers).Where(other => other.Implemented.Contains(member))];
         NamedTypeSymbol[] declaring = [.. overrides.Select(static other => other.ContainingType!)];
         overrides.RemoveAll(overridden => declaring.Any(other => other.AllInterfaces.Contains(overridden.ContainingType)));
         return overrides;
@@ -395,7 +395,7 @@ internal sealed partial class InheritedMembers
         List<MemberSymbol> hidden =
         [
             .. type.AllInterfaces
-                .SelectMany(PublicMembersOf)
+                .SelectMany(static inherited => inherited.PublicMembers)
                 .Where(other => MemberSignatures.AreLike(other, member)
                     && (FindExplicitImplementation(type, other) is { } known ? known.ContainingType != type : FindSettlingInterface(type, other) is not null)),
         ];
@@ -481,7 +481,7 @@ internal sealed partial class InheritedMembers
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && site.Scope.IsIn(declared));
         var members = type.AllInterfaces
-            .SelectMany(PublicMembersOf)
+            .SelectMany(static inherited => inherited.PublicMembers)
             .Where(member => member.Name == name && IsVisible(member, site))
             .OrderByDescending(member => member is FunctionSymbol == isCall);
         var found = ImmutableArray.CreateBuilder<MemberOfInterface>();
@@ -513,7 +513,7 @@ internal sealed partial class InheritedMembers
         ImmutableArray<MemberOfInterface> found =
         [
             .. type.AllInterfaces
-                .SelectMany(PublicMembersOf)
+                .SelectMany(static inherited => inherited.PublicMembers)
                 .Where(member => member.Name == name)
                 .OrderByDescending(member => member is FunctionSymbol == isCall)
                 .Select(member => FindExplicitInLibrary(type, member) is { } implementation ? OfExplicit(implementation, member, type)

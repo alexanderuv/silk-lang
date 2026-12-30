@@ -42,7 +42,7 @@ internal sealed partial class InheritedMembers
             {
                 overrides.AddRange(UnnamedOverridesOf(type, inherited).Where(other => other.Overridden == method).Select(other => (inherited, other.IsAbstract)));
             }
-            else if (MembersOf(inherited).FirstOrDefault(own => own.Implemented.Any(other => IsOrHasAccessor(other, method))) is { } declared)
+            else if (inherited.DeclaredMembers.FirstOrDefault(own => own.Implemented.Any(other => IsOrHasAccessor(other, method))) is { } declared)
             {
                 overrides.Add((inherited, declared.IsAbstract));
             }
@@ -275,7 +275,7 @@ internal sealed partial class InheritedMembers
         bool CanHaveIt(NamedTypeSymbol inherited)
             => ((inherited is MetadataTypeSymbol dotNet ? dotNet.DeclaresInstanceMember(name) && IsVisible(dotNet, site.Scope) : MembersOfTypes.DeclaresOwnMember((InterfaceSymbol)inherited, name, site, unknown))
                     || isSuper && inherited.FindProperty(name) is { } property && IsNamedOnSuper(property, site))
-                && (!PublicMembersOf(inherited).Any(member => member.Name == name)
+                && (!inherited.PublicMembers.Any(member => member.Name == name)
                     || members.Exists(member => member.Owner == inherited));
 
         bool SaysMoreThan(ValueMemberSymbol property, ValueMemberSymbol other)
@@ -324,14 +324,14 @@ internal sealed partial class InheritedMembers
     /// library that the type cannot use is there only if it overrides one that it can use.
     /// </summary>
     public IEnumerable<MemberSymbol> InterfaceMembersOf(NamedTypeSymbol type)
-        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsKnownTo(type, member) && !IsOnlyInInterface(type, member) && !IsKeptFromLibrary(type, member));
+        => type.MembersOfInterfaces.Where(member => type.Knows(member) && !IsOnlyInInterface(type, member) && !IsKeptFromLibrary(type, member));
 
     /// <summary>
     /// Gets those of them that are named <paramref name="name"/>. An explicit implementation of <paramref name="type"/> itself
     /// does not count unless <paramref name="includesOwn"/>.
     /// </summary>
     public IEnumerable<MemberSymbol> InterfaceMembersOf(NamedTypeSymbol type, string name, bool includesOwn = true)
-        => InterfaceMembersToRun(type, name, includesOwn).Where(member => IsKnownTo(type, member));
+        => InterfaceMembersToRun(type, name, includesOwn).Where(member => type.Knows(member));
 
     /// <summary>
     /// Gets what <see cref="InterfaceMembersOf(NamedTypeSymbol, string, bool)"/> does, without the members that a use on
@@ -346,7 +346,7 @@ internal sealed partial class InheritedMembers
     /// <paramref name="type"/> cannot use. A default can call them.
     /// </summary>
     private IEnumerable<MemberSymbol> InterfaceMembersToRun(NamedTypeSymbol type, string name, bool includesOwn = true)
-        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && !IsOnlyInInterface(type, member, includesOwn) && !IsKeptFromLibrary(type, member));
+        => type.MembersOfInterfaces.Where(member => member.Name == name && !IsOnlyInInterface(type, member, includesOwn) && !IsKeptFromLibrary(type, member));
 
     /// <summary>
     /// Gets the members of the interfaces that <paramref name="type"/> has with the name of <paramref name="member"/>, one
@@ -495,7 +495,7 @@ internal sealed partial class InheritedMembers
 
         // An interface can override the member with a more specific type. Both are called through it, so one member implements both.
         var typed = type.AllInterfaces
-            .SelectMany(PublicMembersOf)
+            .SelectMany(static inherited => inherited.PublicMembers)
             .Where(own => own.Implemented.Contains(member))
             .Aggregate(member, (most, own) => comparison.HasMoreSpecificType(own, most) ? own : most);
 
@@ -533,7 +533,7 @@ internal sealed partial class InheritedMembers
         {
             HashSet<NamedTypeSymbol> interfaces = [.. current.AllInterfaces];
             // A class that has the interface already implements the member again only with one that it declares.
-            var declaresLike = MembersOf(current).Any(own => own.Name == member.Name);
+            var declaresLike = current.DeclaredMembers.Any(own => own.Name == member.Name);
             List<(MemberSymbol Member, MemberSymbol Own)> implemented = [];
             foreach (var other in shared.Where(other => (declaresLike || !kept.ContainsKey(other)) && interfaces.Contains(other.ContainingType!)))
             {
@@ -629,7 +629,7 @@ internal sealed partial class InheritedMembers
 
         // Of a property, .NET must implement every accessor, as for the members that 'DefineBridges' leaves out.
         bool BelongsToImplementedMember(MetadataMethod called)
-            => PublicMembersOf(called.DeclaringType).Any(owner => IsOrHasAccessor(owner, called) && IsLeftToDotNet(type, owner));
+            => called.DeclaringType.PublicMembers.Any(owner => IsOrHasAccessor(owner, called) && IsLeftToDotNet(type, owner));
     }
 
     /// <summary>

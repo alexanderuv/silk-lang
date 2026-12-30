@@ -113,7 +113,7 @@ internal sealed class ObjectConstruction(DiagnosticBag diagnostics, BoundDeclare
             if (constructor.Syntax is { } syntax)
                 diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorLeavesPropertyUnassigned, end?.Span ?? syntax.InitKeyword.Span, property.Name);
             else
-                diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNotInitialized, property.DeclaredAt, property.Name, AdviceFor(property));
+                diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNotInitialized, property.NameSpan, property.Name, AdviceFor(property));
         }
 
         // One that is assigned on some paths is meant to have a value.

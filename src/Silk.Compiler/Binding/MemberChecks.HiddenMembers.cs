@@ -4,7 +4,6 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
-using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -25,7 +24,7 @@ internal sealed partial class MemberChecks
     private void CheckHidingMembers(DeclaredTypeSymbol type, HashSet<string> failed)
     {
         foreach (var property in type.Properties.Where(property => !property.IsMarkedOverride && !failed.Contains(property.Name)))
-            Check(property, property.DeclaredAt);
+            Check(property, property.NameSpan);
         foreach (var nested in (type as ClassSymbol)?.NestedTypes.DistinctBy(static nested => nested.Name) ?? [])
             Check(nested, nested.Declaration.Name.Span);
 
@@ -64,7 +63,7 @@ internal sealed partial class MemberChecks
 
         var name = member.Name;
         var owner = TypeNames.Of(type, declaring).Second;
-        var notes = NotesAt(DeclaredAtOf(hidden), owner, name);
+        var notes = NotesAt(hidden?.DeclaredAt, owner, name);
         if (hidden is ValueMemberSymbol and not IFieldSymbol && member is PropertySymbol { Declaration: null, TypeSyntax: { } parameterType } property)
         {
             Diagnostics.Report(

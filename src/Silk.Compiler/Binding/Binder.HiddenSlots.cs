@@ -76,7 +76,7 @@ internal sealed partial class Binder
         return slots.MoveToImmutable();
 
         FunctionSymbol? FindCalledFor(FunctionSymbol running, FunctionSymbol member)
-            => !CanUseOwnerOf(type, running) ? null
+            => !type.CanUseOwnerOf(running) ? null
                 : running is MetadataMethod { ExplicitName: null, DeclaringType.IsInterface: false } ? _inherited.FindCalledByBridge(type, member, running)
                 : CalledIn(type, running, forwarders);
     }
@@ -90,7 +90,7 @@ internal sealed partial class Binder
         [
             .. type.InterfacesOfDotNetBase.OfType<MetadataTypeSymbol>()
                 .Where(inherited => inherited is { IsSilkInterface: true, IsPublicType: false })
-                .SelectMany(static inherited => PublicMembersOf(inherited).SelectMany(member => member.Methods.OfType<MetadataMethod>()
+                .SelectMany(static inherited => inherited.PublicMembers.SelectMany(member => member.Methods.OfType<MetadataMethod>()
                     .Where(static method => method.CalledThrough.IsEmpty)
                     .Select(method => (Member: member, Method: method))))
                 .Select(slot => new HiddenSlot(slot.Member, slot.Method, [.. type.DotNetBaseClass!.FindRunFor(slot.Method)])),
@@ -116,7 +116,7 @@ internal sealed partial class Binder
         {
             { ContainingType.IsInterface: true } => !type.HasDotNetInterface(implementation.ContainingType),
             { EnclosingType: null } => shared.Any(other => !type.HasDotNetInterface(other.ContainingType)),
-            _ => running.IsExplicit || shared.Any(other => IsKnownTo(type, other)) || OverridesLibrary(running),
+            _ => running.IsExplicit || shared.Any(other => type.Knows(other)) || OverridesLibrary(running),
         };
         return isNew ? slot with { Run = [implementation] } : inherited;
 

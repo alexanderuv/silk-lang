@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
-using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -28,7 +27,7 @@ internal sealed partial class InheritedMembers
         if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase }
             || dotNetBase.Implements(slot)
             || dotNetBase.HasBodyFor(slot) && dotNetBase.FindMatchFor(slot) is not null
-            || FindNamedMember(slot.DeclaringType, slot) is { } member && FindClosestOverrides(type.InterfacesOfDotNetBase, member).Exists(static own => own.IsExplicit))
+            || slot.DeclaringType.FindNamedMember(slot) is { } member && FindClosestOverrides(type.InterfacesOfDotNetBase, member).Exists(static own => own.IsExplicit))
         {
             return null;
         }

@@ -11,7 +11,6 @@ using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberChecks;
 using static Silk.Compiler.Binding.VisibilityChecks;
 using static Silk.Compiler.Binding.WrittenNames;
-using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
@@ -96,7 +95,7 @@ internal sealed partial class Binder
 
         if (FindDeclaredProperty(type, property.Name) is not null || IsNameOfEarlierType(syntax.Name, type))
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, property.DeclaredAt, property.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, property.NameSpan, property.Name);
             return;
         }
 
@@ -221,7 +220,7 @@ internal sealed partial class Binder
 
         if (property.DeclaringType is null)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.TopLevelPropertyWithoutInitializer, property.DeclaredAt, property.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.TopLevelPropertyWithoutInitializer, property.NameSpan, property.Name);
             return false;
         }
 
@@ -230,11 +229,11 @@ internal sealed partial class Binder
             if (property.ExplicitName is null)
                 return true;
 
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitPropertyWithoutValue, property.DeclaredAt, property.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitPropertyWithoutValue, property.NameSpan, property.Name);
             return false;
         }
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.CustomSetterWithoutInitializer, property.DeclaredAt, property.Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.CustomSetterWithoutInitializer, property.NameSpan, property.Name);
         return false;
     }
 
@@ -245,12 +244,12 @@ internal sealed partial class Binder
     private void CheckPropertyName(PropertySymbol property, DeclaredTypeSymbol type)
     {
         if (property.Name == type.Name)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, property.DeclaredAt, type.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, property.NameSpan, type.Name);
 
         if (type.IsNameOfCommonMember(property.Name))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNamedLikeCommonMember, property.DeclaredAt, property.Name, type.KindName);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNamedLikeCommonMember, property.NameSpan, property.Name, type.KindName);
         else if (_core.IsNameOfMethodOfAny(property.Name))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, property.DeclaredAt, property.Name, "method", TypeSymbol.Any.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, property.NameSpan, property.Name, "method", TypeSymbol.Any.Name);
     }
 
     /// <summary>
@@ -402,9 +401,9 @@ internal sealed partial class Binder
 
         (BoundExpression? Value, DiagnosticBag Diagnostics) Bind()
         {
-            if (IsTooDeepToInfer(DeclarationOf(property).NestingDepth))
+            if (IsTooDeepToInfer(property.GetDeclaration().NestingDepth))
             {
-                _programDiagnostics.Report(DiagnosticDescriptors.Binder.PropertyTypeInferenceTooDeep, property.DeclaredAt, property.Name);
+                _programDiagnostics.Report(DiagnosticDescriptors.Binder.PropertyTypeInferenceTooDeep, property.NameSpan, property.Name);
                 return (null, _programDiagnostics);
             }
 
@@ -422,7 +421,7 @@ internal sealed partial class Binder
             if (value.Type is ArrayTypeSymbol && property is { DeclaringType: StructSymbol, HasBackingField: true, MayLackBackingField: false })
             {
                 // Two of them would be compared by reference.
-                diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, property.DeclaredAt, "An array property in a struct body");
+                diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, property.NameSpan, "An array property in a struct body");
                 return TypeSymbol.Error;
             }
 
@@ -437,11 +436,11 @@ internal sealed partial class Binder
 
             if (value.Type == TypeSymbol.Unit)
             {
-                diagnostics.Report(DiagnosticDescriptors.Binder.UnitProperty, property.DeclaredAt, property.Name);
+                diagnostics.Report(DiagnosticDescriptors.Binder.UnitProperty, property.NameSpan, property.Name);
                 return TypeSymbol.Error;
             }
 
-            CheckShownType(diagnostics, property.Name, KnownVisibilityOf(_unknownMembers, property), property.DeclaringType, value.Type, property.DeclaredAt);
+            CheckShownType(diagnostics, property.Name, KnownVisibilityOf(_unknownMembers, property), property.DeclaringType, value.Type, property.NameSpan);
             return _checks.FitsOverridden(property, value.Type, diagnostics) ? value.Type : TypeSymbol.Error;
         }
     }
@@ -451,12 +450,12 @@ internal sealed partial class Binder
     /// </summary>
     private (BoundExpression Value, DiagnosticBag Diagnostics) BindInitializer(PropertySymbol property)
     {
-        var syntax = DeclarationOf(property).Initializer ?? throw new UnreachableException($"Property '{property.Name}' has no initializer.");
+        var syntax = property.GetDeclaration().Initializer ?? throw new UnreachableException($"Property '{property.Name}' has no initializer.");
         const string Place = "a property initializer";
         var context = property.DeclaringType is { } type
             ? CreateInitializerContext(type, Place, property)
             : BindingContext.ForTopLevelInitializer(property, new FunctionScope(_topLevelScope), Place);
-        return BindBody(DeclarationOf(property), () =>
+        return BindBody(property.GetDeclaration(), () =>
         {
             if (!property.IsTypeInferred)
                 return BindConversion(BindExpression(syntax, context, ExpressionUse.Expecting(property.Type)), property.Type);
@@ -555,7 +554,7 @@ internal sealed partial class Binder
             || !property.HasBackingField
             || property.Type == TypeSymbol.Error
             || property.HasUnknownInitialization
-            || property.DeclaredAt.Start < initialized.DeclaredAt.Start)
+            || property.NameSpan.Start < initialized.NameSpan.Start)
         {
             return true;
         }

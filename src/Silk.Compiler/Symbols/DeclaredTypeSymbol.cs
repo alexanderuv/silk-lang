@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Symbols;
 
@@ -62,6 +63,9 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 
     /// <summary>Gets the syntax of the declaration.</summary>
     public TypeDeclaration Declaration { get; }
+
+    /// <inheritdoc/>
+    public override TextSpan? DeclaredAt => Declaration.Name.Span;
 
     /// <inheritdoc/>
     public override Visibility Visibility { get; }
@@ -165,6 +169,9 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 
     /// <inheritdoc/>
     public override NamedTypeSymbol? ExtendedClass => null;
+
+    /// <inheritdoc/>
+    public sealed override bool Knows(MemberSymbol member) => base.Knows(member) || BaseClass?.Knows(member) is true;
 
     /// <inheritdoc/>
     public override bool HasPublicProperty(string name)
@@ -357,7 +364,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// Gets the <see cref="Properties"/> and those of <see cref="ExplicitMembers"/>, in source order.
     /// </summary>
     public IEnumerable<PropertySymbol> AllProperties
-        => _explicitProperties.Count == 0 ? Properties : Properties.Concat(_explicitProperties).OrderBy(static property => property.DeclaredAt.Start);
+        => _explicitProperties.Count == 0 ? Properties : Properties.Concat(_explicitProperties).OrderBy(static property => property.NameSpan.Start);
 
     /// <summary>
     /// Adds <paramref name="member"/>, a method or property, to the <see cref="ExplicitMembers"/>.

@@ -81,7 +81,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         DeclaringType = declaringType;
         ExplicitName = explicitName;
         Name = explicitName?.Name ?? name.Value as string ?? "";
-        DeclaredAt = name.Span;
+        NameSpan = name.Span;
         IsMutable = shape.IsMutable;
         HasSetter = shape.HasSetter;
         Modifiers = modifiers;
@@ -98,7 +98,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     {
         DeclaringType = declaringType;
         Name = member.Name;
-        DeclaredAt = declaringType.Declaration.Name.Span;
+        NameSpan = declaringType.Declaration.Name.Span;
         IsMutable = member.HasSetter;
         HasSetter = member.HasSetter;
         Modifiers = [];
@@ -118,6 +118,9 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// </summary>
     public PropertyDeclaration? Declaration { get; }
 
+    /// <summary>Gets the <see cref="Declaration"/> of a property that is known to have one.</summary>
+    public PropertyDeclaration GetDeclaration() => Declaration ?? throw new UnreachableException($"Property '{Name}' is a constructor parameter.");
+
     /// <inheritdoc/>
     public override IReadOnlyList<Modifier> Modifiers { get; }
 
@@ -125,7 +128,10 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public TypeSyntax? TypeSyntax { get; }
 
     /// <summary>Gets where the program names the property that it declares.</summary>
-    public TextSpan DeclaredAt { get; }
+    public TextSpan NameSpan { get; }
+
+    /// <inheritdoc/>
+    public override TextSpan? DeclaredAt => NameSpan;
 
     /// <inheritdoc/>
     public override string Name { get; }

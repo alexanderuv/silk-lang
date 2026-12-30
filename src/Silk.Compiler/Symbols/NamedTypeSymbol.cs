@@ -106,6 +106,18 @@ internal abstract class NamedTypeSymbol : TypeSymbol
     /// </summary>
     public abstract IEnumerable<MemberSymbol> ExplicitMembers { get; }
 
+    /// <summary>Gets the <see cref="InstanceMembers"/> of this interface that the types which have it get too.</summary>
+    public IEnumerable<MemberSymbol> PublicMembers => InstanceMembers.Where(static member => member.Visibility != Visibility.Private);
+
+    /// <summary>Gets the <see cref="InstanceMembers"/>, and then the <see cref="ExplicitMembers"/>.</summary>
+    public IEnumerable<MemberSymbol> DeclaredMembers => InstanceMembers.Concat(ExplicitMembers);
+
+    /// <summary>Gets the public indexers that the type itself declares. A type of the program cannot declare any.</summary>
+    public virtual IEnumerable<MemberSymbol> Indexers => [];
+
+    /// <summary>Gets the <see cref="PublicMembers"/> of <see cref="AllInterfaces"/>.</summary>
+    public IEnumerable<MemberSymbol> MembersOfInterfaces => AllInterfaces.SelectMany(static inherited => inherited.PublicMembers);
+
     /// <summary>
     /// Gets every interface that the values of the type also have and whose members they inherit, each once.
     /// </summary>
@@ -162,6 +174,15 @@ internal abstract class NamedTypeSymbol : TypeSymbol
     /// library, that is whether any code of the program can.
     /// </summary>
     public abstract bool CanUse(NamedTypeSymbol other);
+
+    /// <summary>Gets whether the type <see cref="CanUse"/> the one that declares <paramref name="member"/>.</summary>
+    public bool CanUseOwnerOf(MemberSymbol member) => member.ContainingType is not { } owner || CanUse(owner);
+
+    /// <summary>
+    /// Gets whether the type, or a base class of it in the program, can use the owner of <paramref name="member"/>, one of an
+    /// interface that the type has, or of one that the member overrides.
+    /// </summary>
+    public virtual bool Knows(MemberSymbol member) => member.Implemented.Prepend(member).Any(CanUseOwnerOf);
 
     /// <inheritdoc/>
     public sealed override bool Equals(TypeSymbol? other) => ReferenceEquals(this, other);

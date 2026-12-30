@@ -1,7 +1,6 @@
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using static Silk.Compiler.Binding.MemberNames;
-using static Silk.Compiler.Symbols.MemberQuestions;
 
 namespace Silk.Compiler.Binding;
 
