@@ -512,6 +512,8 @@ internal sealed partial class Binder
         candidates = type.InheritingType is { } inheritor
             ? WithDeclarations(candidates, [.. _inherited.EffectiveMembersOf(inheritor, name, type.IsSuper, site).OfType<FunctionSymbol>()], type.IsSuper)
             : type.IsSuper ? candidates : WithOneForSeveralInterfaces(candidates);
+        if (type.IsSuper)
+            candidates = candidates.Select(static candidate => candidate with { IsDefaultOnSuper = candidate.InterfaceMethods is [{ IsAbstract: false }, ..] });
 
         // A static method implements nothing.
         if (!site.IsThroughType && _inherited.FindInheritedDefaults(type, name, site) is { } defaults)
@@ -521,7 +523,7 @@ internal sealed partial class Binder
                 => candidate with { InheritedDefaults = defaults.GetValueOrDefault((candidate.Function as MetadataFunction)?.NamedBy ?? candidate.Function) });
         }
 
-        return candidates with { IsSuper = type.IsSuper, CalledOn = type };
+        return candidates with { CalledOn = type };
     }
 
     /// <summary>
