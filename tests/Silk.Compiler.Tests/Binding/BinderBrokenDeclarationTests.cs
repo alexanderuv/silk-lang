@@ -224,6 +224,8 @@ public sealed class BinderBrokenDeclarationTests
     [InlineData("interface P { func F(): Any }\nopen class S : Nope, P\nclass T : S() { func F() { }; let G: Int = 1; override func P.F() { } }", "2:16")]
     [InlineData("interface A { func F(): Int }\ninterface B { func F(): String }\nclass T : A, B, Nope", "3:17")]
     [InlineData("abstract class A { abstract func F(): Int }\nclass T : A(), Nope { func U(): Int = super.F() }", "2:16")]
+    [InlineData("open class A : Nope { private var X: Int = 1 }\nclass T : A() { func U() { super.X; super<A>.X; self.X } }", "1:16")]
+    [InlineData("interface A : Nope { private var X: Int get() = 1 }\nclass T : A { func U() { super.X; super<A>.X; self.X } }", "1:15")]
     [InlineData("struct S : Nope { override func ToString(): Int = 1; func T() { Print(\"${self} ${ToString()}\"); let n: Int = ToString() } }", "1:12")]
     [InlineData("class S : Nope { override func ToString(): Int = 1; func T() { Print(\"${self} ${ToString()}\") } }", "1:11")]
     public void MembersOfATypeWithABrokenHeader_AreNotCompared(string types, string position)

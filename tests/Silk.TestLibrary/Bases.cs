@@ -565,6 +565,9 @@ public class Press
 
     /// <summary>Is hidden by a type.</summary>
     public string Sheet() => "Press";
+
+    /// <summary>Is hidden by a static property.</summary>
+    public string Roller() => "Press";
 }
 
 /// <summary>A class that hides what it inherits with members of other kinds, and has a generic type.</summary>
@@ -578,6 +581,9 @@ public class LatePress : Press
 
     /// <summary>Hides the method.</summary>
     public new class Sheet;
+
+    /// <summary>Hides the method.</summary>
+    public new static int Roller => 3;
 
     /// <summary>Hides nothing.</summary>
     public event Action? Folded { add { } remove { } }

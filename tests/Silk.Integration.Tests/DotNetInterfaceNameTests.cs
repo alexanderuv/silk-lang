@@ -91,10 +91,10 @@ public sealed class DotNetInterfaceNameTests
         "SILK2068 3:31: 'IBell.Rung' needs events, which is not yet supported by the compiler");
 
     /// <summary>
-    /// An interface does not have a property that a method or event hides, static or not. A class still has one that is not static.
+    /// An interface has no member that another one hides, static or not. A class still has a hidden property that is not static.
     /// </summary>
     [Fact]
-    public void PropertyHiddenByAMethod_IsNotUsedInAnInterface() => AssertDiagnostics(
+    public void MemberHiddenByAnother_IsNotUsedInAnInterface() => AssertDiagnostics(
         WithLibrary,
         """
         interface I : IMethodScore { func T() { Points } }
@@ -104,6 +104,8 @@ public sealed class DotNetInterfaceNameTests
         interface L : IEventScore { func T() { Points } }
         interface M : IBothScores { override func Points(): Int = 3; func T(M: M) { M.Points } }
         func Main() { K.Points; IStaticMethodScore.Points; IMixedScores.Points }
+        interface N : ILateScore
+        func UseLate(late: ILateScore, n: N) { late.Points; n.Points }
         """,
         "SILK2084 1:41: 'IMethodScore.Points' is a method and must be called",
         "SILK2129 2:40: 'Points' would hide the inherited method 'IMethodScore.Points'",
@@ -114,7 +116,9 @@ public sealed class DotNetInterfaceNameTests
         "SILK2084 6:79: 'M.Points' is a method and must be called",
         "SILK2084 7:17: 'IStaticMethodScore.Points' is a method and must be called",
         "SILK2084 7:44: 'IStaticMethodScore.Points' is a method and must be called",
-        "SILK2084 7:65: 'IStaticMethodScore.Points' is a method and must be called");
+        "SILK2084 7:65: 'IStaticMethodScore.Points' is a method and must be called",
+        "SILK2072 9:45: 'ILateScore.Points' is static; use it through the type 'ILateScore'",
+        "SILK2072 9:55: 'N.Points' is static; use it through the type 'N'");
 
     [Fact]
     public Task MethodThatHidesAProperty_IsUsed() => AssertRunsAsync(

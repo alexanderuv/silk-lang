@@ -134,9 +134,7 @@ public sealed class SharedNameTests
         func Main() { Book().F() }
         """, "true\nFriday\n1\nvalue 5 texttype 1\n", WithLibrary);
 
-    /// <summary>
-    /// As in C#, the property stays hidden also where a value is meant.
-    /// </summary>
+    /// <summary>As in C#, the property stays hidden also where a value is meant.</summary>
     [Fact]
     public async Task InheritedDotNetProperty_IsHiddenByATypeOfTheLibrary()
     {
@@ -145,21 +143,22 @@ public sealed class SharedNameTests
     }
 
     /// <summary>
-    /// An interface still has a member that a library class hides behind a type, and a call finds a method there.
+    /// An interface still has a member that a library class hides behind a type, and a call finds a hidden method in that class.
     /// </summary>
     [Fact]
     public Task MembersHiddenByTypesOfTheLibrary_AreUsedThroughAnInterfaceAndInACall() => AssertRunsAsync("""
         interface Printed {
             var Proof: Int get() = 1
             func Sheet(copies: Int = 1): String = "Printed"
+            func Roller(copies: Int = 1): String = "Printed"
         }
         class Paper : LatePress(), Printed { func F() { Print("${Proof} ${self.Proof}") } }
-        func OfTested(value: Printed) { if value is LatePress { Print("${value.Proof} ${value.Sheet()}") } }
+        func OfTested(value: Printed) { if value is LatePress { Print("${value.Proof} ${value.Sheet()} ${value.Roller()}") } }
         func Main() {
             Paper().F()
             OfTested(Paper())
         }
-        """, "10 10\n10 Press\n", WithLibrary);
+        """, "10 10\n10 Press Press\n", WithLibrary);
 
     /// <summary>
     /// An event of the base class comes before a default, and <c>super</c> doesn't run a default that the base class implements.
