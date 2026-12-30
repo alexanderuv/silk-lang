@@ -5,20 +5,18 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The attributes that say what a method overrides or implements and which subclass can override it.
+/// The attributes that say what a method overrides or implements, and which subclass can override it.
 /// </summary>
 internal static class InheritanceAttributes
 {
     /// <summary>
-    /// The suffix of the name of an override in an interface. A program calls it only on <c>super</c>. Any other call names
-    /// what it overrides. Another assembly also finds the override by it (see <see cref="References.InterfaceOverrides"/>).
+    /// The end of the name of an override in an interface. Another assembly finds the override by it.
     /// </summary>
     public const string OverrideInInterfaceSuffix = MethodSymbol.ForwarderSuffix;
 
     /// <summary>
-    /// Defines the method that has the body of <paramref name="function"/>, an override in an interface (see
-    /// <see cref="FunctionSymbol.CalledThrough"/>). The methods with a <c>MethodImpl</c> that call it are generated apart. The
-    /// method of an abstract one is <c>private</c> and only throws: nothing calls it, but it says what the signature is.
+    /// Creates the method with the body of an override in an interface. That of an abstract one only throws: nothing
+    /// calls it, but it says what the signature is.
     /// </summary>
     public static EmittedMethod DefineOverrideInInterface(FunctionSymbol function)
         => new(
@@ -28,9 +26,8 @@ internal static class InheritanceAttributes
             function.ReturnType);
 
     /// <summary>
-    /// Gets the attributes of <paramref name="method"/>. No subclass overrides one that only implements interface members
-    /// when its type cannot be extended, or one that implements a member explicitly. In an interface, such a
-    /// one only gives the member another body, or none, and has no slot of its own.
+    /// Gets the attributes of a method. One that only implements interface members is final when its type can't be
+    /// extended.
     /// </summary>
     public static MethodAttributes Of(MethodSymbol method)
     {
@@ -43,10 +40,7 @@ internal static class InheritanceAttributes
         return Create(method, method.IsOverride && !onlyImplements && !method.IsReachedByBridge || method.OverriddenLeftOut is not null, method.IsAbstract, method.IsFinal || onlyImplements && !CanBeExtended(method.DeclaringType));
     }
 
-    /// <summary>
-    /// Gets the attributes of <paramref name="accessor"/>. A setter that an override adds overrides and implements nothing
-    /// itself.
-    /// </summary>
+    /// <summary>Gets the attributes of an accessor. A setter that an override adds overrides nothing itself.</summary>
     public static MethodAttributes Of(AccessorSymbol accessor)
     {
         if (!accessor.IsVirtual)
@@ -69,10 +63,8 @@ internal static class InheritanceAttributes
     private static bool CanBeExtended(DeclaredTypeSymbol? type) => type is ClassSymbol { CanBeExtended: true };
 
     /// <summary>
-    /// Gets whether <paramref name="function"/> needs a <c>MethodImpl</c> row for the one that it overrides, and a slot of
-    /// its own. The runtime finds what a method overrides by its name and whole signature, in the closest class that has
-    /// one. That is not the overridden one if the return type is more specific, or if a class in between, also one of
-    /// another assembly, has a method named like the accessor of a property, such as <c>get_Name</c>.
+    /// Gets whether the method needs a <c>MethodImpl</c> to override what it should. By itself, the runtime overrides
+    /// the closest method with the same name and signature, which may be another one.
     /// </summary>
     public static bool NeedsMethodImplementation(FunctionSymbol function)
     {

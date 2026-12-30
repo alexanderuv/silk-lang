@@ -9,20 +9,12 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The references of an emitted module to assemblies, types and members of the reference set, and
-/// to the types it defines itself, whose handles <see cref="AddDefinition"/> gives.
-/// Each AssemblyRef, TypeRef, TypeSpec, MemberRef and MethodSpec row is added once, on first use, and the
-/// same handle is returned after that, so each <c>Get</c> method may add rows and the module
-/// references only the assemblies whose types it uses.
+/// What an emitted module refers to: assemblies, types and members of the references, and its own types. A row is added
+/// when it is first asked for, so the module refers only to what it uses.
 /// </summary>
-/// <param name="metadata">The module's metadata.</param>
-/// <param name="core">The .NET types the compiler itself needs.</param>
 internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes core)
 {
-    /// <summary>
-    /// The value blob of a custom attribute without arguments: the prolog and a count of
-    /// zero named arguments.
-    /// </summary>
+    /// <summary>The value of an attribute without arguments: a prolog, and no named arguments.</summary>
     private static readonly byte[] AttributeValueWithoutArguments = [0x01, 0x00, 0x00, 0x00];
 
     private readonly MetadataBuilder _metadata = metadata;
@@ -39,48 +31,23 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     private readonly Dictionary<(NullableTypeSymbol Type, string Name), MemberReferenceHandle> _nullableMembers = [];
     private MemberReferenceHandle _addToHashCode;
 
-    /// <summary>
-    /// Makes <paramref name="type"/>, which the module defines at <paramref name="handle"/>, one
-    /// that signatures and instructions can refer to.
-    /// </summary>
+    /// <summary>Adds a type of the module, so that signatures and instructions can refer to it.</summary>
     public void AddDefinition(DeclaredTypeSymbol type, TypeDefinitionHandle handle) => _definitions.Add(type, handle);
 
-    /// <summary>
-    /// <c>System.Object</c>.
-    /// </summary>
     public TypeReferenceHandle GetObject() => GetTypeReference(_core.Object);
 
-    /// <summary>
-    /// The constructor of <c>System.Object</c>, called on an object that is being created.
-    /// </summary>
     public CallTarget GetObjectConstructor()
         => new(GetMethodReference(_core.Object.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method, ParameterCount: 1, ReturnsValue: false);
 
-    /// <summary>
-    /// The method <c>Object.GetType()</c>.
-    /// </summary>
     public CallTarget GetObjectGetType() => GetMethodReference(_core.Object.GetRequiredMethod("GetType", isStatic: false));
 
-    /// <summary>
-    /// The constructor of <c>System.NullReferenceException</c> that takes a message.
-    /// </summary>
     public CallTarget GetNullReferenceConstructor()
         => GetMethodReference(_core.NullReferenceException.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false, TypeSymbol.String));
 
-    /// <summary>
-    /// <c>System.ValueType</c>, the base class of every struct.
-    /// </summary>
     public TypeSymbol ValueType => _core.ValueType;
 
-    /// <summary>
-    /// <c>System.String</c>.
-    /// </summary>
     public TypeReferenceHandle GetString() => GetTypeReference(_core.String);
 
-    /// <summary>
-    /// The .NET type of the values of <paramref name="type"/>, a primitive type, a .NET one, a
-    /// type of the module, a nullable value type or an array, as the operand of an instruction.
-    /// </summary>
     public EntityHandle GetType(TypeSymbol type)
     {
         type = type.DotNetType;
@@ -101,28 +68,19 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         }
     }
 
-    /// <summary>
-    /// <c>String.Concat(String[])</c>.
-    /// </summary>
     public CallTarget GetStringConcatOfArray()
         => GetStaticMethod(_core.String, "Concat", new ArrayTypeSymbol(TypeSymbol.String));
 
-    /// <summary>
-    /// The constructor of <c>System.Reflection.AssemblyMetadataAttribute</c>, which takes a key and a value.
-    /// </summary>
     public EntityHandle GetAssemblyMetadataConstructor()
         => GetMethodReference(_core.AssemblyMetadataAttribute.GetRequiredMethod(
             MetadataMethod.ConstructorName, isStatic: false, TypeSymbol.String, TypeSymbol.String)).Method;
 
-    /// <summary>
-    /// Gives <paramref name="target"/> a custom attribute without arguments, whose constructor is <paramref name="attribute"/>.
-    /// </summary>
     public void Mark(EntityHandle target, EntityHandle attribute)
         => _metadata.AddCustomAttribute(target, attribute, _metadata.GetOrAddBlob(AttributeValueWithoutArguments));
 
     /// <summary>
-    /// Gives <paramref name="target"/> a <c>[Nullable]</c> with <paramref name="annotation"/>, unless
-    /// <paramref name="context"/>, the value of the closest <c>[NullableContext]</c>, says the same.
+    /// Gives <paramref name="target"/> a <c>[Nullable]</c>, unless the closest <c>[NullableContext]</c>, whose value is
+    /// <paramref name="context"/>, says the same.
     /// </summary>
     public void MarkNullable(EntityHandle target, ImmutableArray<byte> annotation, byte? context)
     {
@@ -145,9 +103,6 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         _metadata.AddCustomAttribute(target, GetMethodReference(constructor).Method, _metadata.GetOrAddBlob(blob));
     }
 
-    /// <summary>
-    /// Gives <paramref name="target"/>, a type or method, a <c>[NullableContext]</c> with <paramref name="value"/>.
-    /// </summary>
     public void MarkNullableContext(EntityHandle target, byte value) => MarkWithByte(target, _core.NullableContextAttribute, value);
 
     private void MarkWithByte(EntityHandle target, MetadataTypeSymbol attribute, byte value)
@@ -156,56 +111,31 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
             GetMethodReference(attribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false, TypeSymbol.UInt8)).Method,
             _metadata.GetOrAddBlob((byte[])[0x01, 0x00, value, 0x00, 0x00]));
 
-    /// <summary>
-    /// The constructor of <c>System.Runtime.CompilerServices.CompilerGeneratedAttribute</c>.
-    /// </summary>
     public EntityHandle GetCompilerGeneratedConstructor()
         => GetMethodReference(_core.CompilerGeneratedAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method;
 
-    /// <summary>
-    /// The constructor of <c>System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute</c>.
-    /// </summary>
     public EntityHandle GetDoesNotReturnConstructor()
         => GetMethodReference(_core.DoesNotReturnAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method;
 
-    /// <summary>
-    /// The constructor of <c>System.Runtime.CompilerServices.IsReadOnlyAttribute</c>.
-    /// </summary>
     public EntityHandle GetIsReadOnlyConstructor()
         => GetMethodReference(_core.IsReadOnlyAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method;
 
-    /// <summary>
-    /// The constructor of <c>System.Runtime.CompilerServices.PreserveBaseOverridesAttribute</c>.
-    /// </summary>
     public EntityHandle GetPreserveBaseOverridesConstructor()
         => GetMethodReference(_core.PreserveBaseOverridesAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method;
 
-    /// <summary>
-    /// The constructor of <c>System.Runtime.CompilerServices.RuntimeCompatibilityAttribute</c>, which takes no arguments.
-    /// </summary>
     public EntityHandle GetRuntimeCompatibilityConstructor()
         => GetMethodReference(_core.RuntimeCompatibilityAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method;
 
-    /// <summary>
-    /// <c>System.Runtime.InteropServices.InAttribute</c>.
-    /// </summary>
     public TypeReferenceHandle GetInAttribute() => GetTypeReference(_core.InAttribute);
 
-    /// <summary>
-    /// <c>String.Concat</c> of <paramref name="count"/> strings, each a separate argument.
-    /// </summary>
     public CallTarget GetStringConcat(int count)
         => GetStaticMethod(_core.String, "Concat", [.. Enumerable.Repeat(TypeSymbol.String, count)]);
 
-    /// <summary>
-    /// The static method an operator calls.
-    /// </summary>
     public CallTarget GetOperatorMethod(OperatorMethod method)
         => GetStaticMethod(_core.GetPrimitive(method.DeclaringType), method.Name, method.Left, method.Right);
 
     /// <summary>
-    /// The getter of <c>EqualityComparer&lt;T&gt;.Default</c> and the method
-    /// <c>EqualityComparer&lt;T&gt;.Equals(T, T)</c>, where <c>T</c> is <paramref name="type"/>.
+    /// Gets the methods of <c>EqualityComparer&lt;T&gt;</c> that get the default comparer and compare two values.
     /// </summary>
     public (CallTarget GetDefault, CallTarget Compare) GetEqualityComparer(TypeSymbol type)
     {
@@ -242,19 +172,10 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         return comparer;
     }
 
-    /// <summary>
-    /// <c>System.IEquatable&lt;T&gt;</c>, where <c>T</c> is <paramref name="type"/>.
-    /// </summary>
     public EntityHandle GetEquatable(TypeSymbol type) => GetConstructedType(GetTypeReference(_core.Equatable), type);
 
-    /// <summary>
-    /// <c>System.HashCode</c>, a struct whose zero value has no values yet.
-    /// </summary>
     public TypeSymbol HashCodeType => _core.HashCode;
 
-    /// <summary>
-    /// The method <c>HashCode.Add&lt;T&gt;(T)</c>, where <c>T</c> is <paramref name="type"/>.
-    /// </summary>
     public CallTarget GetHashCodeAdd(TypeSymbol type)
     {
         if (!_hashCodeAdditions.TryGetValue(type, out var add))
@@ -279,37 +200,26 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         return add;
     }
 
-    /// <summary>
-    /// The method <c>HashCode.ToHashCode()</c>.
-    /// </summary>
     public CallTarget GetHashCodeResult() => GetMethodReference(_core.HashCode.GetRequiredMethod("ToHashCode", isStatic: false));
 
-    /// <summary>
-    /// The constructor of <paramref name="type"/>, a nullable value type <c>T?</c>, which takes the <c>T</c>.
-    /// </summary>
     public CallTarget GetNullableConstructor(NullableTypeSymbol type)
         => new(GetNullableMember(type, MetadataMethod.ConstructorName, static signature => signature.Parameters(
             1,
             static returnType => returnType.Void(),
             static parameters => parameters.AddParameter().Type().GenericTypeParameter(0))), ParameterCount: 1, ReturnsValue: true);
 
-    /// <summary>
-    /// The method of <paramref name="type"/>, a nullable value type, that gets whether it holds a value.
-    /// </summary>
     public CallTarget GetNullableHasValue(NullableTypeSymbol type)
         => new(GetNullableMember(type, "get_HasValue", static signature => signature.Parameters(
             0, static returnType => returnType.Type().Boolean(), static _ => { })), ParameterCount: 1, ReturnsValue: true);
 
-    /// <summary>
-    /// The method of <paramref name="type"/>, a nullable value type, that gets the value it holds, or the zero value for null.
-    /// </summary>
+    /// <summary>Gets the method that gets the value, or the zero value for null.</summary>
     public CallTarget GetNullableValue(NullableTypeSymbol type)
         => new(GetNullableMember(type, "GetValueOrDefault", static signature => signature.Parameters(
             0, static returnType => returnType.Type().GenericTypeParameter(0), static _ => { })), ParameterCount: 1, ReturnsValue: true);
 
     /// <summary>
-    /// Returns the reference to the member <paramref name="name"/> of <paramref name="type"/>. Its signature, which
-    /// <paramref name="encode"/> writes, is that of the definition, so <c>T</c> is its first type parameter.
+    /// Gets a member of a nullable value type. Its signature is that of the definition, so <c>T</c> is its first type
+    /// parameter.
     /// </summary>
     private MemberReferenceHandle GetNullableMember(NullableTypeSymbol type, string name, Action<MethodSignatureEncoder> encode)
     {
@@ -324,10 +234,6 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         return handle;
     }
 
-    /// <summary>
-    /// The generic class or interface <paramref name="definition"/>, which has one type parameter,
-    /// with <paramref name="argument"/> as its type argument.
-    /// </summary>
     private TypeSpecificationHandle GetConstructedType(TypeReferenceHandle definition, TypeSymbol argument)
     {
         var signature = new BlobBuilder();
@@ -338,10 +244,6 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     private CallTarget GetStaticMethod(MetadataTypeSymbol type, string name, params ReadOnlySpan<TypeSymbol> parameterTypes)
         => GetMethodReference(type.GetRequiredMethod(name, isStatic: true, parameterTypes));
 
-    /// <summary>
-    /// Returns the reference to <paramref name="assembly"/>, adding the AssemblyRef row, with
-    /// the identity of the reference assembly, on first use.
-    /// </summary>
     private AssemblyReferenceHandle GetAssemblyReference(ReferenceAssembly assembly)
     {
         if (!_assemblies.TryGetValue(assembly, out var handle))
@@ -361,8 +263,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     }
 
     /// <summary>
-    /// Returns the reference to <paramref name="type"/>, adding the TypeRef row on first use. The
-    /// scope of a nested type is the type around it, and only that one has a namespace.
+    /// Gets a type of another assembly. A nested one is found in the type around it, and has no namespace.
     /// </summary>
     private TypeReferenceHandle GetTypeReference(MetadataTypeSymbol type)
     {
@@ -379,8 +280,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     }
 
     /// <summary>
-    /// Returns the type that <paramref name="signature"/> describes, adding the TypeSpec row on
-    /// first use. Types that differ only in what they say about null have the same signature.
+    /// Gets the type that a signature describes. Types that differ only in what they say about null have the same one.
     /// </summary>
     private TypeSpecificationHandle GetTypeSpecification(BlobBuilder signature)
     {
@@ -394,10 +294,6 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         return handle;
     }
 
-    /// <summary>
-    /// Returns a call of <paramref name="method"/>, adding the MemberRef row, with the
-    /// signature read from the reference assembly, on first use.
-    /// </summary>
     public CallTarget GetMethodReference(MetadataMethod method)
     {
         var key = (method.DeclaringType.Assembly, method.Handle);
@@ -418,10 +314,6 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         return target;
     }
 
-    /// <summary>
-    /// Returns the reference to <paramref name="field"/>, adding the MemberRef row, with the
-    /// signature read from the reference assembly, on first use.
-    /// </summary>
     public MemberReferenceHandle GetFieldReference(MetadataField field)
     {
         if (!_fields.TryGetValue(field, out var handle))
@@ -440,9 +332,8 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     private delegate BlobBuilder CopySignature(ref BlobReader source, Func<EntityHandle, EntityHandle> translate);
 
     /// <summary>
-    /// Adds a MemberRef row for the member <paramref name="name"/> of <paramref name="type"/>.
-    /// Its signature is the one in the reference assembly, custom modifiers included, since the
-    /// runtime compares all of it to find the member.
+    /// Adds a member with its signature from the reference assembly. The runtime compares all of that to find the
+    /// member, custom modifiers included.
     /// </summary>
     private MemberReferenceHandle AddMemberReference(
         MetadataTypeSymbol type, string name, Func<MetadataReader, BlobHandle> signatureOf, CopySignature copy)
@@ -458,10 +349,6 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         return _metadata.AddMemberReference(GetTypeReference(type), _metadata.GetOrAddString(name), _metadata.GetOrAddBlob(signature));
     }
 
-    /// <summary>
-    /// Encodes <paramref name="type"/> as a signature type (a parameter, local or field type),
-    /// adding a reference to each .NET type in it.
-    /// </summary>
     public void Encode(SignatureTypeEncoder encoder, TypeSymbol type)
     {
         type = type.DotNetType;
@@ -485,9 +372,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         }
     }
 
-    /// <summary>
-    /// Encodes <paramref name="type"/> as a method return type (<c>Unit</c> becomes <c>void</c>).
-    /// </summary>
+    /// <summary>Encodes the type that a method returns, where <c>Unit</c> becomes <c>void</c>.</summary>
     public void EncodeReturn(ReturnTypeEncoder encoder, TypeSymbol type)
     {
         if (!TypeMapper.ReturnsValue(type))

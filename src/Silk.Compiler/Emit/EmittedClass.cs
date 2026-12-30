@@ -6,17 +6,8 @@ using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
 
-/// <summary>
-/// The definitions of a class that the program declares, which are those of every <see cref="EmittedDeclaredType"/>.
-/// </summary>
 internal sealed class EmittedClass : EmittedDeclaredType
 {
-    /// <summary>
-    /// Creates the definitions of a class.
-    /// </summary>
-    /// <param name="symbol">The class.</param>
-    /// <param name="type">The class with its constructors.</param>
-    /// <param name="methods">The methods that the program declares, and their stubs, whose bodies are emitted with those of the functions.</param>
     public EmittedClass(ClassSymbol symbol, BoundDeclaredType type, ImmutableArray<EmittedMethod> methods)
         : base(type)
     {
@@ -28,6 +19,5 @@ internal sealed class EmittedClass : EmittedDeclaredType
             symbol.BaseType ?? throw new UnreachableException($"The base class of '{symbol.Name}' is known."));
     }
 
-    /// <inheritdoc/>
     public override EmittedType Type { get; }
 }

@@ -6,20 +6,16 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// A parameter of an emitted method: its <paramref name="Name"/>, its <paramref name="Type"/>
-/// and, when its default value is a constant, that <paramref name="Constant"/>, which
-/// makes the parameter optional in metadata. Unless <paramref name="ReferenceKind"/> is
-/// <see cref="ReferenceKind.None"/>, it takes a reference to a variable of the type.
+/// A parameter of an emitted method. One with a constant is optional for callers in other .NET languages.
 /// </summary>
 internal readonly record struct EmittedParameter(
     string Name, TypeSymbol Type, ConstantValue? Constant = null, ReferenceKind ReferenceKind = ReferenceKind.None)
 {
-    /// <summary>What the parameter says about null (see <see cref="NullabilityAnnotation"/>).</summary>
     public ImmutableArray<byte> Annotation => NullabilityAnnotation.Of(Type);
 
     /// <summary>
-    /// Gets the parameters of <paramref name="function"/>, none of them optional in metadata. That of a
-    /// setter has the name that .NET gives it, whatever the program calls it.
+    /// Gets the parameters of a function, none of them optional. That of a setter has the name that .NET gives it,
+    /// whatever the program calls it.
     /// </summary>
     public static ImmutableArray<EmittedParameter> Of(FunctionSymbol function)
         => [.. function.Parameters.Select(parameter => new EmittedParameter(
@@ -27,22 +23,17 @@ internal readonly record struct EmittedParameter(
             parameter.Type,
             ReferenceKind: parameter.ReferenceKind))];
 
-    /// <summary>
-    /// Gets the parameters of <paramref name="callable"/>. One whose default is a constant is
-    /// optional in metadata and carries that constant, so C# callers can omit it.
-    /// </summary>
     public static ImmutableArray<EmittedParameter> Of(BoundCallable callable) => Of(callable, callable);
 
     /// <summary>
-    /// Gets the parameters of <paramref name="callable"/> as the other overload does, with the defaults of
-    /// <paramref name="declaration"/>, which it may override.
+    /// Gets the parameters of <paramref name="callable"/> with the defaults of the method that it may override.
     /// </summary>
     public static ImmutableArray<EmittedParameter> Of(BoundCallable callable, BoundCallable declaration)
         => [.. callable.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, declaration.DefaultConstants[i]))];
 
     /// <summary>
-    /// Gets the parameters of <paramref name="callable"/>, which overrides or implements <paramref name="declaration"/>, a
-    /// .NET method, with the constants of that. A default without a constant, such as that of a <c>Decimal</c>, is left out.
+    /// Gets the parameters of a method that overrides or implements a .NET one, with the defaults of that. One that is
+    /// no constant, such as a <c>Decimal</c>, is left out.
     /// </summary>
     public static ImmutableArray<EmittedParameter> Of(BoundCallable callable, MetadataMethod declaration)
         => [.. callable.Parameters.Select((parameter, i) => new EmittedParameter(

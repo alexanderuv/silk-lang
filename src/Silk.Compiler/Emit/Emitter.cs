@@ -9,44 +9,23 @@ using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
 
-/// <summary>
-/// Emits a lowered program as a .NET assembly: it lays out the program's definitions,
-/// emits each method body, writes the definitions and serializes the image.
-/// </summary>
-/// <param name="program">The lowered program to emit.</param>
-/// <param name="moduleName">The name of the assembly and its module.</param>
-/// <param name="core">The .NET types the assembly refers to, from the target's reference assemblies.</param>
 internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTypes core)
 {
-    /// <summary>
-    /// The attributes of every emitted function and method, beside its accessibility.
-    /// </summary>
     private const MethodAttributes FunctionAttributes = MethodAttributes.HideBySig;
 
-    /// <summary>
-    /// The version of what the metadata of the assembly means, which says that it is one of Silk.
-    /// </summary>
+    /// <summary>The version of what the metadata means. It also says that the assembly is one of Silk.</summary>
     private const string MetadataVersion = "1";
 
     private readonly LoweredProgram _program = program;
     private readonly string _moduleName = moduleName;
     private readonly CoreTypes _core = core;
 
-    /// <summary>
-    /// Emits the lowered program as a .NET assembly, without writing it anywhere.
-    /// </summary>
-    /// <remarks>
-    /// A program without a <c>Main</c> function is emitted without an entry point.
-    /// </remarks>
-    /// <returns>The PE image of the assembly.</returns>
+    /// <summary>Emits the program and returns the PE image. Without a <c>Main</c>, it has no entry point.</summary>
     public ImmutableArray<byte> Emit()
     {
         var metadata = new MetadataBuilder();
         var references = new MetadataReferences(metadata, _core);
 
-        // Every function is a static method of Program, and every method of a type one
-        // of that type, followed by its $default stub when it declares defaults. The accessors are defined
-        // with their properties.
         var methods = new Dictionary<FunctionSymbol, EmittedMethod>();
         var stubs = new Dictionary<FunctionSymbol, EmittedMethod>();
         var functions = _program.Functions.ToDictionary(static function => function.Symbol);
@@ -65,7 +44,6 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             methods.Add(accessor, method);
         var layout = MetadataLayout.Create([topLevel.Type, .. types.Select(static type => type.Type)]);
 
-        // Signatures and bodies refer to types and methods by the handles the layout gave them.
         var typeHandles = types.ToDictionary(static type => type.Symbol, type => layout.GetHandle(type.Type));
         foreach (var (type, handle) in typeHandles)
             references.AddDefinition(type, handle);
@@ -135,14 +113,14 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             },
             method => bodyOffsets[method]);
 
-        // The table is sorted by the nested type (II.22.32), and so are the types.
+        // The table is sorted by the nested type, and so are the types.
         foreach (var symbol in types.Select(static type => type.Symbol))
         {
             if (symbol.DeclaringType is { } enclosing)
                 metadata.AddNestedType(typeHandles[symbol], typeHandles[enclosing]);
         }
 
-        // The table is sorted by the type (II.22.27).
+        // The table is sorted by the type.
         foreach (var type in types)
         {
             var ownMethods = functionsByType[type.Symbol].Select(static function => function.Symbol);
@@ -159,8 +137,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             }
         }
 
-        // The MVID is a placeholder until the image is serialized; it is then
-        // patched with an ID derived from the image's content.
+        // The ID of the module comes from the content of the image, so it is written once that is known.
         var mvid = DefineAssemblyAndModule(metadata, references);
 
         var entryPoint = _program.MainFunction is { } main ? layout.GetHandle(methods[main.Symbol]) : default;
@@ -196,7 +173,8 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         // Another Silk assembly reads the order of the source from the rows.
         IEnumerable<(EntityHandle Type, bool IsListed)> InterfacesOf(DeclaredTypeSymbol type)
         {
-            // A constructed .NET interface, whose members a program does not implement, comes with the one that extends it.
+            // A constructed .NET interface has members that a program does not implement. It comes with the one that
+            // extends it.
             HashSet<NamedTypeSymbol> implemented = [.. type.ReimplementedInterfaces.Where(static @interface => @interface.Arity == 0)];
             HashSet<NamedTypeSymbol> own = [.. type.OwnInterfaces];
             return type.AllInterfaces.Where(implemented.Contains).Union(implemented)
@@ -212,9 +190,8 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     }
 
     /// <summary>
-    /// Adds the Assembly row, with the mark that says that Silk emitted it and
-    /// the attribute that lets a <c>catch</c> get thrown objects that are no exceptions, and the
-    /// Module row, and reserves the module version ID.
+    /// Adds the rows of the assembly and the module, and reserves the ID of the module. An attribute lets a
+    /// <c>catch</c> get thrown objects that are no exceptions.
     /// </summary>
     private ReservedBlob<GuidHandle> DefineAssemblyAndModule(MetadataBuilder metadata, MetadataReferences references)
     {
@@ -257,8 +234,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     }
 
     /// <summary>
-    /// The method of <paramref name="function"/>, with <paramref name="parameters"/>, whose default values are its own or
-    /// those of the method that it overrides.
+    /// Creates the method of a function, whose parameters may have the defaults of the method that it overrides.
     /// </summary>
     private static EmittedMethod DefineMethod(BoundFunction function, ImmutableArray<EmittedParameter> parameters)
         => new(

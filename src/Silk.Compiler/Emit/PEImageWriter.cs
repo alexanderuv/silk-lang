@@ -7,22 +7,12 @@ using System.Security.Cryptography;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// Serializes a module's metadata and IL into the in-memory PE image of a DLL.
+/// Writes a module as a DLL. Its ID and timestamp come from a hash of the content, so the same input always gives the
+/// same bytes.
 /// </summary>
-/// <remarks>
-/// The image is deterministic: its module version ID and PE timestamp are derived from
-/// a SHA-256 hash of its content, so the same input always produces the same bytes.
-/// </remarks>
 internal static class PEImageWriter
 {
-    /// <summary>
-    /// Serializes the image.
-    /// </summary>
-    /// <param name="metadata">The module's metadata.</param>
-    /// <param name="ilStream">The module's IL stream.</param>
-    /// <param name="mvid">The module version ID reserved in the GUID heap, written once the image's content is known.</param>
-    /// <param name="entryPoint">The entry point, or a nil handle for none.</param>
-    /// <returns>The PE image.</returns>
+    /// <param name="mvid">Where the ID of the module goes once the content is known.</param>
     public static ImmutableArray<byte> Write(
         MetadataBuilder metadata,
         BlobBuilder ilStream,
@@ -37,7 +27,7 @@ internal static class PEImageWriter
             flags: CorFlags.ILOnly,
             deterministicIdProvider: ContentIdFromHash);
 
-        // The content ID also sets the PE header timestamp.
+        // The ID is also the timestamp in the header.
         var image = new BlobBuilder();
         var contentId = peBuilder.Serialize(image);
         new BlobWriter(mvid.Content).WriteGuid(contentId.Guid);
@@ -45,9 +35,6 @@ internal static class PEImageWriter
         return image.ToImmutableArray();
     }
 
-    /// <summary>
-    /// Derives the module version ID and PE timestamp from a SHA-256 hash of the image.
-    /// </summary>
     private static BlobContentId ContentIdFromHash(IEnumerable<Blob> content)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);

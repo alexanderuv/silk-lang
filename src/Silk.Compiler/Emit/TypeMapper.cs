@@ -6,19 +6,10 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// Encodes the primitive types in the signatures of the emitted module.
-/// <see cref="MetadataReferences"/> encodes every other type, by a handle.
+/// Encodes the primitive types in signatures. <see cref="MetadataReferences"/> encodes every other type, by a handle.
 /// </summary>
-/// <remarks>
-/// Types without a value (<c>Unit</c>, <c>Nothing</c>) and the error type have no signature
-/// encoding, so <see cref="Encode"/> throws <see cref="ArgumentException"/> for them. A
-/// <c>Unit</c> or <c>Nothing</c> return is encoded as <c>void</c> (see <see cref="ReturnsValue"/>).
-/// </remarks>
 internal static class TypeMapper
 {
-    /// <summary>
-    /// Encodes <paramref name="type"/> as a signature type (a parameter, local or field type).
-    /// </summary>
     public static void Encode(SignatureTypeEncoder encoder, TypeSymbol type)
     {
         if (!type.HasValue)
@@ -30,10 +21,7 @@ internal static class TypeMapper
         encoder.PrimitiveType(GetPrimitiveTypeCode(primitive.SpecialType));
     }
 
-    /// <summary>
-    /// Whether a method returning <paramref name="type"/> returns a value, rather than
-    /// <c>void</c> (for <c>Unit</c> and <c>Nothing</c>).
-    /// </summary>
+    /// <summary>Whether a method that returns <paramref name="type"/> returns a value and is not <c>void</c>.</summary>
     public static bool ReturnsValue(TypeSymbol type) => type.DotNetType != TypeSymbol.Unit;
 
     private static PrimitiveTypeCode GetPrimitiveTypeCode(SpecialType specialType) => specialType switch

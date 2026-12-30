@@ -8,23 +8,9 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The definition handles of a module's types, fields, methods and parameters, all
-/// given before any IL is written, so a method body can refer to any definition.
+/// The handles of all definitions of a module, given before any IL is written, so that a method body can refer to any
+/// of them. <see cref="Write"/> must add the rows in the same order.
 /// </summary>
-/// <remarks>
-/// <para>
-/// ECMA-335 II.22 gives each type a contiguous run of Field and MethodDef rows and
-/// each method a contiguous run of Param rows. The layout numbers them in one walk:
-/// the module type <c>&lt;Module&gt;</c> is TypeDef row 1 (II.22.37), and this layout
-/// gives it no members; then come each type in order, its fields, its methods and each
-/// method's parameters.
-/// </para>
-/// <para>
-/// <see cref="Write"/> adds the rows in that same order, so each row lands at the
-/// handle the layout gave it. It also adds the properties and interfaces of each type, which no
-/// method body refers to, so they have no handles here.
-/// </para>
-/// </remarks>
 internal sealed class MetadataLayout
 {
     private readonly ImmutableArray<EmittedType> _types;
@@ -33,16 +19,14 @@ internal sealed class MetadataLayout
     private readonly Dictionary<EmittedMethod, MethodDefinitionHandle> _methodHandles = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<EmittedMethod, ParameterHandle> _firstParameters = new(ReferenceEqualityComparer.Instance);
 
-    // The start of each type's field and method lists. A list starts at the row its
-    // first member takes or, when it has none, at the row the next member of that
-    // kind would take, which is how an empty run is written.
+    // Where the lists of each type start. An empty list starts where the next member of that kind would be.
     private readonly Dictionary<EmittedType, (FieldDefinitionHandle Fields, MethodDefinitionHandle Methods)> _memberLists = new(ReferenceEqualityComparer.Instance);
 
     private MetadataLayout(ImmutableArray<EmittedType> types)
     {
         _types = types;
 
-        // Rows are numbered from 1, and <Module> takes TypeDef row 1.
+        // Rows are numbered from 1, and <Module> is the first type.
         var nextType = 2;
         var nextField = 1;
         var nextMethod = 1;
@@ -64,57 +48,36 @@ internal sealed class MetadataLayout
         }
     }
 
-    /// <summary>
-    /// Lays out <paramref name="types"/>, in order, after the module type.
-    /// </summary>
-    /// <exception cref="ArgumentException">A type, field or method appears more than once.</exception>
     public static MetadataLayout Create(ImmutableArray<EmittedType> types) => new(types);
 
-    /// <summary>The TypeDef handle of <paramref name="type"/>.</summary>
     public TypeDefinitionHandle GetHandle(EmittedType type) => _typeHandles[type];
 
-    /// <summary>The Field handle of <paramref name="field"/>.</summary>
     public FieldDefinitionHandle GetHandle(EmittedField field) => _fieldHandles[field];
 
-    /// <summary>The MethodDef handle of <paramref name="method"/>.</summary>
     public MethodDefinitionHandle GetHandle(EmittedMethod method) => _methodHandles[method];
 
     /// <summary>
-    /// The first Param handle of <paramref name="method"/>, which is that of what it returns if it
-    /// <see cref="EmittedMethod.HasReturnRow"/>; for a method without any, the row the next one takes.
+    /// Gets the first parameter row of a method, which may be that of what it returns. For a method without any, it is
+    /// the next row.
     /// </summary>
     public ParameterHandle GetFirstParameter(EmittedMethod method) => _firstParameters[method];
 
-    /// <summary>
-    /// A <c>newobj</c> of <paramref name="constructor"/>: it pops the arguments and pushes the new value.
-    /// </summary>
     public CallTarget GetCreationTarget(EmittedMethod constructor)
         => new(GetHandle(constructor), constructor.Parameters.Length, ReturnsValue: true);
 
-    /// <summary>
-    /// A call of <paramref name="method"/>: it pops the arguments (and, for an instance
-    /// method, the instance) and pushes the result unless the method returns <c>void</c>.
-    /// </summary>
     public CallTarget GetCallTarget(EmittedMethod method)
         => new(
             GetHandle(method),
             method.Parameters.Length + (method.Attributes.HasFlag(MethodAttributes.Static) ? 0 : 1),
             TypeMapper.ReturnsValue(method.ReturnType));
 
-    /// <summary>
-    /// Adds the TypeDef, Field, MethodDef, Param and Constant rows of the layout to
-    /// <paramref name="metadata"/>, each at its handle, and the InterfaceImpl, PropertyMap, Property
-    /// and MethodSemantics rows of its types.
-    /// </summary>
-    /// <param name="metadata">The builder, which must have no TypeDef, Field, MethodDef or Param rows yet.</param>
-    /// <param name="references">The module's references, to which the base types and the types in signatures are added.</param>
+    /// <summary>Adds the rows of all definitions, and those that belong to them.</summary>
+    /// <param name="metadata">The builder, which must not have any of these rows yet.</param>
     /// <param name="interfaces">
-    /// The interfaces that a type implements, each once and in the order of their rows, and whether the source lists
-    /// them. The row of another one is marked <c>[CompilerGenerated]</c>. They can be constructed
-    /// from the types of the layout, so they are known only once those have handles.
+    /// The interfaces of a type in the order of their rows, and whether the source lists each. They can contain types
+    /// of the module, so they are known only once those have handles.
     /// </param>
-    /// <param name="bodyOffset">The offset of a method's body in the IL stream, or -1 for a method without one.</param>
-    /// <exception cref="InvalidOperationException"><paramref name="metadata"/> already has definition rows.</exception>
+    /// <param name="bodyOffset">Where the body of a method is in the IL stream, or -1 for a method without one.</param>
     public void Write(
         MetadataBuilder metadata,
         MetadataReferences references,
@@ -129,8 +92,8 @@ internal sealed class MetadataLayout
             throw new InvalidOperationException("The layout numbers definitions from the first row, so the builder must have none yet.");
         }
 
-        // Other languages and reflection skip the first type, so without the module
-        // type there the first emitted type would be hidden.
+        // Other languages and reflection skip the first type, so without the module type they would not see the first
+        // one of the program.
         metadata.AddTypeDefinition(
             attributes: default,
             @namespace: default,
@@ -151,7 +114,7 @@ internal sealed class MetadataLayout
                 methodList);
             Debug.Assert(handle == GetHandle(type), "Types are added in layout order.");
 
-            // Its own [Nullable] would be for the type arguments of a base type, which none can have yet.
+            // A [Nullable] of its own would be for the type arguments of a base type, which none can have yet.
             var context = type.NullableContext;
             if (context is { } value)
                 references.MarkNullableContext(handle, value);
@@ -159,8 +122,8 @@ internal sealed class MetadataLayout
             foreach (var field in type.Fields)
                 WriteField(metadata, references, field, context);
 
-            // The table is sorted by the type. ECMA-335 II.22.23 also asks for the rows of a type to be sorted by the interface,
-            // but no reader needs that, and the order of the source would be lost.
+            // ECMA-335 also asks for the interfaces of a type to be sorted, but no reader needs that, and the order of
+            // the source would be lost.
             foreach (var (@interface, isListed) in interfaces(type))
             {
                 var row = metadata.AddInterfaceImplementation(handle, @interface);
@@ -192,10 +155,6 @@ internal sealed class MetadataLayout
         references.MarkNullable(handle, field.Annotation, context);
     }
 
-    /// <summary>
-    /// Adds the Property rows of <paramref name="type"/>, with the row that says they are its own
-    /// and those that name their accessors.
-    /// </summary>
     private void WriteProperties(MetadataBuilder metadata, MetadataReferences references, EmittedType type, byte? context)
     {
         for (var i = 0; i < type.Properties.Length; i++)
@@ -218,9 +177,8 @@ internal sealed class MetadataLayout
     }
 
     /// <summary>
-    /// Adds the Param rows of <paramref name="method"/>, so parameter names and constant
-    /// defaults are visible to other .NET languages, and then its MethodDef row. The <c>[NullableContext]</c>
-    /// of its type has the value <paramref name="typeContext"/>.
+    /// Adds a method after its parameters, so that other .NET languages see their names and defaults.
+    /// <paramref name="typeContext"/> is what the type says about null.
     /// </summary>
     private void WriteMethod(MetadataBuilder metadata, MetadataReferences references, EmittedMethod method, int bodyOffset, byte? typeContext)
     {
@@ -261,7 +219,8 @@ internal sealed class MetadataLayout
                 {
                     foreach (var parameter in parameters)
                     {
-                        // The modifier tells an `in` parameter from a `ref` one, also where only the signature is compared.
+                        // The modifier tells an 'in' parameter from a 'ref' one, also where only the signature is
+                        // compared.
                         var encoder = parameterTypes.AddParameter();
                         if (parameter.ReferenceKind == ReferenceKind.In)
                             encoder.CustomModifiers().AddModifier(references.GetInAttribute(), isOptional: false);
