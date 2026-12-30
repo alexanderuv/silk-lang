@@ -3,8 +3,8 @@ using System.Text;
 namespace Silk.Compiler.Diagnostics;
 
 /// <summary>
-/// Describes a type of diagnostic with its code, message format, and severity.
-/// Every instance is declared by the compiler; a consumer tells diagnostics apart by <see cref="Id"/>.
+/// A kind of diagnostic that the compiler reports. The compiler declares all of them, and <see cref="Id"/> tells them
+/// apart.
 /// </summary>
 public sealed class DiagnosticDescriptor
 {
@@ -17,28 +17,18 @@ public sealed class DiagnosticDescriptor
         Severity = severity;
     }
 
-    /// <summary>
-    /// Gets the diagnostic ID (e.g., <c>SILK0001</c>).
-    /// </summary>
+    /// <summary>Gets the ID, such as <c>SILK0001</c>.</summary>
     public string Id { get; }
 
-    /// <summary>
-    /// Gets the diagnostic title.
-    /// </summary>
+    /// <summary>Gets a short name for the problem.</summary>
     public string Title { get; }
 
-    /// <summary>
-    /// Gets the message format string.
-    /// </summary>
+    /// <summary>Gets the message, with a placeholder such as <c>{0}</c> for each argument.</summary>
     public string MessageFormat { get; }
 
-    /// <summary>
-    /// Gets <see cref="MessageFormat"/> parsed once, so each diagnostic's message is formatted without reparsing it.
-    /// </summary>
+    /// <summary>Gets the message format, parsed only once.</summary>
     internal CompositeFormat CompositeMessageFormat { get; }
 
-    /// <summary>
-    /// Gets the severity of this diagnostic type.
-    /// </summary>
+    /// <summary>Gets how serious the problem is.</summary>
     public DiagnosticSeverity Severity { get; }
 }
