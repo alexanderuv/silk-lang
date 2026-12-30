@@ -1,26 +1,22 @@
 namespace Silk.Compiler.Text;
 
-/// <summary>
-/// Finds the name that a misspelled one was probably meant to be.
-/// </summary>
+/// <summary>Finds the name that a misspelled one was probably meant to be.</summary>
 internal static class SimilarName
 {
-    // Upper instead of lower case is no mistake that counts, and only decides between names that are equally close otherwise.
+    // A letter in the wrong case is no mistake. It only decides between names that are equally close otherwise.
     private const int CostOfCase = 1;
     private const int CostOfLetter = 1024;
     private const int TooFar = int.MaxValue / 2;
 
-    // Rust allows one wrong letter in three, and the C# editor two from six letters on. The names of .NET are many, and the short ones are
-    // alike, so fewer are allowed here: a name that is not meant helps less than none.
+    // Rust allows one wrong letter in three, and the C# editor two from six letters on. .NET has many names, and short
+    // ones are alike, so fewer are allowed here: a wrong suggestion is worse than none.
     private const int LettersPerMistake = 4;
     private const int MostMistakes = 3;
 
-    /// <summary>
-    /// Finds the one of <paramref name="names"/> that is the most similar to <paramref name="written"/>, but not the same.
-    /// </summary>
-    /// <param name="written">The name that means nothing.</param>
-    /// <param name="names">The names that could stand there, in any order, also several times.</param>
-    /// <param name="isUsable">Gets whether a name can be used there. It is asked only about names that are similar.</param>
+    /// <summary>Finds the name that is most similar to a misspelled one, but not the same.</summary>
+    /// <param name="written">The misspelled name.</param>
+    /// <param name="names">The names to choose from, which may repeat.</param>
+    /// <param name="isUsable">Whether a name can be used there. It is asked only about names that are similar.</param>
     /// <returns>The name, or <see langword="null"/> if none is close enough or several are equally close.</returns>
     public static string? Find(string written, IEnumerable<string> names, Func<string, bool> isUsable)
     {
@@ -43,10 +39,10 @@ internal static class SimilarName
     }
 
     /// <summary>
-    /// Gets what it costs to turn one name into the other by adding, removing and replacing letters and swapping two that are next to each
-    /// other, or <see cref="TooFar"/> if that takes more mistakes than the shorter name allows.
-    /// <paramref name="rows"/> are three that it can write over.
+    /// Gets the cost of turning one name into the other, or <see cref="TooFar"/>. A mistake is a letter that is added,
+    /// removed or replaced, or two neighbors that are swapped.
     /// </summary>
+    /// <param name="rows">Three rows that it can write over.</param>
     private static int DistanceBetween(string first, string second, int[][] rows)
     {
         var limit = Math.Min(Math.Min(first.Length, second.Length) / LettersPerMistake, MostMistakes);
@@ -54,8 +50,8 @@ internal static class SimilarName
         if (Math.Abs(first.Length - second.Length) > limit)
             return TooFar;
 
-        // Each row has the costs from a beginning of the first name to every beginning of the second one. Only those whose lengths differ by
-        // no more than the limit matter, and those beside them are too far.
+        // Each row has the costs from a beginning of the first name to every beginning of the second one. Only those
+        // whose lengths differ by at most the limit matter, and those beside them are too far.
         var (beforePrevious, previous, current) = (rows[0], rows[1], rows[2]);
         for (var j = 0; j <= limit; j++)
             previous[j] = j * CostOfLetter;

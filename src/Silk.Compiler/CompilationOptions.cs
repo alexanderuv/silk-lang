@@ -2,25 +2,19 @@ using System.Collections.Immutable;
 
 namespace Silk.Compiler;
 
-/// <summary>
-/// Settings that shape how a <see cref="Compilation"/> produces its assembly.
-/// </summary>
-/// <param name="TargetFramework">The .NET target framework the assembly is emitted for.</param>
+/// <summary>How a <see cref="Compilation"/> creates its assembly.</summary>
+/// <param name="TargetFramework">The version of .NET that the assembly is for.</param>
 public sealed record CompilationOptions(TargetFramework TargetFramework)
 {
-    /// <summary>
-    /// The options used when none are given: target <see cref="TargetFramework.Net10"/>.
-    /// </summary>
+    /// <summary>The options that are used when none are given.</summary>
     public static CompilationOptions Default { get; } = new(TargetFramework.Net10);
 
-    /// <summary>
-    /// The paths of the assemblies the program references besides those of the target framework.
-    /// </summary>
+    /// <summary>The paths of the assemblies that the program references besides those of .NET.</summary>
     public ImmutableArray<string> ReferencePaths { get; init => field = value.IsDefault ? [] : value; } = [];
 
     /// <summary>
-    /// The roots of the .NET installations to look for the target's reference assemblies in, in
-    /// order. The default array means the installed ones, and only tests set another.
+    /// The folders of the .NET installations to search for reference assemblies, in order. Only tests set it: the
+    /// default array means the installed ones.
     /// </summary>
     internal ImmutableArray<string> DotNetRoots { get; init; }
 }
