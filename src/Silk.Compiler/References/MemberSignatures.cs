@@ -4,56 +4,40 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// Compares the signatures of two methods, constructors, accessors or indexers, whether the program or another assembly
-/// declares them. Each comparison answers one question, and nothing is reported here.
+/// Compares the signatures of two functions of the program or of .NET. One with an error type is like no other. Without
+/// the <see cref="LookupLevels"/> of the type that has both, a type parameter is the same only as itself.
 /// </summary>
-/// <remarks>
-/// A signature with a type that has an error is like no other, so nothing follows from it. The type arguments of the .NET base classes
-/// come from the <see cref="LookupLevels"/> of the type that has both members. Without them, a type parameter is the same
-/// only as itself.
-/// </remarks>
 internal static class MemberSignatures
 {
     /// <summary>
-    /// Gets whether two members of the same name are one for Silk, so that one can override or implement the other, or stand for the same
-    /// member of another interface: they are the <see cref="AreSameButForReferenceKinds">same but for the kinds of reference</see>,
-    /// and these <see cref="HaveSameReferenceKinds">are the same</see> too.
+    /// Gets whether two members of the same name are one for Silk, so that one can override or implement the other.
     /// </summary>
-    /// <param name="first">A member.</param>
-    /// <param name="second">Another one.</param>
-    /// <param name="levels">The type arguments of the base classes, if the members are seen from a type that has some.</param>
     public static bool AreSame(FunctionSymbol first, FunctionSymbol second, LookupLevels? levels = null)
         => AreSameButForReferenceKinds(first, second, levels) && HaveSameReferenceKinds(first, second);
 
     /// <summary>
-    /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name or are both indexers, are
-    /// two properties, or two methods or indexers with the same parameters. A member is always the same as itself, also a method
-    /// that <see cref="AreSame"/> says is like no other: one with a parameter of unknown type, or a generic one of .NET.
+    /// Gets whether two members with the same name are two properties, or two functions that <see cref="AreSame"/>. A
+    /// member is always the same as itself, also a function that <see cref="AreSame"/> says is like no other.
     /// </summary>
     public static bool AreSameMember(MemberSymbol first, MemberSymbol second)
         => first == second
             || (first is FunctionSymbol method ? second is FunctionSymbol other && AreSame(method, other) : second is not FunctionSymbol);
 
-    /// <summary>
-    /// Gets whether <paramref name="member"/> and <paramref name="other"/> have the same name, and are two properties or two
-    /// methods with the same parameters.
-    /// </summary>
+    /// <summary>Gets whether two members have the same name and <see cref="AreSameMember"/>.</summary>
     public static bool AreLike(MemberSymbol member, MemberSymbol other) => member.Name == other.Name && AreSameMember(member, other);
 
     /// <summary>
-    /// Gets whether two members of the same name have the same parameters for .NET, which does not tell <c>ref</c> from
-    /// <c>out</c>. A generic method is like no other, because Silk cannot declare one that could take its place.
+    /// Gets whether two members of the same name are the same, or only <c>ref</c> and <c>out</c> tell them apart. A
+    /// generic method is like no other, because Silk cannot declare one that could take its place.
     /// </summary>
-    /// <inheritdoc cref="AreSame" path="/param"/>
     public static bool AreSameButForReferenceKinds(FunctionSymbol first, FunctionSymbol second, LookupLevels? levels = null)
         => first.Arity == 0 && HaveSameParameters(first, second, levels);
 
     /// <summary>
-    /// Gets whether two members have the same parameters for .NET: as many, of the same types and as many type parameters. A
-    /// <c>vararg</c> parameter takes an array. An <c>in</c> parameter differs from a <c>ref</c> one, but <c>ref</c> does not
-    /// from <c>out</c>, and the <c>?</c> of a reference type does not count.
+    /// Gets whether two members have the same parameters for .NET, and as many type parameters. An <c>in</c> parameter
+    /// differs from a <c>ref</c> one, but <c>ref</c> does not from <c>out</c>, and the <c>?</c> of a reference type
+    /// does not count.
     /// </summary>
-    /// <inheritdoc cref="AreSame" path="/param"/>
     public static bool HaveSameParameters(FunctionSymbol first, FunctionSymbol second, LookupLevels? levels = null)
     {
         if (first.Parameters.Count != second.Parameters.Count || first.Arity != second.Arity)
@@ -72,11 +56,9 @@ internal static class MemberSignatures
     }
 
     /// <summary>
-    /// Gets whether the runtime takes one method or accessor for the other if both are virtual, so that it overrides or implements
-    /// it: the names and the whole signatures are the same, with the return type and its modifiers, which mark an <c>init</c> setter or a
-    /// <c>ref readonly</c> return. The runtime does not tell <c>ref</c> from <c>out</c>.
+    /// Gets whether the runtime takes one method or accessor for the other if both are virtual. The return type counts
+    /// too, with its modifiers, which mark an <c>init</c> setter or a <c>ref readonly</c> return.
     /// </summary>
-    /// <inheritdoc cref="AreSame" path="/param"/>
     public static bool HaveSameSlot(FunctionSymbol first, FunctionSymbol second, LookupLevels? levels = null)
     {
         return first.Name == second.Name
@@ -91,8 +73,8 @@ internal static class MemberSignatures
     }
 
     /// <summary>
-    /// Gets whether the author of one member can have meant the other: the parameters are the same but for a <c>?</c>, also that of a value
-    /// type, though .NET can tell those apart.
+    /// Gets whether the author of one member can have meant the other: the parameters are the same but for a <c>?</c>,
+    /// also that of a value type, although .NET can tell those apart.
     /// </summary>
     public static bool AreAlikeButForNull(FunctionSymbol first, FunctionSymbol second)
         => first.Parameters.Count == second.Parameters.Count
@@ -102,8 +84,8 @@ internal static class MemberSignatures
                 pair.First.IsVararg == pair.Second.IsVararg && AreSameInDotNet(pair.First.Type.NonNullable, pair.Second.Type.NonNullable));
 
     /// <summary>
-    /// Gets whether two members with as many parameters take a variable for the same ones and in the same way: <c>ref</c>, <c>out</c> or
-    /// <c>in</c>. C# tells <c>ref</c> from <c>out</c>, unlike the runtime.
+    /// Gets whether two members with as many parameters have <c>ref</c>, <c>out</c> and <c>in</c> at the same ones.
+    /// This tells <c>ref</c> from <c>out</c>, as C# does and the runtime does not.
     /// </summary>
     public static bool HaveSameReferenceKinds(FunctionSymbol first, FunctionSymbol second)
         => first.Parameters.Zip(second.Parameters).All(static pair => pair.First.ReferenceKind == pair.Second.ReferenceKind);
@@ -111,9 +93,7 @@ internal static class MemberSignatures
     private static bool AreSameInDotNet(ParameterSymbol first, ParameterSymbol second)
         => first.TakesVariable == second.TakesVariable && first.IsIn == second.IsIn && AreSameInDotNet(TypeInDotNet(first), TypeInDotNet(second));
 
-    /// <summary>
-    /// Gets the type of a parameter as .NET has it, for which a <c>vararg</c> parameter is one that takes an array.
-    /// </summary>
+    // In .NET, a 'vararg' parameter is one that takes an array.
     private static TypeSymbol TypeInDotNet(ParameterSymbol parameter)
         => parameter.IsVararg && parameter.Type.NonNullable != TypeSymbol.Error ? new ArrayTypeSymbol(parameter.Type.DotNetType) : parameter.Type;
 
@@ -124,15 +104,15 @@ internal static class MemberSignatures
         => levels?.TypeArgumentsOf(member.DeclaringType) ?? [];
 
     /// <summary>
-    /// Gets what writes the types of the two members as texts that can be compared, or <see langword="null"/> if both are of the
-    /// program, whose own types only it knows.
+    /// Gets what writes the types of the two members as texts that can be compared, or <see langword="null"/> if the
+    /// program declares both, whose types are compared directly.
     /// </summary>
     private static TypeIdentityProvider? ProviderFor(FunctionSymbol first, FunctionSymbol second)
         => (first as MetadataFunction ?? second as MetadataFunction)?.DeclaringType.IdentityProvider;
 
     /// <summary>
-    /// Finds the first parameter of <paramref name="own"/> that takes no null where that of <paramref name="overridden"/> does. Between
-    /// two members of another language, that does not count.
+    /// Finds the first parameter of <paramref name="own"/> that takes no null where that of
+    /// <paramref name="overridden"/> does. Between two members of another language, that does not count.
     /// </summary>
     public static ParameterSymbol? FindParameterThatRefusesNull(FunctionSymbol own, FunctionSymbol overridden)
     {
@@ -143,7 +123,6 @@ internal static class MemberSignatures
             : own.Parameters.Zip(overridden.Parameters).FirstOrDefault(static pair => RefusesNull(pair.First, pair.Second)).First;
     }
 
-    /// <summary>Gets whether <paramref name="own"/> takes no null and <paramref name="overridden"/> does.</summary>
     public static bool RefusesNull(ParameterSymbol own, ParameterSymbol overridden)
         => own.Type is not NullableTypeSymbol && overridden.Type is NullableTypeSymbol;
 }

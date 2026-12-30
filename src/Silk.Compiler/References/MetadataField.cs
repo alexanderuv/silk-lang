@@ -6,10 +6,7 @@ using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.References;
 
-/// <summary>
-/// A field or constant of a type declared in a referenced assembly. A member of an enum
-/// is a constant of the enum type.
-/// </summary>
+/// <summary>A field or constant of a .NET type. A member of an enum is a constant of the enum type.</summary>
 internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
 {
     private MetadataField(
@@ -34,38 +31,31 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
         Constant = constant;
     }
 
-    /// <summary>Gets the field's definition in the assembly of <see cref="MetadataValueMember.DeclaringType"/>.</summary>
     public FieldDefinitionHandle Handle { get; }
 
     /// <summary>Gets whether this is a constant, which has a value but no storage.</summary>
     public bool IsConstant { get; }
 
     /// <summary>
-    /// Gets the value of a constant, of the underlying type if it is one of an enum and of
-    /// <c>Int</c> or <c>UInt32</c> if it is an <c>NInt</c> or <c>NUInt</c>, or
-    /// <see langword="null"/> if this is not a constant.
+    /// Gets the value of a constant without an obstacle. It has the underlying type for one of an enum, and <c>Int</c>
+    /// or <c>UInt32</c> for an <c>NInt</c> or <c>NUInt</c>.
     /// </summary>
     public ConstantValue? Constant { get; }
 
-    /// <summary>Gets whether only a constructor or initializer of the declaring type assigns the field.</summary>
     public bool IsReadOnly { get; }
 
     /// <summary>Gets whether every read and write of the field must be a <c>volatile</c> one.</summary>
     public bool IsVolatile { get; }
 
-    /// <inheritdoc/>
     public override ValueNullability Nullability { get; }
 
     /// <summary>Gets whether the value may be null only because the field says nothing about that.</summary>
     public bool IsUnannotated { get; }
 
-    /// <inheritdoc/>
     public override string KindName => IsConstant ? "constant" : "field";
 
-    /// <inheritdoc/>
     public override string? ReasonNotToAssign => IsConstant ? "is a constant" : IsReadOnly ? "is a read-only field" : null;
 
-    /// <inheritdoc/>
     public override ImmutableArray<UsageNotice> UsageNotices
     {
         get
@@ -76,13 +66,6 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
         }
     }
 
-    /// <summary>
-    /// Reads the field <paramref name="handle"/> of <paramref name="declaringType"/>.
-    /// </summary>
-    /// <param name="reader">The metadata of the assembly of <paramref name="declaringType"/>.</param>
-    /// <param name="handle">The field's definition.</param>
-    /// <param name="declaringType">The type that declares the field.</param>
-    /// <param name="provider">Turns the type of the field into a Silk type.</param>
     public static MetadataField Read(
         MetadataReader reader, FieldDefinitionHandle handle, MetadataTypeSymbol declaringType, SignatureTypeProvider provider)
     {
@@ -128,9 +111,6 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
             obstacle);
     }
 
-    /// <summary>
-    /// Gets whether metadata has <paramref name="value"/> for a constant of type <paramref name="type"/>.
-    /// </summary>
     private static bool CanBeConstantOf(ConstantValue value, TypeSymbol type) => type switch
     {
         // C# has constants of these types, in as many bits as every platform has.

@@ -6,18 +6,12 @@ namespace Silk.Compiler.References;
 /// <summary>
 /// An abstract member of a .NET class or interface, which a type of the program that has it must implement.
 /// </summary>
-/// <param name="DeclaringType">The type that declares it.</param>
-/// <param name="Name">The name of the method, property or event in Silk.</param>
 /// <param name="IsAccessible">
-/// Whether a type of the program can implement it: every method of it that is abstract is <c>public</c>, or in a class
-/// <c>protected</c>. A public member of a C# class implements a <c>protected</c> one of an interface too, which Silk does not
-/// support.
+/// Whether each of the <paramref name="Methods"/> is <c>public</c>, or in a class <c>protected</c>. Unlike C#, Silk
+/// cannot implement a <c>protected</c> member of an interface.
 /// </param>
-/// <param name="Methods">The abstract method, or the abstract accessors, whatever their visibility is.</param>
-/// <param name="Symbol">
-/// The <see cref="MetadataMethod"/> or <see cref="MetadataProperty"/>, or <see langword="null"/> for an event or indexer and
-/// for a member that is not accessible.
-/// </param>
-/// <param name="Obstacle">Why no member of the program can implement it (see <see cref="UndeclarableMember"/>), or <see langword="null"/>.</param>
+/// <param name="Methods">The abstract method or accessors, whatever their visibility is.</param>
+/// <param name="Symbol">The member, if it is an accessible method or property.</param>
+/// <param name="Obstacle">Why no member of the program can implement it, if none can.</param>
 internal sealed record AbstractMember(
     MetadataTypeSymbol DeclaringType, string Name, bool IsAccessible, ImmutableArray<MetadataMethod> Methods, MemberSymbol? Symbol, string? Obstacle);

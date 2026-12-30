@@ -6,12 +6,12 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// The .NET types the compiler itself needs, found in the target's reference assemblies: those
-/// that represent the primitive types, and those whose members the emitted code uses.
+/// The .NET types that the compiler itself needs: those that represent the primitive types, and those that the emitted
+/// code uses.
 /// </summary>
 internal sealed class CoreTypes
 {
-    // The full name of every type found here, in the order missing ones are reported.
+    // Missing ones are reported in this order.
     private static readonly (string Namespace, string Name)[] RequiredTypes =
     [
         .. TypeSymbol.BuiltInTypes.Where(static type => type.HasValue).Select(GetMetadataName),
@@ -38,7 +38,6 @@ internal sealed class CoreTypes
         ("System.Runtime.InteropServices", "InAttribute"),
     ];
 
-    // The primitive type each of those that represent one stands for.
     private static readonly FrozenDictionary<(string Namespace, string Name), PrimitiveTypeSymbol> Primitives =
         TypeSymbol.BuiltInTypes.Where(static type => type.HasValue).ToFrozenDictionary(GetMetadataName);
 
@@ -50,49 +49,35 @@ internal sealed class CoreTypes
         _types = types;
     }
 
-    /// <summary>Gets the assemblies the types were found in.</summary>
     public ReferenceSet References { get; }
 
-    /// <summary>Gets <c>System.Object</c>.</summary>
     public MetadataTypeSymbol Object => GetPrimitive(TypeSymbol.Any);
 
-    /// <summary>Gets <c>System.String</c>.</summary>
     public MetadataTypeSymbol String => GetPrimitive(TypeSymbol.String);
 
-    /// <summary>Gets <c>System.Console</c>.</summary>
     public MetadataTypeSymbol Console => _types[("System", "Console")];
 
-    /// <summary>Gets <c>System.Convert</c>.</summary>
     public MetadataTypeSymbol Convert => _types[("System", "Convert")];
 
-    /// <summary>Gets <c>System.Exception</c>.</summary>
     public MetadataTypeSymbol Exception => _types[("System", "Exception")];
 
-    /// <summary>Gets <c>System.HashCode</c>.</summary>
     public MetadataTypeSymbol HashCode => _types[("System", "HashCode")];
 
-    /// <summary>Gets the definition of <c>System.IEquatable&lt;T&gt;</c>.</summary>
     public MetadataTypeSymbol Equatable => _types[("System", "IEquatable`1")];
 
-    /// <summary>Gets <c>System.IFormatProvider</c>.</summary>
     public MetadataTypeSymbol FormatProvider => _types[("System", "IFormatProvider")];
 
-    /// <summary>Gets <c>System.IFormattable</c>.</summary>
     public MetadataTypeSymbol Formattable => _types[("System", "IFormattable")];
 
-    /// <summary>Gets the definition of <c>System.Nullable&lt;T&gt;</c>.</summary>
     public MetadataTypeSymbol Nullable => _types[("System", "Nullable`1")];
 
-    /// <summary>Gets <c>System.NullReferenceException</c>.</summary>
     public MetadataTypeSymbol NullReferenceException => _types[("System", "NullReferenceException")];
 
-    /// <summary>Gets <c>System.ValueType</c>.</summary>
     public MetadataTypeSymbol ValueType => _types[("System", "ValueType")];
 
     /// <summary>
-    /// Gets the public methods that a struct of the program inherits from <see cref="ValueType"/>, the
-    /// base class that it is emitted with, and so from <see cref="Object"/>. The virtual ones, such as
-    /// <c>ToString()</c>, are not among them, because every struct overrides them.
+    /// Gets the public methods that a struct of the program inherits. The virtual ones, such as <c>ToString()</c>, are
+    /// not among them, because every struct overrides them.
     /// </summary>
     public ImmutableArray<MetadataMethod> MethodsInheritedByStructs
     {
@@ -113,9 +98,7 @@ internal sealed class CoreTypes
         }
     }
 
-    /// <summary>
-    /// Gets the public methods of <see cref="Object"/>, which every class of the program inherits.
-    /// </summary>
+    /// <summary>Gets the public methods of <c>Any</c>.</summary>
     public ImmutableArray<MetadataMethod> MethodsOfAny
     {
         get
@@ -127,72 +110,51 @@ internal sealed class CoreTypes
     }
 
     /// <summary>
-    /// Gets whether every type inherits a method <paramref name="name"/> from <c>Any</c>, a static or a protected one included.
+    /// Gets whether every type inherits a method with the name from <c>Any</c>, a static or protected one included.
     /// </summary>
     public bool IsNameOfMethodOfAny(string name) => MethodsOfAny.Any(method => method.Name == name) || IsProtectedMethodOfAny(name);
 
-    /// <summary>
-    /// Gets whether <c>Any</c> has a public method with the name and parameters of <paramref name="method"/>.
-    /// </summary>
+    /// <summary>Gets whether <c>Any</c> has a public method with the same name and parameters.</summary>
     public bool HasSignatureOfAny(FunctionSymbol method)
         => MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && MemberSignatures.HaveSameParameters(ofAny, method));
 
     /// <summary>
-    /// Gets whether <paramref name="method"/> has the name and parameters of a method that its type
-    /// inherits from <c>Any</c> and cannot override: one that is not
-    /// virtual, or a protected one, which is accessible in a type that inherits it. The
-    /// protected ones have no parameters.
+    /// Gets whether a method has the name and parameters of one that its type inherits from <c>Any</c> and cannot
+    /// override: one that is not virtual, or a protected one.
     /// </summary>
     public bool HidesMethodOfAny(MethodSymbol method)
         => MethodsOfAny.Any(inherited => !inherited.IsVirtual && inherited.Name == method.Name && MemberSignatures.HaveSameParameters(inherited, method))
             || method.Parameters.Count == 0 && IsProtectedMethodOfAny(method.Name);
 
-    /// <summary>
-    /// Gets whether every type inherits a protected method <paramref name="name"/> from <c>Any</c>.
-    /// </summary>
+    // The protected ones have no parameters.
     private bool IsProtectedMethodOfAny(string name)
         => Object.FindOtherMember(name) is { Kind: MetadataMemberKind.Method, Visibility: "protected" };
 
-    /// <summary>Gets the definition of <c>System.Collections.Generic.EqualityComparer&lt;T&gt;</c>.</summary>
     public MetadataTypeSymbol EqualityComparer => _types[("System.Collections.Generic", "EqualityComparer`1")];
 
-    /// <summary>Gets <c>System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute</c>.</summary>
     public MetadataTypeSymbol DoesNotReturnAttribute => _types[("System.Diagnostics.CodeAnalysis", "DoesNotReturnAttribute")];
 
-    /// <summary>Gets <c>System.Globalization.CultureInfo</c>.</summary>
     public MetadataTypeSymbol CultureInfo => _types[("System.Globalization", "CultureInfo")];
 
-    /// <summary>Gets <c>System.Reflection.AssemblyMetadataAttribute</c>.</summary>
     public MetadataTypeSymbol AssemblyMetadataAttribute => _types[("System.Reflection", "AssemblyMetadataAttribute")];
 
-    /// <summary>Gets <c>System.Runtime.CompilerServices.CompilerGeneratedAttribute</c>.</summary>
     public MetadataTypeSymbol CompilerGeneratedAttribute => _types[("System.Runtime.CompilerServices", "CompilerGeneratedAttribute")];
 
-    /// <summary>Gets <c>System.Runtime.CompilerServices.IsReadOnlyAttribute</c>.</summary>
     public MetadataTypeSymbol IsReadOnlyAttribute => _types[("System.Runtime.CompilerServices", "IsReadOnlyAttribute")];
 
-    /// <summary>Gets <c>System.Runtime.CompilerServices.NullableAttribute</c>.</summary>
     public MetadataTypeSymbol NullableAttribute => _types[("System.Runtime.CompilerServices", "NullableAttribute")];
 
-    /// <summary>Gets <c>System.Runtime.CompilerServices.NullableContextAttribute</c>.</summary>
     public MetadataTypeSymbol NullableContextAttribute => _types[("System.Runtime.CompilerServices", "NullableContextAttribute")];
 
-    /// <summary>Gets <c>System.Runtime.CompilerServices.PreserveBaseOverridesAttribute</c>.</summary>
     public MetadataTypeSymbol PreserveBaseOverridesAttribute => _types[("System.Runtime.CompilerServices", "PreserveBaseOverridesAttribute")];
 
-    /// <summary>Gets <c>System.Runtime.CompilerServices.RuntimeCompatibilityAttribute</c>.</summary>
     public MetadataTypeSymbol RuntimeCompatibilityAttribute => _types[("System.Runtime.CompilerServices", "RuntimeCompatibilityAttribute")];
 
-    /// <summary>Gets <c>System.Runtime.InteropServices.InAttribute</c>.</summary>
     public MetadataTypeSymbol InAttribute => _types[("System.Runtime.InteropServices", "InAttribute")];
 
     /// <summary>
-    /// Finds the types in <paramref name="references"/>.
+    /// Finds the types, or reports each missing one and returns <see langword="null"/>.
     /// </summary>
-    /// <returns>
-    /// The types, or <see langword="null"/> if any is missing; each missing one is reported to
-    /// <paramref name="diagnostics"/>.
-    /// </returns>
     public static CoreTypes? Load(ReferenceSet references, DiagnosticBag diagnostics)
     {
         Dictionary<(string Namespace, string Name), MetadataTypeSymbol> types = [];
@@ -208,16 +170,11 @@ internal sealed class CoreTypes
     }
 
     /// <summary>
-    /// Gets the .NET type that represents <paramref name="type"/>, a primitive type that has a
-    /// value, such as <c>System.Int32</c> for <c>Int</c>.
+    /// Gets the .NET type that represents a primitive type with a value, such as <c>System.Int32</c> for <c>Int</c>.
     /// </summary>
     public MetadataTypeSymbol GetPrimitive(PrimitiveTypeSymbol type) => _types[GetMetadataName(type)];
 
-    /// <summary>
-    /// Finds the .NET type whose members a value of <paramref name="type"/> has: the one that
-    /// represents a primitive type, or <c>System.Array</c> for an array.
-    /// </summary>
-    /// <returns>The type, or <see langword="null"/> if <paramref name="type"/> has no value.</returns>
+    /// <summary>Finds the .NET type whose members a value of a primitive, array or .NET type has.</summary>
     public MetadataTypeSymbol? FindDefinition(TypeSymbol type) => type switch
     {
         MetadataTypeSymbol definition => definition,
@@ -227,10 +184,8 @@ internal sealed class CoreTypes
     };
 
     /// <summary>
-    /// Gets whether every value of <paramref name="type"/> is also one of
-    /// <paramref name="supertype"/>, boxed if it is not an object: <c>Any</c>, or a
-    /// base class or interface. A type is a supertype of itself. A nullable type is related to no
-    /// other here, although values convert to one (see <see cref="Binding.Conversions"/>).
+    /// Gets whether every value of a type is also one of the other, boxed if it is not an object. A nullable type is
+    /// related to no other here, although values convert to one.
     /// </summary>
     public bool IsSubtype(TypeSymbol type, TypeSymbol supertype) => supertype switch
     {
@@ -244,39 +199,34 @@ internal sealed class CoreTypes
     };
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> is a subtype of <paramref name="supertype"/>, where <c>T</c> is one of <c>T?</c> if
-    /// it is a reference type.
+    /// Gets whether a type is a subtype of the other, where <c>T</c> is one of <c>T?</c> if it is a reference type.
     /// </summary>
     public bool IsSubtypeWithNull(TypeSymbol type, TypeSymbol supertype)
         => (type is not NullableTypeSymbol || supertype is NullableTypeSymbol)
             && (type.DotNetType == supertype.DotNetType || IsSubtype(type.DotNetType, supertype.DotNetType));
 
     /// <summary>
-    /// Finds the <c>ToString</c> that gives the text of a value of <paramref name="type"/> if that is known here: the one of a struct
-    /// that the program declares, unless <c>IFormattable</c> gives its text.
+    /// Finds the <c>ToString</c> that gives the text of a value, if the compiler knows it: that of a struct of the
+    /// program, unless <c>IFormattable</c> gives its text.
     /// </summary>
     public MethodSymbol? FindTextMethod(TypeSymbol type)
         => type is StructSymbol declared && !IsSubtype(declared, Formattable) ? declared.ToStringMethod : null;
 
     /// <summary>
-    /// Finds the .NET type that says which other .NET types are supertypes of <paramref name="type"/>: the one that
-    /// has its members, or for a type of the program the innermost one that it derives from.
+    /// Finds the .NET type whose supertypes a type has too. For a class or struct of the program, that is the closest
+    /// .NET class that it derives from.
     /// </summary>
     private MetadataTypeSymbol? FindDotNetSupertype(TypeSymbol type) => type switch
     {
-        // It has the base class that it is emitted with.
         StructSymbol => ValueType,
         ClassSymbol @class => @class.DotNetBaseClass,
         _ => FindDefinition(type),
     };
 
     /// <summary>
-    /// Finds a type that the references do not have and that may decide whether
-    /// <paramref name="type"/>, which is not known to be a subtype of <paramref name="supertype"/>,
-    /// is one after all: a base class, which can have any supertype, or an interface, which can
-    /// only extend others.
+    /// Finds a type that the references do not have, because of which a type may be a subtype of the other although it
+    /// is not known to be one. A missing base class can have any supertype, a missing interface only other interfaces.
     /// </summary>
-    /// <returns>The missing type, or <see langword="null"/> if there is none.</returns>
     public MemberObstacle? FindMissingSupertype(TypeSymbol type, TypeSymbol supertype)
     {
         if (supertype is not MetadataTypeSymbol { IsValueType: false } target || FindDotNetSupertype(type) is not { } definition)
@@ -291,17 +241,12 @@ internal sealed class CoreTypes
     }
 
     /// <summary>
-    /// Finds the primitive type that <paramref name="type"/> represents, such as <c>Int</c> for
-    /// <c>System.Int32</c>.
+    /// Finds the primitive type that a .NET type represents, such as <c>Int</c> for <c>System.Int32</c>.
     /// </summary>
-    /// <returns>The primitive type, or <see langword="null"/> if the type represents none.</returns>
     public static PrimitiveTypeSymbol? FindPrimitive(MetadataTypeSymbol type)
         => type.DeclaringType is null ? Primitives.GetValueOrDefault((type.Namespace, type.MetadataName)) : null;
 
-    /// <summary>
-    /// Gets the namespace and name of the .NET type that represents <paramref name="type"/>, a
-    /// primitive type that has a value.
-    /// </summary>
+    /// <summary>Gets the name of the .NET type that represents a primitive type with a value.</summary>
     public static (string Namespace, string Name) GetMetadataName(PrimitiveTypeSymbol type) => ("System", type.SpecialType switch
     {
         SpecialType.Any => "Object",
