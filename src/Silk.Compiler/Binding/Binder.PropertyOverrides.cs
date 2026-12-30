@@ -190,42 +190,4 @@ internal sealed partial class Binder
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.OverrideWithoutSetter, DeclaredAtOf(member)!.Value, NotesAt(overridden, type), overridden.Name, missing, OwnerNameOf(overridden, type), given);
     }
-
-    /// <summary>
-    /// Gets the properties <paramref name="name"/> of the base classes of <paramref name="type"/> in the program that it can use, the closest
-    /// first.
-    /// </summary>
-    private IEnumerable<PropertySymbol> InheritedPropertiesOfProgram(DeclaredTypeSymbol type, string name)
-        => _types.HierarchyOf(NamedTypeOf(type)).Skip(1)
-            .Select(declaring => (declaring.Type as DeclaredTypeSymbol)?.FindProperty(name))
-            .OfType<PropertySymbol>()
-            .Where(property => IsInherited(property, type));
-
-    /// <summary>
-    /// Gets the properties <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out:
-    /// each a <see cref="PropertySymbol"/>, or a <see cref="MetadataProperty"/>, which is the last. Those that it cannot
-    /// use (see <see cref="IsInherited(PropertySymbol, DeclaredTypeSymbol)"/>) are not among them, and neither are the
-    /// .NET ones that a subclass in another assembly cannot use.
-    /// </summary>
-    private IEnumerable<ValueMemberSymbol> InheritedPropertiesOf(DeclaredTypeSymbol type, string name)
-    {
-        foreach (var property in InheritedPropertiesOfProgram(type, name))
-            yield return property;
-
-        // The base classes of .NET come after those of the program.
-        foreach (var declaring in _types.HierarchyOf(NamedTypeOf(type)).Where(static declaring => declaring.Type is not DeclaredTypeSymbol))
-        {
-            // A use means the property of an interface or a base class instead, but the override is one of both.
-            if (declaring.Definition?.LeftOutMembers.FirstOrDefault(member => member.Name == name && IsInheritedIfLeftOut(declaring, member)) is MetadataProperty leftOut)
-            {
-                yield return leftOut;
-            }
-            else if (_members.FindMember(declaring, name, new UseSite(_types.MembersOf(type), type)) is { Declaring: var owner, Member.Kind: MetadataMemberKind.PropertyOrField }
-                && owner.FindValueMember(name) is MetadataProperty { IsVisibleToDerivedTypes: true } dotNet)
-            {
-                yield return dotNet;
-                yield break;
-            }
-        }
-    }
 }

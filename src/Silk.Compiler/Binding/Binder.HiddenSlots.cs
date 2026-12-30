@@ -191,21 +191,6 @@ internal sealed partial class Binder
         return slot;
     }
 
-    /// <summary>
-    /// Gets whether <paramref name="own"/>, a method or accessor of <paramref name="type"/> or a base class, is
-    /// <paramref name="other"/> or overrides it in .NET, directly or not.
-    /// </summary>
-    private static bool Overrides(ClassSymbol type, FunctionSymbol own, FunctionSymbol other)
-        => RunTheSame(type, own, other)
-            || own.OverriddenLeftOut is { } leftOut && Overrides(type, leftOut, other)
-            || own is { IsReachedByBridge: false, Overridden: { } overridden } && Overrides(type, overridden, other);
-
-    private static bool RunTheSame(ClassSymbol type, FunctionSymbol? first, FunctionSymbol? second)
-        => first == second || first is MetadataMethod one && second is MetadataMethod other
-            // An explicit implementation in an interface has a method apart with its body.
-            && (one.DeclaringType == other.DeclaringType && one.Handle == other.Handle
-                || !one.DeclaringType.IsInterface && !other.DeclaringType.IsInterface && type.DotNetBaseClass!.RunTheSame(one, other));
-
     /// <summary>A method or accessor of an interface that a class has but cannot use.</summary>
     /// <param name="Member">The method, or the property that has the accessor.</param>
     /// <param name="Method">The method or accessor.</param>
