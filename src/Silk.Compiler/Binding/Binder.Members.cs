@@ -88,8 +88,8 @@ internal sealed partial class Binder
         var reason = member switch
         {
             MetadataProperty { Getter: null } => "it has no getter",
-            MetadataProperty { Getter: { } hidden } property when !IsVisible(hidden, site)
-                => $"its getter is {DescribeVisibility(property, static declared => declared.Getter, site)}",
+            MetadataProperty property when !IsAccessorVisible(property.GetMethod, site)
+                => $"its getter is {DescribeVisibility(property, static declared => (declared as MetadataProperty)?.Getter?.Visibility, site)}",
             _ => null,
         };
         if (reason is not null)

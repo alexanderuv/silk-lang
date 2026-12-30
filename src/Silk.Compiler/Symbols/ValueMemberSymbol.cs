@@ -39,6 +39,23 @@ internal abstract class ValueMemberSymbol : MemberSymbol
     public virtual Visibility SetterVisibility => Visibility;
 
     /// <summary>
+    /// Gets the visibility of the setter as Silk writes it, also of a .NET one that no program can use, or <see langword="null"/>
+    /// if there is none.
+    /// </summary>
+    public virtual string? SetterKeyword => HasSetter ? SetterVisibility.Keyword : null;
+
+    /// <summary>Gets whether the member has a setter that only the code that creates an object can use.</summary>
+    public virtual bool IsInitOnly => false;
+
+    /// <summary>
+    /// Gets why no code can assign the member, as an error says it after the name, or <see langword="null"/> if some can.
+    /// </summary>
+    public virtual string? ReasonNotToAssign => null;
+
+    /// <summary>Gets the <see cref="ReasonNotToAssign"/> of a property.</summary>
+    protected string? ReasonWithoutSetter => SetterKeyword is null ? "has no setter" : null;
+
+    /// <summary>
     /// Gets the property of a base class that this one overrides, or <see langword="null"/> if there is none.
     /// </summary>
     public override ValueMemberSymbol? Overridden => null;

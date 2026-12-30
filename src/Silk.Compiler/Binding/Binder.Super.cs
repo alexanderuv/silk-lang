@@ -286,7 +286,7 @@ internal sealed partial class Binder
     /// without a setter and <paramref name="receiver"/> is <c>super</c>, or reports that it is <c>abstract</c>. That says more than
     /// the missing setter, as for one of the program (see <see cref="CheckPropertyOfSuper"/>).
     /// </summary>
-    private bool CheckSetterlessOfSuper(MetadataValueMember member, BoundExpression? receiver, TextSpan name)
+    private bool CheckSetterlessOfSuper(ValueMemberSymbol member, BoundExpression? receiver, TextSpan name)
     {
         if (receiver is not BoundSelfExpression { SuperType: not null } super
             || member is not MetadataProperty { Setter: null, Getter.Method: { } getter }
@@ -296,7 +296,7 @@ internal sealed partial class Binder
             return true;
         }
 
-        ReportAbstractOnSuper(super, member.DeclaringType.SilkName, member.MemberName, name);
+        ReportAbstractOnSuper(super, member.Owner.Name, member.MemberName, name);
         return false;
     }
 
@@ -309,7 +309,7 @@ internal sealed partial class Binder
     /// <param name="receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
     /// <param name="accessorOf">Gets the accessor of a property.</param>
     private bool CheckAccessorOfSuper(
-        TextSpan name, MetadataValueMember member, BoundExpression? receiver, Func<MetadataProperty, MetadataAccessor?> accessorOf)
+        TextSpan name, ValueMemberSymbol member, BoundExpression? receiver, Func<MetadataProperty, MetadataAccessor?> accessorOf)
     {
         if (receiver is not BoundSelfExpression { SuperType: not null } super)
             return true;

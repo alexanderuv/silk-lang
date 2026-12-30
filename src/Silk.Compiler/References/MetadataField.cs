@@ -63,6 +63,9 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
     public override string KindName => IsConstant ? "constant" : "field";
 
     /// <inheritdoc/>
+    public override string? ReasonNotToAssign => IsConstant ? "is a constant" : IsReadOnly ? "is a read-only field" : null;
+
+    /// <inheritdoc/>
     public override ImmutableArray<UsageNotice> UsageNotices
     {
         get

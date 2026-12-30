@@ -200,11 +200,13 @@ internal sealed partial class Binder
     {
         switch (meaning)
         {
-            case ValueMemberMeaning { Member: PropertySymbol property, Receiver: var owner }:
-                return BindPropertyTarget(name, syntax, property, owner, isRead, context);
-            case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
+            case ValueMemberMeaning { Member: PropertySymbol property, Receiver: var created } when InitializesLet(property, created, isRead, context):
+                return property.Type == TypeSymbol.Error ? null : new MemberTarget(property.BackingField, WithoutSmartCast(created));
+            case ValueMemberMeaning { Member: var assigned, Receiver: var receiver }:
                 receiver = OnObjectToSet(assigned, receiver, isRead);
-                return UseName(syntax, receiver, context, () => CheckCanAssign(name, syntax, assigned, receiver, isRead, context)) ? TargetOf(assigned, receiver, context) : null;
+                return UseName(syntax, receiver, context, () => CheckCanAssign(name, syntax, assigned, receiver, isRead, context))
+                    ? TargetOf(assigned is PropertySymbol declared ? StorageOf(declared, receiver, context) : assigned, receiver, context)
+                    : null;
             case NamedType or NamespaceMeaning:
                 ReportNotAValue(meaning, syntax, context);
                 return null;
@@ -301,56 +303,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the target <paramref name="property"/> of <paramref name="receiver"/>, or reports why it
-    /// cannot be assigned: it is a <c>let</c>, it has no setter that is visible, the struct may not
-    /// change, or a default value would change <c>self</c>. The code that creates an object assigns the <c>let</c> properties that
-    /// its class or struct declares through their backing fields, and flow analysis checks that it does so only once.
+    /// Gets whether an assignment to <paramref name="property"/> gives a <c>let</c> its value, because the code creates the object.
+    /// Flow analysis checks that it does so only once.
     /// </summary>
-    /// <param name="name">Where the property is named.</param>
-    /// <param name="syntax">The use of the property.</param>
-    /// <param name="property">The property.</param>
-    /// <param name="receiver">The object or struct whose property it is, or <see langword="null"/> for one at the top level.</param>
-    /// <param name="isRead">Whether the property is read too.</param>
-    /// <param name="context">The context of the assignment.</param>
-    private MemberTarget? BindPropertyTarget(
-        TextSpan name, Expression syntax, PropertySymbol property, BoundExpression? receiver, bool isRead, BindingContext context)
-    {
+    private static bool InitializesLet(PropertySymbol property, [NotNullWhen(true)] BoundExpression? receiver, bool isRead, BindingContext context)
         // An abstract 'let' has no backing field.
-        var isInitialized = property is { IsMutable: false, HasBackingField: true }
+        => property is { IsMutable: false, HasBackingField: true }
             && !isRead
             && IsSelf(receiver)
             && context.IsConstruction
             && property.DeclaringType == context.EnclosingType;
-        if (!property.IsMutable && !isInitialized)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLet, name, property.Name);
-            return null;
-        }
-
-        if (!property.HasSetter && !isInitialized)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, QualifiedNameOf(property), "it has no setter");
-            return null;
-        }
-
-        if (!isInitialized && DescribeHiddenSetter(property, receiver, context) is { } visibility)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, QualifiedNameOf(property), $"its setter is {visibility}");
-            return null;
-        }
-
-        if (property.Type == TypeSymbol.Error)
-            return null;
-
-        if (isInitialized)
-            return new MemberTarget(property.BackingField, WithoutSmartCast(receiver!));
-
-        receiver = OnObjectToSet(property, receiver, isRead);
-        return !MustChange(receiver, property.Setter)
-            || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, property.Name, syntax, receiver, context)
-            ? TargetOf(StorageOf(property, receiver, context), receiver, context)
-            : null;
-    }
 
     /// <summary>
     /// Binds the target that a name alone is: a local, or a property of the type that the code is
@@ -409,16 +371,26 @@ internal sealed partial class Binder
     /// <param name="isRead">Whether the member is read too.</param>
     /// <param name="context">The context of the assignment.</param>
     private bool CheckCanAssign(
-        TextSpan name, Expression syntax, MetadataValueMember member, BoundExpression? receiver, bool isRead, BindingContext context)
+        TextSpan name, Expression syntax, ValueMemberSymbol member, BoundExpression? receiver, bool isRead, BindingContext context)
     {
         if (!CheckSetterlessOfSuper(member, receiver, name))
             return false;
 
-        if (FindReasonNotToAssign(member, receiver, context) is { } reason)
+        if (member is PropertySymbol { IsMutable: false })
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, $"{member.DeclaringType.SilkName}.{member.MemberName}", reason);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLet, name, member.Name);
             return false;
         }
+
+        if (FindReasonNotToAssign(member, receiver, context) is { } reason)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, QualifiedNameOf(member), reason);
+            return false;
+        }
+
+        // The setter of a property is asked for only once its type is inferred.
+        if (member is PropertySymbol && member.Type == TypeSymbol.Error)
+            return false;
 
         if (!CheckAccessorOfSuper(name, member, receiver, static property => property.Setter))
             return false;
@@ -429,7 +401,8 @@ internal sealed partial class Binder
             return false;
         }
 
-        if (isRead && !CheckCanRead(name, member, receiver, context))
+        var library = member as MetadataValueMember;
+        if (isRead && library is not null && !CheckCanRead(name, library, receiver, context))
             return false;
 
         if (MustChange(receiver, member.SetMethod)
@@ -438,7 +411,8 @@ internal sealed partial class Binder
             return false;
         }
 
-        ReportUsageNotices(member, name, isRead, isAssigned: true);
+        if (library is not null)
+            ReportUsageNotices(library, name, isRead, isAssigned: true);
         return true;
     }
 
@@ -554,7 +528,7 @@ internal sealed partial class Binder
             var receiver = WithoutSmartCast(value) switch
             {
                 BoundFieldExpression field => field.Receiver,
-                BoundCallExpression call when call.Function is AccessorSymbol || call.Property is not null => call.Receiver,
+                BoundCallExpression { ReadProperty: not null } call => call.Receiver,
                 _ => null,
             };
             if (MayBeHidden(use, receiver, context))
@@ -573,20 +547,21 @@ internal sealed partial class Binder
     /// <param name="receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
     /// <param name="context">The context of the assignment.</param>
     /// <param name="isNamed">Whether the reason names the member, because the error is about another one.</param>
-    private static string? FindReasonNotToAssign(MetadataValueMember member, BoundExpression? receiver, BindingContext context, bool isNamed = false)
+    private static string? FindReasonNotToAssign(ValueMemberSymbol member, BoundExpression? receiver, BindingContext context, bool isNamed = false)
     {
         var site = UseSite.Of(receiver, context.Scope);
-        var subject = !isNamed ? "it" : member is MetadataProperty { IsIndexer: false } ? $"property '{member.Name}'" : $"'{member.MemberName}'";
+        var subject = !isNamed ? "it" : member is PropertySymbol or MetadataProperty { IsIndexer: false } ? $"property '{member.Name}'" : $"'{member.MemberName}'";
         // As in C#, one that comes from an interface is not a property of the object that is created.
-        var isCreated = IsSelf(receiver) && context.CanSetInitProperties && !member.DeclaringType.IsInterface;
+        var isCreated = IsSelf(receiver) && context.CanSetInitProperties && member.ContainingType is { IsInterface: false };
         return member switch
         {
-            MetadataProperty { Setter: null } => $"{subject} has no setter",
-            MetadataProperty { Setter: { } hidden } property when !IsVisible(hidden, site)
-                => $"{(isNamed ? $"the setter of {subject}" : "its setter")} is {DescribeVisibility(property, static declared => declared.Setter, site)}",
-            MetadataProperty { Setter.Method.IsInitOnly: true } when !isCreated => $"{subject} can only be set while the object is created",
-            MetadataField { IsConstant: true } => $"{subject} is a constant",
-            MetadataField { IsReadOnly: true } => $"{subject} is a read-only field",
+            PropertySymbol { IsMutable: false } => DeclaredWithLet(member.Name),
+            { ReasonNotToAssign: { } reason } => $"{subject} {reason}",
+            // A field that can be assigned.
+            { SetterKeyword: null } => null,
+            _ when !IsSetterVisible(member, site)
+                => $"{(isNamed ? $"the setter of {subject}" : "its setter")} is {DescribeVisibility(member, static declared => declared.SetterKeyword, site)}",
+            { IsInitOnly: true } when !isCreated => $"{subject} can only be set while the object is created",
             _ => null,
         };
     }
@@ -622,45 +597,18 @@ internal sealed partial class Binder
         BoundFieldExpression { Field: MetadataField field, Receiver: var receiver }
             => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToAssign(field, receiver, context, isNamed: true),
         BoundFieldExpression { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver }
-            => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property, receiver, context),
-        BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var receiver }
-            => FindReasonNotToChangeOwner(OnObjectToSet(property, receiver, isRead: true), context, property.Setter) ?? FindReasonNotToChangeProperty(property, receiver, context),
-        BoundCallExpression { Property: { } property, Receiver: var receiver }
-            => FindReasonNotToChangeOwner(OnObjectToSet(property, receiver, isRead: true), context, property.Setter?.Method) ?? FindReasonNotToAssign(property, receiver, context, isNamed: true),
+            => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToAssign(property, receiver, context, isNamed: true),
+        BoundCallExpression { ReadProperty: { } property, Receiver: var receiver }
+            => FindReasonNotToChangeOwner(OnObjectToSet(property, receiver, isRead: true), context, property.SetMethod) ?? FindReasonNotToAssign(property, receiver, context, isNamed: true),
         BoundCallExpression => "it belongs to a copy returned by a call",
         _ => "it belongs to a temporary copy",
     };
 
-    private static Unchangeable? FindReasonNotToChangeProperty(PropertySymbol property, BoundExpression? receiver, BindingContext context) => property switch
-    {
-        { IsMutable: false } => DeclaredWithLet(property.Name),
-        { HasSetter: false } => $"property '{property.Name}' has no setter",
-        _ when DescribeHiddenSetter(property, receiver, context) is { } visibility => $"the setter of property '{property.Name}' is {visibility}",
-        _ => null,
-    };
-
     /// <summary>
-    /// Says why the code at <paramref name="context"/> cannot use the setter of <paramref name="property"/> on
-    /// <paramref name="receiver"/> (see <see cref="DescribeVisibility(IEnumerable{HiddenMember}, UseSite)"/>), or returns
-    /// <see langword="null"/> if it can. At the top level there is no receiver.
+    /// Gets the name of <paramref name="member"/> in a message, after that of its type if it has one.
     /// </summary>
-    private static string? DescribeHiddenSetter(PropertySymbol property, BoundExpression? receiver, BindingContext context)
-    {
-        var site = UseSite.Of(receiver, context.Scope);
-        return IsVisible(property.SetterVisibility, property.DeclaringType, site) ? null : DescribeVisibility(FindSetters(), site);
-
-        IEnumerable<HiddenMember> FindSetters()
-        {
-            for (ValueMemberSymbol? declared = property; declared is { ContainingType: not null }; declared = (declared as PropertySymbol)?.Overridden)
-                yield return new HiddenMember(declared.Owner, declared.SetterVisibility.Keyword, declared as PropertySymbol);
-        }
-    }
-
-    /// <summary>
-    /// Gets the name of <paramref name="property"/> in a message, after that of its type if it has one.
-    /// </summary>
-    private static string QualifiedNameOf(PropertySymbol property)
-        => property.DeclaringType is { } type ? $"{type.Name}.{property.Name}" : property.Name;
+    private static string QualifiedNameOf(ValueMemberSymbol member)
+        => member.ContainingType is null ? member.Name : $"{member.Owner.Name}.{member.MemberName}";
 
     private static string DeclaredWithLet(string name) => $"'{name}' is declared with 'let'; declare it with 'var' to allow changes";
 

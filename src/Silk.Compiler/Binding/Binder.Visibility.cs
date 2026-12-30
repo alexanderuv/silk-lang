@@ -49,10 +49,10 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Says why the code at <paramref name="site"/> cannot use the accessor of <paramref name="property"/> that
-    /// <paramref name="accessorOf"/> gets, as the other overload does.
+    /// Says why the code at <paramref name="site"/> cannot use the accessor of <paramref name="property"/> whose visibility
+    /// <paramref name="visibilityOf"/> gets, as the other overload does.
     /// </summary>
-    private static string DescribeVisibility(MetadataProperty property, Func<MetadataProperty, MetadataAccessor?> accessorOf, UseSite site)
+    private static string DescribeVisibility(ValueMemberSymbol property, Func<ValueMemberSymbol, string?> visibilityOf, UseSite site)
     {
         return DescribeVisibility(FindAccessors(), site);
 
@@ -60,8 +60,8 @@ internal sealed partial class Binder
         {
             for (var declared = property; declared is not null; declared = declared.Overridden)
             {
-                if (accessorOf(declared) is { } accessor)
-                    yield return new HiddenMember(declared.DeclaringType, accessor.Visibility, Member: null);
+                if (visibilityOf(declared) is { } visibility)
+                    yield return new HiddenMember(declared.Owner, visibility, Member: null);
             }
         }
     }

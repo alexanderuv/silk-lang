@@ -88,7 +88,7 @@ internal static class MemberFit
         if (!expected.HasSetter)
             return misfits;
 
-        return !property.HasSetter || property is MetadataProperty { Setter.Method.IsInitOnly: true } ? misfits | Misfits.Setter
+        return !property.HasSetter || property.IsInitOnly ? misfits | Misfits.Setter
             : property.SetterVisibility != Visibility.Public ? misfits | Misfits.Visibility
             : misfits;
     }
