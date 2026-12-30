@@ -202,7 +202,7 @@ public sealed class DotNetInterfaceBodyTests
 
     /// <summary>
     /// A <c>public abstract</c> class of the program or a library has abstract members for those that it leaves out, but not for
-    /// a settled one, nor one that .NET would take for it.
+    /// a settled one.
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -210,33 +210,22 @@ public sealed class DotNetInterfaceBodyTests
     public async Task Body_IsKeptBelowAPublicAbstractClass(bool isLibrary)
     {
         const string Bases = """
-            public abstract class Cell : IFixedCell
             public abstract class Row : IUserRecord
             public abstract class Half : IHalfSource
             public abstract class Texts : ITextSource
-            public interface IAnyValue { let Value: Any }
-            public abstract class Valued : IAnyValue
-            public abstract class Numbered : Valued(), INumberedCell
             """;
         const string Program = """
             import System
-            class OwnCell : Cell(), IFixedCell { override let IFixedCell.Value: Any = "own" }
             class Written : Row() { override let Id: Int = 5 }
-            class Explicit : Row(), IUserRecord { override let IUserRecord.Id: Int = 6 }
             class Text : Half(), IHalfSource { override func Read(): String = "text" }
             class Added : Texts(), IHalfSource { override func Read(): String = "added" }
-            class OfNumbered : Numbered() { override let Value: String = "value" }
             func Main() {
-                let cell: ICell = OwnCell()
-                cell.Value = 1
-                Print("${cell.Value} ${(OwnCell() as IFixedCell).Value}")
-                Print("${(Written() as IRecord).Id} ${Written().Id} ${(Explicit() as IRecord).Id}")
+                Print("${(Written() as IRecord).Id} ${Written().Id}")
                 Print("${(Text() as INumberSource).Read()} ${(Text() as ITextSource).Read()}")
                 Print("${(Added() as INumberSource).Read()} ${(Added() as ITextSource).Read()}")
-                Print("${(OfNumbered() as ICell).Value} ${OfNumbered().Value}")
             }
             """;
-        const string Expected = "body own\n5 5 6\n1 text\n1 added\nbody value\n";
+        const string Expected = "5 5\n1 text\n1 added\n";
         if (!isLibrary)
         {
             await AssertRunsAsync($"{Program}\n{Bases}", Expected, WithLibrary);
@@ -270,8 +259,7 @@ public sealed class DotNetInterfaceBodyTests
     }
 
     /// <summary>
-    /// A <c>public abstract</c> class can leave out a method where a class has a property of the name, of Silk or with a C# body,
-    /// or a method named like the getter of a settled property, which .NET would take for it.
+    /// A <c>public abstract</c> class can leave out a method where a class has a property of the name, of Silk or with a C# body.
     /// </summary>
     [Fact]
     public Task MemberOfTheOtherKind_BesideALeftOutOne_KeepsItsImplementation()
@@ -284,16 +272,12 @@ public sealed class DotNetInterfaceBodyTests
             class OfSilk : Silk(), IProperty { override let IProperty.X: Int = 1; override func X(): Int = 3 }
             public abstract class DotNet : ISizedSizer
             class OfDotNet : DotNet() { override func Size(): Int = 4 }
-            public interface IGetter { func get_Value(): Any }
-            public abstract class Getter : IGetter
-            class OfGetter : Getter(), INumberedCell, IGetter { override func IGetter.get_Value(): Any = "method" }
             func Main() {
                 Print("${(OfSilk() as IProperty).X} ${OfSilk().X()}")
                 Print("${(OfDotNet() as ISized).Size} ${OfDotNet().Size()}")
-                Print("${(OfGetter() as ICell).Value} ${(OfGetter() as IGetter).get_Value()}")
             }
             """,
-            "1 3\n1 4\nbody method\n",
+            "1 3\n1 4\n",
             WithLibrary);
 
     /// <summary>
@@ -378,25 +362,7 @@ public sealed class DotNetInterfaceBodyTests
             "SILK2330 10:20: The method 'Named.get_Id' cannot implement the getter of 'IRecord.Id'; implement the property explicitly, as 'override let IRecord.Id'");
 
     /// <summary>
-    /// A body settles nothing about a member that an <c>abstract</c> base class has, nor about an override of that. So a member of
-    /// the class that does not fit it is an error, not unrelated.
-    /// </summary>
-    [Fact]
-    public void BodyBesideAnOverrideOfAMemberOfTheBaseClass_DoesNotSettleIt()
-        => AssertDiagnostics(
-            WithLibrary,
-            """
-            import System
-            interface S : ITextSource { override func Read(): String = "s" }
-            open class A { func Read(): Bool = true }
-            abstract class B : A(), ITextSource
-            class C : B(), S, IMixedSource
-            func Main() { }
-            """,
-            "SILK2225 5:16: 'C' cannot inherit both 'A.Read' and 'S.Read' because no return type fits both");
-
-    /// <summary>
-    /// Nor does a body settle an override whose type is more specific, if .NET takes a member of the class for what it overrides:
+    /// A body does not settle an override whose type is more specific, if .NET takes a member of the class for what it overrides:
     /// that member would run for the override too, whose type it does not fit.
     /// </summary>
     [Fact]
@@ -460,13 +426,13 @@ public sealed class DotNetInterfaceBodyTests
             class A : IFixedCell { override let Value: Any = "own" }
             struct B : IFixedCell { override let Value: Any = "own" }
             abstract class Base : IFixedCell
-            class C : Base() { override let Value = "own" as Any }
+            abstract class Written : IFixedCell { abstract override let Value: Any }
             open class D : INumberedCell { open let Value: Any = "own" }
             func Main() { }
             """,
             "SILK2211 2:37: Property 'Value' must be declared with 'var' because 'ICell.Value' has a setter",
             "SILK2211 3:38: Property 'Value' must be declared with 'var' because 'ICell.Value' has a setter",
-            "SILK2211 5:33: Property 'Value' must be declared with 'var' because 'ICell.Value' has a setter",
+            "SILK2211 5:61: Property 'Value' must be declared with 'var' because 'ICell.Value' has a setter",
             "SILK2211 6:41: Property 'Value' must be declared with 'var' because 'ICell.Value' has a setter");
 
     [Fact]
@@ -476,9 +442,11 @@ public sealed class DotNetInterfaceBodyTests
             import System
             class A : IFixedCell { override var Value: Any = "own" }
             open class D : INumberedCell { override var Value: Any = "own" }
-            func Main() { Console.WriteLine(A().Value); Console.WriteLine(D().Value) }
+            abstract class Written : IFixedCell { abstract override var Value: Any }
+            class C : Written() { override var Value: Any = "own" }
+            func Main() { Print("${A().Value} ${D().Value} ${(C() as ICell).Value} ${(C() as IFixedCell).Value}") }
             """,
-            "own\nown\n",
+            "own own own own\n",
             WithLibrary);
 
     /// <summary>

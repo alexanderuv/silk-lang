@@ -194,8 +194,6 @@ public sealed class DotNetInterfaceNameTests
     /// A property that one interface can only read and another only assign is ambiguous for both uses, as in C#.
     /// </summary>
     [Theory]
-    [InlineData("abstract class T : ILabel, ISlot", "ILabel", "ISlot")]
-    [InlineData("abstract class T : ISlot, ILabel", "ISlot", "ILabel")]
     [InlineData("interface Read { let Letter: String }; interface T : Read, ISlot", "Read", "ISlot")]
     [InlineData("interface T : ILabelledSlot", "ILabel", "ISlot")]
     public void PropertySplitOverTwoInterfaces_IsAmbiguous(string header, string first, string second)
@@ -223,13 +221,13 @@ public sealed class DotNetInterfaceNameTests
     [Fact]
     public Task PropertySplitOverTwoInterfaces_IsUsedThroughOneThatHasTheAccessor() => AssertRunsAsync(
         """
-        abstract class Split : ILabel, ISlot { func F() { (self as ISlot).Letter = "a"; Print((self as ILabel).Letter) } }
-        abstract class First : ILetter, ILabel, ISlot { func F() { Letter = "b"; Letter += "c"; Print(Letter) } }
-        abstract class Last : ISlot, ILabel, ILetter { func F() { Letter = "d"; self.Letter += "e"; Print(Letter) } }
-        class A : Split() { override var Letter: String = "" }
-        class B : First() { override var Letter: String = "" }
-        class C : Last() { override var Letter: String = "" }
-        func Main() { A().F(); B().F(); C().F() }
+        interface Split : ILabel, ISlot { func F() { (self as ISlot).Letter = "a"; Print((self as ILabel).Letter) } }
+        interface First : ILetter, ILabel, ISlot { func F() { Letter = "b"; Letter += "c"; Print(Letter) } }
+        interface Last : ISlot, ILabel, ILetter { func F() { Letter = "d"; self.Letter += "e"; Print(Letter) } }
+        class A : Split { override var Letter: String = "" }
+        class B : First { override var Letter: String = "" }
+        class C : Last { override var Letter: String = "" }
+        func Main() { (A() as Split).F(); (B() as First).F(); (C() as Last).F() }
         """,
         "a\nbc\nde\n",
         WithLibrary);

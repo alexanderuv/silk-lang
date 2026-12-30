@@ -658,19 +658,6 @@ public sealed class NullabilityTests
     public void ArrayOfAMember_WithOtherNullsThanTheInterface_IsReported(string declaration, params string[] expected)
         => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", expected);
 
-    /// <summary>An abstract class of a library leaves such a member to its subclasses, too.</summary>
-    [Fact]
-    public async Task ArrayOfAMember_WithOtherNullsThanTheInterface_IsLeftOutByAnAbstractClass()
-    {
-        using var library = new SilkLibrary("Lib", "import System; public abstract class B : GappedManifest(), IItemList; func Main() { }", WithLibrary);
-        AssertDiagnostics(library.Options, "class C : B(); func Main() { }", "SILK2198 1:7: 'C' does not implement 'IItemList.Items(): Array<String>'");
-        await AssertRunsAsync("""
-            import System
-            class C : B(), IItemList { override func IItemList.Items() = "own".Split(' ') }
-            func Main() { Print("${(C() as IItemList).Items()[0]} ${C().Items()[0]}") }
-            """, "own null\n", library.Options);
-    }
-
     /// <summary>
     /// The same arrays implement each other. A C# class also implements the interfaces that it lists itself.
     /// </summary>

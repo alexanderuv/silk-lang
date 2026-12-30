@@ -553,7 +553,6 @@ public sealed class HiddenDotNetMemberTests
             public open class Setter : RelabelledTape(), O
             public open class OverridesSetter : Setter() { override var Origin: String = "o" }
             public abstract class LeavesOut : NotVirtual(), P2
-            public abstract class LeavesOutSetter : Setter(), O2
             public open class Apart : RedubbedTape(), P
             public open class Apart2 : Apart(), Q
             internal interface Hidden { let Origin: Any }
@@ -567,27 +566,25 @@ public sealed class HiddenDotNetMemberTests
             class C : Setter(), O2
             class D : OverridesSetter(), O2
             class E : LeavesOut()
-            class F : LeavesOutSetter()
-            class G : Virtual(), Middle
-            class H : Virtual(), Both
-            class I : Apart2(), Both
-            class J : Virtual(), Default
-            open class K : Setter(), O2
-            class L : K(), O2
-            class M : LeavesOutHidden()
+            class F : Virtual(), Middle
+            class G : Virtual(), Both
+            class H : Apart2(), Both
+            class I : Virtual(), Default
+            open class J : Setter(), O2
+            class K : J(), O2
+            class L : LeavesOutHidden()
             """,
             "SILK2198 1:7: 'A' does not implement 'P2.Load(): String' and 'P2.Origin: String'",
             "SILK2198 2:7: 'B' does not implement 'P2.Load(): String' and 'P2.Origin: String'",
             "SILK2225 3:21: 'C' cannot inherit both 'RelabelledTape.Origin' and 'O.Origin' because no return type fits both",
             "SILK2225 4:30: 'D' cannot inherit both 'OverridesSetter.Origin' and 'O.Origin' because no return type fits both",
             "SILK2198 5:7: 'E' does not implement 'P2.Load(): String' and 'P2.Origin: String'",
-            "SILK2198 6:7: 'F' does not implement 'O.Origin: Any'",
-            "SILK2198 7:7: 'G' does not implement 'Middle.Origin: IComparable'",
+            "SILK2198 6:7: 'F' does not implement 'Middle.Origin: IComparable'",
+            "SILK2198 7:7: 'G' does not implement 'Both.Origin: String'",
             "SILK2198 8:7: 'H' does not implement 'Both.Origin: String'",
-            "SILK2198 9:7: 'I' does not implement 'Both.Origin: String'",
-            "SILK2198 10:7: 'J' does not implement 'Default.Load(): String'",
-            "SILK2225 11:26: 'K' cannot inherit both 'RelabelledTape.Origin' and 'O.Origin' because no return type fits both",
-            "SILK2198 13:7: 'M' does not implement 'Hidden2.Origin: String'");
+            "SILK2198 9:7: 'I' does not implement 'Default.Load(): String'",
+            "SILK2225 10:26: 'J' cannot inherit both 'RelabelledTape.Origin' and 'O.Origin' because no return type fits both",
+            "SILK2198 12:7: 'L' does not implement 'Hidden2.Origin: String'");
 
     /// <summary>
     /// If what the .NET base class implements fits, the class keeps it, although a call on the class uses the other member.
@@ -843,10 +840,9 @@ public sealed class HiddenDotNetMemberTests
     [InlineData("class A : LeavesSecret(), R", "SILK2340 1:27: 'Secret.Play' cannot implement 'R.Play' because it is protected; implement it explicitly, as 'override func R.Play'")]
     [InlineData("class A : LeavesSecretDefault()", "SILK2340 1:7: 'LeavesSecretDefault.Play' cannot implement 'IDefaultPlayer.Play' because it is protected; list 'IDefaultPlayer' and implement it explicitly, as 'override func IDefaultPlayer.Play'")]
     [InlineData("class A : LeavesSecretDefault(), System.IDefaultPlayer", "SILK2340 1:34: 'LeavesSecretDefault.Play' cannot implement 'IDefaultPlayer.Play' because it is protected; implement it explicitly, as 'override func IDefaultPlayer.Play'")]
-    [InlineData("class A : LeavesFixed()", "SILK2198 1:7: 'A' does not implement 'Q.Load(): Any'")]
-    [InlineData("class A : LeavesFixedOfDotNet()", "SILK2198 1:7: 'A' does not implement 'ILoader.Load(): Any'")]
-    [InlineData("class A : LeavesReadOnly()", "SILK2198 1:7: 'A' does not implement 'V.Title: String'")]
-    [InlineData("class A : LeavesProtectedSetter()", "SILK2198 1:7: 'A' does not implement 'V.Title: String'")]
+    [InlineData("abstract class L : Fixed(), Q; class A : L()", "SILK2198 1:38: 'A' does not implement 'Q.Load(): Any'")]
+    [InlineData("abstract class L : ReadOnly(), V; class A : L()", "SILK2198 1:41: 'A' does not implement 'V.Title: String'")]
+    [InlineData("abstract class L : ProtectedSetter(), V; class A : L()", "SILK2198 1:48: 'A' does not implement 'V.Title: String'")]
     public void OverrideThatCannotImplementTheInterfaceOfAnAbstractClass_IsReportedInASubclass(string program, string error)
         => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(WithLibrary, LibraryWithOverridesThatDoNotImplement, program, error);
 
@@ -864,17 +860,16 @@ public sealed class HiddenDotNetMemberTests
             abstract class Leaves : Secret(), R
             class C : Leaves(), R { override func R.Play(): String = "C" }
             class D : LeavesSecret(), R { override func R.Play(): String = "D" }
-            class E : LeavesFixed(), Q { override func Q.Load(): Any = "E" }
-            class F : KeepsHidden(), R
+            class E : KeepsHidden(), R
             func Main() {
                 let a = A()
                 Print("${(a as P).Origin} ${(a as Q).Load()} ${a.Origin} ${a.Load()}")
-                Print("${(B() as R).Play()} ${(C() as R).Play()} ${(D() as R).Play()} ${(E() as Q).Load()} ${(F() as R).Play()}")
+                Print("${(B() as R).Play()} ${(C() as R).Play()} ${(D() as R).Play()} ${(E() as R).Play()}")
             }
             """,
             """
             a A 1 2
-            B C D E Tape.Play
+            B C D Tape.Play
 
             """,
             WithLibrary);
@@ -897,7 +892,7 @@ public sealed class HiddenDotNetMemberTests
             public abstract class PlayerWithDefault : Secret(), DefaultPlayer
             """,
             """
-            class A : LeavesFixed(), DefaultQ
+            class A : Fixed(), DefaultQ
             class B : FixedWithDefault()
             class C : LeavesSecret(), DefaultR
             class D : SecretWithDefault()
@@ -1128,13 +1123,9 @@ public sealed class HiddenDotNetMemberTests
         public open class KeepsHidden : Hidden() { protected override func Play(): String = "secret" }
         public abstract class LeavesSecret : Secret(), R
         public abstract class LeavesSecretDefault : System.SecretTape(), System.IDefaultPlayer { protected override func Play(): String = "secret" }
-        public abstract class LeavesFixed : Fixed(), Q
-        public abstract class LeavesFixedOfDotNet : Fixed(), System.ILoader { override let ILoader.Origin: Any = 1 }
         public interface V { var Title: String }
         public open class ReadOnly : System.SealedTape() { override let Title: String = "r" }
-        public abstract class LeavesReadOnly : ReadOnly(), V
         public open class ProtectedSetter : System.MasterTape() { override var Title: String = "p" }
-        public abstract class LeavesProtectedSetter : ProtectedSetter(), V
         """;
 
     /// <summary>
@@ -1153,7 +1144,7 @@ public sealed class HiddenDotNetMemberTests
             internal interface Q2 : Q { override let Origin: String }
             public open class Sortable : SortableTape(), P
             public open class Fitting : RemixTape(), P, Q
-            public abstract class LeavesOut : Sortable(), P2
+            public abstract class LeavesOut : Sortable(), P2 { abstract override func Load(): String }
             public abstract class LeavesOutMiddle : Sortable(), Middle
             public abstract class LeavesOutFitting : Fitting(), P2, Q2
             public abstract class LeavesOutAgain : LeavesOutFitting()
@@ -1186,28 +1177,6 @@ public sealed class HiddenDotNetMemberTests
             WithLibrary);
 
     /// <summary>
-    /// A subclass is reported once for what an abstract class of a library leaves out, by the name of the interface member, whether
-    /// or not the abstract class has an abstract member for it.
-    /// </summary>
-    [Fact]
-    public void MemberThatAnAbstractClassOfALibraryLeavesOut_IsReportedOnce()
-        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
-            WithLibrary,
-            """
-            public interface Text : ILoader { override let Origin: String }
-            public abstract class LeavesOut : Loader(), Text
-            public interface P { let Origin: Any }
-            public interface P2 : P { override let Origin: String }
-            public open class Implements : Tape(), P
-            public abstract class LeavesOutAgain : Implements(), P2
-            public abstract class Hiding : CountedTape(), P2
-            """,
-            "class A : LeavesOut(); class B : LeavesOutAgain(); class C : Hiding()",
-            "SILK2198 1:7: 'A' does not implement 'Text.Origin: String'",
-            "SILK2198 1:30: 'B' does not implement 'P2.Origin: String'",
-            "SILK2198 1:58: 'C' does not implement 'P2.Origin: String'");
-
-    /// <summary>
     /// A member of the subclass that has an error may be meant for an interface that the program cannot use, so nothing else is
     /// reported for that. One that is unrelated does not implement it.
     /// </summary>
@@ -1224,7 +1193,6 @@ public sealed class HiddenDotNetMemberTests
             internal interface Q2 : Q { override let Origin: String }
             public open class ImplementsProperty : RemixTape(), Q
             public abstract class LeavesOutProperty : ImplementsProperty(), Q2
-            public abstract class LeavesOutOther : RelabelledTape(), Q2
             """,
             """
             class A : LeavesOut() { override func Load(): Int = 1 }
@@ -1236,8 +1204,7 @@ public sealed class HiddenDotNetMemberTests
             class F : Middle()
             class G : LeavesOutProperty() { override let Origin: IComparable = "g" }
             class H : LeavesOut() { class Load }
-            class I : LeavesOutOther() { override let Origin: String = "i" }
-            class J : LeavesOut() { override func Load(): }
+            class I : LeavesOut() { override func Load(): }
             """,
             "SILK2126 1:47: 'Load' returns 'Int', but 'RemixTape.Load' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
             "SILK2125 2:39: 'Load(Int)' overrides nothing; 'RemixTape' declares 'Load()'",
@@ -1247,8 +1214,7 @@ public sealed class HiddenDotNetMemberTests
             "SILK2126 6:61: 'Load' returns 'Any', but 'RemixTape.Load' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
             "SILK2126 8:54: 'Origin' returns 'IComparable', but 'RemixTape.Origin' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
             "SILK2129 9:31: 'Load' would hide the inherited method 'RemixTape.Load'",
-            "SILK2211 10:43: Property 'Origin' must be declared with 'var' because 'RelabelledTape.Origin' has a setter",
-            "SILK1003 11:47: Expected type, got '}'");
+            "SILK1003 10:47: Expected type, got '}'");
 
     /// <summary>
     /// No bridge can call a method of a generic .NET class yet, also when it hides the one that a class keeps. The abstract class

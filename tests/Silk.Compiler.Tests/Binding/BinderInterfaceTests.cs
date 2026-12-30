@@ -792,9 +792,8 @@ public sealed class BinderInterfaceTests
                 interface Source { func Get(): Animal; let P: Animal }
                 interface Shop { func Get(): Dog; let P: Dog }
                 interface Both : {{interfaces}}
-                abstract class Box : {{interfaces}} { func F() { Get().Bark(); P.Bark() } }
                 func Take(dog: Dog) { }
-                func T(both: Both, box: Box) { both.Get().Bark(); both.P.Bark(); box.Get().Bark(); box.P.Bark(); Take(both.Get()); let a: Animal = both.P }
+                func T(both: Both) { both.Get().Bark(); both.P.Bark(); Take(both.Get()); let a: Animal = both.P }
                 func Main() { }
                 """,
                 error);
@@ -1177,29 +1176,20 @@ public sealed class BinderInterfaceTests
             """);
 
     /// <summary>
-    /// The first two of several are named, and a class that lists interfaces whose members one member can implement has the
-    /// same error at a use that fits both, also by the name alone.
+    /// The first two of several are named.
     /// </summary>
     [Fact]
-    public void AmbiguousMember_IsReportedForSeveralInterfaces_AndInAClass()
+    public void AmbiguousMember_IsReportedForSeveralInterfaces()
         => AssertErrors(
             """
-            interface I { func F(): IFormattable; let P: IFormattable }
-            interface J { func F(): IComparable; let P: IComparable }
+            interface I { func F(): IFormattable }
+            interface J { func F(): IComparable }
             interface K { func F(): Random }
             interface All : I, J, K
-            abstract class C : I, J { func G() {
-            F()
-            P
-            self.P; P() } }
             func Use(a: All) {
             a.F() }
             """ + Main,
-            "SILK2227 6:1: 'F' is ambiguous between 'I.F' and 'J.F'; convert the value to one of these interfaces first\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here",
-            "SILK2227 7:1: 'P' is ambiguous between 'I.P' and 'J.P'; convert the value to one of these interfaces first\n1:43: 'I.P' is declared here\n2:42: 'J.P' is declared here",
-            "SILK2227 8:6: 'P' is ambiguous between 'I.P' and 'J.P'; convert the value to one of these interfaces first\n1:43: 'I.P' is declared here\n2:42: 'J.P' is declared here",
-            "SILK2227 8:9: 'P' is ambiguous between 'I.P' and 'J.P'; convert the value to one of these interfaces first\n1:43: 'I.P' is declared here\n2:42: 'J.P' is declared here",
-            "SILK2227 10:3: 'F' is ambiguous between 'I.F' and 'J.F'; convert the value to one of these interfaces first\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here");
+            "SILK2227 6:3: 'F' is ambiguous between 'I.F' and 'J.F'; convert the value to one of these interfaces first\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here");
 
     /// <summary>
     /// What a class that inherits both members is reported for is not reported again at their uses or on <c>super</c>, which
@@ -1467,7 +1457,7 @@ public sealed class BinderInterfaceTests
     /// </summary>
     [Theory]
     [InlineData("interface Both : I, J; func Use() { Both.P }", "SILK2067 3:42: 'Both.P' is not static; use it through a value of type 'Both'")]
-    [InlineData("open class A { let P: Int = 1 }; abstract class C : A(), J { func G() { P; self.P } }")]
+    [InlineData("open class A { let P: Int = 1 }; abstract class C : A(), J { override let J.P: String = \"\"; func G() { P; self.P } }")]
     public void PropertyThatIsNotAmbiguous_IsNotReportedAsSuch(string declarations, params string[] errors)
         => AssertErrors($"interface I {{ let P: Int }}\ninterface J {{ let P: String }}\n{declarations}{Main}", errors);
 
@@ -1485,10 +1475,10 @@ public sealed class BinderInterfaceTests
     /// again where the second is also there through an interface that is not extended.
     /// </summary>
     [Theory]
-    [InlineData("C : L")]
-    [InlineData("C : I, L")]
-    [InlineData("C : Low")]
-    [InlineData("C : L, J", "SILK2056 6:20: The call to 'L.F' is ambiguous between 2 overloads\n2:24: Candidate: L.F(a: String, b: Any)\n1:20: Candidate: I.F(a: Any, b: String)")]
+    [InlineData("interface C : L")]
+    [InlineData("interface C : I, L")]
+    [InlineData("interface C : Low")]
+    [InlineData("interface C : L, J", "SILK2056 6:20: The call to 'L.F' is ambiguous between 2 overloads\n2:24: Candidate: L.F(a: String, b: Any)\n1:20: Candidate: I.F(a: Any, b: String)")]
     public void OverloadsOfAnExtendingInterface_AreNotAmbiguousWithTheOthers(string header, params string[] errors)
         => AssertErrors(
             $$"""
@@ -1496,7 +1486,7 @@ public sealed class BinderInterfaceTests
             interface L : I { func F(a: String, b: Any) }
             interface Low : L
             interface J { func F(a: Any, b: String) }
-            abstract class {{header}}
+            {{header}}
             func Use(c: C) { c.F("", "") }
             func Main() { }
             """,

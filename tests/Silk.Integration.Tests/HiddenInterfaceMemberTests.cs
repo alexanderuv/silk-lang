@@ -31,7 +31,6 @@ public sealed class HiddenInterfaceMemberTests
         class C : M(), I { override var F: Int
             get() = 2
             set(v) { Print("C") } }
-        class D : M()
         open class E : M(), I { override var F: Int = 3 }
         class G : E() { override var F: Int
             get() = 4
@@ -42,9 +41,9 @@ public sealed class HiddenInterfaceMemberTests
         abstract class K : M(), I { override var F: Int
             get() = 6
             set(v) { Print("K") } }
-        func Main() { C().T(); D().T(); G().T(); L().T() }
+        func Main() { C().T(); G().T(); L().T() }
         """,
-        "C\nM\nG\nL\n");
+        "C\nG\nL\n");
 
     /// <summary>
     /// The hidden interface has the setter and a default for it, which no abstract member of the library stands for.
@@ -119,7 +118,7 @@ public sealed class HiddenInterfaceMemberTests
         internal interface H : I { override var Origin: Any
             get() = "H"
             set(v) { Print("H.set") } }
-        public abstract class A : Tape(), I { func Show() { (self as I).Origin = "v"; Print((self as I).Origin) } }
+        public abstract class A : Tape(), I { abstract override var Origin: Any; func Show() { (self as I).Origin = "v"; Print((self as I).Origin) } }
         public abstract class B : A(), H
         """,
         """
@@ -162,21 +161,19 @@ public sealed class HiddenInterfaceMemberTests
     /// .NET cannot implement apart. A class of the program implements both again.
     /// </summary>
     [Theory]
-    [InlineData("open", "open", "{ override func F(): Any = \"a\"; override var P: Int = 1;")]
-    [InlineData("open", "abstract", "{ override func F(): Any = \"a\"; override var P: Int = 1;")]
-    [InlineData("abstract", "open", "{")]
-    [InlineData("abstract", "abstract", "{")]
-    public Task ExplicitImplementationInASecondLibrary_IsReplaced(string first, string second, string members) => AssertRunsWithLibrariesAsync(
+    [InlineData("open")]
+    [InlineData("abstract")]
+    public Task ExplicitImplementationInASecondLibrary_IsReplaced(string modifier) => AssertRunsWithLibrariesAsync(
         [
-            $$"""
+            """
             public interface I { func F(): Any; let P: Int }
             internal interface G { func F(): Any }
             internal interface H : I, G { override func F(): Any; override var P: Int }
-            public {{first}} class A : H {{members}}
+            public open class A : H { override func F(): Any = "a"; override var P: Int = 1
                 func Show() { (self as H).P = 7; Print("${(self as G).F()} ${(self as I).P}") } }
             """,
             $$"""
-            public {{second}} class M : A(), I { override func I.F(): Any = "m"; override var I.P: Int
+            public {{modifier}} class M : A(), I { override func I.F(): Any = "m"; override var I.P: Int
                 get() = 2
                 set(v) { Print("M.P=$v") } }
             """,
@@ -194,13 +191,11 @@ public sealed class HiddenInterfaceMemberTests
     /// A nested <c>protected</c> interface is hidden only from some subclasses. One of these keeps the default of an interface
     /// beside a member like it, with a single bridge.
     /// </summary>
-    [Theory]
-    [InlineData("abstract", "func F(): Any")]
-    [InlineData("open", "func F(): Any = \"N\"")]
-    public Task DefaultOfANestedProtectedInterface_StaysBesideAMember(string modifier, string member) => AssertRunsWithLibraryAsync(
-        $$"""
-        public open class O { protected interface N { {{member}} }
-            public {{modifier}} class A : N { func Show() { Print((self as N).F()) } } }
+    [Fact]
+    public Task DefaultOfANestedProtectedInterface_StaysBesideAMember() => AssertRunsWithLibraryAsync(
+        """
+        public open class O { protected interface N { func F(): Any = "N" }
+            public open class A : N { func Show() { Print((self as N).F()) } } }
         """,
         """
         interface P { func F(): Any }

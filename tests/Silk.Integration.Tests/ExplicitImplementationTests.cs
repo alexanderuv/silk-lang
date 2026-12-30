@@ -632,7 +632,7 @@ public sealed class ExplicitImplementationTests
         interface B { func F(): String; let P: Int }
         interface I : A { override func A.F() = "I"; override var A.P: Int get() = 1 }
         interface J : A, B { override func F(): String; override let P: Int }
-        abstract class Abstract : I, B
+        abstract class Abstract : I, B { abstract override func F(): String; abstract override let P: Int }
         open class BelowAbstract : Abstract() { override func F() = "C1"; override let P = 2 }
         open class Open : I
         open class BelowOpen : Open(), B { override func F() = "C2"; override let P = 3 }
@@ -650,7 +650,7 @@ public sealed class ExplicitImplementationTests
         """
         C1 C1 C1 2 2 2
         C2 C2 C2 3 3 3
-        I 1
+        C1 2
         I 1
 
         """);

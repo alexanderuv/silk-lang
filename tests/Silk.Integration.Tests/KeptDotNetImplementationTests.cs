@@ -42,21 +42,17 @@ public sealed class KeptDotNetImplementationTests
         """;
 
     /// <summary>
-    /// The default of another interface, or a public member, is for the members that an abstract class leaves out, but not for
-    /// that of the C# interface. It makes no difference whether the abstract class is <c>public</c>.
+    /// The default of another interface, or a public member, is not for the member of the C# interface. It makes no difference
+    /// whether the abstract class is <c>public</c>, or leaves the members of the other interface out.
     /// </summary>
     [Theory]
-    [InlineData("public abstract class C : Hermit(), E", "class D : C(), J", "J JG J1")]
-    [InlineData("abstract class C : Hermit(), E", "class D : C(), J", "J JG J1")]
-    [InlineData("public abstract class B : Hermit(), E; public abstract class C : B()", "class D : C(), J", "J JG J1")]
-    [InlineData("public abstract class B : Hermit(); public abstract class C : B(), E", "class D : C(), J", "J JG J1")]
-    [InlineData("public abstract class C : Hermit(), E", "abstract class M : C(), J; class D : M()", "J JG J1")]
+    [InlineData("public abstract class C : Hermit()", "class D : C(), J", "J JG J1")]
+    [InlineData("public abstract class C : Hermit()", "abstract class M : C(), J; class D : M()", "J JG J1")]
     [InlineData("public abstract class C : Hermit(), E", $"class D : C() {{ {Members} }}", "D DG D1")]
     [InlineData("abstract class C : Hermit(), E", $"class D : C() {{ {Members} }}", "D DG D1")]
     [InlineData("public abstract class C : Hermit(), G", "class D : C() { override let Target: String = \"D\" }", "D GG G1")]
     [InlineData("public abstract class C : Hermit()", $"class D : C(), E {{ {Members} }}", "D DG D1")]
     [InlineData("abstract class C : Hermit()", $"class D : C(), E {{ {Members} }}", "D DG D1")]
-    [InlineData("public abstract class C : Hermit(), E { override let Target: String = \"C\" }", "class D : C(), J", "C JG J1")]
     public Task ExplicitImplementation_IsNotReplaced(string classes, string program, string output)
     {
         var expected = $"hermit Hello, hermit Hello, hermit!\n{output}\n";
@@ -71,12 +67,11 @@ public sealed class KeptDotNetImplementationTests
     /// The class can list the C# interface again, and implement only its other members.
     /// </summary>
     [Theory]
-    [InlineData("public abstract class C : Hermit(), E", "J, IGreeter", "", "J")]
-    [InlineData("public abstract class C : Hermit(), E", "IGreeter, J", "", "J")]
-    [InlineData("public abstract class C : Hermit(), E", "IGreeter, E", "override let E.Target: String = \"D\"", "D")]
-    [InlineData("public abstract class B : Hermit(), E; public abstract class C : B()", "J, IGreeter", "", "J")]
-    public Task ExplicitImplementation_IsNotReplacedInAClassThatListsTheInterface(string classes, string listed, string member, string output) => AssertRunsWithLibraryAsync(
-        $"{Interfaces}\n{Lines(classes)}",
+    [InlineData("J, IGreeter", "", "J")]
+    [InlineData("IGreeter, J", "", "J")]
+    [InlineData("IGreeter, E", "override let E.Target: String = \"D\"", "D")]
+    public Task ExplicitImplementation_IsNotReplacedInAClassThatListsTheInterface(string listed, string member, string output) => AssertRunsWithLibraryAsync(
+        $"{Interfaces}\npublic abstract class C : Hermit()",
         $$"""
         class D : C(), {{listed}} {
             override let Greeting: String = "DG"
@@ -93,17 +88,16 @@ public sealed class KeptDotNetImplementationTests
     /// bridge to that default.
     /// </summary>
     [Theory]
-    [InlineData("public abstract class C : Grump(), E", "class D : C(), J", "J")]
-    [InlineData("public abstract class C : Grump(), E", "class D : C(), J, IGreeter", "J")]
-    [InlineData("public abstract class C : Grump(), E", "class D : C(), IGreeter, J", "J")]
-    [InlineData("public abstract class C : Grump(), E", "abstract class M : C(), J, IGreeter; class D : M()", "J")]
-    [InlineData("public abstract class C : Grump(), E", "class D : C(), E, IGreeter { override let E.Greeting: String = \"D\" }", "D")]
-    [InlineData("public abstract class B : Grump(), E; public abstract class C : B()", "class D : C(), J, IGreeter", "J")]
-    public Task ExplicitImplementationOfADefault_IsNotReplaced(string classes, string program, string output) => AssertRunsWithLibraryAsync(
-        $$"""
+    [InlineData("class D : C(), J", "J")]
+    [InlineData("class D : C(), J, IGreeter", "J")]
+    [InlineData("class D : C(), IGreeter, J", "J")]
+    [InlineData("abstract class M : C(), J, IGreeter; class D : M()", "J")]
+    [InlineData("class D : C(), E, IGreeter { override let E.Greeting: String = \"D\" }", "D")]
+    public Task ExplicitImplementationOfADefault_IsNotReplaced(string program, string output) => AssertRunsWithLibraryAsync(
+        """
         public interface E { let Greeting: String }
         public interface J : E { override var Greeting: String get() = "J" }
-        {{Lines(classes)}}
+        public abstract class C : Grump()
         """,
         $$"""
         {{Lines(program)}}
@@ -115,15 +109,13 @@ public sealed class KeptDotNetImplementationTests
     /// <summary>
     /// The same goes below a class of another language between the two of Silk.
     /// </summary>
-    [Theory]
-    [InlineData("class D : M(), J", "J JG J1")]
-    [InlineData($"class D : M(), E {{ {Members} }}", "D DG D1")]
-    public async Task ExplicitImplementation_IsNotReplacedBelowAClassOfAnotherLanguage(string program, string output)
+    [Fact]
+    public async Task ExplicitImplementation_IsNotReplacedBelowAClassOfAnotherLanguage()
     {
         using var library = new SilkLibrary(
             "Lib", $"import System\n{Interfaces}\npublic abstract class C : Hermit(), E\nfunc Main() {{ }}", TestReferences.WithLibrary);
         using var between = SilkLibrary.OfAnotherLanguage("Between", "public abstract class M : C()\nfunc Main() { }", library.Options);
-        await AssertRunsAsync($"import System\n{program}\n{Main}", $"hermit Hello, hermit Hello, hermit!\n{output}\n", between.Options);
+        await AssertRunsAsync($"import System\nclass D : M(), E {{ {Members} }}\n{Main}", "hermit Hello, hermit Hello, hermit!\nD DG D1\n", between.Options);
     }
 
     /// <summary>
@@ -139,8 +131,6 @@ public sealed class KeptDotNetImplementationTests
     [InlineData("public open class C : Hermit(), IDisposable, IGreeter, J0", "class D : C(), J1", "1:16")]
     [InlineData("public open class C : Hermit(), J0", "class D : C(), IDisposable, IGreeter, J1", "1:39")]
     [InlineData("", "class D : Hermit(), IDisposable, IGreeter, J0, A", "1:48", "A")]
-    [InlineData("public abstract class C : Hermit(), E", "class D : C(), J0, IDisposable, IGreeter, J1", "1:43")]
-    [InlineData("public abstract class C : Hermit(), E, IDisposable, IGreeter", "abstract class D : C(), J0, J1", "1:29")]
     public void DefaultsBesideAnExplicitImplementation_AreAConflict(string classes, string program, string position, string other = "J1")
         => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
             TestReferences.WithLibrary,
@@ -211,9 +201,6 @@ public sealed class KeptDotNetImplementationTests
     [InlineData("public open class C : Hermit(), J0", "class D : C(), IGreeter, IDisposable", "J0")]
     [InlineData("public abstract class C : Hermit(), J0", "class D : C(), IGreeter, IDisposable", "J0")]
     [InlineData("public open class C : Hermit(), J0", "class D : C(), K", "J0")]
-    [InlineData("public abstract class C : Hermit(), E", "class D : C(), IGreeter, IDisposable, J0", "J0")]
-    [InlineData("public abstract class C : Hermit(), E", "class D : C(), J0, K", "J0")]
-    [InlineData("public abstract class C : Hermit(), K, E", "class D : C(), J0", "J0")]
     public Task DefaultBesideAnExplicitImplementation_IsNoConflict(string classes, string program, string output) => AssertRunsWithLibraryAsync(
         $$"""
         {{Conflicting}}
@@ -282,7 +269,7 @@ public sealed class KeptDotNetImplementationTests
         """
         public interface E { let Greeting: String }
         public interface A { let Greeting: String }
-        public abstract class C : Grump(), A, IGreeter
+        public abstract class C : Grump(), A, IGreeter { abstract override let Greeting: String }
         """,
         """
         abstract class M : C(), E

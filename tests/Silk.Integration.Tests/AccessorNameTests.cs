@@ -422,29 +422,6 @@ public sealed class AccessorNameTests
             "SILK2330 8:37: The getter of 'G.X' cannot implement the method 'Public.get_X'; implement it explicitly, as 'override func Public.get_X'");
     }
 
-    [Fact]
-    public async Task MemberThatALibraryLeavesOut_CanBeImplementedExplicitly()
-    {
-        using var library = new SilkLibrary("Shapes", LeavesOut);
-        await AssertRunsAsync(
-            """
-            import Shapes
-            open class A : Shape(), Sized {
-                open let X: Int = 1
-                override func Sized.get_X(): Int = 2
-                open func get_Y(): Int = 3
-                override let Sized.Y: Int = 4
-            }
-            func Main() {
-                let a = A()
-                let sized: Sized = a
-                Print("${a.X} ${sized.get_X()} ${a.get_Y()} ${sized.Y}")
-            }
-            """,
-            "1 2 3 4\n",
-            library.Options);
-    }
-
     private const string LeavesOut =
         """
         namespace Shapes

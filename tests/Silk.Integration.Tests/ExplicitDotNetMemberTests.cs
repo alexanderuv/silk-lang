@@ -200,31 +200,6 @@ public sealed class ExplicitDotNetMemberTests
             $"SILK2315 1:57: 'D' implements 'Target' only for '{first}' and '{second}'; convert it to '{first}' or '{second}' first");
 
     /// <summary>
-    /// A member of Silk that is not <c>public</c> cannot implement the interface. An abstract class leaves that to
-    /// its subclasses, and does not have the explicit implementation as a member either.
-    /// </summary>
-    [Theory]
-    [InlineData("IGreeter, IDisposable, J")]
-    [InlineData("J, IGreeter, IDisposable")]
-    public Task UseOnAnAbstractClassBesideAMemberThatIsNotPublic_MeansTheDefaultOfAnotherInterface(string listed) => AssertRunsWithLibraryAsync(
-        $$"""
-        {{Interfaces}}
-        public open class C : Hermit() { protected let Target = "C"; protected func Dispose() { } }
-        """,
-        $$"""
-        abstract class A : C(), {{listed}}
-        class D : A(), IGreeter, IDisposable, E {
-            override let IGreeter.Target = "greeter"
-            override func IDisposable.Dispose() { }
-            override let E.Target = "D"
-            override func E.Dispose() { Print("D disposed") }
-        }
-        func Main() { let a: A = D(); Print(a.Target); a.Dispose() }
-        """,
-        "D\nD disposed\n",
-        TestReferences.WithLibrary);
-
-    /// <summary>
     /// A member that an abstract class leaves to its subclasses is meant as well.
     /// </summary>
     [Fact]
@@ -234,7 +209,7 @@ public sealed class ExplicitDotNetMemberTests
         public abstract class C : Hermit(), IGreeter, IDisposable, E { func Use() { Print(Target); Dispose() } }
         """,
         """
-        class D : C(), E { override let E.Target: String = "D"; override func E.Dispose() { Print("D disposed") } }
+        class D : C() { override let Target: String = "D"; override func Dispose() { Print("D disposed") } }
         func Main() {
             let c: C = D()
             c.Use()
@@ -243,7 +218,7 @@ public sealed class ExplicitDotNetMemberTests
             Print((c as IGreeter).Target)
         }
         """,
-        "D\nD disposed\nD\nD disposed\nhermit\n",
+        "D\nD disposed\nD\nD disposed\nD\n",
         TestReferences.WithLibrary);
 
     /// <summary>

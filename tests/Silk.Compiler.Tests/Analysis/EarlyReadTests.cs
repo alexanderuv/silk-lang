@@ -247,17 +247,12 @@ public sealed class EarlyReadTests
         Assert.Equal(["2:42: Unreachable code", "1:18: 'F' reads 'Late' before it is initialized"], diagnostics);
     }
 
-    [Fact]
-    public void OverrideThatDotNetCannotCall_DoesNotLeaveTheAdviceOut()
+    [Theory]
+    [InlineData("String.Format(\"{0}\", 1).Length\nopen class C { open func Show(): String = \"$First\" }\nclass D : C() { override func Show(): String = \"$First\" }")]
+    [InlineData("Make().G()\ninterface I { func G(): Int }\nabstract class A : I\nclass C : A() { override func G() = 1; override func ToString(): String = \"$First\" }\nfunc Make(): A = C()")]
+    public void OverrideThatTheCallCannotRun_DoesNotLeaveTheAdviceOut(string declarations)
         => AssertWarnings(
-            """
-            let First: Int = F()
-            let Late: Int = String.Format("{0}", 1).Length
-            open class C { open func Show(): String = "$First" }
-            class D : C() { override func Show(): String = "$First" }
-            func F(): Int = Late
-            func Main() { }
-            """,
+            $"let First: Int = F()\nlet Late: Int = {declarations}\nfunc F(): Int = Late\nfunc Main() {{ }}",
             "1:18: 'F' reads 'Late' before it is initialized; declare 'Late' above 'First'");
 
     [Fact]

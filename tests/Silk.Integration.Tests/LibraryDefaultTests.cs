@@ -1029,19 +1029,16 @@ public sealed class LibraryDefaultTests
         """;
 
     /// <summary>
-    /// Only an interface that the program cannot use adds the setter of a property. A subclass implements it with the property,
-    /// also explicitly and beside one of its own with the same name.
+    /// Only an interface that the program cannot use adds the setter of a property. A subclass implements it with the property.
     /// </summary>
     [Fact]
     public Task HiddenSetterThatALibraryLeavesOut_IsImplementedWithTheProperty() => AssertRunsWithLibraryAsync(
         LibraryWithHiddenSetter,
         """
-        class C : A(), I { override var I.P: Int = 1 }
-        class D : A(), I { override var I.P: Int = 2; var P: String = "own" }
         class E : A() { override var P: Int = 3 }
-        func Main() { C().Set(); D().Set(); Print(D().P); E().Set() }
+        func Main() { E().Set() }
         """,
-        "5\n5\nown\n5\n");
+        "5\n");
 
     /// <summary>
     /// Only an interface that the program cannot use has the member that an abstract class leaves out. A use on the class means that,

@@ -222,7 +222,7 @@ public sealed class BinderSuperTests
     [InlineData("super.F()", 7)]
     public void SuperOfTwoMembersThatNoUseTellsApart_IsAbstract(string use, int column)
         => AssertErrors(
-            $"interface I {{ func F(): IFormattable }}\ninterface J {{ func F(): IComparable }}\ninterface Both : I, J\nabstract class C : Both {{ func G() {{\n{use} }} }}\nfunc Main() {{ }}",
+            $"interface I {{ func F(): IFormattable }}\ninterface J {{ func F(): IComparable }}\ninterface Both : I, J\ninterface C : Both {{ func G() {{\n{use} }} }}\nfunc Main() {{ }}",
             $"SILK2234 5:{column}: Cannot call 'I.F' with 'super' because it is abstract");
 
     /// <summary>

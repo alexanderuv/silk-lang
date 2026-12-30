@@ -166,6 +166,6 @@ public sealed class BinderSharedNameTests
     [InlineData("J, I", "J", "I", 4, 3)]
     public void AmbiguousPropertyWithTheNameOfItsType_IsAnErrorInAnyOrder(string interfaces, string first, string second, int firstLine, int secondLine)
         => AssertErrors(
-            $"interface N\nopen class A {{ class Kind }}\ninterface I {{ let A: A }}\ninterface J {{ let A: N }}\nabstract class C : {interfaces} {{ func F() {{\nA.Kind() }} }}\nfunc Main() {{ }}",
+            $"interface N\nopen class A {{ class Kind }}\ninterface I {{ let A: A }}\ninterface J {{ let A: N }}\ninterface C : {interfaces} {{ func F() {{\nA.Kind() }} }}\nfunc Main() {{ }}",
             $"SILK2227 6:1: 'A' is ambiguous between '{first}.A' and '{second}.A'; convert the value to one of these interfaces first\n{firstLine}:19: '{first}.A' is declared here\n{secondLine}:19: '{second}.A' is declared here");
 }

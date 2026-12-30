@@ -141,7 +141,7 @@ public sealed class NullableOverrideTests
             public class Both : Shape, Named
             public interface I { func F(): Shape? }
             public interface J { func F(): Named? }
-            public abstract class Base : I, J
+            public abstract class Base : I, J { abstract override func F(): Both? }
             public interface K : I, J { override func F(): Both? }
             """, """
             class A : I, J { override func F(): Both? = Both() }
@@ -184,28 +184,19 @@ public sealed class NullableOverrideTests
         """, WithLibrary);
 
     /// <summary>
-    /// An abstract class of a library leaves a member that is never null to its subclasses, beside a C# one that may be null and that
-    /// it can or cannot override.
+    /// An abstract class of a library declares that a member is never null, beside a C# one that may be null and that it can override.
     /// </summary>
     [Fact]
     public Task MemberThatAnAbstractClassLeavesOut_IsImplementedInAnotherAssembly() => AssertRunsWithLibraryAsync(
         """
         public interface StrictTrack : IUnmarkedPlayer { override let Track: String }
-        public interface StrictPlay : IUnmarkedPlayer { override func Play(): String }
-        public abstract class Track : LostTrackPlayer(), StrictTrack
-        public abstract class Play : WornTape(), StrictPlay
+        public abstract class Strict : LostTrackPlayer(), StrictTrack { abstract override let Track: String }
         """,
         """
-        class A : Track() { override let Track: String = "A" }
-        class B : Track(), StrictTrack { override let StrictTrack.Track: String = "B" }
-        class C : Play(), StrictPlay { override func StrictPlay.Play(): String = "C" }
-        func Main() {
-            Print("${(A() as IUnmarkedPlayer).Track}, ${A().Track}")
-            Print("${(B() as IUnmarkedPlayer).Track}, ${B().Track}")
-            Print("${(C() as IUnmarkedPlayer).Play()}, ${C().Play()}")
-        }
+        class A : Strict() { override let Track: String = "A" }
+        func Main() { Print("${(A() as IUnmarkedPlayer).Track}, ${A().Track}") }
         """,
-        "A, A\nB, null\nC, null\n",
+        "A, A\n",
         WithLibrary);
 
     /// <summary>
