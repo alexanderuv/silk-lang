@@ -167,6 +167,10 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public override NamedTypeSymbol? ExtendedClass => null;
 
     /// <inheritdoc/>
+    public override bool HasPublicProperty(string name)
+        => FindProperty(name) is { Visibility: Visibility.Public } || ExtendedClass?.HasPublicProperty(name) is true;
+
+    /// <inheritdoc/>
     public sealed override IEnumerable<NamedTypeSymbol> InterfacesOfObject => InterfacesOfDotNetBase.Union(AllInterfaces);
 
     /// <summary>

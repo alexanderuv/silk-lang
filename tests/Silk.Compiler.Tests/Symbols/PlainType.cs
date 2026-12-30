@@ -35,5 +35,7 @@ internal sealed class PlainType(string @namespace, string name, int arity = 0) :
 
     public override ValueMemberSymbol? FindProperty(string name) => null;
 
+    public override bool HasPublicProperty(string name) => false;
+
     public override bool CanUse(NamedTypeSymbol other) => true;
 }

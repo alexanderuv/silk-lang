@@ -1306,6 +1306,23 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <inheritdoc/>
     public override MetadataProperty? FindProperty(string name) => Properties.FirstOrDefault(property => property.Name == name);
 
+    /// <inheritdoc/>
+    public override bool HasPublicProperty(string name)
+        => LookupLevels.Types
+            .SelectMany(static level => level)
+            .Any(level => level.FindValueMember(name) is MetadataProperty { IsStatic: false, IsLeftOut: false, Getter.Method.IsProtected: false });
+
+    /// <inheritdoc/>
+    public override bool HidesMembersOf(NamedTypeSymbol other) => ExtendedInterfaces.Contains(other);
+
+    /// <inheritdoc/>
+    public override string? FindObstacleToImplement(string name, int? parameterCount)
+        => Methods
+            .Where(method => method.Name == name && method.Parameters.Count == parameterCount && (method.IsVirtual || !method.IsStatic))
+            .Select(static method => method.DeclarationObstacle)
+            .FirstOrDefault(static reason => reason is not null)
+            ?? (FindOtherMember(name) is { Kind: MetadataMemberKind.Event } ? UndeclarableMember.Event : null);
+
     /// <summary>
     /// Finds the method that a program calls to run <paramref name="method"/> on an object of this class: that one, or the
     /// closest one that it overrides if no program can use it.

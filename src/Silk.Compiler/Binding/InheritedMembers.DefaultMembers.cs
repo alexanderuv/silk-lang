@@ -60,9 +60,9 @@ internal sealed partial class InheritedMembers
         HashSet<ValueSymbol> overridden = [.. all.SelectMany(ImplementedBy)];
         all.RemoveAll(overridden.Contains);
 
-        var dotNet = all.Where(static member => member.ContainingType is MetadataTypeSymbol).ToLookup(static member => member.Name);
-        all.RemoveAll(member => member.ContainingType is MetadataTypeSymbol hidden && dotNet[member.Name].Any(other
-            => ((MetadataTypeSymbol)other.ContainingType!).ExtendedInterfaces.Contains(hidden) && MemberSignatures.AreSameMember(other, member)));
+        var named = all.ToLookup(static member => member.Name);
+        all.RemoveAll(member => named[member.Name].Any(other
+            => other.ContainingType!.HidesMembersOf(member.ContainingType!) && MemberSignatures.AreSameMember(other, member)));
         return all;
     }
 

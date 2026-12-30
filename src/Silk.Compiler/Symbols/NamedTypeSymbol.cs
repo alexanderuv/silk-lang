@@ -139,6 +139,25 @@ internal abstract class NamedTypeSymbol : TypeSymbol
     public abstract ValueMemberSymbol? FindProperty(string name);
 
     /// <summary>
+    /// Gets whether the type has a public property <paramref name="name"/>, its own or an inherited one. For a type of the
+    /// program, those that it has only from an interface don't count.
+    /// </summary>
+    public abstract bool HasPublicProperty(string name);
+
+    /// <summary>
+    /// Gets whether a member of this interface hides one of <paramref name="other"/> with the same name and parameters, as a <c>new</c>
+    /// member of C# does. In Silk it overrides that one, or is an error.
+    /// </summary>
+    public virtual bool HidesMembersOf(NamedTypeSymbol other) => false;
+
+    /// <summary>
+    /// Finds why no program can implement a member <paramref name="name"/> of this interface, a method with as many parameters as
+    /// <paramref name="parameterCount"/> says, or an event.
+    /// </summary>
+    /// <returns>The reason (see <see cref="References.UndeclarableMember"/>), or <see langword="null"/> if there is no such member.</returns>
+    public virtual string? FindObstacleToImplement(string name, int? parameterCount) => null;
+
+    /// <summary>
     /// Gets whether the code in the declaration of the type, the header included, can use <paramref name="other"/>. For a type of a
     /// library, that is whether any code of the program can.
     /// </summary>

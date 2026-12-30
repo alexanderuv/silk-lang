@@ -62,9 +62,9 @@ internal sealed partial class MemberChecks
         ValueSymbol[] named = [.. PublicMembersOf(@interface).Where(other => other.Name == name.Member)];
         if (Array.Find(named, other => MemberSignatures.AreSameMember(other, member)) is not { } target)
         {
-            if (@interface is MetadataTypeSymbol dotNet && FindUndeclarableLike(dotNet, name.Member, member) is { } reason)
+            if (@interface.FindObstacleToImplement(name.Member, (member as FunctionSymbol)?.Parameters.Count) is { } reason)
             {
-                ReportUndeclarableMember(type, dotNet, name.Member, reason, span);
+                ReportUndeclarableMember(type, @interface, name.Member, reason, span);
             }
             else
             {
@@ -126,20 +126,6 @@ internal sealed partial class MemberChecks
         type.AddExplicitMember(member);
         return isValid & CheckTypeAgainst(implemented, member);
     }
-
-    /// <summary>
-    /// Finds why no program can implement the member <paramref name="name"/> of <paramref name="interface"/> that
-    /// <paramref name="member"/> is meant for although it has no such parameters.
-    /// </summary>
-    /// <returns>The reason (see <see cref="UndeclarableMember"/>), or <see langword="null"/> if there is no such member.</returns>
-    private static string? FindUndeclarableLike(MetadataTypeSymbol @interface, string name, ValueSymbol member)
-        => member is FunctionSymbol { Parameters.Count: var count }
-            && @interface.Methods
-                .Where(method => method.Name == name && method.Parameters.Count == count && (method.IsVirtual || !method.IsStatic))
-                .Select(static method => method.DeclarationObstacle)
-                .FirstOrDefault(static reason => reason is not null) is { } ofMethod ? ofMethod
-            : @interface.FindOtherMember(name) is { Kind: MetadataMemberKind.Event } ? UndeclarableMember.Event
-            : null;
 
     /// <summary>
     /// Gets what a message advises to do about <paramref name="member"/>, one of an interface that <paramref name="type"/> has
