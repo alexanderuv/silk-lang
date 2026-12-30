@@ -371,7 +371,7 @@ public sealed class DotNetInterfaceBodyTests
             "SILK2198 2:7: 'A' does not implement 'IUserRecord.Id: Int'",
             "SILK2126 3:42: 'Id' returns 'Bool', but 'IUserRecord.Id' returns 'Int'; an override returns the same type or a reference type that is a subtype of it",
             "SILK2126 4:48: 'Read' returns 'Bool', but 'INumberSource.Read' returns 'Int'; an override returns the same type or a reference type that is a subtype of it",
-            "SILK2223 5:31: 'Read' must be marked 'override' because it implements 'INumberSource.Read'",
+            "SILK2122 5:31: 'Read' must be marked 'override' because it overrides 'INumberSource.Read'",
             "SILK2198 6:7: 'E' does not implement 'ITextSource.Read(): String'",
             "SILK2267 7:24: 'F' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; implement it explicitly, as 'override let IRecord.Id'",
             "SILK2267 8:28: 'G' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; implement it explicitly, as 'override var IRecord.Id'",
@@ -497,7 +497,7 @@ public sealed class DotNetInterfaceBodyTests
             func Main() { }
             """,
             "SILK2225 3:19: 'A' cannot inherit both 'INumberSource.Read' and 'ITextSource.Read' because no return type fits both",
-            "SILK2223 4:86: 'Read' must be marked 'override' because it implements 'INumberSource.Read'");
+            "SILK2122 4:86: 'Read' must be marked 'override' because it overrides 'INumberSource.Read'");
 
     /// <summary>
     /// The settled members are used through their interfaces, as those that an interface of Silk implements explicitly, but not

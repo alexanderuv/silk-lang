@@ -620,7 +620,7 @@ public sealed class ExceptionTests
             "class A : LoudFailing(), IClosing\ninterface I { func Close() }\nclass B : LoudFailing(), I\nclass C : LoudFailing() {\noverride func Fail() { }\n}\nfunc Main() { }",
             "SILK2225 1:26: 'A' cannot inherit both 'LoudFailing.Close' and 'IClosing.Close' because no return type fits both",
             "SILK2225 3:26: 'B' cannot inherit both 'LoudFailing.Close' and 'I.Close' because no return type fits both",
-            "SILK2197 5:15: 'Fail' has no return type, but 'LoudFailing.Fail' returns 'Nothing'; add the return type ': Nothing'");
+            "SILK2126 5:15: 'Fail' has no return type, but 'LoudFailing.Fail' returns 'Nothing'; an override returns the same type or a reference type that is a subtype of it");
 
     /// <summary>
     /// The attribute on what Silk emits says to another Silk program that the function returns <c>Nothing</c>.

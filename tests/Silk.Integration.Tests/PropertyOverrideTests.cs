@@ -344,8 +344,8 @@ public sealed class PropertyOverrideTests
             class E : WithSetter(), P
             func Main() { }
             """,
-            "SILK2210 1:36: Property 'W' must have type 'Any' like 'P.W', because it has a setter",
-            "SILK2210 2:33: Property 'W' must have type 'Any' like 'P.W', because it has a setter",
+            "SILK2126 1:36: 'W' returns 'String', but 'P.W' returns 'Any'; a property with a setter has the same type",
+            "SILK2126 2:33: 'W' returns 'String', but 'P.W' returns 'Any'; a property with a setter has the same type",
             "SILK2225 3:25: 'E' cannot inherit both 'WithSetter.W' and 'P.W' because no return type fits both");
     }
 
@@ -400,7 +400,7 @@ public sealed class PropertyOverrideTests
             "SILK2225 5:16: 'F' cannot inherit both 'A.W' and 'Middle.W' because no return type fits both",
             "SILK2225 6:21: 'G' cannot inherit both 'A.W' and 'P.W' because no return type fits both",
             "SILK2198 7:7: 'H' does not implement 'P.W: Any'",
-            "SILK2210 8:37: Property 'W' must have type 'Any' like 'P.W', because it has a setter",
+            "SILK2126 8:37: 'W' returns 'String', but 'P.W' returns 'Any'; a property with a setter has the same type",
             "SILK2225 9:37: 'J' cannot inherit both 'TextWriter.NewLine' and 'HasNewLine.NewLine' because no return type fits both",
             "SILK2225 12:29: 'K' cannot inherit both 'AddsSetterToIt.W' and 'Middle.W' because no return type fits both",
             "SILK2198 13:7: 'L' does not implement 'Hidden.W: Any'",

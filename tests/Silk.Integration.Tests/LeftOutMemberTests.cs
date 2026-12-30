@@ -1502,7 +1502,7 @@ public sealed class LeftOutMemberTests
     [InlineData("class C : B()", "SILK2198 1:7: 'C' does not implement 'B.S(): Int' and 'I.P: Int'")]
     [InlineData("class C : A(), I", "SILK2198 1:7: 'C' does not implement 'I.F(): Int' and 'I.P: Int'")]
     [InlineData("class C : A() { override let P = 2 }", "SILK2198 1:7: 'C' does not implement 'I.F(): Int'")]
-    [InlineData("class C : A() { func F() = 1; override let P = 2 }", "SILK2223 1:22: 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("class C : A() { func F() = 1; override let P = 2 }", "SILK2122 1:22: 'F' must be marked 'override' because it overrides 'I.F'")]
     [InlineData("class C : A() { override func F() = \"\"; override let P = 2 }",
         "SILK2126 1:31: 'F' returns 'String', but 'I.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("class C : A() { override func F(x: Int) = 1; override let P = 2 }", "SILK2125 1:31: 'F(Int)' overrides nothing; 'I' declares 'F()'")]

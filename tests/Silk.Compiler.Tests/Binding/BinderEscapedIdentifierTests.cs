@@ -104,9 +104,6 @@ public sealed class BinderEscapedIdentifierTests
     [InlineData(
         "open class A(let `class`: Int)\nclass C(let `class`: Int) : A(1)",
         "SILK2200 2:13: Property 'class' would hide 'A.class'; write '`class`: Int' without 'let' for a plain constructor parameter\n1:18: 'A.class' is declared here")]
-    [InlineData(
-        "interface `in`; struct S : `in`; open class A { open func F(): `in` = S() }\nclass C : A() { override func F() = S() }",
-        "SILK2197 2:31: 'F' returns the inferred type 'S', but 'A.F' returns 'in'; add the return type ': `in`'\n1:59: 'A.F' is declared here")]
     public void CodeInAMessage_HasTheBackticksOfItsKeywords(string source, string error)
         => AssertErrors($"{source}\nfunc Main() {{ }}", error);
 
@@ -124,7 +121,6 @@ public sealed class BinderEscapedIdentifierTests
     [InlineData("open class `object`; class C : `object`()")]
     [InlineData("open class `object`; class C : `object` { init() : super() { } }")]
     [InlineData("open class A(let `class`: Int); class C(`class`: Int) : A(1)")]
-    [InlineData("interface `in`; struct S : `in`; open class A { open func F(): `in` = S() }; class C : A() { override func F(): `in` = S() }")]
     public void CodeThatAMessageAsksFor_HasNoErrors(string source)
         => AssertNoDiagnostics($"{source}\nfunc Main() {{ }}");
 

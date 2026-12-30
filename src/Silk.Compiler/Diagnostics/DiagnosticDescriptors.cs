@@ -909,13 +909,13 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor OverridesNoSignature = new(
             id: "SILK2125",
             title: "'override' with other parameters",
-            messageFormat: "'{0}' overrides nothing; '{1}' declares '{2}'",
+            messageFormat: "'{0}' overrides nothing; '{1}' declares {2}",
             severity: DiagnosticSeverity.Error);
 
-        public static readonly DiagnosticDescriptor OverrideReturnTypeMismatch = new(
+        public static readonly DiagnosticDescriptor OverrideTypeMismatch = new(
             id: "SILK2126",
-            title: "'override' with another return type",
-            messageFormat: "'{0}' returns '{1}', but '{2}.{0}' returns '{3}'; an override returns the same type or a reference type that is a subtype of it",
+            title: "'override' with another type",
+            messageFormat: "'{0}' {1}, but '{2}.{0}' returns '{3}'; {4}",
             severity: DiagnosticSeverity.Error);
 
         public static readonly DiagnosticDescriptor MutatingOverride = new(
@@ -1217,16 +1217,6 @@ internal static class DiagnosticDescriptors
             messageFormat: "Cannot override '{0}.{1}' because {2}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>
-        /// The type inferred for an override is not the one it needs, although that would fit, or its body in braces
-        /// gives it none.
-        /// </summary>
-        public static readonly DiagnosticDescriptor OverrideNeedsType = new(
-            id: "SILK2197",
-            title: "'override' needs a type",
-            messageFormat: "'{0}' {1}, but '{2}.{0}' returns '{3}'; add the {4} ': {5}'",
-            severity: DiagnosticSeverity.Error);
-
         public static readonly DiagnosticDescriptor MembersNotImplemented = new(
             id: "SILK2198",
             title: "Members are not implemented",
@@ -1248,23 +1238,10 @@ internal static class DiagnosticDescriptors
             messageFormat: "Property '{0}' would hide '{1}.{0}'; write '{2}' without '{3}' for a plain constructor parameter",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>The .NET method has a signature that Silk can't show.</summary>
-        public static readonly DiagnosticDescriptor OverridesOtherParameters = new(
-            id: "SILK2201",
-            title: "'override' with other parameters than a .NET method",
-            messageFormat: "'{0}' overrides nothing; '{1}' declares '{2}' with other parameters",
-            severity: DiagnosticSeverity.Error);
-
         public static readonly DiagnosticDescriptor OverrideParameterRefusesNull = new(
             id: "SILK2376",
             title: "Parameter of an 'override' takes no null",
             messageFormat: "Parameter '{0}' must accept null like that of '{1}.{2}'",
-            severity: DiagnosticSeverity.Error);
-
-        public static readonly DiagnosticDescriptor OverridePropertyTypeMismatch = new(
-            id: "SILK2210",
-            title: "'override' with another property type",
-            messageFormat: "Property '{0}' must have type '{1}' like '{2}.{0}', because it has a setter",
             severity: DiagnosticSeverity.Error);
 
         public static readonly DiagnosticDescriptor OverrideWithoutSetter = new(
@@ -1301,16 +1278,6 @@ internal static class DiagnosticDescriptors
             id: "SILK2222",
             title: "Interface has no constructor",
             messageFormat: "Interface '{0}' has no constructor; remove the parentheses",
-            severity: DiagnosticSeverity.Error);
-
-        /// <summary>
-        /// A member implements one of an interface without saying so, or has its name but a type that no implementation
-        /// can have.
-        /// </summary>
-        public static readonly DiagnosticDescriptor MissingOverrideOfInterfaceMember = new(
-            id: "SILK2223",
-            title: "Missing 'override'",
-            messageFormat: "'{0}' {1} '{2}.{0}'{3}",
             severity: DiagnosticSeverity.Error);
 
         public static readonly DiagnosticDescriptor InterfaceCannotHave = new(

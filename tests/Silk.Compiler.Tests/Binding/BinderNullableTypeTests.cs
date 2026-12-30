@@ -287,9 +287,9 @@ public sealed class BinderNullableTypeTests
     [InlineData("func F(): Any? = 1", "override func F(): Int = 1", "SILK2126 2:36: 'F' returns 'Int', but 'A.F' returns 'Any?'")]
     [InlineData("func F(): Any? = 1", "override func F(): Int? = 1", "SILK2126 2:36: 'F' returns 'Int?', but 'A.F' returns 'Any?'")]
     [InlineData("let F: String = \"\"", "override let F: String? = null", "SILK2126 2:33: 'F' returns 'String?', but 'A.F' returns 'String'")]
-    [InlineData("var F: String? = null", "override var F: String = \"\"", "SILK2210 2:33: Property 'F' must have type 'String?' like 'A.F', because it has a setter")]
-    [InlineData("var F: String = \"\"", "override var F: String? = null", "SILK2210 2:33: Property 'F' must have type 'String' like 'A.F', because it has a setter")]
-    [InlineData("let F: String? = null", "override var F: String = \"\"", "SILK2210 2:33: Property 'F' must have type 'String?' like 'A.F', because it has a setter")]
+    [InlineData("var F: String? = null", "override var F: String = \"\"", "SILK2126 2:33: 'F' returns 'String', but 'A.F' returns 'String?'; a property with a setter has the same type")]
+    [InlineData("var F: String = \"\"", "override var F: String? = null", "SILK2126 2:33: 'F' returns 'String?', but 'A.F' returns 'String'; a property with a setter has the same type")]
+    [InlineData("let F: String? = null", "override var F: String = \"\"", "SILK2126 2:33: 'F' returns 'String', but 'A.F' returns 'String?'; a property with a setter has the same type")]
     public void Override_ThatPromisesLess_IsAnError(string member, string @override, string error)
     {
         // The rest of the message, and the note, are those of any other type.
@@ -326,7 +326,7 @@ public sealed class BinderNullableTypeTests
     [Theory]
     [InlineData("open class A { func F(s: String) { } }\nclass B : A() { func F(s: String?) { } }", "SILK2129 2:22: 'F' would hide the inherited method 'A.F'\n1:21: 'A.F' is declared here")]
     [InlineData("open class A { open func F(s: String) { } }\nclass B : A() { func F(s: String?) { } }", "SILK2122 2:22: 'F' must be marked 'override' because it overrides 'A.F'\n1:26: 'A.F' is declared here")]
-    [InlineData("interface I { func F(s: String) { } }\nstruct C : I { func F(s: String?) { } }", "SILK2223 2:21: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("interface I { func F(s: String) { } }\nstruct C : I { func F(s: String?) { } }", "SILK2122 2:21: 'F' must be marked 'override' because it overrides 'I.F'\n1:20: 'I.F' is declared here")]
     [InlineData("interface I { func F(s: String?) { } }\ninterface J { func F(s: String) }\nclass A : J, I { override func F(s: String) { } }", "SILK2376 3:37: Parameter 's' must accept null like that of 'I.F'\n1:20: 'I.F' is declared here")]
     [InlineData("interface I { func F(s: String?) }\nstruct C : I { override func F(s: String) { } }", "SILK2376 2:35: Parameter 's' must accept null like that of 'I.F'\n1:20: 'I.F' is declared here")]
     [InlineData("interface I { func F(s: String?) }\ninterface J : I { override func F(s: String) { } }", "SILK2376 2:38: Parameter 's' must accept null like that of 'I.F'\n1:20: 'I.F' is declared here")]

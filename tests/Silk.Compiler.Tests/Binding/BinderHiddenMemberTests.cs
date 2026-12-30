@@ -267,7 +267,7 @@ public sealed class BinderHiddenMemberTests
     /// An override with other parameters than such a method, whose own ones may have no name in Silk.
     /// </summary>
     [Theory]
-    [InlineData("Contains(item: Int)", "SILK2201 3:15: 'Contains(Int)' overrides nothing; 'Collection' declares 'Contains' with other parameters")]
+    [InlineData("Contains(item: Int)", "SILK2125 3:15: 'Contains(Int)' overrides nothing; 'Collection' declares 'Contains' with other parameters")]
     [InlineData("ClearItems(n: Int)", "SILK2125 3:15: 'ClearItems(Int)' overrides nothing; 'Collection' declares 'ClearItems()'")]
     [InlineData("Contains(item: MailAddress)", "SILK2196 3:15: Cannot override 'Collection.Contains' because it is not virtual in .NET")]
     [InlineData("InsertItem(item: Int)", "SILK2125 3:15: 'InsertItem(Int)' overrides nothing; 'MailAddressCollection' declares 'InsertItem(Int, MailAddress)'")]

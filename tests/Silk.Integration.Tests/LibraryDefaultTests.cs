@@ -260,8 +260,8 @@ public sealed class LibraryDefaultTests
     [Theory]
     [InlineData(
         "class X : K() { func F() = 1; let P: Int = 2 }",
-        "SILK2223 1:22: 'F' must be marked 'override' because it implements 'A.F'",
-        "SILK2223 1:35: 'P' must be marked 'override' because it implements 'A.P'")]
+        "SILK2122 1:22: 'F' must be marked 'override' because it overrides 'A.F'",
+        "SILK2122 1:35: 'P' must be marked 'override' because it overrides 'A.P'")]
     [InlineData(
         "class X : K() { override func F() = \"\" }",
         "SILK2126 1:31: 'F' returns 'String', but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]

@@ -449,21 +449,20 @@ internal sealed partial class MemberChecks
 
     /// <summary>
     /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, is not marked <c>override</c> though it
-    /// overrides <paramref name="inherited"/>, or implements it. One that cannot override it because of its type is
+    /// overrides or implements <paramref name="inherited"/>. One that cannot override it because of its type is
     /// meant to be another member, unless the type must have an override: what it inherits, or another interface member that it
     /// implements with that, has no body. A member of a base class implements those of its interfaces itself.
     /// </summary>
     private void ReportMissingOverride(MemberSymbol member, MemberSymbol inherited, DeclaredTypeSymbol type)
     {
         var isOfInterface = inherited.ContainingType is { IsInterface: true };
-        var isImplementation = isOfInterface && type is not InterfaceSymbol;
         var isOverride = inherited.IsAbstract || isOfInterface && member.Implemented.Any(static other => other.IsAbstract) || MayHaveTypeOf(member, inherited);
         Diagnostics.Report(
-            isImplementation ? DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember : DiagnosticDescriptors.Binder.MissingOverride,
+            DiagnosticDescriptors.Binder.MissingOverride,
             member.DeclaredAt!.Value,
             NotesAt(inherited, type),
             member.Name,
-            isOverride ? $"must be marked 'override'{InsteadOfOverride(member, inherited)} because it {(isImplementation ? "implements" : "overrides")}" : "would hide",
+            isOverride ? $"must be marked 'override'{InsteadOfOverride(member, inherited)} because it overrides" : "would hide",
             OwnerNameOf(inherited, type),
             isOverride ? "" : "; give it another name");
     }

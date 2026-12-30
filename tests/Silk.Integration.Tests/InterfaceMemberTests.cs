@@ -712,8 +712,8 @@ public sealed class InterfaceMemberTests
     }.AssertKnownBugAsync(
         799,
         expected: "x\nd\n",
-        whole: "SILK2223 1:28: 'P' must be marked 'override' because it implements 'IGet.P'",
-        split: "SILK2223 1:28: 'P' must be marked 'override' because it implements 'IGet.P'");
+        whole: "SILK2122 1:28: 'P' must be marked 'override' because it overrides 'IGet.P'",
+        split: "SILK2122 1:28: 'P' must be marked 'override' because it overrides 'IGet.P'");
 
     /// <summary>
     /// What a class of another language runs for an interface that only it has stays below an abstract class, although the interface has a body.
@@ -777,7 +777,7 @@ public sealed class InterfaceMemberTests
         """
         class D : Filer(), J { override var Name: String = "d" }
         func Main() { let d = D(); (d as IFiler).Name = null; Print(d.Name.Length) }
-        """).AssertSameAsync("SILK2210 1:43: Property 'Name' must have type 'String?' like 'IFiler.Name', because it has a setter");
+        """).AssertSameAsync("SILK2126 1:43: 'Name' returns 'String', but 'IFiler.Name' returns 'String?'; a property with a setter has the same type");
 
     /// <summary>
     /// A property of C# without a setter, which hides one that has it, does not implement the property of the interface. The error names that one, and not the abstract one that the class of the library has for it.

@@ -46,7 +46,7 @@ public sealed class LibraryInterfaceOrderTests
     [InlineData(
         "public interface J : A, B",
         "class D : J { func F() = \"\" }",
-        "SILK2223 1:20: 'F' must be marked 'override' because it implements 'A.F'")]
+        "SILK2122 1:20: 'F' must be marked 'override' because it overrides 'A.F'")]
     public void OtherErrors_NameTheFirstInTheSource(string types, string program, string error)
         => AssertDiagnosticsAsInOneProgram($"{Interfaces}\n{types}", program, error);
 

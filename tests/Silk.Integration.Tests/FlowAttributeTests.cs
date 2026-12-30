@@ -238,7 +238,7 @@ public sealed class FlowAttributeTests
         """, "set a\nnone\nset null\nset null\nown - 3\n", WithLibrary);
 
     [Theory]
-    [InlineData("override var Allowed: String? = null", "SILK2210 2:23: Property 'Allowed' must have type 'String' like 'FlowBase.Allowed', because it has a setter")]
+    [InlineData("override var Allowed: String? = null", "SILK2126 2:23: 'Allowed' returns 'String?', but 'FlowBase.Allowed' returns 'String'; a property with a setter has the same type")]
     [InlineData("override func Join(first: String, second: String): String = \"\"", "SILK2376 2:27: Parameter 'first' must accept null like that of 'FlowBase.Join'")]
     public void OverrideWithAnotherType_IsAnError(string member, string expected)
         => AssertDiagnostics(WithLibrary, $"class Own : FlowBase() {{\n{member}\n}}\nfunc Main() {{ }}", expected);

@@ -605,19 +605,6 @@ internal sealed partial class Binder : IMemberCheckContext
     /// <inheritdoc/>
     bool IMemberCheckContext.PassesUnreported(Func<bool> check) => _body.Try(check) is { Value: true, Diagnostics.HasErrors: false };
 
-    /// <inheritdoc/>
-    bool IMemberCheckContext.CanValueBe(MemberSymbol member, TypeSymbol type)
-    {
-        // A body in braces has no such value.
-        var value = member switch
-        {
-            FunctionSymbol { IsTypeInferred: true } method => _boundFunctions.GetValueOrDefault(method) is { } inferred ? ReturnedValueOf(inferred) : null,
-            PropertySymbol { IsTypeInferred: true } initialized => _boundInitializers.GetValueOrDefault(initialized),
-            _ => null,
-        };
-        return value is not null && CanConvert(value, type);
-    }
-
     /// <summary>
     /// Finds the value that the body of <paramref name="function"/> returns if it is an expression.
     /// </summary>

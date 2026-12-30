@@ -107,8 +107,8 @@ public sealed class BinderBrokenDeclarationTests
     public void MistakeInAMemberOfAnotherName_SilencesNothing(string broken, string error)
         => AssertErrors(
             $"interface I {{ func F(); let P: Int; func H(); func G() }}\nclass K : I {{ func F() {{ }}; let P: Int = 1; let Q: Int = \"\"; {broken} }}{Main}",
-            "SILK2223 2:20: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here",
-            "SILK2223 2:33: 'P' must be marked 'override' because it implements 'I.P'\n1:29: 'I.P' is declared here",
+            "SILK2122 2:20: 'F' must be marked 'override' because it overrides 'I.F'\n1:20: 'I.F' is declared here",
+            "SILK2122 2:33: 'P' must be marked 'override' because it overrides 'I.P'\n1:29: 'I.P' is declared here",
             "SILK2198 2:7: 'K' does not implement 'I.H()'",
             "SILK2009 2:58: Cannot convert type 'String' to 'Int'",
             error);
@@ -124,7 +124,7 @@ public sealed class BinderBrokenDeclarationTests
             interface A { let F: Int }
             func T(k: K) { k.F().Length }{{Main}}
             """,
-            "SILK2223 2:25: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here",
+            "SILK2122 2:25: 'F' must be marked 'override' because it overrides 'I.F'\n1:20: 'I.F' is declared here",
             "SILK2014 3:29: The type 'Nope' could not be found",
             "SILK2014 4:29: The type 'Nope' could not be found");
 
@@ -305,7 +305,7 @@ public sealed class BinderBrokenDeclarationTests
     public void BrokenHeader_SilencesNothingElsewhere()
         => AssertErrors(
             $"interface I {{ func F(): Int }}\nclass K : I {{ func F() = 1 }}\nclass Sub : Nope, I\nclass E : I\nclass U : Nope {{ override func F(): Int = 1; func G(): String = F() }}{Main}",
-            "SILK2223 2:20: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here",
+            "SILK2122 2:20: 'F' must be marked 'override' because it overrides 'I.F'\n1:20: 'I.F' is declared here",
             "SILK2014 3:13: The type 'Nope' could not be found",
             "SILK2198 4:7: 'E' does not implement 'I.F(): Int'",
             "SILK2014 5:11: The type 'Nope' could not be found",

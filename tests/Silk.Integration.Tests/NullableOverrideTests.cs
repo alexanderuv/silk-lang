@@ -350,7 +350,7 @@ public sealed class NullableOverrideTests
                 open class Between : OpenQuietSound() { override var Track: String = "between" }
                 func Main() { }
                 """,
-                $"SILK2210 2:{header.Length + 34}: Property 'Track' must have type 'String?' like 'IQuietRadio.Track', because it has a setter");
+                $"SILK2126 2:{header.Length + 34}: 'Track' returns 'String', but 'IQuietRadio.Track' returns 'String?'; a property with a setter has the same type");
         }
 
         await AssertRunsAsync($$"""
@@ -370,13 +370,13 @@ public sealed class NullableOverrideTests
     /// Without <c>override</c>, a member that would implement the interface member again is an error, as for types without null.
     /// </summary>
     [Theory]
-    [InlineData("class E : U(), I { func F(): String = \"e\" }", "SILK2223 1:25: 'F' must be marked 'override' because it implements 'I.F'")]
-    [InlineData("class E : U(), I { let P: String = \"e\" }", "SILK2223 1:24: 'P' must be marked 'override' because it implements 'I.P'")]
-    [InlineData("class E : U(), I { var P: String? = null }", "SILK2223 1:24: 'P' must be marked 'override' because it implements 'I.P'")]
-    [InlineData("struct E : J { func F(): String = \"e\" }", "SILK2223 1:21: 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("class E : U(), I { func F(): String = \"e\" }", "SILK2122 1:25: 'F' must be marked 'override' because it overrides 'I.F'")]
+    [InlineData("class E : U(), I { let P: String = \"e\" }", "SILK2122 1:24: 'P' must be marked 'override' because it overrides 'I.P'")]
+    [InlineData("class E : U(), I { var P: String? = null }", "SILK2122 1:24: 'P' must be marked 'override' because it overrides 'I.P'")]
+    [InlineData("struct E : J { func F(): String = \"e\" }", "SILK2122 1:21: 'F' must be marked 'override' because it overrides 'I.F'")]
     [InlineData(
         "class E : U(), I { override var P: String = \"e\" }",
-        "SILK2210 1:36: Property 'P' must have type 'String?' like 'I.P', because it has a setter")]
+        "SILK2126 1:36: 'P' returns 'String', but 'I.P' returns 'String?'; a property with a setter has the same type")]
     public void Member_ThatWouldReplaceAnExplicitOne_NeedsOverrideAndItsType(string program, string expected)
     {
         const string Library = """

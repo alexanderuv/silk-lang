@@ -79,7 +79,7 @@ public sealed class BinderLeftOutMemberTests
     /// </summary>
     [Theory]
     [InlineData("class C : B()", "SILK2198 'C' does not implement 'I.F(): Any'")]
-    [InlineData("class C : B() { func F(): Any = 1 }", "SILK2223 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("class C : B() { func F(): Any = 1 }", "SILK2122 'F' must be marked 'override' because it overrides 'I.F'")]
     [InlineData("class C : B() { override func F(): Any = 1 }", "")]
     public void ClassOfALibrary_GivesItsInterfaceToTheSubclass(string type, string expected)
     {

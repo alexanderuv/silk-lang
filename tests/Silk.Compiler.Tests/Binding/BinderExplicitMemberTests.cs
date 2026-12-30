@@ -290,7 +290,7 @@ public sealed class BinderExplicitMemberTests
     [InlineData("override var A.P: Int = 1", "SILK2316 3:16: 'A.P' cannot have a setter, because the interface property has none" + PIsHere)]
     [InlineData("override var A.P: Int get() = 1 set(v) { }", "SILK2316 3:33: 'A.P' cannot have a setter, because the interface property has none" + PIsHere)]
     [InlineData("override let A.Q: Int = 1", "SILK2211 3:16: Property 'Q' must be declared with 'var' because 'A.Q' has a setter" + QIsHere)]
-    [InlineData("override var A.Q: String = \"\"", "SILK2210 3:19: Property 'Q' must have type 'Int' like 'A.Q', because it has a setter" + QIsHere)]
+    [InlineData("override var A.Q: String = \"\"", "SILK2126 3:19: 'Q' returns 'String', but 'A.Q' returns 'Int'; a property with a setter has the same type" + QIsHere)]
     public void MemberThatDoesNotFit_IsReportedOnce(string member, string error)
         => AssertErrors($"{Interface}abstract class C : A {{\n{member} }}{Main}", error);
 
@@ -443,7 +443,7 @@ public sealed class BinderExplicitMemberTests
             func Main() { }
             """,
             "SILK2225 5:17: 'None' cannot inherit both 'A.F' and 'B.F' because no return type fits both\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here\n5:17: To have both, implement 'B.F' explicitly, as 'override func B.F()'",
-            "SILK2223 7:60: 'F' must be marked 'override' because it implements 'B.F'\n2:20: 'B.F' is declared here",
+            "SILK2122 7:60: 'F' must be marked 'override' because it overrides 'B.F'\n2:20: 'B.F' is declared here",
             "SILK2126 10:71: 'F' returns 'Int', but 'B.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n2:20: 'B.F' is declared here",
             "SILK2198 6:7: 'One' does not implement 'B.F(): String'",
             "SILK2198 8:7: 'Same' does not implement 'Q.X(): Int'");
@@ -519,8 +519,8 @@ public sealed class BinderExplicitMemberTests
             """,
             $"SILK2319 3:31: 'F' overrides nothing; 'C' implements 'A.F' explicitly{C}",
             "SILK2319 3:53: 'P' overrides nothing; 'C' implements 'A.P' explicitly\n2:60: 'C.A.P' is declared here",
-            "SILK2223 5:25: 'F' must be marked 'override' because it implements 'A.F'\n1:20: 'A.F' is declared here",
-            "SILK2223 5:38: 'P' must be marked 'override' because it implements 'A.P'\n1:29: 'A.P' is declared here",
+            "SILK2122 5:25: 'F' must be marked 'override' because it overrides 'A.F'\n1:20: 'A.F' is declared here",
+            "SILK2122 5:38: 'P' must be marked 'override' because it overrides 'A.P'\n1:29: 'A.P' is declared here",
             "SILK2126 8:39: 'F' returns 'Int', but 'A.F' returns 'Unit'; an override returns the same type or a reference type that is a subtype of it\n1:20: 'A.F' is declared here",
             "SILK2319 9:54: 'F' overrides nothing; 'K' implements 'A.F' explicitly\n9:31: 'K.A.F' is declared here");
     }
@@ -781,7 +781,7 @@ public sealed class BinderExplicitMemberTests
             "SILK2198 13:7: 'G' does not implement 'J.F(): String' and 'J.P: Int'; list 'J' to implement them with 'G.F' and 'G.P'");
         AssertErrors(
             Joined("class G : L(), J { func F() = \"G\"; override let P = 3 }"),
-            "SILK2223 13:25: 'F' must be marked 'override' because it implements 'J.F'\n3:36: 'J.F' is declared here");
+            "SILK2122 13:25: 'F' must be marked 'override' because it overrides 'J.F'\n3:36: 'J.F' is declared here");
     }
 
     /// <summary>
@@ -905,8 +905,8 @@ public sealed class BinderExplicitMemberTests
             class E : C2(), J { func F() = "E" }
             func Main() { }
             """,
-            "SILK2223 6:35: 'F' must be marked 'override' because it implements 'J.F'\n3:36: 'J.F' is declared here",
-            "SILK2223 8:26: 'F' must be marked 'override' because it implements 'J.F'\n3:36: 'J.F' is declared here");
+            "SILK2122 6:35: 'F' must be marked 'override' because it overrides 'J.F'\n3:36: 'J.F' is declared here",
+            "SILK2122 8:26: 'F' must be marked 'override' because it overrides 'J.F'\n3:36: 'J.F' is declared here");
 
     /// <summary>
     /// An <c>override</c> that does not fit the member of its base class is only reported for that, not for the joined member that
@@ -1030,8 +1030,8 @@ public sealed class BinderExplicitMemberTests
             class U : C(), A, T { func F(n: Int): String = "x" }
             func Main() { Other().F() }
             """,
-            "SILK2223 4:28: 'F' must be marked 'override' because it implements 'A.F'\n1:20: 'A.F' is declared here",
-            "SILK2223 4:49: 'P' must be marked 'override' because it implements 'A.P'\n1:47: 'A.P' is declared here",
+            "SILK2122 4:28: 'F' must be marked 'override' because it overrides 'A.F'\n1:20: 'A.F' is declared here",
+            "SILK2122 4:49: 'P' must be marked 'override' because it overrides 'A.P'\n1:47: 'A.P' is declared here",
             "SILK2050 6:68: No argument for parameter 'n' of 'ForB.F'",
             "SILK2126 7:38: 'F' returns 'Int', but 'A.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:20: 'A.F' is declared here",
             "SILK2126 7:66: 'P' returns 'Int', but 'A.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:47: 'A.P' is declared here",
@@ -1039,8 +1039,8 @@ public sealed class BinderExplicitMemberTests
             "SILK2126 10:33: 'F' returns 'Int', but 'A.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:20: 'A.F' is declared here",
             "SILK2126 16:33: 'G' returns 'Int', but 'M.G' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n13:20: 'M.G' is declared here",
             "SILK2126 17:38: 'G' returns 'Int', but 'M.G' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n13:20: 'M.G' is declared here",
-            "SILK2223 18:23: 'G' must be marked 'override' because it implements 'O.G'\n15:20: 'O.G' is declared here",
-            "SILK2223 21:28: 'F' must be marked 'override' because it implements 'T.F'\n20:20: 'T.F' is declared here",
+            "SILK2122 18:23: 'G' must be marked 'override' because it overrides 'O.G'\n15:20: 'O.G' is declared here",
+            "SILK2122 21:28: 'F' must be marked 'override' because it overrides 'T.F'\n20:20: 'T.F' is declared here",
             "SILK2050 22:25: No argument for parameter 'n' of 'Other.F'");
 
     /// <summary>
@@ -1051,7 +1051,7 @@ public sealed class BinderExplicitMemberTests
     [Theory]
     [InlineData(
         "open class P : J { open func F(n: Int) = \"P\" }\nclass D : P(), J { override func F(n: Int) = \"D\" + super.F() }",
-        "SILK2223 3:30: 'F' must be marked 'override' instead of 'open' because it implements 'I.F'\n1:20: 'I.F' is declared here")]
+        "SILK2122 3:30: 'F' must be marked 'override' instead of 'open' because it overrides 'I.F'\n1:20: 'I.F' is declared here")]
     [InlineData(
         "open class P : X(), I { func F(n: Int) = \"P\" }\nclass D : P(), I { override func F(n: Int) = \"D\" + super.F() }",
         "SILK2122 3:30: 'F' must be marked 'override' because it overrides 'X.F'\n5:63: 'X.F' is declared here")]
@@ -1089,7 +1089,7 @@ public sealed class BinderExplicitMemberTests
             func Make(n: Int) = "$n"
             func Main() { }
             """,
-            "SILK2223 3:60: 'F' must be marked 'override' instead of 'open' because it implements 'I.F'\n1:20: 'I.F' is declared here");
+            "SILK2122 3:60: 'F' must be marked 'override' instead of 'open' because it overrides 'I.F'\n1:20: 'I.F' is declared here");
 
     /// <summary>
     /// A broken member of an abstract class may be meant to implement the interface method, instead of the one that does not fit.
@@ -1244,10 +1244,10 @@ public sealed class BinderExplicitMemberTests
             class W : I { func F() = "w" }
             func Main() { }
             """,
-            "SILK2223 3:20: 'F' must be marked 'override' because it implements 'A.F'\n1:20: 'A.F' is declared here",
-            "SILK2223 6:25: 'F' must be marked 'override' because it implements 'D.F'\n5:20: 'D.F' is declared here",
+            "SILK2122 3:20: 'F' must be marked 'override' because it overrides 'A.F'\n1:20: 'A.F' is declared here",
+            "SILK2122 6:25: 'F' must be marked 'override' because it overrides 'D.F'\n5:20: 'D.F' is declared here",
             "SILK2009 11:41: Cannot convert type 'Int' to 'String'\n11:41: use a template to convert it",
-            "SILK2223 12:20: 'F' must be marked 'override' because it implements 'H.F'\n10:20: 'H.F' is declared here");
+            "SILK2122 12:20: 'F' must be marked 'override' because it overrides 'H.F'\n10:20: 'H.F' is declared here");
 
     /// <summary>
     /// A member that joins two others, one of them explicit, does so whether its type is written or not, so both kinds are
