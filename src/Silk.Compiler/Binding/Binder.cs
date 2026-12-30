@@ -28,9 +28,6 @@ internal sealed partial class Binder : IMemberCheckContext
     private readonly List<(SyntaxNode Code, DiagnosticBag Diagnostics)> _bodies = [];
     private readonly TopLevelScope _topLevelScope;
 
-    // Declared functions in source order; this list, not the dictionary below, fixes
-    // the order of BoundProgram.Functions after the accessors, and so the emitted method rows.
-    private readonly List<FunctionSymbol> _declaredFunctions = [];
     // The bodies bound to infer return types, kept for pass 3.
     private readonly Dictionary<FunctionSymbol, BoundFunction> _boundFunctions = new();
     private readonly TypeInference _inference = new();
@@ -189,13 +186,13 @@ internal sealed partial class Binder : IMemberCheckContext
             _checks.CheckRequiredDotNetMembers(type);
 
         // Pass 2: Collect the members of types and the function declarations. A generic function
-        // is reported here, and declared after them (see DeclareGenericFunction).
+        // is reported here, and declared after them (see MemberDeclarations.DeclareGenericFunction).
         foreach (var type in _types.InOrder)
             BindTypeMembers(type);
         _checks.CheckInterfaces();
         _checks.BindOverrides();
 
-        // Properties come before functions, as in a type (see IsNameFree).
+        // Properties come before functions, as in a type (see MemberDeclarations.IsNameFree).
         foreach (var property in unit.Declarations.OfType<PropertyDeclaration>())
             _declarations.DeclareProperty(property, type: null);
         foreach (var declaration in unit.Declarations)
@@ -206,7 +203,7 @@ internal sealed partial class Binder : IMemberCheckContext
                 case TypeDeclaration type when TypeDeclarations.IsSupported(type):
                     break;
                 case FunctionDeclaration funcDecl:
-                    BindFunctionDeclaration(funcDecl, type: null);
+                    _declarations.DeclareFunction(funcDecl, type: null);
                     break;
                 default:
                     ReportUnsupported(declaration.Span, $"A top-level {declaration.Description}");
@@ -215,7 +212,7 @@ internal sealed partial class Binder : IMemberCheckContext
         }
 
         foreach (var generic in unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function.TypeParameters is not null))
-            DeclareGenericFunction(generic);
+            _declarations.DeclareGenericFunction(generic);
 
         // These infer the types of methods and properties, which may use any declaration.
         _inference.Allow();
@@ -238,7 +235,7 @@ internal sealed partial class Binder : IMemberCheckContext
         _checks.InferOverridesOfWritten();
 
         _checks.ReportOverridesOfNothing();
-        ReportSetterClashes();
+        _declarations.ReportSetterClashes();
         foreach (var (property, path) in StructCycles.Find([.. _types.InOrder.OfType<StructSymbol>()]))
         {
             var names = new TypeNames(path);
@@ -257,7 +254,7 @@ internal sealed partial class Binder : IMemberCheckContext
         [
             .. _types.InOrder.SelectMany(BindAccessors),
             .. BindAccessors(type: null),
-            .. _declaredFunctions.Select(GetOrBindFunction),
+            .. _declarations.Functions.Select(GetOrBindFunction),
         ];
         _checks.CheckMembersBesideExplicit();
         CheckAssumedDefaults();
@@ -266,7 +263,7 @@ internal sealed partial class Binder : IMemberCheckContext
         DefineBridges();
         FindTypesNeededInAssembly();
 
-        var main = new EntryPoint(_programDiagnostics, _types, _topLevelScope).Find(unit, _declaredFunctions);
+        var main = new EntryPoint(_programDiagnostics, _types, _topLevelScope).Find(unit, _declarations.Functions);
 
         return new BoundProgram(
             types: types,
@@ -281,111 +278,6 @@ internal sealed partial class Binder : IMemberCheckContext
             globalScope: _topLevelScope.BuiltIns,
             @namespace: _types.Namespace,
             core: _core);
-    }
-
-    /// <summary>
-    /// Declares a generic function, which has been reported, by its name alone, so that its uses report
-    /// nothing more. A type or another value of the name keeps its meaning, except in a call.
-    /// </summary>
-    private void DeclareGenericFunction(FunctionDeclaration declaration)
-    {
-        var name = declaration.Name.Value as string ?? "";
-        _topLevelScope.AddFailedFunction(name);
-        if (_types.LookUpType(name, _topLevelScope) is null)
-            _topLevelScope.TryDeclareValue(VariableSymbol.OfFailedDeclaration(name));
-    }
-
-    /// <summary>
-    /// Creates the symbol of a top-level function, or of a method of <paramref name="declaringType"/>,
-    /// from the signature in <paramref name="declaration"/>, and reports a missing body. An
-    /// <c>abstract</c> method has none; its modifier is reported instead. One of an interface needs none, unless
-    /// it implements another explicitly, for which it has <paramref name="explicitName"/>.
-    /// </summary>
-    private FunctionSymbol BindSignature(FunctionDeclaration declaration, DeclaredTypeSymbol? declaringType, ExplicitName? explicitName = null)
-    {
-        var name = explicitName?.Name ?? declaration.Name.Value as string ?? "";
-        var isAbstractMethod = declaringType is not null && declaration.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
-        if (declaration.Body is null && !isAbstractMethod && (declaringType is not InterfaceSymbol || explicitName is not null))
-        {
-            if (declaringType is ClassSymbol && explicitName is null)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MethodMissingBody, declaration.Name.Span, name, ModifierAdvice.ToMarkAbstract(declaringType, declaration.Modifiers) is { } advice ? $" or {advice}" : "");
-            else
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
-        }
-
-        var scope = _types.BodyScopeOf(declaringType);
-        var parameters = BindParameters(declaration.Parameters, scope);
-
-        FunctionSymbol function;
-        if (declaration is { ReturnType: null, Body: ExpressionFunctionBody })
-        {
-            // `func F() = expr` infers its return type from expr; block bodies
-            // without an annotation return Unit.
-            function = FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferType, declaringType, explicitName);
-        }
-        else
-        {
-            var returnType = _writtenTypes.BindReturnType(_diagnostics, declaration.ReturnType, scope);
-            function = declaringType is null
-                ? new FunctionSymbol(name, parameters, returnType, declaration: declaration)
-                : new MethodSymbol(declaringType, name, parameters, returnType, declaration, explicitName: explicitName);
-        }
-
-        _declarations.DeclareIfTypeUnknown(function);
-        // An override has the visibility of what it overrides, which is not known yet (see MemberChecks.BindOverrides).
-        if (function is not MethodSymbol { IsMarkedOverride: true })
-            CheckShownTypes(_diagnostics, _unknownMembers, function, declaration);
-        return function;
-    }
-
-    /// <summary>
-    /// Binds a parameter list. A <c>vararg</c> or <c>ref</c> modifier is reported as not yet
-    /// supported and recorded on the parameter, which keeps its written type, so that calls
-    /// and overloads report no further error caused by it.
-    /// </summary>
-    private IReadOnlyList<ParameterSymbol> BindParameters(SeparatedList<Parameter> parameters, Scope scope)
-    {
-        List<ParameterSymbol> result = [];
-        HashSet<string> seen = [];
-        var ordinal = 0;
-
-        foreach (var param in parameters)
-            result.Add(BindParameter(param.Name, param.Type, param.VarargModifier, param.RefModifier, param.DefaultValue is not null, ordinal++, seen, scope));
-
-        return result;
-    }
-
-    /// <summary>
-    /// Binds a parameter of a function or a constructor, as <see cref="BindParameters"/> does.
-    /// </summary>
-    /// <param name="nameToken">The parameter's name.</param>
-    /// <param name="typeSyntax">Its type.</param>
-    /// <param name="varargModifier">Its <c>vararg</c>, or <see langword="null"/>.</param>
-    /// <param name="refModifier">Its <c>ref</c>, or <see langword="null"/>.</param>
-    /// <param name="hasDefault">Whether it has a default value.</param>
-    /// <param name="ordinal">Its position in the list.</param>
-    /// <param name="seen">The names of the parameters before it, to which its own is added.</param>
-    /// <param name="scope">The scope that its type is written in.</param>
-    private ParameterSymbol BindParameter(
-        Token nameToken, Syntax.Nodes.Types.TypeSyntax typeSyntax, Modifier? varargModifier, Modifier? refModifier, bool hasDefault, int ordinal, HashSet<string> seen, Scope scope)
-    {
-        if (varargModifier is not null)
-            ReportUnsupported(varargModifier.Span, "A 'vararg' parameter");
-
-        var name = nameToken.Value as string ?? "";
-        if (!seen.Add(name))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, nameToken.Span, name);
-
-        if (refModifier is not null)
-            ReportUnsupported(refModifier.Span, "A 'ref' parameter");
-
-        return new ParameterSymbol(
-            name,
-            _writtenTypes.BindParameterOrVariableType(_diagnostics, typeSyntax, name, scope, DiagnosticDescriptors.Binder.UnitParameter),
-            ordinal,
-            hasDefault,
-            isVararg: varargModifier is not null,
-            referenceKind: refModifier is not null ? ReferenceKind.Ref : ReferenceKind.None);
     }
 
     /// <summary>
@@ -526,21 +418,14 @@ internal sealed partial class Binder : IMemberCheckContext
     /// overloaded, by its signature with parameter types, such as <c>F(Int)</c>.
     /// </summary>
     private string NameInCycle(MemberSymbol symbol)
-        => symbol is FunctionSymbol function && OverloadsOf(function).Skip(1).Any() ? SignatureWithTypes(function) : symbol.DisplayName;
-
-    /// <summary>
-    /// Gets the scope that <paramref name="function"/> is declared in: that of the members of its type,
-    /// or the top level.
-    /// </summary>
-    private Scope ScopeOf(FunctionSymbol function)
-        => function.EnclosingType is { } type ? _types.MembersOf(type) : _topLevelScope;
+        => symbol is FunctionSymbol function && _declarations.OverloadsOf(function).Skip(1).Any() ? SignatureWithTypes(function) : symbol.DisplayName;
 
     /// <summary>
     /// Gets the scope whose names the code of <paramref name="function"/> sees outside its own. The
     /// default values of a primary constructor are in the header of the type, and so outside its body.
     /// </summary>
     private Scope CodeScopeOf(FunctionSymbol function)
-        => function is not ConstructorSymbol { Syntax: null } && function.EnclosingType is { } type ? _types.BodyOf(type) : ScopeOf(function);
+        => function is ConstructorSymbol { Syntax: null, DeclaringType: var type } ? _types.MembersOf(type) : _types.BodyScopeOf(function.EnclosingType);
 
     /// <summary>
     /// Binds the defaults and body of <paramref name="symbol"/>. If the body is an expression without a syntax error, <paramref name="value"/>
@@ -576,7 +461,7 @@ internal sealed partial class Binder : IMemberCheckContext
 
     /// <summary>
     /// Returns a new function scope holding the parameters of <paramref name="symbol"/>
-    /// (duplicates were reported in <see cref="BindParameters"/>).
+    /// (duplicates were reported in <see cref="MemberDeclarations.BindParameter"/>).
     /// </summary>
     private FunctionScope DeclareParameters(FunctionSymbol symbol)
     {

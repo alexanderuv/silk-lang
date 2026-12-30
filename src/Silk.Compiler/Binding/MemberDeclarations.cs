@@ -11,8 +11,8 @@ using static Silk.Compiler.Binding.MemberChecks;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Declares the properties in the bodies of types and at the top level, and reports what is wrong with their declarations. Bodies are not
-/// bound yet.
+/// Declares the properties, functions and constructors in the bodies of types and at the top level, and reports what is wrong with their
+/// declarations. Bodies are not bound yet.
 /// </summary>
 /// <param name="inferType">Infers the type of a member from its body or initializer.</param>
 internal sealed partial class MemberDeclarations(
@@ -32,7 +32,7 @@ internal sealed partial class MemberDeclarations(
     /// Gets whether the body of <paramref name="type"/> declares a type with the name
     /// <paramref name="member"/>, that of a property or method, before it.
     /// </summary>
-    public static bool IsNameOfEarlierType(Token member, DeclaredTypeSymbol? type)
+    private static bool IsNameOfEarlierType(Token member, DeclaredTypeSymbol? type)
         => type is ClassSymbol @class
             && @class.FindNestedType(member.Value as string ?? "") is { Declaration.Name.Span: var nested }
             && nested.Start < member.Span.Start;
@@ -49,7 +49,7 @@ internal sealed partial class MemberDeclarations(
     /// The name of the member with its interface, which is not known after an error, or <see langword="null"/> if it is no
     /// explicit implementation, which has been reported.
     /// </returns>
-    public ExplicitTarget? BindExplicitInterface(
+    private ExplicitTarget? BindExplicitInterface(
         ExplicitInterface syntax, Token name, IReadOnlyList<Modifier> modifiers, string extension, DeclaredTypeSymbol type)
     {
         var member = name.Value as string ?? "";
@@ -85,7 +85,7 @@ internal sealed partial class MemberDeclarations(
     /// Calls <see cref="UnknownMembers.Add"/> if <paramref name="member"/> has a parameter or a written type that is not known.
     /// That may have been reported somewhere else, such as at a type with a broken member.
     /// </summary>
-    public void DeclareIfTypeUnknown(MemberSymbol member)
+    private void DeclareIfTypeUnknown(MemberSymbol member)
     {
         if (member.ContainingType is DeclaredTypeSymbol type && (member is FunctionSymbol { HasFailedParameterType: true } || !member.IsTypeInferred && member.Type == TypeSymbol.Error))
             unknown.Add(type, member.SimpleName);
@@ -99,7 +99,7 @@ internal sealed partial class MemberDeclarations(
     /// implement it. An <c>override</c> cannot be <c>private</c> anyway, which is reported once it is known
     /// what it overrides.
     /// </summary>
-    public void CheckPrivateMember(IReadOnlyList<Modifier> modifiers, bool hasBody, TextSpan span)
+    private void CheckPrivateMember(IReadOnlyList<Modifier> modifiers, bool hasBody, TextSpan span)
     {
         if (!hasBody
             && modifiers.Any(static modifier => modifier.Kind == ModifierKind.Private)

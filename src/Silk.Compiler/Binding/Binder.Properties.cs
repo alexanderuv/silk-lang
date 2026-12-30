@@ -17,9 +17,6 @@ internal sealed partial class Binder
 {
     // The initializers bound to infer the types of properties, kept for the constructors.
     private readonly Dictionary<PropertySymbol, BoundExpression> _boundInitializers = [];
-    // The methods and functions named like the setter of a property whose type is inferred, which is
-    // known only once every declaration is.
-    private readonly List<(FunctionSymbol Function, PropertySymbol Property)> _possibleSetterClashes = [];
 
     /// <summary>
     /// Looks up the value that <paramref name="syntax"/> names, as <see cref="LookUpName"/> does. In an accessor, <c>field</c> is the backing

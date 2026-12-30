@@ -9,7 +9,6 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
-using static Silk.Compiler.Binding.MemberChecks;
 using static Silk.Compiler.Binding.UnusableMembers;
 using static Silk.Compiler.Binding.VisibilityChecks;
 
@@ -61,7 +60,7 @@ internal sealed partial class Binder
                 _modifiers.Check(_diagnostics, syntax.Modifiers, syntax.IsProperty ? DeclarationKind.PropertyParameter : DeclarationKind.PlainParameter, type, syntax.Name);
             else
                 ReportExplicitPropertyInConstructor(syntax, syntax.ExplicitInterface, type);
-            var parameter = BindParameter(syntax.Name, syntax.Type, syntax.VarargModifier, refModifier: null, syntax.DefaultValue is not null, parameters.Count, seen, scope);
+            var parameter = _declarations.BindParameter(syntax.Name, syntax.Type, syntax.VarargModifier, refModifier: null, syntax.DefaultValue is not null, parameters.Count, seen, scope);
             parameters.Add(parameter);
             var property = syntax.IsProperty && syntax.ExplicitInterface is null ? new PropertySymbol(type, syntax, parameter.Type) : null;
             properties.Add(property);
@@ -134,14 +133,14 @@ internal sealed partial class Binder
             DeclareMember(type, property.Name, () => _declarations.DeclareProperty(property, type));
 
         foreach (var method in declaration.Members.Where(IsSupported).OfType<FunctionDeclaration>())
-            DeclareMember(type, method.Name, () => BindFunctionDeclaration(method, type));
+            DeclareMember(type, method.Name, () => _declarations.DeclareFunction(method, type));
 
         foreach (var constructor in declaration.Members.Where(IsSupported).OfType<ConstructorDeclaration>())
         {
             if (type is InterfaceSymbol)
                 _declarations.ReportNotInInterface(constructor.InitKeyword.Span, "a constructor");
             else
-                BindConstructorDeclaration(constructor, type);
+                _declarations.DeclareConstructor(constructor, type);
         }
 
         foreach (var block in declaration.Members.Where(IsSupported).OfType<InitializerBlock>())
@@ -172,138 +171,6 @@ internal sealed partial class Binder
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.ExplicitPropertyInConstructor, parameter.Name.Span, $"{WrittenNames.AsWritten(explicitInterface.Type, _source)}.{parameter.Name.Value}", type.Name);
     }
-
-    /// <summary>
-    /// Declares a method of <paramref name="type"/>, or a function at the top level, or reports why its name is taken. Its body is
-    /// bound later, once every declaration is known.
-    /// </summary>
-    private void BindFunctionDeclaration(FunctionDeclaration declaration, DeclaredTypeSymbol? type)
-    {
-        ExplicitTarget? explicitTarget = null;
-        if (declaration.ExplicitInterface is { } explicitInterface && type is not null)
-        {
-            explicitTarget = _declarations.BindExplicitInterface(explicitInterface, declaration.Name, declaration.Modifiers, "An extension function", type);
-            if (explicitTarget is null)
-                return;
-        }
-
-        var modifiers = _modifiers.Check(_diagnostics, declaration.Modifiers, DeclarationKind.Method, type, declaration.Name, explicitTarget?.Name);
-        // A generic method has been reported with the members that are not supported.
-        if (declaration.TypeParameters is { } typeParameters)
-        {
-            ReportUnsupported(typeParameters.Span, "A generic function");
-            return;
-        }
-
-        foreach (var constraint in declaration.Constraints)
-            ReportUnsupported(constraint.Span, type is null ? "A constraint on a function" : "A constraint on a method");
-
-        var function = BindSignature(declaration, type, explicitTarget?.Name);
-        if (explicitTarget is { } target)
-        {
-            _declaredFunctions.Add(function);
-            _checks.AddExplicitMember(type!, function, target);
-            return;
-        }
-
-        var span = declaration.Name.Span;
-        // An 'abstract' that is wrong itself has been reported.
-        if (function.IsAbstract && declaration.Body is not null && modifiers.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is { } @abstract)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberWithPart, @abstract.Span, function.Name, "a body");
-        if (function.Name == type?.Name)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, span, type.Name);
-            return;
-        }
-
-        var isNameFree = false;
-        if (MemberDeclarations.IsNameOfEarlierType(declaration.Name, type))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, function.Name);
-        else
-            isNameFree = IsNameFree(function, span);
-
-        // One whose name is taken can still be called, so that its uses report nothing more. That it is also like an earlier
-        // one is not reported.
-        if (!isNameFree && FindDuplicate(function) is not null || !TryDeclareFunction(function, declaration))
-            return;
-
-        _declaredFunctions.Add(function);
-        if (function is not MethodSymbol method)
-            return;
-        if (type is InterfaceSymbol)
-            BindInterfaceMethod(method, declaration, isNameFree);
-        // What it overrides is known only once the base classes and interfaces have their methods.
-        else
-            _checks.AddMethod(method);
-    }
-
-    /// <summary>
-    /// Checks that no property beside <paramref name="function"/>, a method or a top-level function that is
-    /// named at <paramref name="span"/> and not declared yet, has its name or an accessor with its .NET
-    /// name and parameters, or reports it. The properties are declared before the functions, wherever they are in the source.
-    /// </summary>
-    /// <returns>Whether the function can have the name. If not, it is reported itself; a property after it is reported instead.</returns>
-    private bool IsNameFree(FunctionSymbol function, TextSpan span)
-    {
-        if (_declarations.FindDeclaredProperty(function.EnclosingType, function.Name) is { } sameName)
-        {
-            // It is the second of the two that is reported, once for all functions before the property.
-            var isFirst = span.Start < sameName.NameSpan.Start;
-            if (!isFirst)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, function.Name);
-            else if (!ScopeOf(function).LookupLocalValueCandidates(function.Name).Any(static value => value is FunctionSymbol))
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, sameName.NameSpan, function.Name);
-            return isFirst;
-        }
-
-        if (FindPropertyWithAccessor(function) is not { } property)
-            return true;
-
-        ReportAccessorClash(function, property);
-        return false;
-    }
-
-    /// <summary>
-    /// Finds the property beside <paramref name="function"/>, a method or a top-level function, that has an
-    /// accessor with its .NET name and parameters. A setter whose type is not inferred yet is compared
-    /// later, by <see cref="ReportSetterClashes"/>.
-    /// </summary>
-    private PropertySymbol? FindPropertyWithAccessor(FunctionSymbol function)
-    {
-        if (function.Name is not ['g' or 's', 'e', 't', '_', .. var name] || _declarations.FindDeclaredProperty(function.EnclosingType, name) is not { } property)
-            return null;
-        if (function.Name[0] == 'g')
-            return function.Parameters.Count == 0 ? property : null;
-        if (!property.HasSetter)
-            return null;
-        if (property.IsTypeKnown)
-            return property.Setter is { } setter && MemberSignatures.HaveSameParameters(setter, function) ? property : null;
-
-        _possibleSetterClashes.Add((function, property));
-        return null;
-    }
-
-    /// <summary>
-    /// Reports the methods and functions that have the .NET name and parameters of the setter of a property
-    /// whose type is inferred.
-    /// </summary>
-    private void ReportSetterClashes()
-    {
-        foreach (var (function, property) in _possibleSetterClashes)
-        {
-            _ = _inference.TypeOf(property);
-            if (property.Setter is { } setter && MemberSignatures.HaveSameParameters(setter, function))
-                ReportAccessorClash(function, property);
-        }
-    }
-
-    private void ReportAccessorClash(FunctionSymbol function, PropertySymbol property)
-        => _diagnostics.Report(
-            DiagnosticDescriptors.Binder.MethodClashesWithAccessor,
-            function.GetDeclaration().Name.Span,
-            function is MethodSymbol ? "Method" : "Function",
-            function.Name,
-            property.Name);
 
     /// <summary>
     /// Binds <c>self</c>, which <paramref name="syntax"/> is, or uses by naming
