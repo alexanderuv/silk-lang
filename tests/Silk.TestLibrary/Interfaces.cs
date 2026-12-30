@@ -927,6 +927,24 @@ public interface IOldGauge
     string Read() => "old";
 }
 
+/// <summary>An interface with a method that must not be used.</summary>
+public interface IRemovedSlide
+{
+    /// <summary>Must not be used.</summary>
+    [Obsolete("Gone.", error: true)]
+    int Move(int steps);
+}
+
+/// <summary>An interface with the same method, which can be used.</summary>
+public interface ISlide
+{
+    /// <summary>Can be used.</summary>
+    int Move(int steps);
+}
+
+/// <summary>An interface that has the method from both.</summary>
+public interface IRemovedAndUsableSlide : IRemovedSlide, ISlide;
+
 /// <summary>An interface with a property and a method that <see cref="ICalendar"/> has too.</summary>
 public interface IClock
 {

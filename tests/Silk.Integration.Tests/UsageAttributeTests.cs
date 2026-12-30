@@ -133,6 +133,9 @@ public sealed class UsageAttributeTests
     public void ObsoleteAsAnError_FailsWithItsMessage()
     {
         AssertDiagnostics(WithLibrary, "func Main() {\nPrint(Dated.Removed() + 1)\n}", "SILK2077 2:13: 'Removed' is obsolete: Gone.");
+        AssertDiagnostics(WithLibrary, "func T(s: IRemovedAndUsableSlide, n: IRemovedAndUsableSlide?) {\ns.Move(1); n.Move(1)\n}\nfunc Main() { }",
+            "SILK2077 2:3: 'Move' is obsolete: Gone.",
+            "SILK2077 2:14: 'Move' is obsolete: Gone.");
         AssertDiagnostics("func Main() {\nHashCode().GetHashCode()\n}",
             "SILK2077 2:12: 'GetHashCode' is obsolete: HashCode is a mutable struct and should not be compared with other HashCodes. Use ToHashCode to retrieve the computed hash code.");
     }

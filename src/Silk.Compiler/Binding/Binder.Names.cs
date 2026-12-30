@@ -85,7 +85,7 @@ internal sealed partial class Binder
         var value = found.First;
         if (syntax.TypeArguments is not null)
         {
-            if (!ReportTypeArguments(syntax, functions: [], _types.LookUpType(name, context.Scope)) && BindIdentifierExpression(syntax, context).Type != TypeSymbol.Error)
+            if (!ReportTypeArguments(syntax, _types.LookUpType(name, context.Scope), hasFunction: false) && BindIdentifierExpression(syntax, context).Type != TypeSymbol.Error)
             {
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.UnexpectedTypeArguments,
@@ -202,14 +202,14 @@ internal sealed partial class Binder
     /// since a call that may mean a generic function reports nothing about it (<see cref="Scope.MayMeanFailedFunction"/>).
     /// </summary>
     /// <param name="syntax">The name and its type arguments.</param>
-    /// <param name="functions">The functions of the name that a call may mean.</param>
     /// <param name="types">The types of the name.</param>
+    /// <param name="hasFunction">Whether there is a function of the name, which is meant where there is no type.</param>
     /// <returns>Whether there is a type or function of the name.</returns>
-    private bool ReportTypeArguments(IdentifierExpression syntax, IReadOnlyCollection<FunctionLevel> functions, TypeLookup? types)
+    private bool ReportTypeArguments(IdentifierExpression syntax, TypeLookup? types, bool hasFunction)
     {
         if (types is not { } lookup)
         {
-            if (functions.Count == 0)
+            if (!hasFunction)
                 return false;
 
             ReportUnsupported(syntax.Identifier.Span, "A generic function");

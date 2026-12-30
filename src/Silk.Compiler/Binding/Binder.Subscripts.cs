@@ -151,7 +151,7 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<(BoundExpression Value, FunctionSymbol Indexer)> IndexersOnEachType(BoundExpression value, Scope scope)
         => value.Type is NullableTypeSymbol || value.Type == TypeSymbol.Error ? []
-            : AsEachType(value).SelectMany(typed => IndexersOf(typed, scope).Candidates.Functions.Select(indexer => (typed, indexer)));
+            : AsEachType(value).SelectMany(typed => LookUpIndexers(typed, scope).Functions.Select(indexer => (typed, indexer)));
 
     /// <summary>
     /// Finds what the arguments of <paramref name="syntax"/> refer to in <paramref name="receiver"/>, whose type is not
@@ -174,13 +174,9 @@ internal sealed partial class Binder
             return null;
         }
 
-        var (type, site, candidates) = IndexersOf(receiver, context.Scope);
-
         // A smart-cast value has the indexers of all of its types.
-        var usable = AsEachType(receiver)
-            .Select(value => (Receiver: value, Candidates: WithOneForSeveralInterfaces(value == receiver ? candidates : IndexersOf(value, context.Scope).Candidates)))
-            .Where(static indexers => !indexers.Candidates.Levels.IsEmpty)
-            .ToList();
+        var onEachType = AsEachType(receiver).Select(value => (Receiver: value, Candidates: LookUpIndexers(value, context.Scope))).ToList();
+        var usable = onEachType.FindAll(static indexers => !indexers.Candidates.Levels.IsEmpty);
         if (usable is [var first, .. var others])
         {
             if (BindArguments(list, first.Candidates with { OnOtherTypes = others }, context) is not { Function: MetadataIndexer indexer, Arguments: var arguments } chosen)
@@ -188,13 +184,14 @@ internal sealed partial class Binder
 
             var used = chosen.Receiver ?? first.Receiver;
             var target = new IndexerTarget(indexer, OnObject(indexer, used), [.. arguments]);
-            var declarations = usable.Find(indexers => indexers.Receiver == used).Candidates.InterfaceMembers.OfType<MetadataIndexer>().Where(other => MemberSignatures.AreSame(other, indexer));
-            return target with { Type = AssignedTypeOf(target.Type, declarations.Select(static other => other.Property)) };
+            var declarations = usable.Find(indexers => indexers.Receiver == used).Candidates.CandidateFor(indexer).InterfaceMethods;
+            return target with { Type = AssignedTypeOf(target.Type, declarations.OfType<MetadataIndexer>().Select(static other => other.Property)) };
         }
 
-        if (!candidates.Unusable.IsEmpty)
-            ReportUnusableCandidates(list, candidates.Unusable);
-        else if (_members.FindReasonNotToIndex(type, site) is { } reason)
+        var type = TypeWithIndexers(receiver);
+        if (onEachType[0].Candidates.Unusable is { IsEmpty: false } unusable)
+            ReportUnusableCandidates(list, unusable);
+        else if (_members.FindReasonNotToIndex(type, UseSite.Of(receiver, context.Scope)) is { } reason)
             _diagnostics.Add(MissingMemberError(reason, new MemberUse(type with { Receiver = receiver }, MetadataIndexer.SilkName, list.Name, IsStatic: false, context)));
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
@@ -202,14 +199,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the indexers that the code in <paramref name="scope"/> can mean by a subscript of <paramref name="value"/>, and the type that
-    /// has them.
+    /// Gets the indexers that the code in <paramref name="scope"/> can mean by a subscript of <paramref name="value"/>.
     /// </summary>
-    private (NamedType Type, UseSite Site, Candidates Candidates) IndexersOf(BoundExpression value, Scope scope)
-    {
-        // A class of the program has the indexers of the .NET class that it extends.
-        var type = MetadataTypeSymbol.PartOf(value.Type) is { } dotNet ? NamedTypeOf(dotNet) : NamedTypeOf(value.Type);
-        var site = UseSite.Of(value, scope);
-        return (type, site, SplitCandidates(_members.IndexersOf(type, site)));
-    }
+    private Candidates LookUpIndexers(BoundExpression value, Scope scope)
+        => WithOneForSeveralInterfaces(SplitCandidates(_members.IndexersOf(TypeWithIndexers(value), UseSite.Of(value, scope))));
+
+    /// <summary>
+    /// Gets the type that has the indexers of <paramref name="value"/>: for a class of the program, the .NET class that it extends.
+    /// </summary>
+    private NamedType TypeWithIndexers(BoundExpression value) => NamedTypeOf(MetadataTypeSymbol.PartOf(value.Type) ?? value.Type);
 }

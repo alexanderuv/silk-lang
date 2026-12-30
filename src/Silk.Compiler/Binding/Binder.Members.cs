@@ -376,26 +376,20 @@ internal sealed partial class Binder
             return;
 
         var type = TypeOfMembers(new ValueMeaning(WithMember(present, callee.Name, context.Scope, isCall: true)) { Hidden = hidden });
-        if (!_unknownMembers.MayMeanFailed(type, callee.Name))
-        {
-            _ = CheckCandidates(
-                syntax, callee, type, isStatic: false, context, static method => !IsHiddenFromCalls(method), isTypeOrValue: false,
-                _unknownMembers.MayCall(type, callee.Name, isStatic: false));
-        }
+        var candidates = LookUpMethods(type, callee, isStatic: false, context.Scope, IsCallable);
+        if (candidates.IsKnownToHaveNone)
+            ReportNoMethod(syntax, callee, type, isStatic: false, candidates, context, IsCallable);
     }
 
     /// <summary>
-    /// Gets whether a call of <paramref name="method"/>, one of a value, means a .NET member that hides it and that cannot be called on a
-    /// value: a static one, or one that no program can use.
+    /// Gets whether <paramref name="method"/> can be called on a value, because no .NET member that cannot be hides it: a static one, or one
+    /// that no program can use.
     /// </summary>
-    private static bool IsHiddenFromCalls(FunctionSymbol method)
-        => method is MetadataFunction { Hiders: var hiders } && hiders.Any(static hider => hider.IsStatic || hider.Obstacle is not null);
+    private static bool IsCallable(FunctionSymbol method)
+        => method is not MetadataFunction { Hiders: var hiders } || hiders.All(static hider => !hider.IsStatic && hider.Obstacle is null);
 
     /// <summary>
-    /// Binds a call of the method that <paramref name="callee"/> names, of
-    /// <paramref name="receiver"/> or of the type itself. The candidates are the methods of the
-    /// name in the lookup levels of the type, without those of the wrong kind, and, if the call has type arguments,
-    /// without those that have no type parameters.
+    /// Binds a call of the method that <paramref name="callee"/> names, of <paramref name="receiver"/> or of the type itself.
     /// </summary>
     /// <param name="syntax">The call.</param>
     /// <param name="callee">The method and what is before its dot.</param>
@@ -422,97 +416,105 @@ internal sealed partial class Binder
         if (isStatic && !mayMeanUnknown && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
         _unknownMembers.AddUseOnSuper(type, callee.Name, syntax.Span);
-        if (_unknownMembers.MayMeanFailedOrUndecided(type, callee.Name))
-            return BindCallOfFailed(syntax, context);
 
         // Where the name before the dot is also a value, an instance method may be meant.
-        mayMeanUnknown |= _unknownMembers.MayCall(type, callee.Name, isStatic && typeOrValue is null);
-        var count = _diagnostics.Count;
-        if (CheckCandidates(syntax, callee, type, isStatic, context, isCandidate, isTypeOrValue: typeOrValue is not null, mayMeanUnknown) is not var (candidates, methods))
+        var candidates = LookUpMethods(type, callee, typeOrValue is null ? isStatic : null, context.Scope, isCandidate);
+        if (candidates.MayMeanFailed)
+            return BindCallOfFailed(syntax, context);
+
+        candidates = candidates with { MayMissInherited = mayMeanUnknown || candidates.MayMissInherited };
+        if (candidates.IsKnownToHaveNone)
         {
+            var count = _diagnostics.Count;
+            ReportNoMethod(syntax, callee, type, isStatic, candidates, context, isCandidate);
             BindArgumentsOfUnknown(count, syntax.Arguments, context);
             return new BoundErrorExpression(syntax);
         }
 
-        var onOtherTypes = receiver is null ? [] : MethodsOnOtherTypes(receiver, callee, methods, context.Scope, ref mayMeanUnknown);
-        return BindCallOfCandidates(
-            syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMeanUnknown, OnOtherTypes = onOtherTypes }, receiver, context, typeOrValue);
+        if (receiver is not null)
+            candidates = WithThoseOnOtherTypes(candidates, receiver, callee, context.Scope);
+        return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates, receiver, context, typeOrValue);
     }
 
     /// <summary>
-    /// Checks that a call has candidates (see <see cref="BindMethodCall"/>), and gets these and all methods of the name. If it has none, reports
-    /// why and returns <see langword="null"/>. No argument is bound, so a trial of this check alone costs the same however deep calls are nested.
+    /// Gets the methods <paramref name="name"/> that a call on <paramref name="type"/>, or on a value of it, can mean.
     /// </summary>
-    /// <param name="syntax">The call.</param>
-    /// <param name="callee">The method and what is before its dot.</param>
-    /// <param name="type">The type of the receiver, or the type that is before the dot.</param>
-    /// <param name="isStatic">Whether there is no receiver.</param>
-    /// <param name="context">The context at the call.</param>
-    /// <param name="isCandidate">Gets whether a method can be a candidate, or <see langword="null"/> if all can.</param>
-    /// <param name="isTypeOrValue">Whether what is before the dot is both a type and a value of it, so that methods of either kind are candidates.</param>
-    /// <param name="mayMeanUnknown">Whether the call may mean a method that is not known, so that there may be no candidates.</param>
-    private (Candidates Candidates, List<ImmutableArray<FunctionSymbol>> Methods)? CheckCandidates(
+    /// <param name="type">The type of the value, or the one before the dot.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="isStatic">Whether they are static, or <see langword="null"/> if they can be of either kind.</param>
+    /// <param name="scope">The scope of the call.</param>
+    /// <param name="isCandidate">Gets whether a method can be meant, or <see langword="null"/> if all can.</param>
+    private Candidates LookUpMethods(NamedType type, string name, bool? isStatic, Scope scope, Func<FunctionSymbol, bool>? isCandidate = null)
+    {
+        var methods = _members.MethodsOf(type, name, isStatic, scope)
+            .Select(level => level.Where(method => (isStatic is null || method.IsStatic == isStatic) && isCandidate?.Invoke(method) != false));
+        return CandidatesOn(type, SplitCandidates(methods), name, UseSite.Of(type, isStatic ?? false, scope)) with
+        {
+            MayMeanFailed = _unknownMembers.MayMeanFailedOrUndecided(type, name),
+            MayMissInherited = _unknownMembers.MayCall(type, name, isStatic is true),
+        };
+    }
+
+    /// <summary>
+    /// Gets the methods that a call of <paramref name="callee"/> can mean: only generic ones if it has type arguments.
+    /// </summary>
+    private Candidates LookUpMethods(NamedType type, MemberExpression callee, bool? isStatic, Scope scope, Func<FunctionSymbol, bool>? isCandidate = null)
+        => LookUpMethods(type, callee.Name, isStatic, scope, callee.TypeArguments is null ? isCandidate : method => method.Arity > 0 && isCandidate?.Invoke(method) != false);
+
+    /// <summary>
+    /// Reports why a call of <paramref name="callee"/> on <paramref name="type"/>, or on a value of it, can mean no method that
+    /// <paramref name="isCandidate"/> accepts. No argument is bound, so a trial of it costs the same however deep calls are nested.
+    /// </summary>
+    private void ReportNoMethod(
         CallExpression syntax,
         MemberExpression callee,
         NamedType type,
         bool isStatic,
+        Candidates candidates,
         BindingContext context,
-        Func<FunctionSymbol, bool>? isCandidate,
-        bool isTypeOrValue,
-        bool mayMeanUnknown)
+        Func<FunctionSymbol, bool>? isCandidate)
     {
-        var site = UseSite.Of(type, isStatic, context.Scope);
+        var (name, span, site) = (callee.Name, callee.MemberName.Span, UseSite.Of(type, isStatic, context.Scope));
+        if (!candidates.Unusable.IsEmpty)
+        {
+            ReportUnusableCandidates(ArgumentList.Of(syntax, span), candidates.Unusable);
+            return;
+        }
 
-        // On a value, 'init' may be a member of that name, also one that the class inherits from a type that is
-        // not known.
+        // On a value, 'init' may be a member of that name.
         if (callee.MemberName.Kind == TokenKind.InitKeyword
             && type.Type is DeclaredTypeSymbol created
-            && !mayMeanUnknown
-            && _members.FindVisible(type, callee.Name, site) is null
-            && !_members.FindHiddenMembers(type, callee.Name, site).Any())
+            && _members.FindVisible(type, name, site) is null
+            && !_members.FindHiddenMembers(type, name, site).Any())
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, callee.MemberName.Span, AdviceToCreate(created, context));
-            return null;
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, span, AdviceToCreate(created, context));
+            return;
         }
 
-        var methods = _members.MethodsOf(type, callee.Name, isTypeOrValue ? null : isStatic, context.Scope);
-        var ofKind = methods.ConvertAll(level => level.Where(method => (isTypeOrValue || method.IsStatic == isStatic) && isCandidate?.Invoke(method) != false));
-        var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(static method => method.Arity > 0)));
-        if (candidates is { Levels.IsEmpty: true, Unusable.IsEmpty: true } && ofKind.Exists(static level => level.Any()))
+        List<FunctionSymbol> methods = [.. _members.MethodsOf(type, name, isStatic, context.Scope).SelectMany(static level => level)];
+        if (callee.TypeArguments is not null && methods.Exists(method => method.IsStatic == isStatic && isCandidate?.Invoke(method) != false))
+            ReportUnsupported(span, "A generic method");
+        else if (methods.Count > 0)
+            _diagnostics.Add(WrongKindError(name, span, type, isStatic, context));
+        else if (UseMember(_members.LookUpMemberOfType(type, name, isStatic, context.Scope, isCall: true), new MemberUse(type, name, span, isStatic, context))
+            is ValueMemberSymbol member && member.Type != TypeSymbol.Error)
         {
-            ReportUnsupported(callee.MemberName.Span, "A generic method");
-            return null;
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, span, member.Name, member.KindName, member.Type.Name);
         }
-
-        if (!candidates.Levels.IsEmpty || mayMeanUnknown)
-            return (CandidatesOn(type, candidates, callee.Name, isStatic && !isTypeOrValue, site), methods);
-
-        if (!candidates.Unusable.IsEmpty)
-            ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
-        else if (methods.Exists(static level => !level.IsEmpty))
-            _diagnostics.Add(WrongKindError(callee.Name, callee.MemberName.Span, type, isStatic, context));
-        else if (UseMember(
-            _members.LookUpMemberOfType(type, callee.Name, isStatic, context.Scope, isCall: true),
-            new MemberUse(type, callee.Name, callee.MemberName.Span, isStatic, context)) is ValueMemberSymbol member && member.Type != TypeSymbol.Error)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
-        }
-
-        return null;
     }
 
     /// <summary>
     /// Adds to <paramref name="candidates"/> what the interfaces of <paramref name="type"/> say about them. They are those of a call
     /// of <paramref name="name"/> on the type, or without a receiver in the code of the type.
     /// </summary>
-    private Candidates CandidatesOn(NamedType type, Candidates candidates, string name, bool isStatic, UseSite site)
+    private Candidates CandidatesOn(NamedType type, Candidates candidates, string name, UseSite site)
     {
         candidates = type.InheritingType is { } inheritor
             ? WithDeclarations(candidates, [.. _inherited.EffectiveMembersOf(inheritor, name, type.IsSuper, site).OfType<FunctionSymbol>()], type.IsSuper)
             : type.IsSuper ? candidates : WithOneForSeveralInterfaces(candidates);
 
         // A static method implements nothing.
-        if (!isStatic && _inherited.FindInheritedDefaults(type, name, site) is { } defaults)
+        if (!site.IsThroughType && _inherited.FindInheritedDefaults(type, name, site) is { } defaults)
         {
             // One that stands for an override which no program can use has the default values of the override.
             candidates = candidates.Select(candidate
@@ -523,26 +525,23 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the methods that a call of <paramref name="callee"/> on <paramref name="receiver"/>, a smart-cast value, can mean if
-    /// none of <paramref name="methods"/>, those of the type it is used as, accepts the arguments: those of each other type
-    /// that it has. One of these that has an error <paramref name="mayMeanUnknown"/>.
+    /// Gets <paramref name="candidates"/> of a call of <paramref name="callee"/> on <paramref name="receiver"/>, with those that it has through
+    /// each other type if it is a smart-cast value. If one of those may be unknown, a call that no candidate accepts is not reported.
     /// </summary>
-    private List<(BoundExpression Receiver, Candidates Candidates)> MethodsOnOtherTypes(
-        BoundExpression receiver, MemberExpression callee, List<ImmutableArray<FunctionSymbol>> methods, Scope scope, ref bool mayMeanUnknown)
+    private Candidates WithThoseOnOtherTypes(Candidates candidates, BoundExpression receiver, MemberExpression callee, Scope scope)
     {
+        HashSet<FunctionSymbol> known = [.. candidates.Functions];
         List<(BoundExpression, Candidates)> others = [];
+        var mayMissInherited = candidates.MayMissInherited;
         foreach (var other in AsEachType(receiver).Skip(1))
         {
-            var type = NamedTypeOf(other.Type);
-            var ofObjects = _members.MethodsOf(type, callee.Name, isStatic: false, scope)
-                .ConvertAll(level => level.Where(method => !method.IsStatic && (callee.TypeArguments is null || method.Arity > 0)));
-            mayMeanUnknown |= _members.MayMeanUnknown(type, callee.Name, isStatic: false, scope) || ofObjects.Exists(level => level.Any(HasErrorInDeclaration));
-            var candidates = SplitCandidates(ofObjects);
-            if (candidates.Functions.Any(method => !methods.Exists(known => known.Contains(method))))
-                others.Add((other, CandidatesOn(type, candidates, callee.Name, isStatic: false, UseSite.Of(type, isStatic: false, scope))));
+            var onOther = LookUpMethods(NamedTypeOf(other.Type), callee, isStatic: false, scope);
+            mayMissInherited |= onOther.MayMeanFailed || onOther.MayMissInherited || onOther.Functions.Any(HasErrorInDeclaration);
+            if (!onOther.MayMeanFailed && !onOther.Functions.All(known.Contains))
+                others.Add((other, onOther));
         }
 
-        return others;
+        return candidates with { MayMissInherited = mayMissInherited, OnOtherTypes = others };
     }
 
     /// <summary>
@@ -568,7 +567,7 @@ internal sealed partial class Binder
         }
 
         var constructors = SplitCandidates([VisibleConstructorsOf(type, context.Scope)]) with { MayMissConstructors = mayMeanUnknown };
-        if (!constructors.Levels.IsEmpty || constructors.MayMissConstructors)
+        if (!constructors.IsKnownToHaveNone)
             return BindCallOfCandidates(syntax, name, constructors, receiver: null, context);
 
         if (type.Type is not DeclaredTypeSymbol declared)
@@ -576,6 +575,34 @@ internal sealed partial class Binder
         else
             ReportInaccessible(name, type.Name, declared.Constructors[0].Visibility);
         return new BoundErrorExpression(syntax);
+    }
+
+    /// <summary>
+    /// Gets the functions that a call of <paramref name="name"/> alone can mean, and where there is one, or one may be unknown, the
+    /// constructors of <paramref name="types"/>, the types of the name.
+    /// </summary>
+    private Candidates LookUpFunctions(string name, TypeLookup? types, int argumentCount, BindingContext context)
+    {
+        if (context.EnclosingType is { } enclosing && _unknownMembers.MayMeanFailed(enclosing, name) || context.Scope.MayMeanFailedFunction(name))
+            return new([], []) { MayMeanFailed = true };
+
+        var functions = LookupFunctionLevels(name, context);
+        var mayMissInherited = _unknownMembers.MayHide(name, context);
+        if (functions.Count == 0 && !mayMissInherited)
+            return new([], []);
+
+        // A type that the call cannot create says nothing where a method that is not known may be meant.
+        if (mayMissInherited && types is { IsErroneous: false } && !(types is { Types: [var only] } && CanCreate(only, argumentCount)))
+            types = null;
+
+        // Where the constructors of the type are not known, a call that no function further in accepts may be one of them.
+        if (types is { IsErroneous: true } unknown)
+            functions = functions.FindAll(level => level.Level.CompareTo(unknown.Level) < 0);
+
+        var candidates = types is { } sameName ? CandidatesOf(functions, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
+        if (context.EnclosingType is { } type)
+            candidates = CandidatesOn(NamedTypeOf(type), candidates, name, new UseSite(context.Scope, type));
+        return candidates with { MayMissInherited = mayMissInherited };
     }
 
     /// <summary>
