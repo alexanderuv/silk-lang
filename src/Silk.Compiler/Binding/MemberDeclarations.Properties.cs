@@ -31,7 +31,7 @@ internal sealed partial class MemberDeclarations
     /// Finds the property <paramref name="name"/> that <paramref name="type"/> has declared so far, or
     /// the top level if it is <see langword="null"/>.
     /// </summary>
-    public PropertySymbol? FindDeclaredProperty(DeclaredTypeSymbol? type, string name)
+    private PropertySymbol? FindDeclaredProperty(DeclaredTypeSymbol? type, string name)
         => type is null ? topLevelScope.LookupLocalValueCandidates(name).OfType<PropertySymbol>().FirstOrDefault() : type.FindProperty(name);
 
     /// <summary>

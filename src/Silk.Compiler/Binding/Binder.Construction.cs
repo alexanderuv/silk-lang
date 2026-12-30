@@ -8,7 +8,6 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
-using static Silk.Compiler.Binding.VisibilityChecks;
 
 namespace Silk.Compiler.Binding;
 
@@ -20,25 +19,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    /// <summary>
-    /// Declares the additional constructor <paramref name="syntax"/> of <paramref name="type"/>, or
-    /// reports that an earlier one, the primary one included, has the same parameter types.
-    /// </summary>
-    private void BindConstructorDeclaration(ConstructorDeclaration syntax, DeclaredTypeSymbol type)
-    {
-        _modifiers.Check(_diagnostics, syntax.Modifiers, DeclarationKind.Constructor, type);
-        var parameters = BindParameters(syntax.Parameters, _types.BodyOf(type));
-        var constructor = new ConstructorSymbol(type, parameters, [.. parameters.Select(static _ => (PropertySymbol?)null)], syntax);
-        CheckShownTypes(_diagnostics, _unknownMembers, constructor, syntax.Modifiers, syntax.Parameters.Select(static parameter => parameter.Type), returnType: null);
-        if (FindDuplicate(constructor) is { } earlier)
-        {
-            ReportDuplicateOverload(constructor, earlier);
-            return;
-        }
-
-        type.AddConstructor(constructor);
-    }
-
     /// <summary>
     /// Reports that <paramref name="constructor"/> calls no other one in its header, <paramref name="syntax"/>, although its
     /// type has a primary constructor. A <c>super(...)</c> there is reported itself, and so is a call in the body,

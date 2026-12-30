@@ -4,7 +4,6 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
-using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Binding.MemberNames;
@@ -17,48 +16,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The functions and constructors that have the name and signature of another one, and those others.
-    private readonly HashSet<FunctionSymbol> _duplicates = [];
-
-    /// <summary>
-    /// Declares <paramref name="function"/> at the top level or as a member of its type, beside
-    /// earlier overloads of its name when their parameter types or modifiers differ. When an earlier
-    /// overload has the same ones, reports the function and returns false. For a top-level function that
-    /// may be the constructor of a type, which is reported itself when its type is declared
-    /// after the function. A built-in function's name is free, since the built-in sits at an outer lookup level.
-    /// </summary>
-    private bool TryDeclareFunction(FunctionSymbol function, FunctionDeclaration declaration)
-    {
-        if (FindDuplicate(function) is { } overload)
-        {
-            // Only the type of a constructor can be declared after the function.
-            if (DeclarationSpan(overload).Start < declaration.Name.Span.Start)
-            {
-                ReportDuplicateOverload(function, overload);
-                return false;
-            }
-
-            ReportDuplicateOverload(overload, function);
-        }
-
-        ScopeOf(function).AddValueCandidate(function);
-        return true;
-    }
-
-    /// <summary>
-    /// Reports that <paramref name="overload"/> has the name and signature of <paramref name="previous"/>,
-    /// which is declared before it.
-    /// </summary>
-    private void ReportDuplicateOverload(FunctionSymbol overload, FunctionSymbol previous)
-    {
-        _duplicates.UnionWith([overload, previous]);
-        ImmutableArray<DiagnosticNote> notes = [NoteAtPrevious(previous, DeclarationSpan(previous))];
-        if (overload.Parameters.Zip(previous.Parameters).All(static pair => pair.First.Type == pair.Second.Type))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateOverload, DeclarationSpan(overload), notes, SignatureWithTypes(overload));
-        else
-            _diagnostics.Report(DiagnosticDescriptors.Binder.OverloadsDifferOnlyInNull, DeclarationSpan(overload), notes, NameOf(previous, new TypeNames(TypesIn(previous))));
-    }
-
     /// <summary>
     /// Gets whether the declaration of <paramref name="function"/> has been reported for its parameters or because it has the
     /// signature of another one, or will be for its missing <c>override</c>. Which calls it is meant to accept is then not known.
@@ -68,30 +25,8 @@ internal sealed partial class Binder
     private bool HasErrorInDeclaration(FunctionSymbol function)
         => function is not MetadataFunction
             && (function.HasFailedParameters
-                || _duplicates.Contains(function)
+                || _declarations.IsDuplicate(function)
                 || _inherited.WillBeReportedWithoutOverride(function));
-
-    /// <summary>
-    /// Finds the function declared beside <paramref name="function"/>, which is not declared yet, that
-    /// has the same name and signature, the first in the source if there are several.
-    /// </summary>
-    private FunctionSymbol? FindDuplicate(FunctionSymbol function)
-        => OverloadsOf(function).Where(other => MemberSignatures.HaveSameParameters(other, function)).MinBy(static other => DeclarationSpan(other).Start);
-
-    /// <summary>
-    /// Gets the functions declared so far under the name of <paramref name="function"/>, where it is
-    /// declared. Those of a top-level function include the constructors of a type.
-    /// </summary>
-    private IEnumerable<FunctionSymbol> OverloadsOf(FunctionSymbol function)
-    {
-        if (function is ConstructorSymbol constructor)
-            return constructor.DeclaringType.Constructors;
-
-        var declared = ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>();
-        return function is not MethodSymbol && _types.Find(function.Name) is DeclaredTypeSymbol type
-            ? type.Constructors.Concat(declared)
-            : declared;
-    }
 
     /// <summary>
     /// Gets the lookup levels of the functions <paramref name="name"/> refers to, innermost
@@ -1118,8 +1053,6 @@ internal sealed partial class Binder
             candidate.DeclaredAt ?? name,
             $"Candidate: {(candidate.CallKind == CallKind.Intrinsic ? "built-in " : "")}{SignatureWithNames(candidate, typeNames)}"))];
     }
-
-    private static TextSpan DeclarationSpan(FunctionSymbol function) => function.DeclaredAt ?? default;
 
     /// <summary>
     /// For each argument in source order, its name, or <see langword="null"/> for a
