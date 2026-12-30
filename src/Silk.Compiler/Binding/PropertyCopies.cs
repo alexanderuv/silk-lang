@@ -376,16 +376,7 @@ internal sealed class PropertyCopies
         var name = NameOf(read);
         return type.FindProperty(name) is not null
             || IsOfInterface(read)
-                && (HasPublicProperty(type.BaseType) || RunningGetter(read) != BoundSelfExpression.FindRunning(read.Function, type));
-
-        bool HasPublicProperty(TypeSymbol? baseType) => baseType switch
-        {
-            ClassSymbol declared => declared.FindProperty(name) is { Visibility: Visibility.Public } || HasPublicProperty(declared.BaseType),
-            MetadataTypeSymbol dotNet => dotNet.LookupLevels.Types
-                .SelectMany(static level => level)
-                .Any(level => level.FindValueMember(name) is MetadataProperty { IsStatic: false, IsLeftOut: false, Getter.Method.IsProtected: false }),
-            _ => false,
-        };
+                && (type.ExtendedClass?.HasPublicProperty(name) is true || RunningGetter(read) != BoundSelfExpression.FindRunning(read.Function, type));
     }
 
     /// <summary>

@@ -714,7 +714,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
         foreach (var declaring in types.HierarchyOf(NamedTypeOf(type)).Where(static declaring => declaring.Type is not DeclaredTypeSymbol))
         {
             // A use means the property of an interface or a base class instead, but the override is one of both.
-            if (declaring.Definition?.LeftOutMembers.FirstOrDefault(member => member.Name == name && inherited.IsInheritedIfLeftOut(declaring, member)) is MetadataProperty leftOut)
+            if (declaring.Definition?.LeftOutMembers.FirstOrDefault(member => member.Name == name && inherited.IsInheritedIfLeftOut(declaring, member)) is ValueMemberSymbol leftOut)
             {
                 yield return leftOut;
             }
