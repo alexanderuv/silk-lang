@@ -4,12 +4,11 @@ namespace Silk.Compiler.Diagnostics;
 /// Every diagnostic that the compiler reports. A new one takes the next free ID of its phase, and an ID is never used
 /// again.
 /// </summary>
-/// <remarks>
-/// An argument right after a word, a closing quote or another argument, as in <c>is a parameter{1}</c>, starts with its
-/// own space or punctuation, or is empty.
-/// </remarks>
 internal static class DiagnosticDescriptors
 {
+    // An argument right after a word, a closing quote or another argument, as in "is a parameter{1}", starts with its
+    // own space or punctuation, or is empty.
+
     /// <summary>Reported while lexing: <c>SILK0001</c> to <c>SILK0999</c>.</summary>
     public static class Lexer
     {
@@ -553,7 +552,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "Parameter '{0}' cannot have type 'Unit'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Something else than a name is called, such as a literal or an expression in parentheses.</summary>
+        /// <summary>Something other than a name is called, such as a literal or an expression in parentheses.</summary>
         public static readonly DiagnosticDescriptor NotCallableValue = new(
             id: "SILK2060",
             title: "Not callable",
