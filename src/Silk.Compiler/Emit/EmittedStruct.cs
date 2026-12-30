@@ -6,11 +6,7 @@ using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
 
-/// <summary>
-/// The definitions of a struct that the program declares. Beside those of every
-/// <see cref="EmittedDeclaredType"/>, it has the constructor that copies it and the generated members
-/// that compare it.
-/// </summary>
+/// <summary>The definitions of a struct. Beside what every type has, it can copy and compare itself.</summary>
 internal sealed class EmittedStruct : EmittedDeclaredType
 {
     private const MethodAttributes OverrideAttributes = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual;
@@ -18,26 +14,16 @@ internal sealed class EmittedStruct : EmittedDeclaredType
 
     private readonly StructSymbol _symbol;
 
-    // The constructor that Copy calls, if there is a property that it can replace.
+    // Null if no property can be replaced in a copy.
     private readonly EmittedMethod? _copyConstructor;
     private readonly EmittedMethod _equals;
 
-    // These two are not generated if the program declares them.
+    // Null if the program declares them.
     private readonly EmittedMethod? _objectEquals;
     private readonly EmittedMethod? _getHashCode;
     private readonly EmittedMethod _equalityOperator;
     private readonly EmittedMethod _inequalityOperator;
 
-    /// <summary>
-    /// Creates the definitions of a struct.
-    /// </summary>
-    /// <param name="symbol">The struct.</param>
-    /// <param name="type">The struct with its constructors.</param>
-    /// <param name="methods">
-    /// The methods that the program declares, the <see cref="GeneratedMethods"/>, and their
-    /// stubs, whose bodies are emitted with those of the functions.
-    /// </param>
-    /// <param name="valueType"><c>System.ValueType</c>.</param>
     public EmittedStruct(StructSymbol symbol, BoundDeclaredType type, ImmutableArray<EmittedMethod> methods, TypeSymbol valueType)
         : base(type)
     {
@@ -61,10 +47,8 @@ internal sealed class EmittedStruct : EmittedDeclaredType
             valueType);
     }
 
-    /// <inheritdoc/>
     public override EmittedType Type { get; }
 
-    /// <inheritdoc/>
     public override IEnumerable<KeyValuePair<FunctionSymbol, CallTarget>> GetCallTargets(MetadataLayout layout)
     {
         foreach (var target in base.GetCallTargets(layout))
@@ -80,7 +64,6 @@ internal sealed class EmittedStruct : EmittedDeclaredType
             yield return new(_symbol.GetHashCodeMethod, layout.GetCallTarget(_getHashCode));
     }
 
-    /// <inheritdoc/>
     public override IEnumerable<(EmittedMethod Method, int BodyOffset)> EmitBodies(MethodBodyContext context)
     {
         foreach (var body in base.EmitBodies(context))
@@ -101,21 +84,14 @@ internal sealed class EmittedStruct : EmittedDeclaredType
         yield return (_inequalityOperator, MethodBodyEmitter.EmitEqualityOperator(context, _symbol, isEqual: false));
     }
 
-    /// <inheritdoc/>
     protected override IEnumerable<EmittedMethod> GetGeneratedMethods()
         => [.. GetDefaultMethods(), .. GetCopyConstructors(), .. GetGeneratedAccessorMethods(), .. GetComparisonMethods()];
 
-    /// <summary>
-    /// The method of <paramref name="method"/>, which the compiler generates and which does not change the struct.
-    /// </summary>
     private static EmittedMethod DefineMethod(FunctionSymbol method, MethodAttributes attributes)
         => new(method.Name, attributes, EmittedParameter.Of(method), method.ReturnType) { IsReadOnly = true };
 
     private IEnumerable<EmittedMethod> GetCopyConstructors() => _copyConstructor is null ? [] : [_copyConstructor];
 
-    /// <summary>
-    /// Gets the generated methods that compare the struct, in definition order.
-    /// </summary>
     private IEnumerable<EmittedMethod> GetComparisonMethods()
     {
         yield return _equals;

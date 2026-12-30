@@ -6,40 +6,28 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The definitions of the properties of a type, or of those at the top level, which are
-/// static: for each its accessors and, if it has one, its private backing field.
+/// The definitions of the properties of a type, or of the top level, with their accessors and backing fields.
 /// </summary>
 internal sealed class EmittedProperties
 {
-    /// <summary>The attributes of an accessor of an object or struct, beside its accessibility.</summary>
     public const MethodAttributes AccessorAttributes = MethodAttributes.HideBySig | MethodAttributes.SpecialName;
 
     private readonly ImmutableArray<DefinedProperty> _properties;
 
-    /// <summary>
-    /// Creates the definitions of <paramref name="properties"/>.
-    /// </summary>
     public EmittedProperties(IEnumerable<PropertySymbol> properties) => _properties = [.. properties.Select(Define)];
 
-    /// <summary>Gets the backing fields, in definition order.</summary>
     public ImmutableArray<EmittedField> Fields => [.. _properties.Select(static property => property.Field).OfType<EmittedField>()];
 
     /// <summary>
-    /// Gets the properties, in definition order. One that overrides another in an interface is none: .NET code uses it
-    /// through the one that it overrides.
+    /// Gets the properties to define. One that overrides another in an interface is left out, because .NET code uses it
+    /// through that one.
     /// </summary>
     public ImmutableArray<EmittedProperty> Definitions => [.. _properties.Select(static property => property.Definition).OfType<EmittedProperty>()];
 
-    /// <summary>Gets the accessors of every property, in definition order.</summary>
     public IEnumerable<EmittedMethod> AccessorMethods => GetAccessors().Select(static accessor => accessor.Method);
 
-    /// <summary>Gets the accessors that the compiler generates, in definition order.</summary>
     public IEnumerable<EmittedMethod> GeneratedAccessorMethods => GetGeneratedAccessors().Select(static accessor => accessor.Method);
 
-    /// <summary>
-    /// Gets the backing field of each property that has one.
-    /// </summary>
-    /// <param name="layout">The layout, which has the type with the properties.</param>
     public IEnumerable<KeyValuePair<BackingFieldSymbol, FieldDefinitionHandle>> GetBackingFields(MetadataLayout layout)
     {
         foreach (var property in _properties)
@@ -52,8 +40,6 @@ internal sealed class EmittedProperties
     /// <summary>
     /// Emits the bodies of the generated accessors. Those of the others are emitted with those of the functions.
     /// </summary>
-    /// <param name="context">What the method bodies share.</param>
-    /// <returns>Each method with the offset of its body in the IL stream.</returns>
     public IEnumerable<(EmittedMethod Method, int BodyOffset)> EmitBodies(MethodBodyContext context)
     {
         foreach (var (symbol, method) in GetGeneratedAccessors())
@@ -67,9 +53,6 @@ internal sealed class EmittedProperties
     private IEnumerable<(AccessorSymbol Symbol, EmittedMethod Method)> GetGeneratedAccessors()
         => GetAccessors().Where(static accessor => accessor.Symbol.IsGenerated);
 
-    /// <summary>
-    /// Gets the accessors of every property with their definitions, in definition order.
-    /// </summary>
     public IEnumerable<(AccessorSymbol Symbol, EmittedMethod Method)> GetAccessors()
     {
         foreach (var (symbol, _, _, getter, setter) in _properties)
@@ -114,9 +97,8 @@ internal sealed class EmittedProperties
         };
     }
 
-    /// <summary>
-    /// A property with its definitions, of which a computed one has no field, and one that overrides another in an
-    /// interface no definition of its own.
-    /// </summary>
+    /// <summary>A property with its definitions.</summary>
+    /// <param name="Field"><see langword="null"/> for a computed property.</param>
+    /// <param name="Definition"><see langword="null"/> for a property that overrides another in an interface.</param>
     private sealed record DefinedProperty(PropertySymbol Symbol, EmittedField? Field, EmittedProperty? Definition, EmittedMethod Getter, EmittedMethod? Setter);
 }

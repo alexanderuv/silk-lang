@@ -5,16 +5,15 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// What the emitter writes about null for the types in a signature, as <c>[Nullable]</c> and <c>[NullableContext]</c>.
-/// <see cref="NullableAnnotations"/> reads it from other assemblies.
+/// What the emitter writes about null for the types in a signature. <see cref="NullableAnnotations"/> reads it from
+/// other assemblies.
 /// </summary>
 internal static class NullabilityAnnotation
 {
     /// <summary>
-    /// Gets the annotation of <paramref name="type"/>: a value for each reference type in it, from the outside in, or just one if
-    /// all are the same, or none if there is no reference type.
+    /// Gets a value for each reference type in <paramref name="type"/>, from the outside in, or just one if all are the
+    /// same.
     /// </summary>
-    /// <param name="type">The type.</param>
     public static ImmutableArray<byte> Of(TypeSymbol type)
     {
         if (type.IsValueType || !type.HasValue)
@@ -37,10 +36,8 @@ internal static class NullabilityAnnotation
     }
 
     /// <summary>
-    /// Gets the value that most of <paramref name="annotations"/> consist of, for the <c>[NullableContext]</c> of what they are
-    /// in, so that these need no <c>[Nullable]</c>.
+    /// Finds the value that most annotations consist of, or <see langword="null"/> if none has only one value.
     /// </summary>
-    /// <returns>The value, or <see langword="null"/> if none of them has only one value.</returns>
     public static byte? FindMostCommon(IEnumerable<ImmutableArray<byte>> annotations)
         => annotations
             .Where(static annotation => annotation.Length == 1)
@@ -51,8 +48,8 @@ internal static class NullabilityAnnotation
             .FirstOrDefault();
 
     /// <summary>
-    /// Gets whether a <c>[Nullable]</c> has to say <paramref name="annotation"/>, because <paramref name="context"/>, the value
-    /// of the closest <c>[NullableContext]</c>, does not.
+    /// Gets whether an annotation has to be written, because the closest <c>[NullableContext]</c> does not say the
+    /// same.
     /// </summary>
     public static bool IsNeeded(ImmutableArray<byte> annotation, byte? context)
         => !annotation.IsEmpty && (annotation is not [var value] || value != context);
