@@ -638,7 +638,7 @@ internal sealed partial class Binder
         };
         var lower = BindFlexible(range.Start, context, use);
         var upper = BindFlexible(range.End, After(range.Start, context), use);
-        RecordRange(range, range, context);
+        RecordRange(range, context);
 
         if (annotation is not null && annotatedType is not null)
         {

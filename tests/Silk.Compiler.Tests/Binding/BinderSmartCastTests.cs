@@ -102,6 +102,11 @@ public sealed class BinderSmartCastTests
     [InlineData("c ? s == \"a\" : false", "String?", "String?")]
     [InlineData("s?.Length == 1", "String?", "String?")]
     [InlineData("(s ?? \"b\") == \"a\"", "String?", "String?")]
+    [InlineData("(c as Bool?)!! && s != null", "String", "String?")]
+    [InlineData("(s != null)!!", "String?", "String?")]
+    [InlineData("(s != null) as Bool", "String?", "String?")]
+    [InlineData("(s != null) as? Bool ?? false", "String?", "String?")]
+    [InlineData("(s != null) ?? false", "String?", "String?")]
     public void Conditions_Combine(string condition, string whenTrue, string whenFalse)
         => Assert.Equal((whenTrue, whenFalse), TypesAfter(condition, "s"));
 
@@ -363,6 +368,9 @@ public sealed class BinderSmartCastTests
     [InlineData("(v as Animal?)!!", "v", "Animal?")]
     [InlineData("v as? Dog", "v", "Any?")]
     [InlineData("let x = s ?? return", "s", "String")]
+    [InlineData("while true { if (s ?? return) == \"\" { break } }", "s", "String")]
+    [InlineData("if c { while true { if (s ?? return) == null { break } } } else { v!! }", "v", "Any?")]
+    [InlineData("if c { while true { if ((null as Bool?) ?? return) && c { break } } } else { v!! }", "v", "Any?")]
     [InlineData("let x = 1 + (n ?? (if c { return } else { return }))", "n", "Int")]
     [InlineData("let x = s ?? \"\"", "s", "String?")]
     [InlineData("let x = s ?? (c ? return : \"\")", "s", "String?")]
@@ -691,6 +699,43 @@ public sealed class BinderSmartCastTests
             "SILK2020 7:27: Operator '+' cannot be applied to operands of type 'Int?' and 'Int'\n7:25: 'Int?' may be null; use '??' in parentheses, '!!' or check for null first");
     }
 
+    /// <summary>
+    /// The code after a condition with an error counts as code that may run, even if its operands always leave.
+    /// </summary>
+    [Fact]
+    public void BreakAfterARejectedCondition_IsAWayOut()
+        => AssertErrorsBesideWarnings(
+            $"{Declarations}\nif c {{ while true {{ if ((null as String?) ?? return)?.Equals(n!!) {{ break }} }} }} else {{ v!! }}; let y: Any = v }}\nfunc Main() {{ }}",
+            "SILK2029 7:24: A condition must be of type 'Bool', not 'Bool?'\n7:24: 'Bool?' may be null; use '??', '!!' or copy it into a 'let' local and check the copy",
+            "SILK2009 7:108: Cannot convert type 'Any?' to 'Any'\n7:108: 'Any?' may be null; use '??', '!!' or check for null first");
+
+    /// <summary>
+    /// A <c>??</c> is no test of its left value, whatever is on the right.
+    /// </summary>
+    [Theory]
+    [InlineData("b ?? false")]
+    [InlineData("b ?? (b != null)")]
+    [InlineData("b ?? !(b == null)")]
+    public void Coalescing_IsNoTest(string condition)
+        => AssertErrors(
+            $"func F(b: Bool?) {{ if {condition} {{\nlet x: Bool = b }} }}\nfunc Main() {{ }}",
+            "SILK2009 2:15: Cannot convert type 'Bool?' to 'Bool'\n2:15: 'Bool?' may be null; use '??', '!!' or check for null first");
+
+    /// <summary>
+    /// Where the result of a test is not looked at, only what its operands prove holds after it.
+    /// </summary>
+    [Fact]
+    public void UnusedTest_ProvesNothing()
+    {
+        AssertErrorsBesideWarnings($"{Declarations}\nif v is Plate {{ let x = v is Named; v.Tag() }} }}\nfunc Main() {{ }}",
+            "SILK2315 7:39: 'Plate' implements 'Named.Tag' only for 'Named'; convert it to 'Named' first\n4:155: 'Plate.Named.Tag' is declared here");
+        AssertErrorsIn("if v is Dog { let x = v is Wrong; v.Foo() }",
+            "SILK2014 7:28: The type 'Wrong' could not be found", "SILK2065 7:37: The type 'Dog' has no member named 'Foo'");
+        AssertErrorsIn("let x = v != null || s?.Equals(v!!); let y: Any = v",
+            "SILK2029 7:22: A condition must be of type 'Bool', not 'Bool?'\n7:22: 'Bool?' may be null; use '??', '!!' or copy it into a 'let' local and check the copy",
+            "SILK2009 7:51: Cannot convert type 'Any?' to 'Any'\n7:51: 'Any?' may be null; use '??', '!!' or check for null first");
+    }
+
     [Fact]
     public void HiddenVariable_IsAnotherOne()
     {
@@ -708,6 +753,8 @@ public sealed class BinderSmartCastTests
     [InlineData("if s != null && wrong { s.Length }", "SILK2001 7:17: The name 'wrong' does not exist in the current context")]
     [InlineData("if wrong || s == null { } else { s.Length }", "SILK2001 7:4: The name 'wrong' does not exist in the current context")]
     [InlineData("if s == wrong { s.Length }", "SILK2001 7:9: The name 'wrong' does not exist in the current context")]
+    [InlineData("if s == wrong[v!!] { v.X } else { v.X }", "SILK2001 7:9: The name 'wrong' does not exist in the current context")]
+    [InlineData("if v is Dog || wrong[v as Cat] { v.Bark() }", "SILK2001 7:16: The name 'wrong' does not exist in the current context")]
     [InlineData("when s { wrong -> s.Length }", "SILK2001 7:10: The name 'wrong' does not exist in the current context")]
     [InlineData("if s == 5 { s.Length }", "SILK2020 7:6: Operator '==' cannot be applied to operands of type 'String?' and 'Int'")]
     [InlineData("if s === null { } else { s.Length }", "SILK2020 7:6: Operator '===' cannot be applied to operands of type 'String?' and 'Nothing?'")]

@@ -200,10 +200,10 @@ internal sealed partial class Binder
                 }
 
                 // Only values that are not null are equal to one that never is.
-                var whenEqual = ExcludesNull(value) ? EndsOfTested(e, tested: null, subject, context).WhenPresent : EndOfParts(e, context);
+                var whenEqual = ExcludesNull(value) ? EndsOfTested(e, tested: null, subject, context).WhenPresent : EndOfChildren(e, context);
                 RecordEquality(
                     e, (null, subject), (e.Expression, value), isEqual: true,
-                    ExcludesNull(subject) ? AfterPresent(e.Expression, whenEqual, context) : whenEqual, EndOfParts(e, context), context);
+                    ExcludesNull(subject) ? AfterPresent(e.Expression, whenEqual, context) : whenEqual, EndOfChildren(e, context), context);
                 var comparison = BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value, context);
                 if (comparison is BoundErrorExpression)
                     covered.UnknownValues++;
@@ -255,7 +255,7 @@ internal sealed partial class Binder
         var use = ExpressionUse.ComparedWith(subject.Type);
         var lower = BindFlexible(range.Start, context, use);
         var upper = BindFlexible(range.End, After(range.Start, context), use);
-        RecordRange(condition.Range, range, context);
+        RecordRange(range, context);
         if (subject.Type == TypeSymbol.Error)
             return Reject();
 

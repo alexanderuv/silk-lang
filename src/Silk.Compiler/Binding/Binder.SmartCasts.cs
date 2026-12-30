@@ -19,51 +19,21 @@ internal sealed partial class Binder
     /// <paramref name="outcome"/>.
     /// </summary>
     private BindingContext After(SyntaxNode condition, bool outcome, BindingContext context)
-        => _body.FindOutcomes(condition is Expression expression ? WithoutParentheses(expression) : condition) is var (whenTrue, whenFalse)
-            ? context with { SmartCasts = outcome ? whenTrue : whenFalse }
-            : After(condition, context);
+        => After(outcome ? EndsOf(condition, context).WhenTrue : EndsOf(condition, context).WhenFalse, context);
 
     /// <summary>
-    /// Records that <paramref name="literal"/>, a <c>true</c> or <c>false</c> in <paramref name="context"/>, never has another value than
-    /// <paramref name="value"/>.
-    /// </summary>
-    private void RecordLiteral(LiteralExpression literal, bool value, BindingContext context)
-    {
-        var (always, never) = (context.SmartCasts, context.SmartCasts.WithLiteralsAgainst(context.SmartCasts.LiteralsAgainst + 1));
-        _body.RecordOutcomes(literal, value ? new(always, never) : new(never, always));
-    }
-
-    /// <summary>
-    /// Records that <paramref name="negation"/>, the <c>!</c> of <paramref name="operand"/>, proves the opposite.
-    /// </summary>
-    private void RecordNegation(UnaryExpression negation, Expression operand)
-    {
-        if (_body.FindOutcomes(WithoutParentheses(operand)) is var (whenTrue, whenFalse))
-            _body.RecordOutcomes(negation, new(whenFalse, whenTrue));
-    }
-
-    /// <summary>
-    /// Binds the operands of <c>&amp;&amp;</c> or <c>||</c>, each of which is a condition. The right one runs only if the left one does not
-    /// decide the result, and what the left one proves then holds in it.
+    /// Binds the operands of <c>&amp;&amp;</c> or <c>||</c>, each of which is a condition. What the left one proves where it does not decide the
+    /// result holds in the right one.
     /// </summary>
     private (BoundExpression Left, BoundExpression Right) BindLogicalOperands(BinaryExpression syntax, BindingContext context)
     {
-        var isAnd = syntax.Operator.Kind == BinaryOperatorKind.And;
         var left = BindCondition(syntax.Left, context);
-        var afterLeft = After(syntax.Left, isAnd, context);
-        var right = BindCondition(syntax.Right, afterLeft);
-
-        // One result needs both operands, and either of them is enough for the other.
-        var both = After(syntax.Right, isAnd, afterLeft).SmartCasts;
-        var either = Join(After(syntax.Left, !isAnd, context).SmartCasts, After(syntax.Right, !isAnd, afterLeft).SmartCasts);
-        _body.RecordOutcomes(syntax, isAnd ? new(both, either) : new(either, both));
-        return (left, right);
+        return (left, BindCondition(syntax.Right, After(syntax.Left, syntax.Operator.Kind == BinaryOperatorKind.And, context)));
     }
 
     /// <summary>
-    /// Records what <paramref name="syntax"/>, an equality of <paramref name="left"/> and <paramref name="right"/>, proves: one of them
-    /// is <c>null</c>, so that the result says whether the other one is, or never null, so that the other one is not either where they are
-    /// equal.
+    /// Records what <paramref name="syntax"/>, an equality of <paramref name="left"/> and <paramref name="right"/>, proves: whether one is
+    /// null where the other is the literal <c>null</c>, and that it is not where it equals one that never is.
     /// </summary>
     private void RecordComparison(BinaryExpression syntax, BoundExpression left, BoundExpression right, BindingContext context)
     {
@@ -74,7 +44,7 @@ internal sealed partial class Binder
             // Only values that are not null are equal to one that never is.
             var next = ExcludesNull(left) ? second.WhenPresent : second.End;
             var whenEqual = Then(ExcludesNull(right) ? first.WhenPresent : first.End, next, context);
-            RecordEquality(syntax, (syntax.Left, left), (syntax.Right, right), isEqual, whenEqual, EndOfParts(syntax, context), context);
+            RecordEquality(syntax, (syntax.Left, left), (syntax.Right, right), isEqual, whenEqual, EndOfChildren(syntax, context), context);
             return;
         }
 
@@ -90,11 +60,15 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Records what <paramref name="syntax"/>, an equality or a value condition of a <c>when</c>, proves for its operands, neither of which
-    /// is the literal <c>null</c>. Null equals only null, whatever <c>Equals</c> does, so where they are equal, one that may be
-    /// null is not if the type of the other one has no <c>?</c>. They end in <paramref name="whenEqual"/> there, and in
-    /// <paramref name="otherwise"/> where they are not. The subject of a <c>when</c> is on the left, without a syntax. The condition is true
-    /// where the operands are equal if it <paramref name="isEqual"/>.
+    /// is the literal <c>null</c>. Null equals only null, so one that may be null is not where it equals one that never is.
     /// </summary>
+    /// <param name="syntax">The equality or condition.</param>
+    /// <param name="left">The left operand, or the subject of the <c>when</c>, which has no syntax.</param>
+    /// <param name="right">The right operand, or the value of the condition.</param>
+    /// <param name="isEqual">Whether the condition is true where the operands are equal.</param>
+    /// <param name="whenEqual">How the operands end where they are equal.</param>
+    /// <param name="otherwise">How they end where they are not.</param>
+    /// <param name="context">The context of the condition.</param>
     private void RecordEquality(
         SyntaxNode syntax, (Expression? Syntax, BoundExpression Value) left, (Expression Syntax, BoundExpression Value) right, bool isEqual,
         PathEnd whenEqual, PathEnd otherwise, BindingContext context)
@@ -103,7 +77,7 @@ internal sealed partial class Binder
         var testsLeft = left.Value.Type is NullableTypeSymbol;
         if (testsLeft == right.Value.Type is NullableTypeSymbol)
         {
-            RecordOutcomes(syntax, ifTrue, ifFalse);
+            RecordTest(syntax, ifTrue.SmartCasts, ifFalse.SmartCasts, context);
             return;
         }
 
@@ -114,12 +88,17 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets how <paramref name="end"/>, one of code in <paramref name="context"/>, is if that is meant to test
-    /// <paramref name="value"/>, which <paramref name="tested"/> is bound to and which may be null, but has an error, which has been
-    /// reported: the type of the value is then not known, so that its uses report nothing more.
+    /// Gets <paramref name="end"/>, where code in <paramref name="context"/> ends, with <paramref name="type"/> proved for
+    /// <paramref name="value"/>. Only a value that cannot change keeps what is proved for it.
     /// </summary>
-    private PathEnd WithUnknownType(Expression tested, BoundExpression value, PathEnd end, BindingContext context)
-        => FindTested(tested, value, After(end, context)) is { } found ? end with { SmartCasts = Proved(found, TypeSymbol.Error, isTested: false) } : end;
+    /// <param name="tested">What is bound to the value, or <see langword="null"/> for the subject of a <c>when</c>.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="type">The type, or <see langword="null"/> if nothing is proved.</param>
+    /// <param name="end">The end.</param>
+    /// <param name="isTested">Whether the code tests for the type by name.</param>
+    /// <param name="context">The context of the code.</param>
+    private PathEnd AfterTest(Expression? tested, BoundExpression value, TypeSymbol? type, PathEnd end, bool isTested, BindingContext context)
+        => FindTested(tested, value, After(end, context)) is { } found ? end with { SmartCasts = Proved(found, type, isTested) } : end;
 
     /// <summary>
     /// Gets whether <paramref name="value"/> is a literal or of a value type without <c>?</c>, which not even .NET code can make null, so
@@ -129,19 +108,9 @@ internal sealed partial class Binder
         => value is BoundLiteralExpression || value.Type == TypeSymbol.Error || value.Type is { IsValueType: true } and not NullableTypeSymbol;
 
     /// <summary>
-    /// Records what holds after the condition <paramref name="syntax"/>, unless that does not depend on its result.
-    /// </summary>
-    private void RecordOutcomes(SyntaxNode syntax, PathEnd whenTrue, PathEnd whenFalse)
-    {
-        if (whenTrue.SmartCasts != whenFalse.SmartCasts)
-            _body.RecordOutcomes(syntax, new(whenTrue.SmartCasts, whenFalse.SmartCasts));
-    }
-
-    /// <summary>
-    /// Records what <paramref name="syntax"/>, a test of <paramref name="value"/> with <c>is</c>, or <c>!is</c> if it
-    /// <paramref name="isNegated"/>, for <paramref name="type"/>, which <paramref name="typeSyntax"/> names, proves. A test for
-    /// a type that is not known, or that the value never has, has been reported. The type of the value is then not known
-    /// either, so that its uses report nothing more.
+    /// Records what <paramref name="syntax"/>, a test of <paramref name="value"/> with <c>is</c> or <c>!is</c>, proves. The
+    /// <paramref name="type"/> that <paramref name="typeSyntax"/> names is the error type if the test has been reported, so that uses of the
+    /// value report nothing more.
     /// </summary>
     private void RecordTypeTest(SyntaxNode syntax, BoundExpression value, bool isNegated, TypeSyntax typeSyntax, TypeSymbol type, BindingContext context)
     {
@@ -162,26 +131,27 @@ internal sealed partial class Binder
     private static bool TakesNull(TypeSyntax type) => type.WithoutParentheses() is NullableTypeSyntax;
 
     /// <summary>
-    /// Records what holds after the condition <paramref name="syntax"/>, bound to <paramref name="value"/> in <paramref name="context"/>, if
-    /// that may be null, which is reported: null is meant to be ruled out first, so only what holds for other values counts. The
-    /// condition is meant to be true for these.
+    /// Records what the condition <paramref name="syntax"/> proves if its <paramref name="value"/> may be null, which is an error. It may have
+    /// been meant to rule null out, so where it is true, the type of the value is not known.
     /// </summary>
     private void RecordRejectedCondition(Expression syntax, BoundExpression value, BindingContext context)
     {
         syntax = WithoutParentheses(syntax);
+        if (value.Type is not NullableTypeSymbol)
+            return;
+
         var ends = EndsOf(syntax, context);
         var present = ends.WhenPresent.SmartCasts;
-        var tested = present;
-        if (value.Type is NullableTypeSymbol)
-            tested = WithUnknownType(syntax, value, ends.WhenPresent, context).SmartCasts;
-        if ((ends.Differ || tested != present) && (value.Type is NullableTypeSymbol || value.Type == TypeSymbol.Error && _body.FindOutcomes(syntax) is null))
-            _body.RecordOutcomes(syntax, new(tested, present));
+        var tested = AfterTest(syntax, value, TypeSymbol.Error, ends.WhenPresent, isTested: false, context).SmartCasts;
+
+        // Where null matters, it is a test even if both results prove the same: the code after it then counts as code that may run.
+        if (ends.DependOnNull || tested != present)
+            _body.RecordEnds(syntax, ends.WithTest(whenTrue: tested, whenFalse: present));
     }
 
     /// <summary>
-    /// Records that <paramref name="syntax"/>, an <c>x.HasValue</c> or <c>x.Equals(null)</c> of <paramref name="receiver"/>, to which
-    /// <paramref name="tested"/> is bound in <paramref name="context"/>, proves what <c>x != null</c> does, or <c>x == null</c> if it
-    /// <paramref name="isTestForNull"/>. It is meant as that, and a note at its error, the first after <paramref name="count"/> diagnostics, says so.
+    /// Records that <paramref name="syntax"/>, an <c>x.HasValue</c> or <c>x.Equals(null)</c>, proves what the comparison with <c>null</c> does
+    /// that it is meant as. A note at its error, the first after <paramref name="count"/> diagnostics, says so.
     /// </summary>
     private void RecordMistakenTest(int count, Expression syntax, Expression tested, BoundExpression receiver, bool isTestForNull, BindingContext context)
     {
@@ -196,23 +166,34 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Records that <paramref name="syntax"/>, a test of <paramref name="value"/>, which <paramref name="tested"/> is bound to
-    /// unless it is the subject of a <c>when</c>, proves one type for the value if it is true and another if it is false, or
-    /// nothing where the type is <see langword="null"/>. Only a value that cannot change keeps what is proved for it.
-    /// The operands have run, and what they prove holds as well: that of <paramref name="endIfTrue"/> or <paramref name="endIfFalse"/>.
-    /// The type that the test is for is <paramref name="named"/>, if it is one with <c>is</c>.
+    /// Records that <paramref name="syntax"/>, a test of <paramref name="value"/>, proves one type for it if it is true and another if it is false.
     /// </summary>
+    /// <param name="syntax">The test.</param>
+    /// <param name="tested">What is bound to the value, or <see langword="null"/> for the subject of a <c>when</c>.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="whenTrue">The type that is proved if the test is true, or <see langword="null"/>.</param>
+    /// <param name="whenFalse">The type that is proved if it is false, or <see langword="null"/>.</param>
+    /// <param name="endIfTrue">How the operands end if it is true.</param>
+    /// <param name="endIfFalse">How they end if it is false.</param>
+    /// <param name="context">The context of the test.</param>
+    /// <param name="named">The type that an <c>is</c> names.</param>
     private void RecordTest(
         SyntaxNode syntax, Expression? tested, BoundExpression value, TypeSymbol? whenTrue, TypeSymbol? whenFalse,
         PathEnd endIfTrue, PathEnd endIfFalse, BindingContext context, TypeSymbol? named = null)
-    {
-        if (FindTested(tested, value, After(endIfTrue, context)) is not { } ifTrue || FindTested(tested, value, After(endIfFalse, context)) is not { } ifFalse)
-        {
-            RecordOutcomes(syntax, endIfTrue, endIfFalse);
-            return;
-        }
+        => RecordTest(
+            syntax,
+            AfterTest(tested, value, whenTrue, endIfTrue, isTested: whenTrue == named, context).SmartCasts,
+            AfterTest(tested, value, whenFalse, endIfFalse, isTested: whenFalse == named, context).SmartCasts, context);
 
-        _body.RecordOutcomes(syntax, new(Proved(ifTrue, whenTrue, isTested: whenTrue == named), Proved(ifFalse, whenFalse, isTested: whenFalse == named)));
+    /// <summary>
+    /// Records that <paramref name="syntax"/>, a test bound in <paramref name="context"/>, proves <paramref name="whenTrue"/> or
+    /// <paramref name="whenFalse"/>. Where its result is not looked at, it proves only what its operands do.
+    /// </summary>
+    private void RecordTest(SyntaxNode syntax, SmartCasts whenTrue, SmartCasts whenFalse, BindingContext context)
+    {
+        // If both results prove the same, it proves no more than its operands.
+        var ends = EndsOfParts(syntax, context);
+        RecordEnds(syntax, whenTrue == whenFalse ? ends : ends.WithTest(whenTrue, whenFalse), context);
     }
 
     /// <summary>
@@ -220,46 +201,33 @@ internal sealed partial class Binder
     /// <paramref name="value"/>, which <paramref name="asserted"/> is bound to, once it completes.
     /// </summary>
     private void RecordAssertion(Expression syntax, Expression asserted, BoundExpression value, TypeSymbol type, BindingContext context)
-    {
-        var end = EndOfParts(syntax, context);
-        RecordTest(syntax, asserted, value, type, type, end, end, context);
-    }
+        => RecordEnds(syntax, EndsOfParts(syntax, context).Select(end => AfterTest(asserted, value, type, end, isTested: false, context)), context);
 
     /// <summary>
-    /// Gets how <paramref name="syntax"/>, a call bound in <paramref name="context"/>, ends where it has run, after its parts, which end
-    /// in <paramref name="end"/>, and records what it proves for its arguments if it is a condition.
+    /// Gets how <paramref name="syntax"/>, a call bound in <paramref name="context"/> whose parts end in <paramref name="end"/>, ends for
+    /// each result, with what that proves for its arguments.
     /// </summary>
-    private PathEnd EndOfCall(SyntaxNode syntax, PathEnd end, BindingContext context)
+    private ValueEnds EndsOfCall(SyntaxNode syntax, PathEnd end, BindingContext context)
     {
         if (_body.TakeTestedArguments(syntax) is not { } arguments || !ProvesArguments(syntax, context))
-            return end;
+            return ValueEnds.Same(end);
 
         var always = AfterResults(end, CallResults.Any);
-
-        // The result of a safe call is no condition, because it may be null.
-        if (PartsOfSafeCall(syntax) is null)
-            _body.RecordOutcomes(syntax, new(AfterResults(always, CallResults.True).SmartCasts, AfterResults(always, CallResults.False).SmartCasts));
-        return always;
+        return ValueEnds.Same(always).WithTest(AfterResults(always, CallResults.True).SmartCasts, AfterResults(always, CallResults.False).SmartCasts);
 
         PathEnd AfterResults(PathEnd before, CallResults results)
             => arguments.Where(argument => argument.NotNullAfter == results).Aggregate(before, (known, argument) =>
-            {
-                known = AfterPresent(argument.Syntax, known, context);
-                return FindTested(argument.Syntax, argument.Value, context with { SmartCasts = known.SmartCasts }) is { } tested
-                    ? known with { SmartCasts = Proved(tested, argument.Value.Type.NonNullable, isTested: false) }
-                    : known;
-            });
+                AfterTest(argument.Syntax, argument.Value, argument.Value.Type.NonNullable, AfterPresent(argument.Syntax, known, context), isTested: false, context));
     }
 
     /// <summary>
-    /// Gets how a call or a condition of a <c>when</c>, bound in <paramref name="context"/>, ends where
-    /// <paramref name="operand"/>, an argument of the call or the value of the condition, was not null, so that the arguments of a safe
-    /// call in it have run. Whatever the operand is, it ends in <paramref name="end"/>.
+    /// Gets how code that ends in <paramref name="end"/>, bound in <paramref name="context"/>, ends where its <paramref name="operand"/> was not
+    /// null, so that the arguments of a safe call in that have run.
     /// </summary>
     private PathEnd AfterPresent(Expression operand, PathEnd end, BindingContext context)
     {
         var ends = EndsOf(operand, context);
-        return ends.Differ ? new(Both(end.SmartCasts, ends.WhenPresent.SmartCasts, ends.End.SmartCasts), Last(end.Kind, ends.WhenPresent.Kind)) : end;
+        return ends.DependOnNull ? new(Both(end.SmartCasts, ends.WhenPresent.SmartCasts, ends.End.SmartCasts), Last(end.Kind, ends.WhenPresent.Kind)) : end;
     }
 
     /// <summary>
@@ -453,15 +421,15 @@ internal sealed partial class Binder
         => _types.IsOrMayBeSubtype(type.NonNullable, supertype.NonNullable);
 
     /// <summary>
-    /// Gets what is proved where the code that proved <paramref name="left"/> or the code that proved <paramref name="right"/>
-    /// ran: the types that a test on one path names, or that the value has if it is not null, as far as both prove them.
-    /// If the type is not known on one of the paths, it is not known after them, unless nothing is proved for the value on the other.
-    /// A test for a type on one of the paths does not make it the one tested last. A path that a literal rules out never arrives.
+    /// Gets what is proved where two alternative paths meet, of which only one ran: what both of them prove. Where both parts ran,
+    /// <see cref="Both"/> gets everything that either proves.
     /// </summary>
     private SmartCasts Join(SmartCasts left, SmartCasts right)
     {
         if (left == right)
             return left;
+
+        // A path that a literal rules out never arrives.
         if (left.LiteralsAgainst != right.LiteralsAgainst)
             return left.LiteralsAgainst < right.LiteralsAgainst ? left : right;
 
@@ -505,8 +473,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets what is proved after two parts that both ran, each after what proved <paramref name="before"/>: everything that
-    /// either of them proves.
+    /// Gets what is proved after two parts that both ran, each after what proved <paramref name="before"/>: everything that either of them
+    /// proves. Where only one of the two ran, <see cref="Join(SmartCasts, SmartCasts)"/> gets what they share.
     /// </summary>
     private static SmartCasts Both(SmartCasts left, SmartCasts right, SmartCasts before)
         => left == before ? right
@@ -673,11 +641,4 @@ internal sealed partial class Binder
     /// <param name="Parameter">The index of the parameter that it fills.</param>
     /// <param name="NotNullAfter">The <see cref="ParameterSymbol.NotNullAfter"/> of the parameter.</param>
     private readonly record struct TestedArgument(Expression Syntax, BoundExpression Value, int Parameter, CallResults NotNullAfter);
-
-    /// <summary>
-    /// What is proved after a condition.
-    /// </summary>
-    /// <param name="WhenTrue">What is proved where it was true.</param>
-    /// <param name="WhenFalse">What is proved where it was false.</param>
-    private readonly record struct ConditionOutcomes(SmartCasts WhenTrue, SmartCasts WhenFalse);
 }
