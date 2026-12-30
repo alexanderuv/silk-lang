@@ -242,6 +242,7 @@ public sealed class NullableOverloadTests
     // C# only warns about a method that takes no null for an interface that does.
     [InlineData("", "class A : Filer() { override func File(name: String, number: Int): String = name }", "SILK2376 1:46: Parameter 'name' must accept null like that of 'IFiler.File'")]
     [InlineData("", "class A : RelayingFiler() { override func File(name: String, number: Int): String = name }", "SILK2376 1:54: Parameter 'name' must accept null like that of 'IFiler.File'")]
+    [InlineData("", "class A : RelayingFiler() { override var Name: String = \"\" }", "SILK2126 1:48: 'Name' returns 'String', but 'IFiler.Name' returns 'String?'; a property with a setter has the same type")]
     [InlineData("", "class A : LooseFiler() { override func Store(text: String): String = text }", "SILK2376 1:52: Parameter 'text' must accept null like that of 'ILooseFiler.Store'")]
     [InlineData("public open class Settled : Tagger(), ITagger", "class A : Settled() { override func Tag(text: String): String = text }", "SILK2376 1:47: Parameter 'text' must accept null like that of 'ITagger.Tag'")]
     [InlineData("public abstract class Lists : LabelMaker(), ILabeler", "class A : Lists() { override func Label(text: String): String = text }", "SILK2376 1:47: Parameter 'text' must accept null like that of 'ILabeler.Label'")]
@@ -254,6 +255,7 @@ public sealed class NullableOverloadTests
     [InlineData("public open class Lists : CarefulFiler(), IFiler", "class A : Lists() { override var Name: String = \"\" }", "SILK2126 1:40: 'Name' returns 'String', but 'IFiler.Name' returns 'String?'; a property with a setter has the same type")]
     [InlineData("public open class Lists : CarefulFiler(), IFiler", "class A : Lists() { override func Give(): String? = null }", "SILK2126 1:43: 'Give' returns 'String?', but 'IFiler.Give' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("public interface Names : IFiler { override var IFiler.Name: String? get() = \"\" set(value) { } }", "class A : CarefulFiler(), Names { override var Name: String = \"\" }", "SILK2126 1:54: 'Name' returns 'String', but 'IFiler.Name' returns 'String?'; a property with a setter has the same type")]
+    [InlineData("", "class A : LoyalFiler(), IFiler { override func Give(): String? = null }", "SILK2126 1:56: 'Give' returns 'String?', but 'IFiler.Give' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
     // Only the first override is reported, and no class below it.
     [InlineData("", "class A : M(), IFiler\nopen class M : Filer() { override func File(name: String, number: Int): String = name }", "SILK2376 2:51: Parameter 'name' must accept null like that of 'IFiler.File'")]
     // An inherited method comes before a default.
@@ -357,6 +359,20 @@ public sealed class NullableOverloadTests
         await AssertRunsAsync($"{OverridesAndImplements}\n{Program}", Output, WithLibrary);
         await AssertRunsWithLibraryAsync(OverridesAndImplements, Program, Output, WithLibrary);
     }
+
+    /// <summary>
+    /// A C# method that implements the interface calls the one of its base class, whatever overrides that.
+    /// </summary>
+    [Fact]
+    public Task OverrideThatDoesNotRunForTheInterface_MayDisagreeAboutNull() => new SplitProgram(
+        "public open class M : LoyalFiler() { override func File(name: String, number: Int): String = \"M $name\" }",
+        """
+        class A : M() { override func Give(): String? = "own"; override var Name: String = "A" }
+        func Main() {
+            let a = A()
+            Print("${(a as IFiler).File("a", 1)}, ${a.File("b", 1)}, ${a.Give()}, ${(a as IFiler).Name}, ${a.Name}")
+        }
+        """).AssertSameAsync("careful a, M b, own, careful, A\n");
 
     /// <summary>
     /// A method of a library that may return null stays the one for the member, which it does not fit.

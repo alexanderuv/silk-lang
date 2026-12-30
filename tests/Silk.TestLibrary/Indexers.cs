@@ -420,6 +420,10 @@ public struct Ledger : ILedger
     /// <inheritdoc/>
     public int Use() => ++Uses;
 
+    int ILedger.Use() => UseOnce();
+
+    private int UseOnce() => Use();
+
     /// <summary>Is not the one of the interface.</summary>
     public int UseTwice() => Uses += 100;
 

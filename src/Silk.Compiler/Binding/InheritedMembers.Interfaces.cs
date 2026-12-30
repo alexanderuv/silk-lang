@@ -104,7 +104,7 @@ internal sealed partial class InheritedMembers
                 && !(FindImplementationOf(method) is { } implementation && HidesMatch(type, called, implementation));
 
         MetadataMethod? FindPublicMethodFor(MetadataMethod called)
-            => baseClass.HasSupertype(called.DeclaringType) ? baseClass.FindPublicRunFor(called) : baseClass.FindMatchFor(called);
+            => baseClass.HasSupertype(called.DeclaringType) ? baseClass.FindPublicRunFor(called)?.Method : baseClass.FindMatchFor(called);
 
         FunctionSymbol? FindImplementationOf(FunctionSymbol method)
             => FindFittingMember(type, member) is { } found ? MethodsToMatch(member, found).FirstOrDefault(pair => pair.Member == method).Implementation : null;

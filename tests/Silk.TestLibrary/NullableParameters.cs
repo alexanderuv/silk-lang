@@ -126,10 +126,27 @@ public class RenamedFiler : CarefulFiler, IFiler
     public virtual string FileAny(string? name, int number) => $"any {name ?? "null"}";
 }
 
-/// <summary>Implements the interface with a method that only calls another one, and passes it the null.</summary>
+/// <summary>Implements the interface with methods that only call other ones, and pass them the null.</summary>
 public class RelayingFiler : CarefulFiler, IFiler
 {
+    string? IFiler.Name { get => base.Name; set => Name = value!; }
+
     string IFiler.File(string? name, int number) => File(name!, number);
+}
+
+/// <summary>Implements the interface with methods that only call those of the base class, and none that overrides them.</summary>
+public class LoyalFiler : CarefulFiler, IFiler
+{
+    string? IFiler.Name { get => base.Name; set => base.Name = value!; }
+
+    string IFiler.File(string? name, int number) => FileLoyally(name, number);
+
+    string IFiler.Give() => GiveLoyally();
+
+    private string FileLoyally(string? name, int number) => base.File(name!, number);
+
+    /// <summary>Gives the name of the base class.</summary>
+    protected virtual string GiveLoyally() => base.Give()!;
 }
 
 /// <summary>Has nothing but explicit implementations.</summary>
