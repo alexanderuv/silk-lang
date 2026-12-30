@@ -1414,22 +1414,12 @@ internal sealed partial class Binder : IMemberCheckContext
     }
 
     /// <summary>
-    /// Chooses the function that <paramref name="list"/> is for among <paramref name="candidates"/>,
-    /// and converts the arguments to the types of its parameters. A .NET function also gets the
-    /// default of each argument that is left out. If the declaration of any candidate has an error, the call may mean that
-    /// one, or fit another one or none only because of the error. The same is so if the type that the call is made on has a
-    /// candidate that cannot implement a method of its interfaces. Only errors in the arguments are reported then.
+    /// Chooses the function that <paramref name="list"/> is for among <paramref name="candidates"/>, and converts the arguments to the
+    /// types of its parameters. If a candidate has an error, only errors in the arguments are reported.
     /// </summary>
-    /// <param name="list">The arguments of a call or a subscript.</param>
-    /// <param name="candidates">
-    /// The candidates. There may be none if no program can use the .NET methods of the name, or if the call may be one
-    /// that is not known.
-    /// </param>
-    /// <param name="context">The context at the call.</param>
     /// <returns>The function and its arguments, or <see langword="null"/> after reporting why there are none.</returns>
     private ChosenCall? BindArguments(ArgumentList list, Candidates candidates, BindingContext context)
     {
-        var name = list.Name;
         if (candidates.Levels.Any(level => level.Any(HasErrorInDeclaration))
             || candidates is { CalledOn: { } calledOn, Levels: [[var first, ..], ..] } && _inherited.HasUnfittingMember(calledOn, first.Name))
         {
@@ -1438,48 +1428,14 @@ internal sealed partial class Binder : IMemberCheckContext
         }
 
         var (boundArguments, resolution) = BindArgumentsAndResolveOverload(list.Arguments, candidates, context);
-        var calledOnType = candidates.CalledOn;
         candidates = resolution.On?.Candidates ?? candidates;
-        if (candidates.UnresolvedType is { } types && RefersToAType(resolution, types))
+        if (resolution is not OverloadResolution.Chosen { Fit: var fit })
         {
-            _ = _writtenTypes.GetOnlyType(_diagnostics, types, name, context.Scope, HiddenNamesAt(context));
+            ReportFailedChoice(resolution, list, boundArguments, candidates, context);
             return null;
         }
 
-        // An unknown supertype of the type that the call is made on comes before the other types of the value. This is asked before the
-        // return type of the one that is known is inferred, because the call does not depend on it then.
-        if (MayReferToUnknownFunction(resolution, candidates) || resolution.Function is { } known && calledOnType is { } user && _unknownMembers.MayCallInsteadOf(known, user))
-        {
-            CheckHaveValues(boundArguments);
-            return null;
-        }
-
-        if (resolution.DependsOnUnknownTypes)
-            return null;
-
-        if (resolution.Function is not { } function)
-        {
-            // An argument without a value fits no overload, and says why better than the
-            // call's own error, which is reported only when something else fails too.
-            if (resolution.Best.IsEmpty)
-                CheckHaveValues(boundArguments);
-
-            if (resolution.Unusable is { Obstacle: { } obstacle } blocked)
-                ReportObstacle(name, blocked.ContainingType!, blocked.MemberName, obstacle);
-            else if (resolution.Hider is { } hider)
-            {
-                _diagnostics.Add(WrongKindError(hider.Name, name, NamedTypeOf(hider.Owner), isStatic: !hider.IsStatic, context));
-            }
-            else if (!resolution.FollowsFromErrors)
-            {
-                var count = _diagnostics.Count;
-                ReportOverloadResolutionFailure(name, candidates, resolution, context.Scope);
-                if (resolution.Best.IsEmpty)
-                    NoteNullArguments(count, list.Arguments, boundArguments, candidates, context);
-            }
-
-            return null;
-        }
+        var (function, mapping, namedBy, defaults) = fit;
 
         // The call's type is the callee's return type, so a callee that depends on its
         // caller's inferred return type is a cycle even when the call fails below.
@@ -1488,10 +1444,11 @@ internal sealed partial class Binder : IMemberCheckContext
         if (function.ReturnType == TypeSymbol.Error && function.IsTypeInferred)
             _unknownUses.AddOfInferred(list.Syntax.Span.Start, NameSpanOf(function).Start);
 
-        var defaults = resolution.Defaults;
-        var namedBy = resolution.NamedBy ?? function;
-        if (MapArguments(list, namedBy, defaults ?? function) is not { } mapping)
+        if (!mapping.Succeeded)
+        {
+            ReportMappingErrors(list, fit);
             return null;
+        }
 
         var argumentsOk = true;
         List<TestedArgument> testedArguments = [];
@@ -1550,27 +1507,6 @@ internal sealed partial class Binder : IMemberCheckContext
                 CheckHasValue(argument);
         }
     }
-
-    /// <summary>
-    /// Gets whether a call, which the functions and the constructors of its name were candidates
-    /// for, is not one of a function: it refers to a constructor, or no candidate accepts it.
-    /// When the import of <paramref name="type"/> failed, its constructors are not known, so a
-    /// call that no function accepts is one of the type whatever the reason.
-    /// </summary>
-    private static bool RefersToAType(OverloadResolution resolution, TypeLookup type)
-        => (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function
-            ? !resolution.IsApplicable || function.IsConstructor
-            : type.IsErroneous || !resolution.FollowsFromErrors;
-
-    /// <summary>
-    /// Gets whether a call may be one of a function that is not known, because the base type of a class, or a
-    /// constructor, has been reported, and that function may have what accepts the arguments. Functions that
-    /// a call is ambiguous between are further in than a constructor, unless they include one.
-    /// </summary>
-    private static bool MayReferToUnknownFunction(OverloadResolution resolution, Candidates candidates)
-        => resolution is { Function: null } or { IsApplicable: false }
-            && (candidates.MayMissInherited
-                || candidates.MayMissConstructors && (!resolution.IsApplicable || resolution.Best.IsEmpty || resolution.Best.Any(static function => function.IsConstructor)));
 
     /// <summary>
     /// Reports what <paramref name="function"/>, called by the name at <paramref name="name"/>,
@@ -1632,19 +1568,12 @@ internal sealed partial class Binder : IMemberCheckContext
     }
 
     /// <summary>
-    /// Matches the arguments of <paramref name="list"/> to the parameters of
-    /// <paramref name="function"/>, reporting each argument that does not fit. Returns
-    /// the mapping when every argument fits and every parameter left without one has a
-    /// default; otherwise <see langword="null"/>.
+    /// Reports each argument of <paramref name="list"/> that fills no parameter in <paramref name="fit"/>, or each one that is missing.
     /// </summary>
-    /// <param name="list">The arguments.</param>
-    /// <param name="function">The declaration of the function whose parameter names the arguments use.</param>
-    /// <param name="defaults">The declaration whose default values the function has here (see <see cref="Fit"/>).</param>
-    private ArgumentMapping? MapArguments(ArgumentList list, FunctionSymbol function, FunctionSymbol defaults)
+    private void ReportMappingErrors(ArgumentList list, Fit fit)
     {
-        var arguments = list.Arguments;
+        var (arguments, function, mapping) = (list.Arguments, fit.NamedBy, fit.Mapping);
         var names = ArgumentNames(arguments);
-        var mapping = ArgumentMapping.Map(function.Parameters, names, defaults.Parameters);
 
         // An argument that fits no parameter was usually meant for one reported missing,
         // so missing arguments are reported only when every argument fits.
@@ -1685,8 +1614,6 @@ internal sealed partial class Binder : IMemberCheckContext
                     throw new UnreachableException();
             }
         }
-
-        return mapping.Succeeded ? mapping : null;
     }
 
     /// <summary>

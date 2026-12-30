@@ -13,8 +13,7 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Adds to the first error after <paramref name="count"/> diagnostics, that none of <paramref name="candidates"/> accepts
-    /// <paramref name="bound"/>, the values of <paramref name="arguments"/>, a note at each argument that would only have to be not null
-    /// for one to be chosen, or, if that is so for no single one, at each of several that would.
+    /// <paramref name="bound"/>, a note at each argument that would only have to be not null for one to accept them.
     /// </summary>
     private void NoteNullArguments(int count, SeparatedList<Argument> arguments, List<BoundExpression> bound, Candidates candidates, BindingContext context)
     {
@@ -22,40 +21,51 @@ internal sealed partial class Binder
         if (_body.IsTrial)
             return;
 
+        var given = BindInOrder(arguments, context, (argument, i, afterOthers)
+            => IsFlexible(argument) ? ArgumentInTrial(argument, keepsOperands: false, afterOthers) : SettledArgument(argument, bound[i]));
+        foreach (var note in NotesOnUnannotated(candidates, given))
+            _diagnostics.AddNoteToErrorAfter(count, note);
+
         // Branches that do not unify have an error of their own here, which may only follow from this one, so this one does not wait for it.
-        if (BindInOrder(arguments, context, (argument, _, own) => HasNoTypeOfItsOwn(argument, own) && !EndsInImplicitMember(argument.Expression)).Contains(true))
+        if (given.Exists(static argument => argument.IsUntyped && !EndsInImplicitMember(argument.Syntax.Expression)))
             return;
 
         // The variable after a '&' can only be used as it is.
-        List<int> nullable = [.. Enumerable.Range(0, bound.Count).Where(i => arguments[i].Ampersand is null && bound[i].Type is NullableTypeSymbol && bound[i].Type != TypeSymbol.Null)];
+        List<int> nullable = [.. Enumerable.Range(0, given.Count).Where(i => !given[i].IsReference && bound[i].Type is NullableTypeSymbol && bound[i].Type != TypeSymbol.Null)];
         var noted = nullable.FindAll(i => AcceptsWithoutNull([i]));
+
+        // If no single one is enough, each of several that are needed has the note.
         if (noted.Count == 0 && AcceptsWithoutNull(nullable))
             noted = nullable.FindAll(i => !AcceptsWithoutNull(nullable.FindAll(other => other != i)));
         foreach (var note in noted.SelectMany(i => NotesOnNull((bound[i], bound[i].Type.Name))))
             _diagnostics.AddNoteToErrorAfter(count, note);
 
         bool AcceptsWithoutNull(List<int> checkedOnes)
-            => AcceptsOne(candidates, arguments, [.. bound.Select((value, i) => checkedOnes.Contains(i) ? new BoundNotNullExpression(value.Syntax!, value) : value)], context);
+            => ResolveOnEachType(candidates, [.. given.Select((argument, i) => checkedOnes.Contains(i) ? SettledArgument(argument.Syntax, new BoundNotNullExpression(bound[i].Syntax!, bound[i])) : argument)])
+                is OverloadResolution.Chosen or OverloadResolution.Unknown or OverloadResolution.NoneFits { IsReportedAtArguments: true };
     }
 
     /// <summary>
-    /// Gets whether a call with <paramref name="given"/> as the values of <paramref name="arguments"/> has no error of its own. Errors in
-    /// the arguments don't count.
+    /// Gets a note at each of <paramref name="arguments"/> that comes from a .NET member without annotations, if one of
+    /// <paramref name="candidates"/> would accept them if that member gave no null.
     /// </summary>
-    private bool AcceptsOne(Candidates candidates, SeparatedList<Argument> arguments, List<BoundExpression> given, BindingContext context)
+    private IEnumerable<DiagnosticNote> NotesOnUnannotated(Candidates candidates, List<CallArgument> arguments)
     {
-        var resolution = ResolveOnEachType(candidates, BindInOrder(arguments, context, AsGiven));
-        return resolution is { Function: not null } or { FollowsFromErrors: true } or { DependsOnUnknownTypes: true };
+        var fitting = FittingByLevel(candidates, ArgumentNames(arguments.Select(static argument => argument.Syntax))).SelectMany(static fits => fits).ToList();
+        var positions = Enumerable.Range(0, arguments.Count);
+        return positions
+            .Where(position => fitting.Exists(fit => !Accepts(fit, arguments, position) && positions.All(i => Accepts(fit, arguments, i) || WouldAccept(fit, i))))
+            .SelectMany(position => NotesOnUnannotated(arguments[position].Value));
 
-        CallArgument AsGiven(Argument argument, int position, BindingContext afterOthers)
+        bool WouldAccept(Fit fit, int position)
         {
-            var value = given[position];
-            var isUntyped = HasNoTypeOfItsOwn(argument, afterOthers);
+            var value = arguments[position].Value;
+            if (!FitsByMarker(fit, arguments, position) || NotesOnUnannotated(value).IsEmpty)
+                return false;
 
-            // An argument of an unknown type still says what it is a member of, also if it has an error.
-            return isUntyped || value.Type == TypeSymbol.Error && IsFlexible(argument)
-                ? new(argument, value, [value.Type], type => ConvertsInTrial(argument, type, keepsOperands: false, afterOthers)) { IsUntyped = isUntyped }
-                : SettledArgument(argument, value);
+            var parameter = fit.ParameterFor(position);
+            return AsEachType(value).Select(static typed => typed.Type.NonNullable.WithoutNulls)
+                .Any(type => parameter.TakesVariable ? IsExactType(type, parameter.Type) : IsImplicitConversion(type, ArgumentType(fit.Function, parameter)));
         }
     }
 

@@ -1710,6 +1710,10 @@ public sealed class BinderInterfaceTests
     [InlineData("interface T : I { func F(n: Int) }")]
     [InlineData("struct T : I { func F(n: Int) { } }")]
     [InlineData("struct T : Missing { func F(n: Int) { } }", "SILK2014 2:12: The type 'Missing' could not be found")]
+    [InlineData("interface T : I { func F(n: Int) }; interface A; interface B; class P : A, B; interface K { func F(a: A); func F(b: B) }; func G(t: T, p: P) { if t is K { t.F(p) } }")]
+    [InlineData("interface T : I { func F(n: Int); func F(b: Bool) }; func G(t: T) { t.F(true ? (true ? 1 : \"a\") : .X) }")]
+    [InlineData("interface K { func F(d: Int) }; interface T : K, I; func G(t: T) { t.F(.Parse(1)) }")]
+    [InlineData("interface H : I { let F: Int }; interface K { func F(n: Int) }; interface T : K, H; func G(t: T) { t.F(true ? \"a\" : \"b\"); t.F(.Nope) }")]
     public void CallOfAMethodOfATypeWithAnUnknownSupertype_IsNotReported(string declaration, params string[] errors)
         => AssertErrors(
             $"interface I : Missing\n{declaration}\nfunc Use(t: T) {{ t.F(\"a\"); t.F() }}{Main}",
