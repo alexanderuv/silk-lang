@@ -832,18 +832,18 @@ public sealed class HiddenDotNetMemberTests
             WithLibrary);
 
     /// <summary>
-    /// An abstract class that lists the interface leaves the member to its subclasses then, whether they list the interface or
-    /// not. So it does where the override lacks a setter, or has one that is not <c>public</c>.
+    /// An abstract class that lists the interface leaves the member to its subclasses if the override is not <c>public</c>, whether they
+    /// list the interface or not. Otherwise the override disagrees with the interface.
     /// </summary>
     [Theory]
     [InlineData("class A : LeavesSecret()", "SILK2340 1:7: 'Secret.Play' cannot implement 'R.Play' because it is protected; list 'R' and implement it explicitly, as 'override func R.Play'")]
     [InlineData("class A : LeavesSecret(), R", "SILK2340 1:27: 'Secret.Play' cannot implement 'R.Play' because it is protected; implement it explicitly, as 'override func R.Play'")]
     [InlineData("class A : LeavesSecretDefault()", "SILK2340 1:7: 'LeavesSecretDefault.Play' cannot implement 'IDefaultPlayer.Play' because it is protected; list 'IDefaultPlayer' and implement it explicitly, as 'override func IDefaultPlayer.Play'")]
     [InlineData("class A : LeavesSecretDefault(), System.IDefaultPlayer", "SILK2340 1:34: 'LeavesSecretDefault.Play' cannot implement 'IDefaultPlayer.Play' because it is protected; implement it explicitly, as 'override func IDefaultPlayer.Play'")]
-    [InlineData("abstract class L : Fixed(), Q; class A : L()", "SILK2198 1:38: 'A' does not implement 'Q.Load(): Any'")]
-    [InlineData("abstract class L : ReadOnly(), V; class A : L()", "SILK2198 1:41: 'A' does not implement 'V.Title: String'")]
-    [InlineData("abstract class L : ProtectedSetter(), V; class A : L()", "SILK2198 1:48: 'A' does not implement 'V.Title: String'")]
-    public void OverrideThatCannotImplementTheInterfaceOfAnAbstractClass_IsReportedInASubclass(string program, string error)
+    [InlineData("abstract class L : Fixed(), Q; class A : L()", "SILK2377 1:16: 'L' leaves out 'Load', but 'Fixed.Load' and 'Q.Load' have different types; implement it explicitly, as 'override func Q.Load'")]
+    [InlineData("abstract class L : ReadOnly(), V; class A : L()", "SILK2377 1:16: 'L' leaves out 'Title', but 'ReadOnly.Title' and 'V.Title' don't both have a public setter; declare it 'abstract override' or implement it")]
+    [InlineData("abstract class L : ProtectedSetter(), V; class A : L()", "SILK2377 1:16: 'L' leaves out 'Title', but 'ProtectedSetter.Title' and 'V.Title' don't both have a public setter; implement it explicitly, as 'override var V.Title'")]
+    public void OverrideThatCannotImplementTheInterfaceOfAnAbstractClass_IsReported(string program, string error)
         => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(WithLibrary, LibraryWithOverridesThatDoNotImplement, program, error);
 
     /// <summary>

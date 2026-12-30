@@ -60,7 +60,6 @@ internal sealed partial class Binder
                 ReportNeedForHidden(type, needed);
         }
 
-        DefineLeftOutMembers(forwarders);
         DefineHiddenBridges(forwarders);
     }
 

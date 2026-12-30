@@ -19,8 +19,6 @@ public sealed class NullableImplementationTests
         public interface Caused : IUnmarkedFailure { override let InnerException: Exception }
         public abstract class Secret : SecretSilence(), Strict
         public abstract class Dubbed : DubbedSilence(), Strict
-        public abstract class SecretTwice : Secret()
-        public abstract class LostTrack : LostTrackPlayer(), StrictTrack
         """;
 
     [Theory]
@@ -46,10 +44,8 @@ public sealed class NullableImplementationTests
     // The C# compiler adds a method that calls the property of the base class.
     [InlineData("class C : Failure(), Caused", "'Caused.InnerException: Exception'")]
     // An abstract class leaves the member to its subclasses.
-    [InlineData("class C : Secret()", "'Strict.Play(): String'")]
-    [InlineData("class C : SecretTwice()", "'Strict.Play(): String'")]
+    [InlineData("class C : Secret()", "'Secret.Play(): String'")]
     [InlineData("class C : Dubbed()", "'Strict.Play(): String'")]
-    [InlineData("class C : LostTrack()", "'StrictTrack.Track: String'")]
     public void ImplementationThatMayBeNull_DoesNotImplementOneThatIsNot(string program, string members)
     {
         const string Import = "import System\n";
@@ -101,8 +97,7 @@ public sealed class NullableImplementationTests
         class C : Dubbed() { override func Play(): String = "C" }
         class D : RelayedSound(), Strict { protected override func PlayPart() = "D" }
         class E : Relayed(), Strict
-        class F : SecretTwice(), Strict { override func Strict.Play(): String = "F" }
-        class G : SecretTwice() { override func Play(): String = "G" }
+        class F : Secret() { override func Play(): String = "F" }
         func Show(player: Strict) = Print("${player.Play()} ${(player as IUnmarkedPlayer).Play()}")
         func Main() {
             Show(A())
@@ -110,11 +105,10 @@ public sealed class NullableImplementationTests
             Show(C() as Strict)
             Show(D())
             Show(E())
-            Show(F())
-            Show(G() as Strict)
+            Show(F() as Strict)
         }
         """,
-        "A A\nB B\nC C\nD D\nRelayed Relayed\nF F\nG G\n",
+        "A A\nB B\nC C\nD D\nRelayed Relayed\nF F\n",
         TestReferences.WithLibrary);
 
     /// <summary>A type with an error says nothing about null, so the class has no error of its own.</summary>

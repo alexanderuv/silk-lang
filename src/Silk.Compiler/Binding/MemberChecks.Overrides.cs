@@ -87,6 +87,8 @@ internal sealed partial class MemberChecks
                 CheckInheritedInterfaceMembers(current);
                 BindOverridesIn(current, [.. current.Properties, .. _methodsToAdd.GetValueOrDefault(current, [])]);
                 CheckHashCode(current);
+                if (current is ClassSymbol { IsAbstract: true } @abstract)
+                    DeclareLeftOutMembers(@abstract);
                 types.DeclareMethodsOfAny(current);
             }
         }
@@ -176,7 +178,7 @@ internal sealed partial class MemberChecks
     {
         if (type is InterfaceSymbol)
             return null;
-        if (member is not MethodSymbol method)
+        if (member is not FunctionSymbol method)
             return membersOfTypes.InheritedPropertiesOf(type, member.Name).FirstOrDefault();
 
         var inherited = inheritedMembers.InheritedMethodsOf(type, method.Name);
@@ -713,7 +715,10 @@ internal sealed partial class MemberChecks
         Diagnostics.Report(
             DiagnosticDescriptors.Binder.MembersNotImplemented,
             type.Declaration.Name.Span,
-            [.. missing.Select(member => NoteOnNull(member) ?? (toList is null ? NoteOnUnlike(type, member) : null)).OfType<DiagnosticNote>()],
+            [
+                .. missing.Select(member => NoteOnNull(member) ?? (toList is null ? NoteOnUnlike(type, member) : null)).OfType<DiagnosticNote>(),
+                .. missing.GroupBy(static member => member.ContainingType).SelectMany(members => NotesOnLeftOut(type, [.. members], type.Declaration.Name.Span)),
+            ],
             type.Name,
             Enumerate(missing.Select(member => $"{SignatureOf(member)}{(memberTypes.TypeOf(member) == TypeSymbol.Unit ? "" : $": {names.Of(memberTypes.TypeOf(member))}")}")),
             advice);
@@ -744,12 +749,12 @@ internal sealed partial class MemberChecks
 
         string SignatureOf(MemberSymbol member)
             => $"{names.Of(member.Owner)}.{member.Name}{(member is FunctionSymbol method ? ParameterTypes(method, names) : "")}";
+    }
 
-        static string Enumerate(IEnumerable<string> parts)
-        {
-            string[] quoted = [.. parts.Select(static part => $"'{part}'")];
-            return quoted is [.. { Length: > 0 } others, var last] ? $"{string.Join(", ", others)} and {last}" : quoted[0];
-        }
+    private static string Enumerate(IEnumerable<string> parts)
+    {
+        string[] quoted = [.. parts.Select(static part => $"'{part}'")];
+        return quoted is [.. { Length: > 0 } others, var last] ? $"{string.Join(", ", others)} and {last}" : quoted[0];
     }
 
     /// <summary>
@@ -811,7 +816,7 @@ internal sealed partial class MemberChecks
     /// </summary>
     private static bool IsLikeGenerated(MethodSymbol method, MemberSymbol? ofBase)
         => method.DeclaringType is StructSymbol type
-            && (ofBase is not null && type.CommonMethods.Contains(ofBase) && ofBase is not MethodSymbol { IsOverride: true }
+            && (ofBase is not null && type.CommonMethods.Contains(ofBase) && ofBase is not MethodSymbol { IsMarkedOverride: true }
                 || method is { Name: "op_Equality" or "op_Inequality", Parameters.Count: 2 }
                     && method.Parameters.All(parameter => parameter.Type == type && parameter is { IsVararg: false, ReferenceKind: ReferenceKind.None }));
 

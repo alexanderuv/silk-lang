@@ -70,7 +70,10 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         _backingField = shape.HasBackingField ? new BackingFieldSymbol(this) : null;
     }
 
-    /// <summary>Creates one of the <see cref="ClassSymbol.LeftOutMembers"/>.</summary>
+    /// <summary>
+    /// Creates the abstract property that <paramref name="declaringType"/> has for <paramref name="member"/>, one of an interface that it leaves
+    /// to its subclasses.
+    /// </summary>
     public PropertySymbol(ClassSymbol declaringType, ValueMemberSymbol member)
     {
         DeclaringType = declaringType;
@@ -79,7 +82,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         IsMutable = member.HasSetter;
         HasSetter = member.HasSetter;
         Modifiers = [];
-        IsLeftOut = true;
+        _isLeftOut = true;
         TypeSource = member;
     }
 
@@ -104,7 +107,10 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 
     public TextSpan NameSpan { get; }
 
-    public override TextSpan? DeclaredAt => NameSpan;
+    // Whether the class leaves the property out, so that the program doesn't declare it.
+    private readonly bool _isLeftOut;
+
+    public override TextSpan? DeclaredAt => _isLeftOut ? null : NameSpan;
 
     public override string Name { get; }
 
@@ -155,11 +161,11 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 
     public override string? ReasonNotToAssign => ReasonWithoutSetter;
 
-    public override bool IsAbstract => IsLeftOut || base.IsAbstract;
+    public override bool IsMarkedOverride => _isLeftOut || base.IsMarkedOverride;
+
+    public override bool IsAbstract => _isLeftOut || base.IsAbstract;
 
     protected override bool LacksBody => !HasCustomAccessor;
-
-    public override bool IsLeftOut { get; }
 
     private ValueMemberSymbol? _overridden;
 

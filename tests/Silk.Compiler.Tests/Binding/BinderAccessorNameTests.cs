@@ -92,7 +92,7 @@ public sealed class BinderAccessorNameTests
             $"interface A {{ func get_X(): Int; func F() }}\nabstract class Base : A {{ open let X: Int = 1 }}\nclass C : Base(), A {{ override let X: Int = 2 }}{Main}",
             "SILK2330 2:36: The getter of 'Base.X' cannot implement the method 'A.get_X'; implement it explicitly, as 'override func A.get_X'"
                 + "\n1:20: 'A.get_X' is declared here",
-            "SILK2198 3:7: 'C' does not implement 'A.F()'");
+            "SILK2198 3:7: 'C' does not implement 'Base.F()'\n3:7: 'Base' leaves 'A.F' to its subclasses, which must override 'Base.F'");
 
     /// <summary>
     /// Where the interfaces of a type would need an override, each of them needs an explicit implementation instead.
@@ -171,15 +171,6 @@ public sealed class BinderAccessorNameTests
         => AssertErrors(
             $"open class O {{\nprivate interface A {{ func get_X(): Int = 1 }}\npublic abstract class D : A }}\nclass C : O.D() {{ let X: Int = 1 }}{Main}",
             "SILK2330 4:23: The getter of 'C.X' cannot implement the method 'O.A.get_X'; give the property another name\n2:28: 'O.A.get_X' is declared here");
-
-    /// <summary>
-    /// Under another name, the class would still have no member for the one without a body.
-    /// </summary>
-    [Fact]
-    public void MemberWithoutABodyOfAnInterfaceThatTheClassCannotUse_GetsNoAdvice()
-        => AssertErrors(
-            $"open class O {{\nprivate interface A {{ func get_X(): Int }}\npublic abstract class D : A }}\nclass C : O.D() {{ let X: Int = 1 }}{Main}",
-            "SILK2330 4:23: The getter of 'C.X' cannot implement the method 'O.A.get_X'\n2:28: 'O.A.get_X' is declared here");
 
     [Fact]
     public void GetterOfAnotherType_LeavesTheMemberMissing()

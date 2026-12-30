@@ -113,7 +113,16 @@ Defaults are members of the class. In C# they can be called only through the int
 
 An inherited member can implement an interface member without a new declaration, also one of a .NET class. Whatever implements an interface member is `public`, or explicit as below.
 
-An `abstract` class can leave members of its interfaces to its subclasses. These implement them with `override`, and don't have to list the interface again.
+An `abstract` class can leave members of its interfaces to its subclasses, as if it had declared them `abstract override`. The subclasses implement them with `override`, and don't have to list the interface again. If the declarations that the class inherits don't agree on a member, it must declare or implement the member itself:
+
+```silk
+interface Shape { func Scale(by: Int) }
+interface Image { func Scale(factor: Int) }
+
+abstract class Icon : Shape, Image {
+    abstract override func Scale(by: Int)    // ERROR without this line
+}
+```
 
 Static members of a .NET interface are not inherited, as in C#: write `I.F()`, not `C.F()`.
 

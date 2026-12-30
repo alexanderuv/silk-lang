@@ -73,19 +73,18 @@ public sealed class MemberFitTests
     public void OverrideOfAVar_IsApartFromANullablePropertyThatIsImplemented(FromLibrary from, string baseClass) => WithParts(Explicit, baseClass, from, static (options, rest) => AssertRuns(
         "class D : A(), J { override var P: String = \"d\" }\nfunc Main() { let d = D(); Print((d as I).P ?? \"null\"); Print(d.P) }" + rest, "j\nd\n", options));
 
-    /// <summary>An abstract class leaves the property to its subclasses, and the error for one says what the inherited property has instead.</summary>
+    /// <summary>An abstract class cannot leave the property to its subclasses, because no property overrides both.</summary>
     [Theory]
     [InlineData(FromLibrary.Nothing)]
     [InlineData(FromLibrary.Interfaces)]
     [InlineData(FromLibrary.BaseClass)]
     [InlineData(FromLibrary.Both)]
     [InlineData(FromLibrary.InterfacesOfAnotherLanguage)]
-    public void VarInheritedByAnAbstractClass_LeavesANullablePropertyOut(FromLibrary from) => WithParts(Nullable, Var, from, static (options, rest) =>
-    {
-        var source = "abstract class M : A(), I\nclass D : M()\nfunc Main() { }" + rest;
-        AssertDiagnostics(options, source, "SILK2198 2:7: 'D' does not implement 'I.P: String?'");
-        Assert.Contains(Assert.Single(CompileWithErrors(source, options).Diagnostics).Notes, static note => note.Message == "'A.P' is of type 'String'");
-    });
+    public void VarInheritedByAnAbstractClass_DisagreesWithANullableProperty(FromLibrary from) => WithParts(Nullable, Var, from, static (options, rest)
+        => AssertDiagnostics(
+            options,
+            "abstract class M : A(), I\nclass D : M()\nfunc Main() { }" + rest,
+            "SILK2377 1:16: 'M' leaves out 'P', but 'A.P' and 'I.P' have different types; implement it explicitly, as 'override let I.P'"));
 
     /// <summary>
     /// The error for an inherited property says what its type is instead, also where an accessor is what is missing. Where only an

@@ -364,20 +364,18 @@ public sealed class ExplicitDotNetMemberTests
         TestReferences.WithLibrary);
 
     /// <summary>
-    /// An abstract class can leave the member of the other interface to its subclasses.
+    /// An abstract class cannot leave the member of the other interface to its subclasses.
     /// </summary>
     [Fact]
-    public Task MemberOfAnotherType_IsLeftOutByAnAbstractClass() => AssertRunsWithLibraryAsync(
+    public void MemberOfAnotherType_IsNotLeftOutByAnAbstractClass() => AssertDiagnostics(
+        TestReferences.WithLibrary,
         """
-        public interface J { let Target: Int; func Dispose(): Int }
-        public abstract class C : Hermit(), IGreeter, IDisposable, J { func Use() = "$Target ${Dispose()}" }
+        interface J { let Target: Int; func Dispose(): Int }
+        abstract class C : Hermit(), IGreeter, System.IDisposable, J
+        func Main() { }
         """,
-        """
-        class D : C(), J { override let J.Target: Int = 5; override func J.Dispose(): Int = 6 }
-        func Main() { Print("${D().Use()} ${(D() as IGreeter).Target}"); (D() as IDisposable).Dispose() }
-        """,
-        "5 6 hermit\nhermit disposed\n",
-        TestReferences.WithLibrary);
+        "SILK2377 2:16: 'C' leaves out 'Dispose', but 'IDisposable.Dispose' and 'J.Dispose' have different types; implement each explicitly, as 'override func IDisposable.Dispose'",
+        "SILK2377 2:16: 'C' leaves out 'Target', but 'IGreeter.Target' and 'J.Target' have different types; implement each explicitly, as 'override let IGreeter.Target'");
 
     /// <summary>
     /// The same goes for a member that a class of Silk above one of another language implements explicitly.

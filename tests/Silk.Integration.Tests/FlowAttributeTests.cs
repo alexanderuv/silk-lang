@@ -244,12 +244,9 @@ public sealed class FlowAttributeTests
         => AssertDiagnostics(WithLibrary, $"class Own : FlowBase() {{\n{member}\n}}\nfunc Main() {{ }}", expected);
 
     [Fact]
-    public Task PropertyOfAnInterface_IsAssignedThroughItAndAnAbstractClass() => AssertRunsAsync("""
+    public Task PropertyOfAnInterface_IsAssignedThroughIt() => AssertRunsAsync("""
         interface Wider : IFlow
-        abstract class Base : Wider {
-            func Clear() { Allowed = null; self.Allowed = null }
-        }
-        class Own : Base() {
+        class Own : Wider {
             override var Allowed: String = "own"
             override var Disallowed: String? = null
         }
@@ -258,24 +255,22 @@ public sealed class FlowAttributeTests
             override var IFlow.Disallowed: String? = null
         }
         func Main() {
-            let own = Own()
-            own.Clear()
-            let base: Base = own
-            base.Allowed = null
-            Print(base.Allowed)
-            base.Disallowed = "a"
-            let wider: Wider = own
+            let wider: Wider = Own()
+            wider.Disallowed = "a"
             wider.Allowed = null
             Print("${wider.Allowed} ${wider.Disallowed}")
             let flow: IFlow = Hidden()
             flow.Allowed = null
             Print(flow.Allowed)
         }
-        """, "null\nnull a\nnull\n", WithLibrary);
+        """, "null a\nnull\n", WithLibrary);
 
-    [Fact]
-    public void PropertyOfAnInterfaceThatTakesNoNull_GetsNoneThroughAnAbstractClass() => AssertDiagnostics(
-        WithLibrary, "abstract class Base : IFlow {\nfunc Clear() { Disallowed = null }\n}\nfunc Main() { }", NoNull(29));
+    /// <summary>The abstract class has a property of its own for it, which takes what its type does, as if it was written.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("abstract override var Allowed: String")]
+    public void PropertyThatAnAbstractClassLeavesOut_TakesWhatItsTypeDoes(string member) => AssertDiagnostics(
+        WithLibrary, $"abstract class Base : IFlow {{\nfunc Clear() {{ Allowed = null }}\n{member} }}\nfunc Main() {{ }}", NoNull(26));
 
     /// <summary>
     /// The order of the interfaces does not matter where only some of them take null.
@@ -283,8 +278,6 @@ public sealed class FlowAttributeTests
     [Theory]
     [InlineData("interface Both : IFlow, IPlainFlow", "Both")]
     [InlineData("interface Both : IPlainFlow, IFlow", "Both")]
-    [InlineData("abstract class Both : IFlow, IPlainFlow", "Both")]
-    [InlineData("abstract class Both : IPlainFlow, IFlow", "Both")]
     [InlineData("interface Own { var Allowed: String; var Disallowed: String? }; interface Both : IFlow, Own", "Both")]
     [InlineData("interface Own { var Allowed: String; var Disallowed: String? }; interface Both : Own, IFlow", "Both")]
     [InlineData("", "IFlowFirst")]

@@ -37,7 +37,7 @@ internal static class InheritanceAttributes
             return OfExplicit(method);
 
         var onlyImplements = method.Overridden is null && method.Implemented.Count > 0;
-        return Create(method, method.IsOverride && !onlyImplements && !method.IsReachedByBridge || method.OverriddenLeftOut is not null, method.IsAbstract, method.IsFinal || onlyImplements && !CanBeExtended(method.DeclaringType));
+        return Create(method, method.IsMarkedOverride && !onlyImplements && !method.IsReachedByBridge || method.OverriddenLeftOut is not null, method.IsAbstract, method.IsFinal || onlyImplements && !CanBeExtended(method.DeclaringType));
     }
 
     /// <summary>Gets the attributes of an accessor. A setter that an override adds overrides nothing itself.</summary>

@@ -534,9 +534,11 @@ public sealed class LibraryInterfaceTests
         """,
         """
         interface J : B { override func F() = D().F() }
-        interface Own { func G() = Last().G() }
+        interface Own { func G() = Pick().G() }
         class D : K(), J { override func F() = "D"; override let P = "DP" }
-        class Last : L(), Own { override func G() = "G" }
+        abstract class Mid : L(), Own
+        class Last : Mid() { override func G() = "G" }
+        func Pick(): Mid = Last()
         func Main() { Print("${D().F()} ${Last().G()} ${(Last() as Own).G()}") }
         """,
         """
@@ -648,7 +650,7 @@ public sealed class LibraryInterfaceTests
         "SILK2267 1:14: 'C' inherits 'F' from both 'L' and 'R'; override it to choose one")]
     // The override that the base class has.
     [InlineData("class C : B(), T { override let P: Any = 5; override var N: Int = 1 }",
-        "SILK2126 1:36: 'P' returns 'Any', but 'M.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+        "SILK2126 1:36: 'P' returns 'Any', but 'B.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("class C : B(), T { override let T.P: Any = 5; override let T.N: Int = 1 }",
         "SILK2126 1:38: 'P' returns 'Any', but 'M.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
         "SILK2211 1:62: Property 'N' must be declared with 'var' because 'M.N' has a setter")]
@@ -713,14 +715,14 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// A member that an abstract class of a library leaves out, and that another interface of the library overrides, is
-    /// reported once, as the override. The first override has no default to override, and the second takes one away.
+    /// reported once, with the type of the override. The first override has no default to override, and the second takes one away.
     /// </summary>
     [Theory]
-    [InlineData("class C : Leaves()", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
-    [InlineData("class C : Leaves(), T", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
-    [InlineData("class C : Leaves(), M", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
-    [InlineData("abstract class B : Leaves(); class C : B()", "SILK2198 1:36: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
-    [InlineData("class C : Leaves(), T { override func F() = \"f\" }", "SILK2198 1:7: 'C' does not implement 'M.G(): String'")]
+    [InlineData("class C : Leaves()", "SILK2198 1:7: 'C' does not implement 'Leaves.F(): String' and 'Leaves.G(): String'")]
+    [InlineData("class C : Leaves(), T", "SILK2198 1:7: 'C' does not implement 'Leaves.F(): String' and 'Leaves.G(): String'")]
+    [InlineData("class C : Leaves(), M", "SILK2198 1:7: 'C' does not implement 'Leaves.F(): String' and 'Leaves.G(): String'")]
+    [InlineData("abstract class B : Leaves(); class C : B()", "SILK2198 1:36: 'C' does not implement 'Leaves.F(): String' and 'Leaves.G(): String'")]
+    [InlineData("class C : Leaves(), T { override func F() = \"f\" }", "SILK2198 1:7: 'C' does not implement 'Leaves.G(): String'")]
     public void OverrideThatAnAbstractClassOfTheLibraryLeavesOut_IsReportedOnce(string program, string expected)
     {
         AssertDiagnostics($"{program}; func Main() {{ }}\n{LibraryThatLeavesOut}", expected);
@@ -1510,7 +1512,8 @@ public sealed class LibraryInterfaceTests
     [InlineData("class C : SilentTape(), Played", "SILK2198 1:22: 'C' does not implement 'Played.Play(): String'")]
     [InlineData("interface Own : Player { override func Play(): String }; class C : SilentTape(), Own",
         "SILK2198 1:79: 'C' does not implement 'Own.Play(): String' and 'Player.Title: String'")]
-    [InlineData("abstract class B : SilentTape(), Playing; class C : B()", "SILK2198 1:64: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("abstract class B : SilentTape(), Playing; class C : B()",
+        "SILK2377 1:31: 'B' leaves out 'Play', but 'SilentTape.Play' and 'Playing.Play' have different types; declare it 'abstract override' or implement it")]
     [InlineData("class C : Wire(), Tagged", "SILK2198 1:22: 'C' does not implement 'Tagged.Tag(): String'")]
     [InlineData("class C : Rope(), Cored", "SILK2068 1:34: 'Cable.Core' needs generic types, which is not yet supported by the compiler")]
     // The interface overrides a member of C# that says nothing about null, which the C# base class may have too.
@@ -1665,8 +1668,8 @@ public sealed class LibraryInterfaceTests
         AssertDiagnostics(
             library.Options,
             "open class C : Leaves() { open func F(): String = \"f\"; open func G(): Any = 1 }; func Main() { }",
-            "SILK2122 1:37: 'F' must be marked 'override' instead of 'open' because it overrides 'M.F'",
-            "SILK2122 1:66: 'G' must be marked 'override' instead of 'open' because it overrides 'M.G'");
+            "SILK2122 1:37: 'F' must be marked 'override' instead of 'open' because it overrides 'Leaves.F'",
+            "SILK2122 1:66: 'G' must be marked 'override' instead of 'open' because it overrides 'Leaves.G'");
     }
 
     /// <summary>

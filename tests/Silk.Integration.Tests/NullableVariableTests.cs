@@ -76,7 +76,8 @@ public sealed class NullableVariableTests
     [InlineData("class C : FullSlot(), ITextSlot, IGappedTextSource, IGappedTextSink", "SILK2225 1:53: 'C' cannot inherit both 'FullSlot.Slot' and 'IGappedTextSink.Slot' because no return type fits both")]
     [InlineData("open class B : FullSlot(), IGappedTextSlot; class C : B(); class D : B(), IGappedTextSlot",
         "SILK2225 1:28: 'B' cannot inherit both 'FullSlot.Slot' and 'IGappedTextSlot.Slot' because no return type fits both")]
-    [InlineData("abstract class B : FullSlot(), IGappedTextSlot; class C : B()", "SILK2198 1:55: 'C' does not implement 'IGappedTextSlot.Slot: String?'")]
+    [InlineData("abstract class B : FullSlot(), IGappedTextSlot; class C : B()",
+        "SILK2377 1:16: 'B' leaves out 'Slot', but 'FullSlot.Slot' and 'IGappedTextSlot.Slot' have different types; implement it explicitly, as 'override var IGappedTextSlot.Slot'")]
     [InlineData("interface I : IGappedTextSlot; class C : FullSlot(), I", "SILK2225 1:54: 'C' cannot inherit both 'FullSlot.Slot' and 'IGappedTextSlot.Slot' because no return type fits both")]
     public void PropertyWithASetter_OfAnotherTypeThanInTheInterface_IsReported(string declarations, string expected)
         => AssertDiagnostics(WithLibrary, $"{declarations}\nfunc Main() {{ }}", expected);

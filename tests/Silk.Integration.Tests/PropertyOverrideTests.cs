@@ -391,6 +391,7 @@ public sealed class PropertyOverrideTests
             "SILK2225 4:16: 'E' cannot inherit both 'A.W' and 'P.W' because no return type fits both",
             "SILK2225 5:16: 'F' cannot inherit both 'A.W' and 'Middle.W' because no return type fits both",
             "SILK2225 6:21: 'G' cannot inherit both 'A.W' and 'P.W' because no return type fits both",
+            "SILK2377 7:16: 'H' leaves out 'W', but 'A.W' and 'P2.W' don't both have a public setter; implement it explicitly, as 'override let P2.W'",
             "SILK2126 8:37: 'W' returns 'String', but 'P.W' returns 'Any'; a property with a setter has the same type",
             "SILK2225 9:37: 'J' cannot inherit both 'TextWriter.NewLine' and 'HasNewLine.NewLine' because no return type fits both",
             "SILK2225 12:29: 'K' cannot inherit both 'AddsSetterToIt.W' and 'Middle.W' because no return type fits both",
