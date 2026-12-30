@@ -189,7 +189,7 @@ internal sealed partial class Binder : IMemberCheckContext
                 case TypeDeclaration or PropertyDeclaration:
                     break;
                 case FunctionDeclaration funcDecl:
-                    BindFunctionDeclaration(funcDecl);
+                    BindFunctionDeclaration(funcDecl, type: null);
                     break;
                 default:
                     ReportUnsupported(declaration.Span, $"A top-level {declaration.Description}");
@@ -281,26 +281,6 @@ internal sealed partial class Binder : IMemberCheckContext
             globalScope: _topLevelScope.BuiltIns,
             @namespace: _types.Namespace,
             core: _core);
-    }
-
-    private void BindFunctionDeclaration(FunctionDeclaration declaration)
-    {
-        CheckModifiers(declaration.Modifiers, DeclarationKind.Method, container: null, declaration.Name);
-
-        // Its signature and body, which can use the type parameters, are not bound, as with a generic method.
-        if (declaration.TypeParameters is { } typeParameters)
-        {
-            ReportUnsupported(typeParameters.Span, "A generic function");
-            return;
-        }
-
-        foreach (var constraint in declaration.Constraints)
-            ReportUnsupported(constraint.Span, "A constraint on a function");
-
-        // As with a method, one whose name is taken can still be called, so that its uses report nothing more.
-        var function = BindSignature(declaration, declaringType: null);
-        if ((IsNameFree(function, declaration.Name.Span) || FindDuplicate(function) is null) && TryDeclareFunction(function, declaration))
-            _declaredFunctions.Add(function);
     }
 
     /// <summary>

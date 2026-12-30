@@ -9,6 +9,7 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.MemberChecks;
 using static Silk.Compiler.Binding.UnusableMembers;
 using static Silk.Compiler.Binding.VisibilityChecks;
 using static Silk.Compiler.Symbols.MemberQuestions;
@@ -143,7 +144,7 @@ internal sealed partial class Binder
             DeclareMember(type, property.Name, () => BindPropertyDeclaration(property, type));
 
         foreach (var method in declaration.Members.Where(IsSupported).OfType<FunctionDeclaration>())
-            DeclareMember(type, method.Name, () => BindMethodDeclaration(method, type));
+            DeclareMember(type, method.Name, () => BindFunctionDeclaration(method, type));
 
         foreach (var constructor in declaration.Members.Where(IsSupported).OfType<ConstructorDeclaration>())
         {
@@ -171,26 +172,43 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Declares a method of <paramref name="type"/>, or reports why its name is taken.
-    /// Its body is bound later, once every declaration is known.
+    /// Declares a method of <paramref name="type"/>, or a function at the top level, or reports why its name is taken. Its body is
+    /// bound later, once every declaration is known.
     /// </summary>
-    private void BindMethodDeclaration(FunctionDeclaration declaration, DeclaredTypeSymbol type)
+    private void BindFunctionDeclaration(FunctionDeclaration declaration, DeclaredTypeSymbol? type)
     {
-        if (declaration.ExplicitInterface is { } explicitInterface)
+        ExplicitTarget? explicitTarget = null;
+        if (declaration.ExplicitInterface is { } explicitInterface && type is not null)
         {
-            BindExplicitMethod(declaration, explicitInterface, type);
+            explicitTarget = BindExplicitInterface(explicitInterface, declaration.Name, declaration.Modifiers, "An extension function", type);
+            if (explicitTarget is null)
+                return;
+        }
+
+        var modifiers = CheckModifiers(declaration.Modifiers, DeclarationKind.Method, type, declaration.Name, explicitTarget?.Name);
+        // A generic method has been reported with the members that are not supported.
+        if (declaration.TypeParameters is { } typeParameters)
+        {
+            ReportUnsupported(typeParameters.Span, "A generic function");
             return;
         }
 
-        var modifiers = CheckModifiers(declaration.Modifiers, DeclarationKind.Method, type, declaration.Name);
         foreach (var constraint in declaration.Constraints)
-            ReportUnsupported(constraint.Span, "A constraint on a method");
-        var method = (MethodSymbol)BindSignature(declaration, type);
+            ReportUnsupported(constraint.Span, type is null ? "A constraint on a function" : "A constraint on a method");
+
+        var function = BindSignature(declaration, type, explicitTarget?.Name);
+        if (explicitTarget is { } target)
+        {
+            _declaredFunctions.Add(function);
+            _checks.AddExplicitMember(type!, function, target);
+            return;
+        }
+
         var span = declaration.Name.Span;
         // An 'abstract' that is wrong itself has been reported.
-        if (method.IsAbstract && declaration.Body is not null && modifiers.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is { } @abstract)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberWithPart, @abstract.Span, method.Name, "a body");
-        if (method.Name == type.Name)
+        if (function.IsAbstract && declaration.Body is not null && modifiers.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is { } @abstract)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberWithPart, @abstract.Span, function.Name, "a body");
+        if (function.Name == type?.Name)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, span, type.Name);
             return;
@@ -198,24 +216,23 @@ internal sealed partial class Binder
 
         var isNameFree = false;
         if (IsNameOfEarlierType(declaration.Name, type))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, method.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, function.Name);
         else
-            isNameFree = IsNameFree(method, span);
+            isNameFree = IsNameFree(function, span);
 
-        // After one of these errors it can still be called, so that its uses report nothing more,
-        // and that it is also like an earlier method is not reported.
-        if (!isNameFree && FindDuplicate(method) is not null || !TryDeclareFunction(method, declaration))
+        // One whose name is taken can still be called, so that its uses report nothing more. That it is also like an earlier
+        // one is not reported.
+        if (!isNameFree && FindDuplicate(function) is not null || !TryDeclareFunction(function, declaration))
             return;
 
-        _declaredFunctions.Add(method);
+        _declaredFunctions.Add(function);
+        if (function is not MethodSymbol method)
+            return;
         if (type is InterfaceSymbol)
-        {
             BindInterfaceMethod(method, declaration, isNameFree);
-            return;
-        }
-
-        // What it overrides is known only once the base classes and interfaces have their methods (see BindOverrides).
-        _checks.AddMethod(method);
+        // What it overrides is known only once the base classes and interfaces have their methods.
+        else
+            _checks.AddMethod(method);
     }
 
     /// <summary>
