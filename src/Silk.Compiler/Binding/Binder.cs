@@ -160,7 +160,8 @@ internal sealed partial class Binder : IMemberCheckContext
         _inherited = new InheritedMembers(_types, _unknownMembers, _inference, _comparison, _core);
         _members = new MembersOfTypes(_types, _unknownMembers, _inherited, _core, _topLevelScope);
         _writtenTypes = new WrittenTypes(_types, _members, _unknownUses, _core);
-        _checks = new MemberChecks(this, _programDiagnostics, _source, _types, _unknownMembers, _inherited, _members, _inference, _comparison, _core);
+        var running = new RunningMembers(_unknownMembers, _inherited, _inference);
+        _checks = new MemberChecks(this, _programDiagnostics, _source, _types, _unknownMembers, _inherited, running, _members, _inference, _comparison, _core);
         _finalClasses = new FinalClasses(_programDiagnostics, _types, _core);
         var headers = new HeaderChecks(_programDiagnostics, _types, _writtenTypes, _core);
         headers.CheckTypeNames();

@@ -348,8 +348,7 @@ internal sealed partial class MemberChecks
     }
 
     /// <summary>
-    /// Reports the members that <paramref name="type"/> inherits from its interfaces with several implementations, one of them
-    /// explicit, of which none comes before the others, so that the type must implement them itself.
+    /// Reports members with several competing defaults, one of them explicit, so that the type must implement them itself.
     /// </summary>
     private void CheckInheritedExplicitMembers(DeclaredTypeSymbol type)
     {
@@ -358,14 +357,7 @@ internal sealed partial class MemberChecks
 
         foreach (var member in type.AllInterfaces.SelectMany(PublicMembersOf).Where(static member => !ImplementedBy(member).Any()))
         {
-            if (FindClosestOverrides(type.AllInterfaces, member) is not [var first, .., var second] overrides
-                || !overrides.Exists(IsExplicit)
-                || inheritedMembers.FindExplicitImplementation(type, member) is not { } running
-                || running.ContainingType is not { IsInterface: true } declaring
-                || declaring == type
-                || unknown.IsInConflict(type, member)
-                || inheritedMembers.IsKeptByDotNet(type, member)
-                || OnlyLacksOverride(type, member))
+            if (runningMembers.Find(type, member) is not RunningMember.Several(var first, var second) || OnlyLacksOverride(type, member))
             {
                 continue;
             }

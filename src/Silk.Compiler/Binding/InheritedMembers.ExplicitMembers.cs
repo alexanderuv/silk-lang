@@ -377,38 +377,6 @@ internal sealed partial class InheritedMembers
     }
 
     /// <summary>
-    /// Finds the default that runs for <paramref name="member"/>, one of an interface, in the objects of a type with
-    /// <paramref name="interfaces"/> if no class implements it. If an override without a body takes away the default of any member
-    /// that .NET cannot implement apart from this one, there is none for all of them: the type must implement them together.
-    /// </summary>
-    /// <returns>The member itself or an override, or <see langword="null"/> if there is no default.</returns>
-    private static MemberSymbol? FindDefaultAmong(ImmutableArray<NamedTypeSymbol> interfaces, MemberSymbol member)
-    {
-        List<MemberSymbol> withoutBody =
-        [
-            .. FindShared(member, interfaces.SelectMany(PublicMembersOf)).Where(static shared => IsAbstract(shared) && ImplementedBy(shared).Any()),
-        ];
-        // One that another interface overrides again takes nothing away.
-        if (withoutBody.Count > 0 && withoutBody.Except(interfaces.SelectMany(MembersOf).SelectMany(ImplementedBy)).Any())
-            return null;
-
-        return FindDefaultApart(interfaces, member);
-    }
-
-    /// <summary>
-    /// Does what <see cref="FindDefaultAmong"/> does for a member that the type has only from a base class which is not from Silk.
-    /// Such a class can implement each member apart, so an override without a body takes away only the defaults of what it
-    /// overrides itself.
-    /// </summary>
-    public static MemberSymbol? FindDefaultApart(ImmutableArray<NamedTypeSymbol> interfaces, MemberSymbol member)
-    {
-        var overrides = FindClosestOverrides(interfaces, member);
-        return overrides.Exists(IsAbstract) ? null
-            : overrides is [var first, ..] ? first
-            : IsAbstract(member) ? null : member;
-    }
-
-    /// <summary>
     /// Gets the interface members that <paramref name="member"/>, a method or property of the class or struct
     /// <paramref name="type"/>, implements. For a public one of another assembly, .NET finds them by its name and signature.
     /// </summary>

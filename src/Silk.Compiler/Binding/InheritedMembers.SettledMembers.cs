@@ -69,7 +69,7 @@ internal sealed partial class InheritedMembers
         NamedTypeSymbol? settling = null;
         foreach (var slot in SlotsOf(member))
         {
-            if (FindInterfaceWithBody(type, slot) is not { } declaring)
+            if (RunningMembers.FindInterfaceWithBody(type, slot) is not { } declaring)
                 return null;
             settling ??= declaring;
         }
@@ -83,15 +83,6 @@ internal sealed partial class InheritedMembers
             : type.InterfacesOfObject.SelectMany(PublicMembersOf).Where(other => other.Name == member.Name);
         return others.Any(other => (other is FunctionSymbol != member is FunctionSymbol || MemberSignatures.AreSameMember(other, member)) && !shared.Contains(other)) ? settling : null;
     }
-
-    /// <summary>
-    /// Finds the first interface of <paramref name="type"/> that gives <paramref name="method"/>, a method or accessor of another
-    /// one, a body which no program can name (see <see cref="OverridesInInterfacesOf"/>).
-    /// </summary>
-    private static NamedTypeSymbol? FindInterfaceWithBody(NamedTypeSymbol type, FunctionSymbol method)
-        => method is MetadataMethod dotNet
-            ? OverridesInInterfacesOf(type, dotNet).Find(other => !other.IsAbstract && HasUnnamedOverrides(type, other.Interface)).Interface
-            : null;
 
     /// <summary>
     /// Gets whether the runtime would take <paramref name="own"/>, a virtual member of <paramref name="type"/> or of a base class,
