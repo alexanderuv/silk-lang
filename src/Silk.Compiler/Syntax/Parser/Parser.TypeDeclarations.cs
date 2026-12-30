@@ -384,8 +384,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the base types after a <c>:</c>. Constructor arguments and a <c>by</c> that the type can't have are
-    /// parsed as well, so that the binder reports them and still checks the rest of the type.
+    /// Parses the base types after a <c>:</c>. Constructor arguments, and the <c>by</c> of a struct, are parsed even
+    /// where they are an error, so that the binder reports them and still checks the rest of the type.
     /// </summary>
     private SeparatedList<DelegationSpecifier> ParseDelegationSpecifiers(TokenKind keyword)
     {
@@ -395,6 +395,7 @@ internal sealed partial class Parser
     private DelegationSpecifier ParseDelegationSpecifier(TokenKind keyword)
     {
         var type = ParseFullTypeSyntax();
+        // These types can have neither arguments nor a 'by', so on a new line either one starts a statement.
         if (keyword is TokenKind.StructKeyword or TokenKind.InterfaceKeyword && IsAtStartOfLine())
             return new InterfaceDelegation(type, null, null);
 

@@ -69,6 +69,7 @@ internal sealed partial class Parser
         {
             offset = SkipTypeArguments(offset);
             var kind = Peek(offset).Kind;
+            // The arrow is looked for first, because it may also start the next line.
             if (IsArrowNext(offset)
                 || kind is TokenKind.Semicolon or TokenKind.EndOfFile
                 || BracketPairs.IsCloser(kind)

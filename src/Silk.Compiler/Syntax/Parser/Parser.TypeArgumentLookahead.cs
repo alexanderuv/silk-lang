@@ -99,7 +99,10 @@ internal sealed partial class Parser
             _step = Step.Type;
         }
 
-        /// <summary>Looks past the start of a type, and returns whether one can start there.</summary>
+        /// <summary>
+        /// Looks past the start of a type, and returns whether one can start there. The types must be those that
+        /// <see cref="ParseFullTypeSyntax"/> parses.
+        /// </summary>
         private bool LookAtType()
         {
             if (_parser.Peek(_next).Kind != TokenKind.OpenParen)

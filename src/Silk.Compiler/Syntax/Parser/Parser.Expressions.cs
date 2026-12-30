@@ -79,6 +79,7 @@ internal sealed partial class Parser
     /// </summary>
     private Expression ParsePrefixExpression(in ExpressionContext ctx)
     {
+        // The first token of each prefix operator must also be in IsExpressionStart.
         if (MatchPrefixOperator() is not { } op)
             return ParsePrimaryExpression(ctx);
 
@@ -249,7 +250,7 @@ internal sealed partial class Parser
         TokenKind.CharacterLiteral or TokenKind.RawStringLiteral or TokenKind.StringStart or
         TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.OpenParen or TokenKind.Dot;
 
-    /// <summary>Reports a loop where an expression is due, or a label without a loop.</summary>
+    /// <summary>Creates the error for a loop where an expression is due, or for a label without a loop.</summary>
     private AbandonedSyntaxException LoopInExpressionPosition()
     {
         if (IsAtLabel())
