@@ -14,8 +14,10 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class MemberChecks
 {
-    // The members whose types have to be inferred, each with an abstract class that has it beside one like it in an interface, the base
-    // classes first.
+    private const string OnlyOneHasABody = "don't both have a body";
+
+    // The abstract classes that have a member with an inferred type beside one like it in an interface, each with those members. Base
+    // classes come first.
     private readonly OrderedDictionary<ClassSymbol, List<MemberSymbol>> _inferredBesideLeftOut = [];
 
     /// <summary>
@@ -32,8 +34,8 @@ internal sealed partial class MemberChecks
     }
 
     /// <summary>
-    /// Adds the members that <paramref name="type"/>, an abstract class, leaves out, or reports those whose declarations disagree. Its own
-    /// members and those of its base classes are known.
+    /// Adds the members that <paramref name="type"/>, an abstract class, leaves out, or reports those that it can't have. Its own members
+    /// and those of its base classes are known.
     /// </summary>
     private void DeclareLeftOutMembers(ClassSymbol type)
     {
@@ -43,6 +45,7 @@ internal sealed partial class MemberChecks
 
         ImmutableArray<MemberSymbol> leftOut = [.. inheritedMembers.InterfaceMembersOf(type).Where(member => IsLeftOut(type, member))];
         HashSet<MemberSymbol> done = [];
+        HashSet<(TypeSymbol Owner, string Name)> inTheWay = [];
         foreach (var member in leftOut)
         {
             if (done.Contains(member))
@@ -50,12 +53,14 @@ internal sealed partial class MemberChecks
 
             var declarations = FindDeclarationsOf(type, member);
             done.UnionWith(declarations);
-            if (inheritedMembers.InterfaceMembersOf(type).FirstOrDefault(other => HaveSameAccessor(member, other) && !inheritedMembers.HasMemberLike(type, other)) is { } ofOtherKind)
+            if (FindInTheWay(type, member) is { } other)
             {
-                done.UnionWith(FindDeclarationsOf(type, ofOtherKind));
-                ReportDisagreement(type, member, ofOtherKind, "are the same method in .NET", canBeOne: false);
+                // Overloads and the two accessors of a property can be in the way of the same member, which is one mistake.
+                if (inTheWay.Add((other.Owner, other.Symbol?.Name ?? member.Name)) && inTheWay.Add((member.Owner, member.Name)))
+                    ReportLeftOut(type, member, other, "can't both be members of the class", AdviceToImplementExplicitly(type, member, "it"));
+                unknown.Add(type, member.Name);
             }
-            else if (!ReportDisagreement(type, member, declarations))
+            else if (!ReportDisagreement(type, member, declarations) && CanDeclare(type, member))
             {
                 AddLeftOut(type, member, declarations);
             }
@@ -89,10 +94,42 @@ internal sealed partial class MemberChecks
                     .SelectMany(static shared => shared)),
         ];
 
-    /// <summary>Gets whether one of the two is a method, and .NET has the same one as an accessor of the other.</summary>
+    /// <summary>
+    /// Finds what keeps <paramref name="type"/> and its subclasses from having a member for <paramref name="member"/>, one of an interface:
+    /// something else with its name, or an abstract member that needs the same method in .NET. That can be one of an interface too.
+    /// </summary>
+    private (TypeSymbol Owner, Symbol? Symbol)? FindInTheWay(ClassSymbol type, MemberSymbol member)
+    {
+        if (FindInBaseClass(member, type) is null && inheritedMembers.FindMemberHiddenBy(type, member) is var (declaring, hidden, _))
+            return (declaring, hidden);
+
+        var other = MembersWithTheAccessorOf(type, member).FirstOrDefault(other => other.IsAbstract && other.ContainingType != type)
+            ?? inheritedMembers.InterfaceMembersOf(type).FirstOrDefault(other => HaveSameAccessor(member, other)
+                && !inheritedMembers.HasMemberLike(type, other)
+                && inheritedMembers.FindExplicitImplementation(type, other) is not { ContainingType.IsInterface: false });
+        return other is null ? null : (other.Owner, other);
+    }
+
+    /// <summary>
+    /// Gets the public members of <paramref name="type"/> and its base classes, the closest for each name, that need the same method in .NET as
+    /// <paramref name="member"/>, although only one of the two is a method.
+    /// </summary>
+    private IEnumerable<MemberSymbol> MembersWithTheAccessorOf(ClassSymbol type, MemberSymbol member)
+    {
+        IEnumerable<MemberSymbol?> named = member is not FunctionSymbol
+            ? member.Methods.SelectMany(accessor => type.Methods.Where(own => own.Name == accessor.Name).Concat(inheritedMembers.InheritedMethodsOf(type, accessor.Name)))
+            : member.Name is ['g' or 's', 'e', 't', '_', .. var property] ? membersOfTypes.InheritedPropertiesOf(type, property).Prepend(type.FindProperty(property))
+            : [];
+        return named.OfType<MemberSymbol>().Where(other => other.IsPublicInstance && HaveSameAccessor(member, other)).DistinctBy(static other => other.Name);
+    }
+
+    /// <summary>
+    /// Gets whether one of the two is a method, and has the name and parameters of an accessor of the other. A type can't have both.
+    /// </summary>
     private static bool HaveSameAccessor(MemberSymbol first, MemberSymbol second)
         => first is FunctionSymbol != second is FunctionSymbol
-            && first.Methods.Any(method => second.Methods.Any(other => MemberSignatures.HaveSameSlot(method, other)));
+            && first.Methods.Any(method => second.Methods.Any(other => method.Name == other.Name
+                && (!first.IsTypeKnown || !second.IsTypeKnown || MemberSignatures.HaveSameParameters(method, other))));
 
     /// <summary>
     /// Reports that <paramref name="declarations"/>, those of <paramref name="member"/> in the interfaces of <paramref name="type"/>, disagree
@@ -105,30 +142,29 @@ internal sealed partial class MemberChecks
         var ofBase = FindInBaseClass(member, type);
         if (ofBase is { IsPublicInstance: true })
             closest = closest.Insert(0, ofBase);
-        foreach (var other in closest.Skip(1))
-        {
-            if (FindDisagreement(type, closest[0], other) is not { } reason)
-                continue;
+        var first = closest[0];
+        if (closest.Select(other => (Other: other, Reason: FindDisagreement(type, first, other))).FirstOrDefault(static pair => pair.Reason is not null) is not (var second, { } reason))
+            return false;
 
-            // An override is as visible as what it overrides.
-            var canBeOne = ofBase is not ({ IsPublicInstance: false } or ValueMemberSymbol { HasSetter: true, SetterVisibility: not (Visibility.Public or Visibility.Private) })
-                && closest.All(declaration => declaration is { DeclarationObstacle: null, ReasonNotToOverride: null })
-                && closest.Union(declarations).Where(static declaration => declaration.IsTypeKnown).ToImmutableArray() is var known
-                // An override with a setter has the same type, and so has one that returns an array.
-                && (known.Any(declaration => declaration.HasSetter || memberTypes.TypeOf(declaration) is ArrayTypeSymbol)
-                    ? known.Select(memberTypes.TypeOf).Distinct().Count() == 1
-                    : known.All(declaration => comparison.CanHaveOneImplementation(known[0], declaration)));
-            ReportDisagreement(type, closest[0], other, reason, canBeOne);
-            return true;
-        }
-
-        return false;
+        var advice = CanBeOne(type, ofBase, closest, declarations) ? "declare it 'abstract override' or implement it"
+            : first.ContainingType is { IsInterface: true } ? AdviceToImplementExplicitly(type, first, "each")
+            : AdviceToImplementExplicitly(type, second, "it");
+        if (reason == OnlyOneHasABody)
+            (first, second) = (BodyFor(type, first) ?? first, BodyFor(type, second) ?? second);
+        ReportLeftOut(type, first, (second.Owner, second), reason, advice);
+        return true;
     }
 
-    /// <summary>Finds in what two declarations of one member of <paramref name="type"/> disagree. Default values are checked for every type.</summary>
+    /// <summary>Gets what has the body that <paramref name="type"/> has for <paramref name="member"/>, which can be an explicit implementation.</summary>
+    private static MemberSymbol? BodyFor(ClassSymbol type, MemberSymbol member) => member.IsAbstract ? RunningMembers.FindDefault(type, member)?.Member : member;
+
+    /// <summary>
+    /// Finds in what two declarations of one member of <paramref name="type"/> disagree. The default values of parameters don't count:
+    /// <see cref="CheckDefaultValues"/> reports them.
+    /// </summary>
     private string? FindDisagreement(ClassSymbol type, MemberSymbol first, MemberSymbol second)
     {
-        var ofBodies = HasBody(first) == HasBody(second) ? null : "don't both have a body";
+        var ofBodies = HasBody(first) == HasBody(second) ? null : OnlyOneHasABody;
         if (!first.IsTypeKnown || !second.IsTypeKnown)
             return ofBodies;
         if (memberTypes.TypeOf(first) != memberTypes.TypeOf(second) || !ParametersOf(first).SequenceEqual(ParametersOf(second)))
@@ -147,37 +183,65 @@ internal sealed partial class MemberChecks
         static IEnumerable<string> NamesOf(MemberSymbol member) => (member as FunctionSymbol)?.Parameters.Select(static parameter => parameter.Name) ?? [];
     }
 
-    private void ReportDisagreement(ClassSymbol type, MemberSymbol first, MemberSymbol second, string reason, bool canBeOne)
+    /// <summary>Gets whether one member that <paramref name="type"/> declares can be for all of the declarations.</summary>
+    /// <param name="type">The class.</param>
+    /// <param name="ofBase">The member that it would override.</param>
+    /// <param name="closest">That one and the declarations that no other overrides.</param>
+    /// <param name="declarations">All of the interfaces.</param>
+    private bool CanBeOne(ClassSymbol type, MemberSymbol? ofBase, ImmutableArray<MemberSymbol> closest, ImmutableArray<MemberSymbol> declarations)
     {
+        // An override is as visible as what it overrides.
+        if (ofBase is { IsPublicInstance: false } or ValueMemberSymbol { HasSetter: true, SetterVisibility: not (Visibility.Public or Visibility.Private) })
+            return false;
+        if (!closest.All(static declaration => declaration is { DeclarationObstacle: null, ReasonNotToOverride: null }))
+            return false;
+
+        List<MemberSymbol> known = [.. closest.Union(declarations).Where(static declaration => declaration.IsTypeKnown)];
+        if (!known.TrueForAll(declaration => ShowsOnlyVisibleTypes(type, declaration)))
+            return false;
+
+        // An override with a setter has the same type, and so has one that returns an array.
+        return known.Exists(declaration => declaration.HasSetter || memberTypes.TypeOf(declaration) is ArrayTypeSymbol)
+            ? known.Select(memberTypes.TypeOf).Distinct().Count() == 1
+            : known.TrueForAll(declaration => comparison.CanHaveOneImplementation(known[0], declaration));
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="type"/> can't leave out <paramref name="first"/>. A subclass isn't reported for the names any more.
+    /// </summary>
+    /// <param name="type">The abstract class.</param>
+    /// <param name="first">One of the two members that don't go together.</param>
+    /// <param name="second">The other. The class or interface that has it is known in any case.</param>
+    /// <param name="reason">What is wrong with the two.</param>
+    /// <param name="advice">What to do, if there is something.</param>
+    private void ReportLeftOut(ClassSymbol type, MemberSymbol first, (TypeSymbol Owner, Symbol? Symbol) second, string reason, string? advice)
+    {
+        var nameOfSecond = second.Symbol?.Name ?? first.Name;
         unknown.Add(type, first.Name);
-        unknown.Add(type, second.Name);
+        unknown.Add(type, nameOfSecond);
         var names = new TypeNames([type, first.Owner, second.Owner]);
-        var ofInterface = first.ContainingType is { IsInterface: true } ? first : second;
-        var advice = canBeOne
-            ? "; declare it 'abstract override' or implement it"
-            : AdviceToImplementExplicitly(type, ofInterface, ofInterface == first ? "each" : "it") is { } way ? $"; {way}" : "";
         var span = type.Declaration.Name.Span;
         Diagnostics.Report(
             DiagnosticDescriptors.Binder.LeftOutMemberDiffers,
             span,
-            [.. first.IsAbstract ? NotesOnLeftOut(type, [first], span) : [], .. NotesAt(first.DeclaredAt, names.Of(first.Owner), first.Name), .. NotesAt(second.DeclaredAt, names.Of(second.Owner), second.Name)],
+            [.. NotesOn(first.Owner, first, first.Name), .. NotesOn(second.Owner, second.Symbol, nameOfSecond)],
             names.Of(type),
             first.Name,
             $"{names.Of(first.Owner)}.{first.Name}",
-            $"{names.Of(second.Owner)}.{second.Name}",
+            $"{names.Of(second.Owner)}.{nameOfSecond}",
             reason,
-            advice);
+            advice is null ? "" : $"; {advice}");
+
+        IEnumerable<DiagnosticNote> NotesOn(TypeSymbol owner, Symbol? symbol, string name)
+            => [.. symbol is MemberSymbol { IsAbstract: true } member ? NotesOnLeftOut(type, [member], span) : [], .. NotesAt(symbol?.DeclaredAt, names.Of(owner), name)];
     }
 
     /// <summary>
     /// Adds the abstract member of <paramref name="type"/> for <paramref name="declarations"/>, which all say the same as
-    /// <paramref name="member"/>, unless the program couldn't declare it.
+    /// <paramref name="member"/>.
     /// </summary>
     private void AddLeftOut(ClassSymbol type, MemberSymbol member, ImmutableArray<MemberSymbol> declarations)
     {
-        if (!CanDeclare(type, member))
-            return;
-
         MemberSymbol added = member is FunctionSymbol method ? MethodSymbol.CreateLeftOut(type, method) : new PropertySymbol(type, (ValueMemberSymbol)member);
         Implement(added, type, declarations, ofBase: null);
         types.MembersOf(type).AddValueCandidate(added);
@@ -193,20 +257,17 @@ internal sealed partial class MemberChecks
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> could declare a member like <paramref name="member"/>, one of an interface: all that it shows is as
-    /// visible as the class, and no other member of the class or a base class is in its way.
+    /// Gets whether <paramref name="type"/> could declare a member like <paramref name="member"/>, one of an interface. Otherwise a subclass
+    /// may still implement that.
     /// </summary>
     private bool CanDeclare(ClassSymbol type, MemberSymbol member)
-    {
-        var shown = ((member as FunctionSymbol)?.Parameters.Select(static parameter => parameter.Type) ?? []).Append(memberTypes.TypeOf(member));
-        return !shown.Any(shown => shown.WithoutArrays is NamedTypeSymbol named && FindLessVisible(named, Visibility.Public, type) is not null)
-            && FindInBaseClass(member, type) is null
-            && inheritedMembers.FindMemberHiddenBy(type, member) is not { Declaring.IsInterface: false }
-            // .NET has one method named 'get_X', which is a getter or not.
-            && (member is FunctionSymbol
-                ? member.Name is not ['g' or 's', 'e', 't', '_', .. var property] || type.FindProperty(property) is null
-                : !member.Methods.Any(accessor => type.Methods.Any(method => method.Name == accessor.Name)));
-    }
+        => ShowsOnlyVisibleTypes(type, member) && FindInBaseClass(member, type) is null && !MembersWithTheAccessorOf(type, member).Any();
+
+    /// <summary>Gets whether a public member of <paramref name="type"/> could have the types of <paramref name="member"/>.</summary>
+    private bool ShowsOnlyVisibleTypes(ClassSymbol type, MemberSymbol member)
+        => ((member as FunctionSymbol)?.Parameters.Select(static parameter => parameter.Type) ?? [])
+            .Append(memberTypes.TypeOf(member))
+            .All(shown => shown.WithoutArrays is not NamedTypeSymbol named || FindLessVisible(named, Visibility.Public, type) is null);
 
     /// <summary>
     /// Gets a note at <paramref name="span"/> that says for which interface members <paramref name="members"/> are, abstract ones of a class
@@ -218,8 +279,8 @@ internal sealed partial class MemberChecks
             return [];
 
         var pairs = members
-            .Select(member => (Member: member, OfInterface: inheritedMembers.InterfaceMembersLike(member, @abstract).FirstOrDefault(type.CanUseOwnerOf)!))
-            .Where(static pair => pair.OfInterface is not null)
+            .Select(member => (Member: member, OfInterface: inheritedMembers.InterfaceMembersLike(member, @abstract).Where(type.CanUseOwnerOf).Take(1)))
+            .SelectMany(static pair => pair.OfInterface, static (pair, ofInterface) => (pair.Member, OfInterface: ofInterface))
             .ToList();
         if (pairs is [])
             return [];

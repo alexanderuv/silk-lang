@@ -168,7 +168,7 @@ public sealed class BinderSuperTests
             """
             interface I { func F(n: Int): Int; func P(): Int; let Q: Int }
             interface J { func F(s: String): Int; let P: Int; func Q(): Int; func F(n: Int): Int }
-            abstract class C : I, J {
+            interface C : I, J {
                 func G() {
                     super.F(1)
                     super.F("")
