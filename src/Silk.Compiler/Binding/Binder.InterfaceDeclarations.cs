@@ -68,24 +68,6 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Declares a method of <paramref name="type"/> that has <paramref name="explicitInterface"/> before its name. Its body is
-    /// bound later, also after an error.
-    /// </summary>
-    private void BindExplicitMethod(FunctionDeclaration declaration, ExplicitInterface explicitInterface, DeclaredTypeSymbol type)
-    {
-        if (BindExplicitInterface(explicitInterface, declaration.Name, declaration.Modifiers, "An extension function", type) is not { } target)
-            return;
-
-        CheckModifiers(declaration.Modifiers, DeclarationKind.Method, type, declaration.Name, target.Name);
-        foreach (var constraint in declaration.Constraints)
-            ReportUnsupported(constraint.Span, "A constraint on a method");
-
-        var method = (MethodSymbol)BindSignature(declaration, type, target.Name);
-        _declaredFunctions.Add(method);
-        _checks.AddExplicitMember(type, method, target);
-    }
-
-    /// <summary>
     /// Reports that <paramref name="parameter"/>, a property of the primary constructor of <paramref name="type"/>, has
     /// <paramref name="explicitInterface"/> before its name. The constructor has no name for such a parameter that a call
     /// could use.
