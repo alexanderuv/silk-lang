@@ -770,8 +770,8 @@ internal sealed partial class Binder : IMemberCheckContext
     {
         ReportUnsupported(syntax.Span, syntax.Declaration switch
         {
-            ClassDeclaration => "A class declared in a function",
-            StructDeclaration => "A struct declared in a function",
+            TypeDeclaration { Keyword.Kind: TokenKind.ClassKeyword } => "A class declared in a function",
+            TypeDeclaration { Keyword.Kind: TokenKind.StructKeyword } => "A struct declared in a function",
             _ => $"A local {syntax.Declaration.Description}",
         });
         RecordEnd(syntax, new(WithoutTestsOfChangedIn(syntax, context.SmartCasts), PathEndKind.Continues), context);

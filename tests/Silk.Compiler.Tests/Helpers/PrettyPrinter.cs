@@ -112,9 +112,7 @@ internal sealed class PrettyPrinter
             case PropertyAccessors each: VisitPropertyAccessors(each); break;
             case PropertyAccessor each: VisitPropertyAccessor(each); break;
             case SetterParameter each: VisitSetterParameter(each); break;
-            case ClassDeclaration each: VisitClassDeclaration(each); break;
-            case StructDeclaration each: VisitStructDeclaration(each); break;
-            case InterfaceDeclaration each: VisitInterfaceDeclaration(each); break;
+            case TypeDeclaration each: VisitTypeDeclaration(each); break;
             case ObjectDeclaration each: VisitObjectDeclaration(each); break;
             case ExtensionDeclaration each: VisitExtensionDeclaration(each); break;
             case EnumDeclaration each: VisitEnumDeclaration(each); break;
@@ -915,80 +913,10 @@ internal sealed class PrettyPrinter
         }
     }
 
-    private void VisitClassDeclaration(ClassDeclaration node)
+    private void VisitTypeDeclaration(TypeDeclaration node)
     {
         PrintModifiers(node.Modifiers);
-        Append("class ");
-        Append(node.Name.Value?.ToString() ?? "");
-        if (node.TypeParameters is not null)
-        {
-            Visit(node.TypeParameters);
-        }
-        if (node.PrimaryConstructor is not null)
-        {
-            Visit(node.PrimaryConstructor);
-        }
-        if (node.DelegationSpecifiers.Count > 0)
-        {
-            Append(": ");
-            PrintSeparatedList(node.DelegationSpecifiers, ", ");
-        }
-        foreach (var constraint in node.Constraints)
-        {
-            Append(" ");
-            Visit(constraint);
-        }
-        if (node.OpenBrace.HasValue)
-        {
-            Append(" { ");
-            for (int i = 0; i < node.Members.Length; i++)
-            {
-                if (i > 0) Append("; ");
-                Visit(node.Members[i]);
-            }
-            Append(" }");
-        }
-    }
-
-    private void VisitStructDeclaration(StructDeclaration node)
-    {
-        PrintModifiers(node.Modifiers);
-        Append("struct ");
-        Append(node.Name.Value?.ToString() ?? "");
-        if (node.TypeParameters is not null)
-        {
-            Visit(node.TypeParameters);
-        }
-        if (node.PrimaryConstructor is not null)
-        {
-            Visit(node.PrimaryConstructor);
-        }
-        if (node.DelegationSpecifiers.Count > 0)
-        {
-            Append(": ");
-            PrintSeparatedList(node.DelegationSpecifiers, ", ");
-        }
-        foreach (var constraint in node.Constraints)
-        {
-            Append(" ");
-            Visit(constraint);
-        }
-        if (node.OpenBrace.HasValue)
-        {
-            Append(" { ");
-            for (int i = 0; i < node.Members.Length; i++)
-            {
-                if (i > 0) Append("; ");
-                Visit(node.Members[i]);
-            }
-            Append(" }");
-        }
-    }
-
-    private void VisitInterfaceDeclaration(InterfaceDeclaration node)
-    {
-        PrintModifiers(node.Modifiers);
-        Append("interface ");
+        Append($"{node.Keyword.Value} ");
         Append(node.Name.Value?.ToString() ?? "");
         if (node.TypeParameters is not null)
         {

@@ -13,7 +13,7 @@ namespace Silk.Compiler.Symbols;
 /// <param name="declaration">The declaration.</param>
 /// <param name="methodsOfAny">The public methods of <c>Any</c>, which every value of the interface has.</param>
 internal sealed class InterfaceSymbol(
-    string @namespace, ClassSymbol? declaringType, string name, InterfaceDeclaration declaration, ImmutableArray<MetadataMethod> methodsOfAny)
+    string @namespace, ClassSymbol? declaringType, string name, TypeDeclaration declaration, ImmutableArray<MetadataMethod> methodsOfAny)
     : DeclaredTypeSymbol(@namespace, declaringType, name, declaration, methodsOfAny)
 {
     /// <inheritdoc/>

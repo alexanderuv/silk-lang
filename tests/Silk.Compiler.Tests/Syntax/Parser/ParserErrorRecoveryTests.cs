@@ -333,7 +333,7 @@ public sealed class ParserErrorRecoveryTests
 
         var unit = ParseWithOneError(source, "SILK1001", $"Expected '}}', got '{found}'", found, start);
 
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var type = Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations));
         var error = Assert.IsType<ErrorNode>(Assert.Single(type.Members));
         Assert.Equal(TextSpan.FromBounds(source.IndexOf("subscript", StringComparison.Ordinal), source.Length - 2), error.Span);
     }
@@ -407,7 +407,7 @@ public sealed class ParserErrorRecoveryTests
         var unit = parser.Parse();
 
         Assert.Single(parser.Diagnostics);
-        var members = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members;
+        var members = Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations)).Members;
         Assert.Equal(2, members.Length);
         Assert.IsType<ErrorNode>(members[0]);
         Assert.IsType<FunctionDeclaration>(members[1]);
@@ -604,9 +604,9 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    [InlineData("class A\nlet N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
-    [InlineData("class A(let M: Int)\nprivate let N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
-    [InlineData("class A { }; let N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
+    [InlineData("class A\nlet N: Int = 1", typeof(TypeDeclaration), typeof(PropertyDeclaration))]
+    [InlineData("class A(let M: Int)\nprivate let N: Int = 1", typeof(TypeDeclaration), typeof(PropertyDeclaration))]
+    [InlineData("class A { }; let N: Int = 1", typeof(TypeDeclaration), typeof(PropertyDeclaration))]
     public void DeclarationAfterACompleteType_LeavesBoth(string declarations, params Type[] expected)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(declarations)));
@@ -623,7 +623,7 @@ public sealed class ParserErrorRecoveryTests
 
         var unit = ParseWithOneError(source, "SILK1014", "Expected member declaration, got '123'", "123 456");
 
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var type = Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations));
         var error = Assert.IsType<ErrorNode>(Assert.Single(type.Members));
         Assert.Equal(new TextSpan(10, 7), error.Span);
         Assert.Equal(2, error.SkippedTokens.Length);
@@ -637,7 +637,7 @@ public sealed class ParserErrorRecoveryTests
 
         var unit = ParseWithOneError(source, "SILK1014", "Expected member declaration, got '123'", "123 (4,\n 5) 6");
 
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var type = Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations));
         Assert.Collection(type.Members,
             member => Assert.IsType<FunctionDeclaration>(member),
             member => Assert.IsType<ErrorNode>(member),
@@ -655,7 +655,7 @@ public sealed class ParserErrorRecoveryTests
 
         var unit = ParseWithOneError(source, "SILK1012", "Expected ':' after parameter name, got ')'", ")");
 
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var type = Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations));
         Assert.Collection(type.Members,
             member => Assert.IsType<ErrorNode>(member),
             member => Assert.True(member is ObjectDeclaration or ExtensionDeclaration));
@@ -668,7 +668,7 @@ public sealed class ParserErrorRecoveryTests
 
         var unit = ParseWithOneError(source, "SILK1012", "Expected ':' after parameter name, got ')'", ")");
 
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var type = Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations));
         Assert.Collection(type.Members,
             member => Assert.Equal(new TextSpan(14, "func f(a) { }".Length), Assert.IsType<ErrorNode>(member).Span),
             member => Assert.IsType<FunctionDeclaration>(member));
@@ -758,7 +758,7 @@ public sealed class ParserErrorRecoveryTests
         var unit = ParseWithOneError($"class C {{ {members} }}\nfunc G() {{ }}", "SILK1012", "Expected ':' after parameter name, got 'Int'", "Int");
 
         Assert.Equal(2, unit.Declarations.Length);
-        var type = Assert.IsType<ClassDeclaration>(unit.Declarations[0]);
+        var type = Assert.IsType<TypeDeclaration>(unit.Declarations[0]);
         Assert.Equal([typeof(ErrorNode), .. after], type.Members.Select(static member => member.GetType()));
     }
 
@@ -781,7 +781,7 @@ public sealed class ParserErrorRecoveryTests
         var unit = ParseWithOneError(source, id, message, at);
 
         Assert.Equal(2, unit.Declarations.Length);
-        Assert.Collection(Assert.IsType<ClassDeclaration>(unit.Declarations[0]).Members,
+        Assert.Collection(Assert.IsType<TypeDeclaration>(unit.Declarations[0]).Members,
             abandoned => Assert.Equal(new TextSpan("class C {\n".Length, member.Length), Assert.IsType<ErrorNode>(abandoned).Span),
             next => Assert.IsType<PropertyDeclaration>(next),
             last => Assert.IsType<FunctionDeclaration>(last));
@@ -813,7 +813,7 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(
             [source.IndexOf("foo", StringComparison.Ordinal), source.IndexOf("))", StringComparison.Ordinal) + 1],
             parser.Diagnostics.Select(static d => d.Span.Start));
-        var siblings = unit.Declarations[0] is ClassDeclaration type ? type.Members : unit.Declarations;
+        var siblings = unit.Declarations[0] is TypeDeclaration type ? type.Members : unit.Declarations;
         Assert.IsType<ErrorNode>(siblings[0]);
         Assert.IsType<FunctionDeclaration>(siblings[1]);
         Assert.IsType<FunctionDeclaration>(unit.Declarations[^1]);
@@ -827,7 +827,7 @@ public sealed class ParserErrorRecoveryTests
     {
         var unit = ParseWithOneError($"class C {{\n{member}\nlet P: Int = 1\n}}", id, message, at);
 
-        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+        Assert.Collection(Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations)).Members,
             abandoned => Assert.Equal(new TextSpan("class C {\n".Length, member.Length), Assert.IsType<ErrorNode>(abandoned).Span),
             next => Assert.IsType<PropertyDeclaration>(next));
     }
@@ -841,7 +841,7 @@ public sealed class ParserErrorRecoveryTests
     {
         var unit = ParseWithOneError($"class C {{\n{member}\nvar P: Int = 1\nfunc F() {{ }}\n}}", id, message, at);
 
-        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+        Assert.Collection(Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations)).Members,
             abandoned => Assert.Equal(new TextSpan("class C {\n".Length, member.Length), Assert.IsType<ErrorNode>(abandoned).Span),
             next => Assert.IsType<PropertyDeclaration>(next),
             last => Assert.IsType<FunctionDeclaration>(last));
@@ -858,7 +858,7 @@ public sealed class ParserErrorRecoveryTests
             $"class C {{\n{members}\n}}", "SILK1007", $"Expected {kind} name, got '{at}'",
             at, "class C {\n".Length + members.LastIndexOf(at, StringComparison.Ordinal));
 
-        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+        Assert.Collection(Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations)).Members,
             abandoned => Assert.IsType<ErrorNode>(abandoned),
             next => Assert.IsType<FunctionDeclaration>(next));
     }
@@ -1034,8 +1034,8 @@ public sealed class ParserErrorRecoveryTests
         var unit = Parse(source);
         Assert.Equal(3, unit.Declarations.Length);
         Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
-        Assert.IsType<ClassDeclaration>(unit.Declarations[1]);
-        Assert.IsType<StructDeclaration>(unit.Declarations[2]);
+        Assert.Equal(TokenKind.ClassKeyword, Assert.IsType<TypeDeclaration>(unit.Declarations[1]).Keyword.Kind);
+        Assert.Equal(TokenKind.StructKeyword, Assert.IsType<TypeDeclaration>(unit.Declarations[2]).Keyword.Kind);
     }
 
     [Fact]

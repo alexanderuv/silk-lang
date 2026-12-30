@@ -119,11 +119,11 @@ internal sealed class TypeDeclarations
     private DeclaredTypeSymbol Declare(TypeDeclaration declaration, ClassSymbol? declaringType)
     {
         var name = declaration.Name.Value as string ?? "";
-        DeclaredTypeSymbol type = declaration switch
+        DeclaredTypeSymbol type = declaration.Keyword.Kind switch
         {
-            ClassDeclaration @class => new ClassSymbol(Namespace, declaringType, name, @class, _core.MethodsOfAny),
-            StructDeclaration @struct => new StructSymbol(Namespace, declaringType, name, @struct, _core.MethodsInheritedByStructs),
-            InterfaceDeclaration @interface => new InterfaceSymbol(Namespace, declaringType, name, @interface, _core.MethodsOfAny),
+            TokenKind.ClassKeyword => new ClassSymbol(Namespace, declaringType, name, declaration, _core.MethodsOfAny),
+            TokenKind.StructKeyword => new StructSymbol(Namespace, declaringType, name, declaration, _core.MethodsInheritedByStructs),
+            TokenKind.InterfaceKeyword => new InterfaceSymbol(Namespace, declaringType, name, declaration, _core.MethodsOfAny),
             _ => throw new UnreachableException($"Unexpected {declaration.Description}."),
         };
         var members = new TypeScope(type, declaringType is null ? _topLevelScope : BodyOf(declaringType), _topLevelScope);

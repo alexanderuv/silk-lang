@@ -15,7 +15,7 @@ namespace Silk.Compiler.Symbols;
 /// <param name="declaration">The declaration.</param>
 /// <param name="methodsOfAny">The public methods of <c>Any</c>.</param>
 internal sealed class ClassSymbol(
-    string @namespace, ClassSymbol? declaringType, string name, ClassDeclaration declaration, ImmutableArray<MetadataMethod> methodsOfAny)
+    string @namespace, ClassSymbol? declaringType, string name, TypeDeclaration declaration, ImmutableArray<MetadataMethod> methodsOfAny)
     : DeclaredTypeSymbol(@namespace, declaringType, name, declaration, methodsOfAny)
 {
     private readonly List<DeclaredTypeSymbol> _nestedTypes = [];
@@ -289,7 +289,7 @@ internal sealed class ClassSymbol(
         _firstNestedTypes.TryAdd(type.Name, type);
     }
 
-    private static bool Has(ClassDeclaration declaration, ModifierKind kind) => Has(declaration.Modifiers, kind);
+    private static bool Has(TypeDeclaration declaration, ModifierKind kind) => Has(declaration.Modifiers, kind);
 
     private static bool Has(IEnumerable<Modifier> modifiers, ModifierKind kind) => modifiers.Any(modifier => modifier.Kind == kind);
 }

@@ -19,7 +19,7 @@ public sealed class ParserInitializerTests
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
         var unit = parser.Parse();
         TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
-        return (Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members, [.. parser.Diagnostics.Select(static diagnostic => diagnostic.Message)]);
+        return (Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations)).Members, [.. parser.Diagnostics.Select(static diagnostic => diagnostic.Message)]);
     }
 
     private static string Describe(SyntaxNode member) => member switch

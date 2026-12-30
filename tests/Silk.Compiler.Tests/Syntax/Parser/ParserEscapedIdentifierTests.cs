@@ -82,7 +82,7 @@ public sealed class ParserEscapedIdentifierTests
 
         Assert.Equal("in.App", unit.NamespaceDirective?.Name.FullName);
         Assert.Equal("out.ref", Assert.Single(unit.Imports).Name.FullName);
-        var type = Assert.IsType<ClassDeclaration>(unit.Declarations[0]);
+        var type = Assert.IsType<TypeDeclaration>(unit.Declarations[0]);
         Assert.Equal("class", type.Name.Value);
         var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
         Assert.Equal("func", function.Name.Value);

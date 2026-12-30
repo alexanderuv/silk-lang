@@ -86,7 +86,7 @@ public sealed class ParserDeclarationHeaderTests
     {
         var unit = Parse("class C(let x: I) : I\n    by x {\n}");
 
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var type = Assert.IsType<TypeDeclaration>(Assert.Single(unit.Declarations));
         var delegation = Assert.IsType<InterfaceDelegation>(Assert.Single(type.DelegationSpecifiers));
         Assert.Equal("I", Assert.IsType<SimpleTypeSyntax>(delegation.Type).Name.Value);
         Assert.Equal(TokenKind.ByKeyword, delegation.ByKeyword?.Kind);
@@ -101,7 +101,7 @@ public sealed class ParserDeclarationHeaderTests
     [Fact]
     public void BaseTypesOfAStruct_AreParsedWithArgumentsAndBy_OnTheirLine()
     {
-        var type = Assert.IsType<StructDeclaration>(Assert.Single(Parse("struct S(let x: I) : I by x, B(1) { func F() { } }").Declarations));
+        var type = Assert.IsType<TypeDeclaration>(Assert.Single(Parse("struct S(let x: I) : I by x, B(1) { func F() { } }").Declarations));
 
         Assert.Collection(
             type.DelegationSpecifiers,
@@ -127,7 +127,7 @@ public sealed class ParserDeclarationHeaderTests
     [InlineData("class C : I by Make(a.b { 1 }) { func F() { } }")]
     public void Brace_AfterADelegateTarget_OpensTheBody(string source)
     {
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(Parse(source).Declarations));
+        var type = Assert.IsType<TypeDeclaration>(Assert.Single(Parse(source).Declarations));
 
         Assert.IsType<FunctionDeclaration>(Assert.Single(type.Members));
     }
@@ -139,7 +139,7 @@ public sealed class ParserDeclarationHeaderTests
     public void By_AfterAPropertysType_DelegatesTheProperty(string source)
     {
         var topLevel = Assert.IsType<PropertyDeclaration>(Assert.Single(Parse(source).Declarations));
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(Parse($"class C {{\n{source}\n}}").Declarations));
+        var type = Assert.IsType<TypeDeclaration>(Assert.Single(Parse($"class C {{\n{source}\n}}").Declarations));
         var member = Assert.IsType<PropertyDeclaration>(Assert.Single(type.Members));
         var local = Assert.IsType<LocalDeclarationStatement>(ParseStatement(source));
 

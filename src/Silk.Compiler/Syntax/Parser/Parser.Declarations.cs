@@ -156,18 +156,24 @@ internal sealed partial class Parser
     private SyntaxNode ParseDeclaration()
     {
         var modifiers = ParseModifiers();
+        return ParseDeclarationAfterModifiers(modifiers) ?? throw Expected(DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers);
+    }
 
+    /// <summary>
+    /// Parses what can be declared both in the body of a type and outside one, or returns <see langword="null"/> if
+    /// none of it starts here.
+    /// </summary>
+    private Declaration? ParseDeclarationAfterModifiers(ImmutableArray<Modifier> modifiers, bool isMember = false)
+    {
         return Current.Kind switch
         {
-            TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers),
-            TokenKind.ClassKeyword => ParseClassDeclaration(modifiers),
-            TokenKind.StructKeyword => ParseStructDeclaration(modifiers),
-            TokenKind.InterfaceKeyword => ParseInterfaceDeclaration(modifiers),
+            TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers, isMember),
+            TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword => ParseTypeDeclaration(modifiers),
             TokenKind.ObjectKeyword => ParseObjectDeclaration(modifiers),
             TokenKind.ExtensionKeyword => ParseExtensionDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
-            TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
-            _ => throw Expected(DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers),
+            TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers, isMember),
+            _ => null,
         };
     }
 
