@@ -22,7 +22,7 @@ internal sealed partial class Binder
     private void CheckHeaderCallsNoConstructor(ClassSymbol type)
     {
         if (type is { PrimaryConstructor: null, BaseSpecifier: BaseTypeWithArguments { Type: var written }, BaseType: NamedTypeSymbol })
-            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseConstructorCalledInHeader, written.Span, type.Name, TokenSpelling.InCode(WrittenName(written)));
+            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseConstructorCalledInHeader, written.Span, type.Name, TokenSpelling.InCode(AsWritten(written, _source)));
     }
 
     /// <summary>
@@ -41,7 +41,7 @@ internal sealed partial class Binder
         var name = specifier.Type.Span;
         if (specifier is not BaseTypeWithArguments call)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseConstructorNotCalled, name, NamedTypeOf(baseType).Name, TokenSpelling.InCode(WrittenName(specifier.Type)));
+            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseConstructorNotCalled, name, NamedTypeOf(baseType).Name, TokenSpelling.InCode(AsWritten(specifier.Type, _source)));
             return null;
         }
 
@@ -163,7 +163,7 @@ internal sealed partial class Binder
             return InHeader;
 
         var parameters = type.Declaration.PrimaryConstructor is null ? "" : "(...)";
-        var inClass = $"in the header of the class: 'class {TokenSpelling.InCode(type.Name)}{parameters} : {TokenSpelling.InCode(WrittenName(specifier.Type))}(...)'";
+        var inClass = $"in the header of the class: 'class {TokenSpelling.InCode(type.Name)}{parameters} : {TokenSpelling.InCode(AsWritten(specifier.Type, _source))}(...)'";
         return context.IsInConstructorBody && context.Function is ConstructorSymbol { Syntax.Call: null }
             ? $"{inClass}; write ': self(...)' in the header of this constructor"
             : inClass;
