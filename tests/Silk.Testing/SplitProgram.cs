@@ -30,6 +30,12 @@ internal sealed record SplitProgram(string Library, string Program)
     }
 
     /// <summary>
+    /// Asserts that the program does <paramref name="whole"/> as one program and <paramref name="split"/> with the library. Only
+    /// where that difference is accepted.
+    /// </summary>
+    public async Task AssertDiffersAsync(string whole, string split) => Assert.Equal((whole, split), await CompileAsync());
+
+    /// <summary>
     /// Pins what the program does while the bug of <paramref name="issue"/> is open. Once it is fixed, this fails, and
     /// <see cref="AssertSameAsync"/> replaces it.
     /// </summary>
