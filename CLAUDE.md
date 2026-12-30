@@ -52,8 +52,7 @@ Also:
 ## Code Quality
 
 - Compiler code passes static analysis without suppressions.
-- Public APIs have XML documentation.
-- Comments give the reason themselves and don't cite the spec or the runtime document.
+- Comments are short, and only for what the code doesn't show: see the `code-comments` skill.
 - Performance-critical paths have benchmarks.
 - Breaking changes follow semantic versioning.
 - Commit messages follow Conventional Commits.
@@ -96,6 +95,10 @@ Before you write or review production code, load the `system-design` skill. It i
 ### C# code
 
 Write and review C# with the `modern-csharp` skill (C# 14 / .NET 10 idioms and performance).
+
+### Comments
+
+Write and review comments, names and error messages with the `code-comments` skill.
 
 ### Domain docs
 
