@@ -23,7 +23,7 @@ namespace Silk.Compiler.Binding;
 /// The interface members with a body, which other types inherit, those that an interface overrides, and what a type cannot
 /// inherit together because of them. The default values of interface methods are here too.
 /// </summary>
-internal sealed partial class Binder
+internal sealed partial class InheritedMembers
 {
     /// <summary>
     /// Gets the members <paramref name="name"/> that <paramref name="type"/> inherits from its interfaces, without those that
@@ -109,7 +109,7 @@ internal sealed partial class Binder
         return isSuper ? [.. found.Select(method => (FunctionSymbol)NamedOnSuper(method, site)).Distinct()] : [.. found];
 
         bool AreDistinct(FunctionSymbol first, FunctionSymbol second)
-            => !_unknownMembers.IsInConflict(type, first) && (first.HasOtherDefaultsThan(second) || HaveNoMostSpecific(first));
+            => !unknown.IsInConflict(type, first) && (first.HasOtherDefaultsThan(second) || HaveNoMostSpecific(first));
 
         bool HaveNoMostSpecific(FunctionSymbol method)
             => FindMostSpecific(members.FindAll(member => MemberSignatures.AreSame(member, method))) is null;
@@ -241,7 +241,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="method"/>, one of an interface of <paramref name="type"/>, would be a member of the type
     /// without what the type declares itself: no base class or interface implements it explicitly, and the member that the type
     /// inherits, if there is one, is public and fits. That one also counts if it is reported because of what it overrides, and
-    /// until the types are known (see <see cref="CheckAssumedDefaults"/>).
+    /// until the types are known (see <see cref="Binder.CheckAssumedDefaults"/>).
     /// </summary>
     private bool IsImplementedWithoutOwn(DeclaredTypeSymbol type, FunctionSymbol method)
     {
@@ -263,7 +263,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsReportedOverride(ValueSymbol member)
         => OverriddenBy(member) is { } overridden
-            && _inference.CanCompare([member, overridden])
+            && memberTypes.CanCompare([member, overridden])
             && (MisfitsOf(member, overridden) & (Misfits.AnyType | Misfits.Unknown)) != Misfits.None;
 
     /// <summary>
@@ -274,7 +274,7 @@ internal sealed partial class Binder
     private bool? FitsShared(ValueSymbol member, FunctionSymbol method, NamedTypeSymbol type)
     {
         var shared = FindSharedMembers(method, type);
-        return _inference.CanCompare(shared.Append(member)) ? shared.All(other => CanImplement(member, other)) : null;
+        return memberTypes.CanCompare(shared.Append(member)) ? shared.All(other => CanImplement(member, other)) : null;
     }
 
     /// <summary>
@@ -291,7 +291,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class or struct, has a member like <paramref name="member"/>, one of its
     /// interfaces, that cannot implement it, because of its type or because it is not <c>public</c>. That is reported (see
-    /// <see cref="FindMissingInterfaceMembers"/>), so it is never the case in an abstract class, or if a base class that can be
+    /// <see cref="Binder.FindMissingInterfaceMembers"/>), so it is never the case in an abstract class, or if a base class that can be
     /// created has the interface and is not reported itself. While a type that tells is not known yet, the member counts as one
     /// that can.
     /// </summary>
@@ -300,7 +300,7 @@ internal sealed partial class Binder
         => type is not ClassSymbol { IsAbstract: true }
             && member.DeclarationObstacle is null
             && MembersLike(type, member).FirstOrDefault() is { } closest
-            && (FindMemberLikeThatIsNotPublic(type, member) is not null || _inference.CanCompare([closest, member]) && FindFittingMember(type, member) is null)
+            && (FindMemberLikeThatIsNotPublic(type, member) is not null || memberTypes.CanCompare([closest, member]) && FindFittingMember(type, member) is null)
             && type.CreatableLibraryClass?.AllInterfaces.Contains(member.ContainingType) is not true
             && (type.CreatableBaseClass is not { } checkedBase
                 || !checkedBase.AllInterfaces.Contains(member.ContainingType)
@@ -397,7 +397,7 @@ internal sealed partial class Binder
             .Select(member => NamedOnSuper(member, site))
             .Distinct()];
         return defaults.Length < 2 ? new MemberLookup.Found(property)
-            : inheriting is DeclaredTypeSymbol declared && _unknownMembers.IsUnchecked(declared, property.Name) ? new MemberLookup.Unknown()
+            : inheriting is DeclaredTypeSymbol declared && unknown.IsUnchecked(declared, property.Name) ? new MemberLookup.Unknown()
             : new MemberLookup.Ambiguous(defaults);
     }
 

@@ -12,6 +12,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.VisibilityRules;
 using static Silk.Compiler.Binding.WrittenNames;
@@ -186,13 +187,13 @@ internal sealed partial class Binder
     /// </summary>
     private bool InheritsWrongImplementation(DeclaredTypeSymbol type, ValueSymbol member)
         => HasExplicitMember(type, member.Name)
-            && FindClassImplementations(type, FindSharedMembers(member, type), includesInherited: true) switch
+            && _inherited.FindClassImplementations(type, FindSharedMembers(member, type), includesInherited: true) switch
             {
                 [] => false,
-                [var only] => IsExplicit(only) && only.ContainingType != type && !FitsAsDeclared(only, member),
+                [var only] => IsExplicit(only) && only.ContainingType != type && !_inherited.FitsAsDeclared(only, member),
                 _ => true,
             }
-            || IsImplementedApartByDotNet(type, member)
+            || _inherited.IsImplementedApartByDotNet(type, member)
             || KeepsWrongImplementationOfDotNet(type, member);
 
     /// <summary>
@@ -212,11 +213,11 @@ internal sealed partial class Binder
             .. MethodsOf(member)
                 .SelectMany(method => method.CalledThrough.OfType<MetadataMethod>()
                     .Where(slot => dotNet.HasSupertype(slot.DeclaringType) && dotNet.Implements(slot))
-                    .Select(slot => (Slot: slot, HasOtherType: _inference.TypeOf(slot).DotNetType != _inference.TypeOf(method).DotNetType, DiffersInNull: DiffersInNull(type, slot, member.ContainingType!, method.IsNeverNull))))
+                    .Select(slot => (Slot: slot, HasOtherType: _inference.TypeOf(slot).DotNetType != _inference.TypeOf(method).DotNetType, DiffersInNull: _inherited.DiffersInNull(type, slot, member.ContainingType!, method.IsNeverNull))))
                 .Where(static slot => slot.HasOtherType || slot.DiffersInNull)
                 .Select(static slot => (slot.Slot, slot.DiffersInNull)),
         ];
-        var isApart = FindKeptImplementations(type, member).Length > 1;
+        var isApart = _inherited.FindKeptImplementations(type, member).Length > 1;
         var isNull = MayBeNullBesideExplicitOverride(type, dotNet, member);
         if (slots.IsEmpty && !isApart && !isNull)
             return false;
@@ -224,7 +225,7 @@ internal sealed partial class Binder
         // One with an error is reported itself, and what implements it is not known.
         var shared = FindSharedMembers(member, type);
         if (shared.Any(other => _inference.TypeOf(other) == TypeSymbol.Error)
-            || FindClassImplementations(type, shared, includesInherited: true).Any(own => IsBelowDotNet(type, own)))
+            || _inherited.FindClassImplementations(type, shared, includesInherited: true).Any(own => IsBelowDotNet(type, own)))
         {
             return false;
         }
@@ -234,7 +235,7 @@ internal sealed partial class Binder
 
         ImmutableArray<ValueSymbol> fitting =
         [
-            .. MembersLike(type, member).Where(own => !IsBelowDotNet(type, own) && IsPublicInstanceMember(own) && CanImplement(own, member)),
+            .. _inherited.MembersLike(type, member).Where(own => !IsBelowDotNet(type, own) && IsPublicInstanceMember(own) && _inherited.CanImplement(own, member)),
         ];
         // One that differs in null fits only as a 'T' of a generic class, which is reported as such unless another member hides it.
         return slots.Any(slot => !(slot.DiffersInNull ? fitting.Take(1) : fitting).Any(own => IsRunFor(slot.Method, own)));
@@ -248,7 +249,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the interface members that <paramref name="member"/>, a method or property of <paramref name="type"/>, implements
     /// or overrides. If it is marked <c>override</c>, those that the type does not inherit, because they are implemented
-    /// explicitly, are among them if the type can implement them again (see <see cref="FindMembersToImplementAgain"/>), unless the
+    /// explicitly, are among them if the type can implement them again (see <see cref="InheritedMembers.FindMembersToImplementAgain"/>), unless the
     /// member is there for something else and does not fit them. Where a type is inferred, it may fit, and is checked once it
     /// is known.
     /// </summary>
@@ -259,8 +260,8 @@ internal sealed partial class Binder
     private ImmutableArray<ValueSymbol> FindMembersToImplement(
         ValueSymbol member, DeclaredTypeSymbol type, ValueSymbol? overridden = null, bool canBeAssigned = true)
     {
-        ImmutableArray<ValueSymbol> inherited = [.. InterfaceMembersLike(member, type).Where(other => canBeAssigned || !HasSetter(other))];
-        var again = FindMembersToImplementAgain(member, type);
+        ImmutableArray<ValueSymbol> inherited = [.. _inherited.InterfaceMembersLike(member, type).Where(other => canBeAssigned || !HasSetter(other))];
+        var again = _inherited.FindMembersToImplementAgain(member, type);
         if (again.IsEmpty)
             return inherited;
 
@@ -288,7 +289,7 @@ internal sealed partial class Binder
             => hidden.DeclarationObstacle is null
                 && (canBeAssigned || !HasSetter(hidden))
                 && (!IsTypeKnown(hidden)
-                    || (IsTypeKnown(member) ? FitsAsDeclared(member, hidden) : others.All(other => !IsTypeKnown(other) || CanHaveOneImplementation(other, hidden))));
+                    || (IsTypeKnown(member) ? _inherited.FitsAsDeclared(member, hidden) : others.All(other => !IsTypeKnown(other) || _inherited.CanHaveOneImplementation(other, hidden))));
     }
 
     /// <summary>
@@ -301,8 +302,8 @@ internal sealed partial class Binder
     {
         foreach (var (member, type) in _membersBesideExplicit.Where(beside => TypeOf(beside.Member) != TypeSymbol.Error && !_unknownMembers.IsUnchecked(beside.Type, beside.Member.Name)))
         {
-            var again = FindMembersToImplementAgain(member, type);
-            if (!IsMarkedOverride(member) && again.FirstOrDefault(shared => FitsAllOf(member, shared)) is { IsDefault: false } fitting)
+            var again = _inherited.FindMembersToImplementAgain(member, type);
+            if (!IsMarkedOverride(member) && again.FirstOrDefault(shared => _inherited.FitsAllOf(member, shared)) is { IsDefault: false } fitting)
                 ReportMissingOverride(member, fitting[0], type);
             else
                 ReportTakenForSettled(member, type, again);
@@ -319,7 +320,7 @@ internal sealed partial class Binder
         var found = type.AllInterfaces
             .SelectMany(PublicMembersOf)
             .Where(other => other.Name == member.Name)
-            .Select(other => FindExplicitImplementation(type, other))
+            .Select(other => _inherited.FindExplicitImplementation(type, other))
             .FirstOrDefault(static other => other is not null);
         if (found is null)
             return false;
@@ -344,12 +345,12 @@ internal sealed partial class Binder
         var shared = FindSharedMembersWithBase(missing, type);
         return !shared.Any(other => type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(other))))
             && FindInterfaceToList(type, missing, []) is not null
-            && MembersLike(type, missing).FirstOrDefault() is { } own
+            && _inherited.MembersLike(type, missing).FirstOrDefault() is { } own
             && own.ContainingType == type
             // An override of nothing has failed only because of the interface.
             && (_overridesOfNothing.ContainsKey(own) || !_unknownMembers.MayMeanFailed(type, own.Name))
             && VisibilityOf(own) == Visibility.Public
-            && shared.All(other => CanImplement(own, other))
+            && shared.All(other => _inherited.CanImplement(own, other))
                 ? own
                 : null;
     }
@@ -379,18 +380,18 @@ internal sealed partial class Binder
         {
             if (FindClosestOverrides(type.AllInterfaces, member) is not [var first, .., var second] overrides
                 || !overrides.Exists(IsExplicit)
-                || FindExplicitImplementation(type, member) is not { } running
+                || _inherited.FindExplicitImplementation(type, member) is not { } running
                 || running.ContainingType is not { IsInterface: true } declaring
                 || declaring == type
                 || _unknownMembers.IsInConflict(type, member)
-                || IsKeptByDotNet(type, member)
+                || _inherited.IsKeptByDotNet(type, member)
                 || OnlyLacksOverride(type, member))
             {
                 continue;
             }
 
             _unknownMembers.AddConflict(type, member);
-            if (!IsReportedInBaseClass(type, member))
+            if (!_inherited.IsReportedInBaseClass(type, member))
                 ReportSeveralImplementations(type, member, first, second);
         }
     }

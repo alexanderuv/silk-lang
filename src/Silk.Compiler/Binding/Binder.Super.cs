@@ -159,12 +159,12 @@ internal sealed partial class Binder
 
         bool HasOnlyDefault(NamedTypeSymbol inheriting)
         {
-            var members = EffectiveMembersOf(inheriting, @default.Name, isSuper: true, site);
+            var members = _inherited.EffectiveMembersOf(inheriting, @default.Name, isSuper: true, site);
             if (inheriting.IsInterface)
-                members = WithoutOverridden(members.Union(PublicMembersOf(inheriting).Where(own => own.Name == @default.Name)));
+                members = _inherited.WithoutOverridden(members.Union(PublicMembersOf(inheriting).Where(own => own.Name == @default.Name)));
             return members
                 .Where(member => !IsAbstract(member) && MemberSignatures.AreSameMember(member, @default))
-                .Select(member => NamedOnSuper(member, site))
+                .Select(member => _inherited.NamedOnSuper(member, site))
                 .Distinct()
                 .ToArray() is [var only] && only == @default;
         }
@@ -356,12 +356,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the override that runs where the code at <paramref name="site"/> names <paramref name="function"/> on
-    /// <paramref name="super"/> because it cannot see the interface of the override (see <see cref="NamedOnSuper"/>).
+    /// <paramref name="super"/> because it cannot see the interface of the override (see <see cref="InheritedMembers.NamedOnSuper"/>).
     /// </summary>
     /// <returns>The override, or <see langword="null"/> if <paramref name="function"/> itself runs.</returns>
     private FunctionSymbol? FindHiddenOverride(FunctionSymbol function, BoundSelfExpression super, UseSite site)
         => function.ContainingType is { IsInterface: true } && InterfacesOnSuperOf(super) is { } type
-            ? RunningOnSuper(type, function.Name, site).Find(running => running != function && NamedOnSuper(running, site) == function)
+            ? _inherited.RunningOnSuper(type, function.Name, site).Find(running => running != function && _inherited.NamedOnSuper(running, site) == function)
             : null;
 
     /// <summary>

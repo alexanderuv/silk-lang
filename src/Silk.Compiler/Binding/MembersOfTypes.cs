@@ -12,10 +12,10 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 /// <param name="types">The types of the program, and the names of types.</param>
 /// <param name="unknown">The members that are not known because of an error.</param>
-/// <param name="inherited">Which members the types have from their interfaces.</param>
+/// <param name="inherited">What the types inherit, and which of it a use means.</param>
 /// <param name="core">The .NET types of the program's references.</param>
 /// <param name="topLevelScope">The scope of the program outside of its types.</param>
-internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown, IMembersFromInterfaces inherited, CoreTypes core, TopLevelScope topLevelScope) : IMembersOfTypes
+internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown, InheritedMembers inherited, CoreTypes core, TopLevelScope topLevelScope) : IMembersOfTypes
 {
     /// <inheritdoc/>
     public FoundMember? FindMember(NamedType type, string name, UseSite? site = null)
@@ -199,7 +199,7 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
             ];
         }
 
-        var ofInterfaces = inherited.MethodsOf(type, name, leftOut, site);
+        var ofInterfaces = inherited.MethodsFromInterfaces(type, name, leftOut, site);
         if (type.Type is InterfaceSymbol extending)
             ofInterfaces = [.. ofInterfaces, .. StaticMethodsOfInterfaces(extending, name, scope)];
         // The last level of a .NET class is that of `Any`.
@@ -698,4 +698,32 @@ internal sealed class MembersOfTypes(ProgramTypes types, UnknownMembers unknown,
                     || IsVisible(member, site) && !(type is InterfaceSymbol && member is PropertySymbol { IsOverride: true } or MethodSymbol { IsOverride: true })));
 
     private NamedType NamedTypeOf(TypeSymbol type) => NamedType.Of(type, core);
+
+    /// <summary>
+    /// Gets the properties <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out:
+    /// each a <see cref="PropertySymbol"/>, or a <see cref="MetadataProperty"/>, which is the last. Those that it cannot
+    /// use (see <see cref="InheritedMembers.IsInherited(PropertySymbol, DeclaredTypeSymbol)"/>) are not among them, and neither are the
+    /// .NET ones that a subclass in another assembly cannot use.
+    /// </summary>
+    public IEnumerable<ValueMemberSymbol> InheritedPropertiesOf(DeclaredTypeSymbol type, string name)
+    {
+        foreach (var property in inherited.InheritedPropertiesOfProgram(type, name))
+            yield return property;
+
+        // The base classes of .NET come after those of the program.
+        foreach (var declaring in types.HierarchyOf(NamedTypeOf(type)).Where(static declaring => declaring.Type is not DeclaredTypeSymbol))
+        {
+            // A use means the property of an interface or a base class instead, but the override is one of both.
+            if (declaring.Definition?.LeftOutMembers.FirstOrDefault(member => member.Name == name && inherited.IsInheritedIfLeftOut(declaring, member)) is MetadataProperty leftOut)
+            {
+                yield return leftOut;
+            }
+            else if (FindMember(declaring, name, new UseSite(types.MembersOf(type), type)) is { Declaring: var owner, Member.Kind: MetadataMemberKind.PropertyOrField }
+                && owner.FindValueMember(name) is MetadataProperty { IsVisibleToDerivedTypes: true } dotNet)
+            {
+                yield return dotNet;
+                yield break;
+            }
+        }
+    }
 }

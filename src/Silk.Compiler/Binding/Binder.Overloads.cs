@@ -70,7 +70,7 @@ internal sealed partial class Binder
         => function is not MetadataFunction
             && (function.HasFailedParameters
                 || _duplicates.Contains(function)
-                || WillBeReportedWithoutOverride(function));
+                || _inherited.WillBeReportedWithoutOverride(function));
 
     /// <summary>
     /// Finds the function declared beside <paramref name="function"/>, which is not declared yet, that
@@ -123,7 +123,7 @@ internal sealed partial class Binder
         }
 
         levels.Add(new(new(LookupLevel.Program), FunctionsOf(_topLevelScope)));
-        levels.Add(new(new(LookupLevel.BuiltIn), FunctionsOf(_globalScope)));
+        levels.Add(new(new(LookupLevel.BuiltIn), FunctionsOf(_topLevelScope.BuiltIns)));
         return levels.FindAll(static level => level.Functions.Any());
 
         IEnumerable<FunctionSymbol> FunctionsOf(Scope scope) => scope.LookupLocalValueCandidates(name).OfType<FunctionSymbol>();
@@ -567,7 +567,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets <paramref name="candidates"/>, the methods or indexers of a value whose type is a .NET one, with those that several
-    /// interfaces declare as one, as <see cref="InterfaceMethodsOf"/> gives them for a type of the program. One that another
+    /// interfaces declare as one, as <see cref="InheritedMembers.InterfaceMethodsOf"/> gives them for a type of the program. One that another
     /// hides still counts for itself where that one does not fit the call.
     /// </summary>
     private Candidates WithOneForSeveralInterfaces(Candidates candidates)
@@ -577,7 +577,7 @@ internal sealed partial class Binder
             .Where(static member => member is MetadataFunction { DeclaringType.IsInterface: true, Hiders.IsEmpty: true } && !member.IsStatic)];
         return members.Length < 2 ? candidates : candidates with
         {
-            Levels = [.. candidates.Levels.Select(level => WithoutRepeated([.. level], AreDistinct).ToImmutableArray())],
+            Levels = [.. candidates.Levels.Select(level => _inherited.WithoutRepeated([.. level], AreDistinct).ToImmutableArray())],
             InterfaceMembers = members,
         };
 
@@ -585,7 +585,7 @@ internal sealed partial class Binder
             => !members.Contains(first)
                 || !members.Contains(second)
                 || first.HasOtherDefaultsThan(second)
-                || FindMostSpecific([.. members.Where(member => MemberSignatures.AreSame(member, first))]) is null;
+                || _inherited.FindMostSpecific([.. members.Where(member => MemberSignatures.AreSame(member, first))]) is null;
     }
 
     /// <summary>
@@ -714,14 +714,14 @@ internal sealed partial class Binder
         // some whose types do fit, unless those of one put the arguments in other places than those of another.
         if (!best[0].FillsFromADefault
             && best.TrueForAll(fit => fit.HasSamePlacesAs(best[0]))
-            && FindOneForAll([.. best.Select(static fit => fit.Function)], candidates.IsSuper) is { } one)
+            && _inherited.FindOneForAll([.. best.Select(static fit => fit.Function)], candidates.IsSuper) is { } one)
         {
             return OverloadResolution.Of(best.Find(fit => fit.Function == one));
         }
 
         // A call that fits one method by the names or default values of several declarations is ambiguous between these.
         ImmutableArray<FunctionSymbol> functions = DeclarationsBy(static fit => fit.Function);
-        if (best[0].FillsFromADefault && DeclarationsBy(static fit => fit.DefaultsFrom) is { Length: > 1 } withDefaults && AreOfSeveralInterfaces(withDefaults))
+        if (best[0].FillsFromADefault && DeclarationsBy(static fit => fit.DefaultsFrom) is { Length: > 1 } withDefaults && _inherited.AreOfSeveralInterfaces(withDefaults))
             return new(null, withDefaults, NamedBy: best[0].NamedBy);
         if (functions.Length == 1)
             functions = DeclarationsBy(static fit => fit.NamedBy);
@@ -796,7 +796,7 @@ internal sealed partial class Binder
         }
 
         var callable = declarations.FindAll(declaration
-            => declaration.Obstacle is null && FitsAll(declaration, declarations));
+            => declaration.Obstacle is null && _inherited.FitsAll(declaration, declarations));
         if (callable.Count == 0)
             callable.Add(function);
 
@@ -854,7 +854,7 @@ internal sealed partial class Binder
         => !candidates.IsSuper
             && InterfaceMethodsFor(function, candidates) is { Count: > 1 } all
             && all.Contains(function)
-            && !(FindMostSpecific(all) is null && all.Exists(other => other != function && IsCandidate(other, candidates)))
+            && !(_inherited.FindMostSpecific(all) is null && all.Exists(other => other != function && IsCandidate(other, candidates)))
                 ? all
                 : [function];
 
@@ -1109,7 +1109,7 @@ internal sealed partial class Binder
         var displayName = all[0].DisplayName;
         if (best.IsEmpty)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, [.. CandidateNotes(all, name), .. resolution.NotesOnUnannotated ?? []], displayName);
-        else if (AreOfSeveralInterfaces(best))
+        else if (_inherited.AreOfSeveralInterfaces(best))
         {
             if (candidates is { IsSuper: true, CalledOn: { } type })
                 _diagnostics.Add(AmbiguousSuperError(type, best[0].Name, best, name, UseSite.Of(type, isStatic: false, scope)));
@@ -1118,7 +1118,7 @@ internal sealed partial class Binder
                 // The type of one of them can fit that of another, but not that of a third.
                 var (first, second) = best
                     .SelectMany(one => best.Select(other => (First: one, Second: other)))
-                    .FirstOrDefault(pair => HaveAmbiguousTypes(pair.First, pair.Second), (First: best[0], Second: best[1]));
+                    .FirstOrDefault(pair => _inherited.HaveAmbiguousTypes(pair.First, pair.Second), (First: best[0], Second: best[1]));
                 _diagnostics.Add(AmbiguousMemberError(first, second, name, scope));
             }
         }
@@ -1203,7 +1203,7 @@ internal sealed partial class Binder
         /// <summary>
         /// Gets the methods of the name that a type of the program has from its interfaces, without the <c>private</c> ones, or
         /// those of a .NET interface and the ones that it extends, without those that another hides. A candidate can stand for
-        /// several of them (see <see cref="InterfaceMethodsOf"/> and <see cref="WithOneForSeveralInterfaces"/>).
+        /// several of them (see <see cref="InheritedMembers.InterfaceMethodsOf"/> and <see cref="WithOneForSeveralInterfaces"/>).
         /// </summary>
         public ImmutableArray<FunctionSymbol> InterfaceMembers { get; init; } = [];
 

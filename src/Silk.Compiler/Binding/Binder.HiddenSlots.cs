@@ -12,6 +12,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Binding.InheritedMembers;
 using static Silk.Compiler.Binding.MemberNames;
 using static Silk.Compiler.Binding.VisibilityRules;
 using static Silk.Compiler.Binding.WrittenNames;
@@ -90,7 +91,7 @@ internal sealed partial class Binder
 
         FunctionSymbol? FindCalledFor(FunctionSymbol running, FunctionSymbol member)
             => !CanUseOwnerOf(type, running) ? null
-                : running is MetadataMethod { ExplicitName: null, DeclaringType.IsInterface: false } ? FindCalledByBridge(type, member, running)
+                : running is MetadataMethod { ExplicitName: null, DeclaringType.IsInterface: false } ? _inherited.FindCalledByBridge(type, member, running)
                 : CalledIn(type, running, forwarders);
     }
 
@@ -117,7 +118,7 @@ internal sealed partial class Binder
     {
         var inherited = WithOverrides(type, slot);
         if (!type.AllInterfaces.Contains(slot.Method.DeclaringType)
-            || FindRunning(type, slot.Member) is not { } running
+            || _inherited.FindRunning(type, slot.Member) is not { } running
             || MethodsToMatch(slot.Member, running).FirstOrDefault(pair => pair.Member == slot.Method).Implementation is not { } implementation)
         {
             return inherited;
@@ -168,7 +169,7 @@ internal sealed partial class Binder
         if (!slot.Run.IsEmpty || !type.HasAbstractBaseClass)
             return WithOverrides(type, slot);
 
-        return type.LeftOutMembers.SelectMany(MethodsOf).Concat(FunctionsNamed(type, slot.Method.Name))
+        return type.LeftOutMembers.SelectMany(MethodsOf).Concat(_inherited.FunctionsNamed(type, slot.Method.Name))
             .FirstOrDefault(own => own is { IsVirtual: true, Visibility: Visibility.Public } && MemberSignatures.HaveSameSlot(own, slot.Method)) is { } match
                 ? slot with { Run = [match] }
                 : slot;

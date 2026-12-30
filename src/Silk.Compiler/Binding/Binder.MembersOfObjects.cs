@@ -71,7 +71,7 @@ internal sealed partial class Binder
             return UsedOf(member).All(own => own is not null && slots.Any(slot => dotNet.Runs(own, slot)));
         }
 
-        return ImplementedIn(type, member).Any(implemented
+        return _inherited.ImplementedIn(type, member).Any(implemented
             => implemented.ContainingType is { } declaring && types.Any(other => DerivesFrom(other, declaring)) && UsedOf(implemented).All(static used => used is not null));
 
         IEnumerable<FunctionSymbol?> UsedOf(ValueSymbol used)

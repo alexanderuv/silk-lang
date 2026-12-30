@@ -45,7 +45,7 @@ internal sealed partial class Binder
             // A nested type with the name of the class or of a method of 'Any' has been reported.
             if (member.Name != type.Name
                 && !_core.IsNameOfMethodOfAny(member.Name)
-                && (_unknownMembers.IsUnchecked(type, member.Name) ? FindMemberHiddenBy(type, member) is not null : ReportHidingMember(type, member, span)))
+                && (_unknownMembers.IsUnchecked(type, member.Name) ? _inherited.FindMemberHiddenBy(type, member) is not null : ReportHidingMember(type, member, span)))
             {
                 failed.Add(member.Name);
             }
@@ -60,9 +60,9 @@ internal sealed partial class Binder
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHidingMember(DeclaredTypeSymbol type, Symbol member, TextSpan span)
     {
-        if (FindMemberHiddenBy(type, member) is not var (declaring, hidden, kind))
+        if (_inherited.FindMemberHiddenBy(type, member) is not var (declaring, hidden, kind))
         {
-            if (!_inference.CanInfer && InterfaceMembersOf(type, member.Name).Any(inherited => !IsTypeKnown(inherited) && IsHiddenInInterface(inherited, member) && IsApartInDotNet(type, inherited)))
+            if (!_inference.CanInfer && _inherited.InterfaceMembersOf(type, member.Name).Any(inherited => !IsTypeKnown(inherited) && _inherited.IsHiddenInInterface(inherited, member) && _inherited.IsApartInDotNet(type, inherited)))
                 _membersBesideInferred.TryAdd(member, (type, span));
             return false;
         }
@@ -92,7 +92,7 @@ internal sealed partial class Binder
             // An 'override' is meant to implement the member itself.
             if (hidden is ValueSymbol { ContainingType.IsInterface: true } && !(member is ValueSymbol own && IsMarkedOverride(own)))
             {
-                ValueSymbol[] all = [.. InheritedFromInterfaces(type, name).Where(inherited => IsHiddenInInterface(inherited, member))];
+                ValueSymbol[] all = [.. _inherited.InheritedFromInterfaces(type, name).Where(inherited => _inherited.IsHiddenInInterface(inherited, member))];
                 notes = [.. notes, .. NotesOnExplicitMembers(type, all, all.Length + 1, span)];
             }
 
@@ -131,7 +131,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the members that hide an inherited one whose type had to be inferred to tell, once that is possible (see
-    /// <see cref="IsApartInDotNet"/>).
+    /// <see cref="InheritedMembers.IsApartInDotNet"/>).
     /// </summary>
     private void CheckMembersBesideInferred()
     {

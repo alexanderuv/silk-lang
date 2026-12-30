@@ -12,7 +12,7 @@ namespace Silk.Compiler.Binding;
 /// The types that need each other are strongly connected components. While one is not complete, every type in it is unknown, also that of a
 /// function whose body is bound already: it is on a cycle that is still being followed.
 /// </remarks>
-internal sealed class TypeInference
+internal sealed class TypeInference : IMemberTypes
 {
     private readonly Dictionary<ValueSymbol, Inference> _inferences = [];
 
@@ -26,9 +26,7 @@ internal sealed class TypeInference
 
     private Inference? _current;
 
-    /// <summary>
-    /// Gets whether every declaration of the program is known, so that types can be inferred.
-    /// </summary>
+    /// <inheritdoc/>
     public bool CanInfer { get; private set; }
 
     /// <summary>
@@ -41,16 +39,10 @@ internal sealed class TypeInference
     /// </summary>
     public void Allow() => CanInfer = true;
 
-    /// <summary>
-    /// Gets the type of <paramref name="member"/>, a method or property, for an answer that depends on it. If the type is not
-    /// written, this infers it, which binds the body. That also happens when the question is only which member a name means.
-    /// </summary>
+    /// <inheritdoc/>
     public TypeSymbol TypeOf(ValueSymbol member) => MemberQuestions.TypeOf(member);
 
-    /// <summary>
-    /// Gets whether the types of <paramref name="members"/> are known or can be inferred now. While another type is being
-    /// inferred, that could make a cycle.
-    /// </summary>
+    /// <inheritdoc/>
     public bool CanCompare(IEnumerable<ValueSymbol> members) => CanInfer && Current is null || members.All(MemberQuestions.IsTypeKnown);
 
     /// <summary>

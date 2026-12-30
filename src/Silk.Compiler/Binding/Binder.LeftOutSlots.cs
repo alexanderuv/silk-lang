@@ -27,7 +27,7 @@ internal sealed partial class Binder
         {
             var (method, @abstract, isLed) = replaced;
             var isLeftOut = leftOut.Methods.Contains(@abstract);
-            if (FunctionsNamed(type, method.Name).FirstOrDefault(own => own.Overridden == method) is { } own)
+            if (_inherited.FunctionsNamed(type, method.Name).FirstOrDefault(own => own.Overridden == method) is { } own)
             {
                 var isReached = isLed && !isLeftOut;
                 if (own.OverriddenLeftOut is null)

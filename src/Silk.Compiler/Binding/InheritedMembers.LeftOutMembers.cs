@@ -22,7 +22,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// The interface members that an abstract class of .NET leaves to its subclasses, and what runs for them.
 /// </summary>
-internal sealed partial class Binder
+internal sealed partial class InheritedMembers
 {
     /// <summary>
     /// Finds the methods and accessors of interfaces that <paramref name="isIncluded"/> is true for and that run a default in the
@@ -159,7 +159,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the members <paramref name="name"/> that <paramref name="type"/>, a .NET class, leaves out, also those that are not
-    /// used through it because an interface has one that says more (see <see cref="LeftOutMembersOf"/>).
+    /// used through it because an interface has one that says more (see <see cref="LeftOutMembersOf(NamedType, string, Func{ValueSymbol, bool}?)"/>).
     /// </summary>
     private static IEnumerable<ValueSymbol> AllLeftOutMembersOf(NamedType type, string name)
         => type.Definition is { } dotNet ? dotNet.LeftOutMembers.Where(member => member.Name == name && dotNet.StillLeavesOut(member)) : [];
@@ -246,7 +246,7 @@ internal sealed partial class Binder
     /// <paramref name="member"/>, an abstract one of its .NET base class. That is so for every member that a Silk compiler did not
     /// add for one of an interface. For the others it depends on whether the type has the interfaces:
     /// <list type="bullet">
-    /// <item>If it does, it is reported for the members of these instead (see also <see cref="FindMissingLikeLeftOut"/>).</item>
+    /// <item>If it does, it is reported for the members of these instead (see also <see cref="Binder.FindMissingLikeLeftOut"/>).</item>
     /// <item>If it does not, it is, unless it has been for a member of the other kind that .NET would match.</item>
     /// </list>
     /// </summary>
@@ -289,9 +289,9 @@ internal sealed partial class Binder
     /// type and the accessors of the first.
     /// </summary>
     public bool SaysAtLeast(ValueSymbol member, ValueSymbol other)
-        => HasAccessorsOf(member, other) && (_inference.TypeOf(member) == _inference.TypeOf(other) || !HasSetter(member) && !HasSetter(other) && IsSubtypeForOverride(_inference.TypeOf(member), _inference.TypeOf(other)));
+        => HasAccessorsOf(member, other) && (memberTypes.TypeOf(member) == memberTypes.TypeOf(other) || !HasSetter(member) && !HasSetter(other) && IsSubtypeForOverride(memberTypes.TypeOf(member), memberTypes.TypeOf(other)));
 
-    public bool SaysTheSame(ValueSymbol member, ValueSymbol other) => _inference.TypeOf(member) == _inference.TypeOf(other) && HasAccessorsOf(member, other) && HasAccessorsOf(other, member);
+    public bool SaysTheSame(ValueSymbol member, ValueSymbol other) => memberTypes.TypeOf(member) == memberTypes.TypeOf(other) && HasAccessorsOf(member, other) && HasAccessorsOf(other, member);
 
     /// <summary>
     /// Gets whether <paramref name="own"/>, a method or accessor of <paramref name="type"/> or a base class, is

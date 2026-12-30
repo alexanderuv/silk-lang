@@ -1,6 +1,4 @@
-using System.Collections.Immutable;
 using Silk.Compiler.Binding;
-using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
@@ -30,26 +28,10 @@ public sealed class MembersOfTypesTests
         var unit = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source))).Parse();
         var scope = new TopLevelScope(new GlobalScope());
         var types = new ProgramTypes(new TypeDeclarations(unit, scope, TestReferences.Core), scope, TestReferences.Core);
-        var members = new MembersOfTypes(types, new UnknownMembers(types, TestReferences.Core), new NoMembersFromInterfaces(), TestReferences.Core, scope);
+        var unknown = new UnknownMembers(types, TestReferences.Core);
+        var inherited = new InheritedMembers(types, unknown, new TypeInference(), TestReferences.Core);
+        var members = new MembersOfTypes(types, unknown, inherited, TestReferences.Core, scope);
         types.Resolve(unit.Imports, members);
         return (members, types);
-    }
-
-    /// <summary>
-    /// The interfaces of these programs have no members.
-    /// </summary>
-    private sealed class NoMembersFromInterfaces : IMembersFromInterfaces
-    {
-        public NamedTypeSymbol? FindInterfaceWith(NamedType type, string name, UseSite site) => null;
-
-        public ImmutableArray<FunctionSymbol> MethodsOf(NamedType type, string name, ImmutableArray<FunctionSymbol> leftOut, UseSite site) => [];
-
-        public IEnumerable<ValueSymbol> LeftOutMembersOf(NamedType type, string name, bool isThroughType, Func<ValueSymbol, bool>? isOverridden) => [];
-
-        public bool IsReplaced(MetadataTypeSymbol type, ValueSymbol member) => false;
-
-        public MemberLookup UnlessAmbiguous(NamedType type, ValueMemberSymbol member, UseSite site) => new MemberLookup.Found(member);
-
-        public MemberLookup? LookUpExplicit(NamedType type, string name, bool isCall, UseSite site) => null;
     }
 }
