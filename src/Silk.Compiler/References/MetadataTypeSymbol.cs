@@ -492,13 +492,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <inheritdoc/>
     public override IEnumerable<NamedTypeSymbol> InterfacesOfObject => IsInterface ? AllInterfaces.Prepend(this) : AllInterfaces;
 
-    /// <summary>
-    /// Gets the class that this one extends, if both are from Silk, and otherwise <see langword="null"/>.
-    /// </summary>
-    public MetadataTypeSymbol? SilkBaseClass => SilkClasses.Skip(1).FirstOrDefault();
-
     /// <inheritdoc/>
-    public override NamedTypeSymbol? ExtendedClass => SilkBaseClass;
+    public override NamedTypeSymbol? BaseClass => SilkClasses.Skip(1).FirstOrDefault();
 
     /// <summary>
     /// Gets this class or struct and the classes that it extends, innermost first, up to the first that is not from Silk.

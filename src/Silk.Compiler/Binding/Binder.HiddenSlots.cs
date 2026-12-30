@@ -25,12 +25,10 @@ internal sealed partial class Binder
         Dictionary<ClassSymbol, ImmutableArray<HiddenSlot>> known = [];
         foreach (var type in _types.InOrder.OfType<ClassSymbol>().Where(static type => type.DotNetBaseClass is not null))
         {
-            Stack<ClassSymbol> pending = [];
-            for (var current = type; current is not null && !known.ContainsKey(current); current = current.BaseClass)
-                pending.Push(current);
+            Stack<ClassSymbol> pending = new(type.ProgramClasses.TakeWhile(current => !known.ContainsKey(current)));
             foreach (var current in pending)
             {
-                var inherited = current.BaseClass is { } baseClass ? known[baseClass] : HiddenSlotsOf(current);
+                var inherited = current.BaseClass is ClassSymbol baseClass ? known[baseClass] : HiddenSlotsOf(current);
                 known.Add(current, inherited.IsEmpty ? [] : DefineHiddenBridges(current, inherited, forwarders));
             }
         }

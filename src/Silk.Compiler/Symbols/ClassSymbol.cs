@@ -70,22 +70,20 @@ internal sealed class ClassSymbol(
     /// Gets the .NET class that this one extends, directly or through other classes of the program, or
     /// <see langword="null"/> if there is none but <c>Any</c>.
     /// </summary>
-    public MetadataTypeSymbol? DotNetBaseClass
+    public MetadataTypeSymbol? DotNetBaseClass => ProgramClasses.Last().BaseType as MetadataTypeSymbol;
+
+    /// <inheritdoc/>
+    public override NamedTypeSymbol? BaseClass => BaseType as NamedTypeSymbol;
+
+    /// <inheritdoc/>
+    public override IEnumerable<ClassSymbol> ProgramClasses
     {
         get
         {
-            var type = this;
-            while (type.BaseClass is { } next)
-                type = next;
-            return type.BaseType as MetadataTypeSymbol;
+            for (var type = this; type is not null; type = type.BaseClass as ClassSymbol)
+                yield return type;
         }
     }
-
-    /// <inheritdoc/>
-    public override ClassSymbol? BaseClass => BaseType as ClassSymbol;
-
-    /// <inheritdoc/>
-    public override NamedTypeSymbol? ExtendedClass => (NamedTypeSymbol?)BaseClass ?? DotNetBaseClass;
 
     /// <inheritdoc/>
     public override IEnumerable<NamedTypeSymbol> InterfacesOfDotNetBase
@@ -102,7 +100,7 @@ internal sealed class ClassSymbol(
             if (ListedInterfaces.Any(static listed => listed is DeclaredTypeSymbol { HasUnknownSupertypes: true }))
                 return true;
 
-            for (var type = this; type is not null; type = type.BaseClass)
+            foreach (var type in ProgramClasses)
             {
                 if (type.ListsUnknownTypes || type.BaseType is null || type.BaseType == Error)
                     return true;
@@ -138,7 +136,7 @@ internal sealed class ClassSymbol(
     {
         get
         {
-            for (var type = this; type is not null; type = type.BaseClass)
+            foreach (var type in ProgramClasses)
             {
                 foreach (var listed in type.Interfaces)
                     yield return listed;
@@ -154,7 +152,7 @@ internal sealed class ClassSymbol(
     /// <summary>
     /// Gets whether <see cref="BaseType"/> is an abstract class, of the program or of .NET.
     /// </summary>
-    public bool HasAbstractBaseClass => BaseType is NamedTypeSymbol { IsAbstract: true };
+    public bool HasAbstractBaseClass => BaseClass is { IsAbstract: true };
 
     /// <summary>
     /// Finds the interfaces of a Silk assembly that only a base class which is not from Silk has, and that override members of an
@@ -171,9 +169,7 @@ internal sealed class ClassSymbol(
         if (overriding.Count == 0)
             return found;
 
-        List<NamedTypeSymbol> listed = [.. baseClass.LeftOutInterfaces];
-        for (var type = this; type is not null; type = type.BaseClass)
-            listed.AddRange(type.Interfaces);
+        IEnumerable<NamedTypeSymbol> listed = [.. baseClass.LeftOutInterfaces, .. ProgramClasses.SelectMany(static type => type.Interfaces)];
         HashSet<NamedTypeSymbol> known = [.. WithInherited(listed)];
         // One that is found can extend an interface whose members yet another one overrides.
         while (overriding.Find(type => !known.Contains(type) && type.ExplicitImplementations.Any(own => known.Contains(own.Overridden.DeclaringType))) is { } next)
@@ -234,16 +230,7 @@ internal sealed class ClassSymbol(
     /// <summary>
     /// Gets whether this class is <paramref name="other"/> or extends it, directly or through other classes.
     /// </summary>
-    public bool IsOrExtends(ClassSymbol other)
-    {
-        for (var type = this; type is not null; type = type.BaseClass)
-        {
-            if (type == other)
-                return true;
-        }
-
-        return false;
-    }
+    public bool IsOrExtends(ClassSymbol other) => ProgramClasses.Contains(other);
 
     /// <summary>
     /// Gets whether this class extends <paramref name="type"/>, one of the program or of .NET, directly or through other

@@ -82,10 +82,7 @@ internal sealed partial class MemberChecks
         HashSet<DeclaredTypeSymbol> bound = [];
         foreach (var type in types.InOrder.Where(static type => type is not InterfaceSymbol))
         {
-            Stack<DeclaredTypeSymbol> pending = [];
-            for (var current = type; current is not null && bound.Add(current); current = current.BaseClass)
-                pending.Push(current);
-
+            Stack<DeclaredTypeSymbol> pending = new(type.ProgramClasses.TakeWhile(bound.Add));
             foreach (var current in pending)
             {
                 BindExplicitMembers(current);
@@ -635,7 +632,7 @@ internal sealed partial class MemberChecks
         HashSet<MemberSymbol> overridden = [.. MembersOverriddenBy(type)];
         Stack<IEnumerable<MemberSymbol>> missing = [];
         var outermost = type as ClassSymbol;
-        for (var current = type.BaseClass; current is { IsAbstract: true }; current = current.BaseClass)
+        foreach (var current in type.ProgramClasses.Skip(1).OfType<ClassSymbol>().TakeWhile(static current => current.IsAbstract))
         {
             missing.Push([.. AbstractMembersOf(current).Where(member => !overridden.Contains(member) && !unknown.MayMeanFailed(type, member.Name))]);
             overridden.UnionWith(MembersOverriddenBy(current));

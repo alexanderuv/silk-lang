@@ -100,7 +100,7 @@ internal sealed partial class InheritedMembers
                 }
             }
 
-            var baseClass = current.ExtendedClass;
+            var baseClass = current.BaseClass;
             List<MemberSymbol> ofBase = [.. members.Where(member => baseClass?.AllInterfaces.Contains(member.ContainingType) is true)];
             // Only the class that has the interface first can implement it with a member that it inherits. Where the .NET base class
             // has it too, that is so for one of a class of Silk between them.
@@ -146,7 +146,7 @@ internal sealed partial class InheritedMembers
     private static NamedTypeSymbol FindFirstWith(ImmutableArray<MemberSymbol> shared, NamedTypeSymbol type)
     {
         var first = type;
-        while (first is DeclaredTypeSymbol declared && declared.BaseClass is { } baseClass && shared.Any(other => baseClass.IsOrImplements(other.ContainingType!)))
+        while (first is DeclaredTypeSymbol { BaseClass: ClassSymbol baseClass } && shared.Any(other => baseClass.IsOrImplements(other.ContainingType!)))
             first = baseClass;
         return first;
     }
@@ -221,7 +221,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public static bool HasExplicitMember(NamedTypeSymbol type, string name)
     {
-        for (var current = type as DeclaredTypeSymbol; current is not null; current = current.BaseClass)
+        foreach (var current in (type as DeclaredTypeSymbol)?.ProgramClasses ?? [])
         {
             if (current.ExplicitMembers.Any(IsNamed))
                 return true;

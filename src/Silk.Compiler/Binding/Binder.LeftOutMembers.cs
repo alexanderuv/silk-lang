@@ -37,11 +37,9 @@ internal sealed partial class Binder
         Dictionary<ClassSymbol, ImmutableArray<LeftOutMember>> known = [];
         foreach (var type in _types.InOrder.OfType<ClassSymbol>())
         {
-            Stack<ClassSymbol> pending = [];
-            for (var current = type; current is not null && !known.ContainsKey(current); current = current.BaseClass)
-                pending.Push(current);
+            Stack<ClassSymbol> pending = new(type.ProgramClasses.TakeWhile(current => !known.ContainsKey(current)));
             foreach (var current in pending)
-                known.Add(current, DefineLeftOutMembers(current, current.BaseClass is { } baseClass ? known[baseClass] : FromLibrary(current), forwarders));
+                known.Add(current, DefineLeftOutMembers(current, current.BaseClass is ClassSymbol baseClass ? known[baseClass] : FromLibrary(current), forwarders));
         }
 
         ImmutableArray<LeftOutMember> FromLibrary(ClassSymbol type)
@@ -119,7 +117,7 @@ internal sealed partial class Binder
     /// </summary>
     private static bool IsLookedUpIn(NamedTypeSymbol type, NamedTypeSymbol @interface)
         => type is MetadataTypeSymbol dotNet
-            ? dotNet.SilkBaseClass is not { IsAbstract: false } || dotNet.ListedInterfaces.Contains(@interface)
+            ? dotNet.BaseClass is not { IsAbstract: false } || dotNet.ListedInterfaces.Contains(@interface)
             : type is ClassSymbol { HasAbstractBaseClass: true } || ((DeclaredTypeSymbol)type).ReimplementedInterfaces.Any(listed => listed == @interface || listed.AllInterfaces.Contains(@interface));
 
     /// <summary>
@@ -214,7 +212,7 @@ internal sealed partial class Binder
             if (member.DeclarationObstacle is not null || _inherited.IsImplementedByDotNet(type, member) || _inherited.FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !type.CanUse(declaring))
                 continue;
 
-            var isInherited = type.BaseClass is { } baseClass
+            var isInherited = type.BaseClass is ClassSymbol baseClass
                 ? baseClass.IsOrImplements(member.ContainingType!) && _inherited.FindRunning(baseClass, member) == running
                 : type.HasDotNetInterface(declaring);
             if (isInherited && !isNew)
@@ -448,7 +446,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsClosestLike(ClassSymbol type, FunctionSymbol own, FunctionSymbol method)
     {
-        for (var current = type.BaseClass; current is not null; current = current.BaseClass)
+        foreach (var current in type.ProgramClasses.Skip(1))
         {
             if (current.LeftOutMembers.SelectMany(static other => other.Methods).Concat(_inherited.FunctionsNamed(current, own.Name).Where(static other => other.IsVirtual)).FirstOrDefault(IsMatched) is { } closest)
                 return closest == method;

@@ -132,16 +132,20 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> AllInterfaces => WithInherited(ListedInterfaces);
 
-    /// <summary>
-    /// Gets the class of the program that the type extends, or <see langword="null"/> if there is none.
-    /// </summary>
-    public virtual ClassSymbol? BaseClass => null;
+    /// <inheritdoc/>
+    public override NamedTypeSymbol? BaseClass => null;
 
     /// <summary>
-    /// Gets the closest base class in the program that can be created, or <see langword="null"/> if there is none. A member that it lacks is
-    /// an error of that class, not of this one.
+    /// Gets the type itself and the classes of the program that it extends, innermost first. A type that has a <see cref="BaseClass"/>
+    /// overrides this too.
     /// </summary>
-    public ClassSymbol? CreatableBaseClass
+    public virtual IEnumerable<DeclaredTypeSymbol> ProgramClasses => [this];
+
+    /// <summary>
+    /// Gets the closest class that can be created, following <see cref="BaseClass"/>, which ends at a class of a library that is not from
+    /// Silk. It has a member for each one of its interfaces, or an error says that it lacks one.
+    /// </summary>
+    public NamedTypeSymbol? CreatableBaseClass
     {
         get
         {
@@ -152,30 +156,12 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
         }
     }
 
-    /// <summary>
-    /// Gets the closest base class from a library that can be created, and so has a member for each one of its interfaces, or
-    /// <see langword="null"/> if there is none.
-    /// </summary>
-    public MetadataTypeSymbol? CreatableLibraryClass
-    {
-        get
-        {
-            var baseClass = (this as ClassSymbol)?.DotNetBaseClass;
-            while (baseClass is { IsAbstract: true })
-                baseClass = baseClass.SilkBaseClass;
-            return baseClass;
-        }
-    }
-
     /// <inheritdoc/>
-    public override NamedTypeSymbol? ExtendedClass => null;
-
-    /// <inheritdoc/>
-    public sealed override bool Knows(MemberSymbol member) => base.Knows(member) || BaseClass?.Knows(member) is true;
+    public sealed override bool Knows(MemberSymbol member) => base.Knows(member) || BaseClass is ClassSymbol baseClass && baseClass.Knows(member);
 
     /// <inheritdoc/>
     public override bool HasPublicProperty(string name)
-        => FindProperty(name) is { Visibility: Visibility.Public } || ExtendedClass?.HasPublicProperty(name) is true;
+        => FindProperty(name) is { Visibility: Visibility.Public } || BaseClass?.HasPublicProperty(name) is true;
 
     /// <inheritdoc/>
     public sealed override IEnumerable<NamedTypeSymbol> InterfacesOfObject => InterfacesOfDotNetBase.Union(AllInterfaces);
@@ -184,7 +170,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// Gets the interfaces that the base class of the type has, of the program or of another assembly. What
     /// it inherits from them together has been checked there.
     /// </summary>
-    public IEnumerable<NamedTypeSymbol> InterfacesOfBaseClass => ExtendedClass?.AllInterfaces ?? [];
+    public IEnumerable<NamedTypeSymbol> InterfacesOfBaseClass => BaseClass?.AllInterfaces ?? [];
 
     /// <summary>
     /// Gets the interfaces that the type itself lists and those that they extend, each once. They are the first of

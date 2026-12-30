@@ -30,7 +30,7 @@ internal sealed partial class MemberChecks
         if (type.HasUnknownSupertypes)
             return;
 
-        var baseClass = type.BaseClass;
+        var baseClass = type.BaseClass as ClassSymbol;
         HashSet<MemberSymbol> reported = [];
         foreach (var inherited in type.AllInterfaces)
         {
@@ -63,7 +63,7 @@ internal sealed partial class MemberChecks
     /// </summary>
     private void CheckUnnamedOfOtherKind(DeclaredTypeSymbol type, MetadataTypeSymbol @interface)
     {
-        var baseClass = type.BaseClass;
+        var baseClass = type.BaseClass as ClassSymbol;
         var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
         foreach (var slot in @interface.InterfaceSlots)
         {
@@ -97,7 +97,7 @@ internal sealed partial class MemberChecks
 
                 // The class cannot list a hidden interface to implement the member explicitly. Otherwise, that is for all accessors.
                 var member = inherited.IsPublicType ? inherited.FindNamedMember(slot) : null;
-                if (member is null || reported.Add(member) && !(type.BaseClass is { } baseClass && inheritedMembers.IsTakenOfOtherKind(baseClass, member)))
+                if (member is null || reported.Add(member) && !(type.BaseClass is ClassSymbol baseClass && inheritedMembers.IsTakenOfOtherKind(baseClass, member)))
                     ReportOtherKind(type, slot, found, member);
             }
         }
@@ -158,7 +158,7 @@ internal sealed partial class MemberChecks
         if (leftOut.Length == 0)
             return;
 
-        HashSet<FunctionSymbol> known = [.. type.BaseClass is { } baseClass ? WithoutBridge(baseClass) : []];
+        HashSet<FunctionSymbol> known = [.. type.BaseClass is ClassSymbol baseClass ? WithoutBridge(baseClass) : []];
         HashSet<(NamedTypeSymbol Interface, string Name)> reported = [];
         foreach (var slot in WithoutBridge(@class).Where(slot => !known.Contains(slot)))
         {
@@ -208,7 +208,7 @@ internal sealed partial class MemberChecks
         if (type is not ClassSymbol { DotNetBaseClass: { LeftOutMembers.IsEmpty: false } dotNetBase } @class)
             return [];
 
-        var checkedBase = type.CreatableBaseClass;
+        var checkedBase = type.CreatableBaseClass as ClassSymbol;
         return type.MembersOfInterfaces
             .Where(member => dotNetBase.LeftOutMembers.Any(leftOut => leftOut is FunctionSymbol == member is FunctionSymbol && inheritedMembers.StandsInDotNetFor(leftOut, member))
                 // One that no class can implement is reported itself.
@@ -336,7 +336,7 @@ internal sealed partial class MemberChecks
     /// of <paramref name="type"/>, so that the type is not reported for it again.
     /// </summary>
     private bool IsReportedForNullInBaseClass(DeclaredTypeSymbol type, MemberSymbol member)
-        => type.BaseClass is { } baseClass
+        => type.BaseClass is ClassSymbol baseClass
             && (OverridesUnlikeInterfacesOf(baseClass).Exists(found => found.Member == member) || IsReportedForNullInBaseClass(baseClass, member));
 
     private List<(MemberSymbol Member, TextSpan Reported, string Note)> OverridesUnlikeInterfacesOf(ClassSymbol type)
@@ -392,7 +392,7 @@ internal sealed partial class MemberChecks
 
         bool IsImplementedExplicitly(MetadataMethod slot)
         {
-            for (var current = type; current is not null; current = current.BaseClass)
+            foreach (var current in type.ProgramClasses)
             {
                 if (current.ExplicitMembers.SelectMany(static other => other.Methods).Any(own => own.ExplicitlyImplemented.Contains(slot)))
                     return true;

@@ -124,10 +124,10 @@ internal abstract class NamedTypeSymbol : TypeSymbol
     public abstract IEnumerable<NamedTypeSymbol> AllInterfaces { get; }
 
     /// <summary>
-    /// Gets the next class to look at after this one, or <see langword="null"/> if there is none. For a class of the program, that is the one
-    /// that it extends, from Silk or not. A class of another assembly has one only if both are from Silk.
+    /// Gets the class that this one extends, or <see langword="null"/> if it is <c>Any</c> or not known. A class of a library has one only if
+    /// both are from Silk.
     /// </summary>
-    public abstract NamedTypeSymbol? ExtendedClass { get; }
+    public abstract NamedTypeSymbol? BaseClass { get; }
 
     /// <summary>
     /// Gets the interfaces that an object of the type has: for a type of the program those of its .NET base class

@@ -126,7 +126,7 @@ internal sealed partial class MemberChecks
     /// takes default values from several declarations, which has been reported there.
     /// </summary>
     private bool HasSeveralDefaultsInBaseClass(DeclaredTypeSymbol type, FunctionSymbol method)
-        => type.BaseClass is { } baseClass && FindDefaultsTogether(baseClass, method).Length > 1;
+        => type.BaseClass is ClassSymbol baseClass && FindDefaultsTogether(baseClass, method).Length > 1;
 
     /// <summary>
     /// Finds the method that a message names as the one that declares the default values of <paramref name="method"/>, which
@@ -226,7 +226,7 @@ internal sealed partial class MemberChecks
                 pending.Push((type, true));
                 foreach (var listed in type.Interfaces.OfType<InterfaceSymbol>())
                     pending.Push((listed, false));
-                if (type.BaseClass is { } baseClass)
+                if (type.BaseClass is ClassSymbol baseClass)
                     pending.Push((baseClass, false));
             }
         }

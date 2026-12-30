@@ -181,7 +181,7 @@ internal sealed partial class InheritedMembers
     {
         var methods = InterfaceMembersOf(type, name).OfType<FunctionSymbol>().ToLookup(method => MayHaveFittingMember(type, method));
         var fitting = methods[true].SelectMany(static method => method.DefaultsDeclarations);
-        return methods.Contains(false) && type.ExtendedClass is { } baseClass
+        return methods.Contains(false) && type.BaseClass is { } baseClass
             ? fitting.Concat(methods[false].SelectMany(static method => method.DefaultsDeclarations).Intersect(DefaultsOnClass(baseClass, name)))
             : fitting;
     }
@@ -271,10 +271,9 @@ internal sealed partial class InheritedMembers
             && member.DeclarationObstacle is null
             && MembersLike(type, member).FirstOrDefault() is { } closest
             && (FindMemberLikeThatIsNotPublic(type, member) is not null || memberTypes.CanCompare([closest, member]) && FindFittingMember(type, member) is null)
-            && type.CreatableLibraryClass?.AllInterfaces.Contains(member.ContainingType) is not true
             && (type.CreatableBaseClass is not { } checkedBase
                 || !checkedBase.AllInterfaces.Contains(member.ContainingType)
-                || IsReportedForMember(checkedBase, member))
+                || checkedBase is ClassSymbol ofProgram && IsReportedForMember(ofProgram, member))
             && !IsImplementedByDotNet(type, member);
 
     /// <summary>
@@ -291,7 +290,7 @@ internal sealed partial class InheritedMembers
     /// </summary>
     public bool IsReportedInBaseClass(DeclaredTypeSymbol type, MemberSymbol member)
     {
-        for (var baseClass = type.CreatableBaseClass; baseClass is not null; baseClass = baseClass.CreatableBaseClass)
+        for (var baseClass = type.CreatableBaseClass as ClassSymbol; baseClass is not null; baseClass = baseClass.CreatableBaseClass as ClassSymbol)
         {
             if (baseClass.AllInterfaces.Contains(member.ContainingType)
                 && !IsOnlyInInterface(baseClass, member)
@@ -403,7 +402,7 @@ internal sealed partial class InheritedMembers
         // with an abstract base class declares itself.
         bool IsMatchedAgain()
         {
-            for (var current = type as ClassSymbol; current is not null; current = current.BaseClass)
+            foreach (var current in type.ProgramClasses.OfType<ClassSymbol>())
             {
                 if (current.HasAbstractBaseClass
                     && MembersLike(current, member).FirstOrDefault() is { } own
