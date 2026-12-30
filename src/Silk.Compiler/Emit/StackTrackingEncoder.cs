@@ -7,12 +7,6 @@ namespace Silk.Compiler.Emit;
 /// Writes the IL of a method body and tracks how many values are on the stack, for the <c>maxstack</c> of the method.
 /// An instruction that would make the body invalid throws, because it is a bug of the emitter.
 /// </summary>
-/// <remarks>
-/// <c>maxstack</c> must also cover code that never runs. It starts there from an empty stack, and a pop from an empty one
-/// leaves it empty, because a path that runs would have pushed the value.
-/// </remarks>
-/// <param name="returnsValue">Whether the method returns a value.</param>
-/// <param name="omitsUnreachable">Whether code that never runs is left out.</param>
 internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreachable = false)
 {
     private readonly bool _returnsValue = returnsValue;
@@ -31,7 +25,8 @@ internal sealed class StackTrackingEncoder(bool returnsValue, bool omitsUnreacha
     public int Offset => _encoder.Offset;
 
     /// <summary>
-    /// How many values are on the stack. In code that never runs, it is only what <c>maxstack</c> has to cover.
+    /// How many values are on the stack. In code that never runs, which <c>maxstack</c> must cover too, it is assumed
+    /// and never falls below 0.
     /// </summary>
     public int Depth { get; private set; }
 

@@ -58,8 +58,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// never runs, so that the JIT sees that a method always throws and doesn't inline it. Stack traces would not show
     /// an inlined one.
     /// </summary>
-    /// <param name="context">What the method bodies share.</param>
-    /// <param name="returnType">The type that the method returns.</param>
     /// <param name="selfType">The type of an instance method, or <see langword="null"/> for a static one.</param>
     /// <param name="emit">Emits the code. It may run twice, each time with a new emitter.</param>
     private static int EmitBody(MethodBodyContext context, TypeSymbol returnType, DeclaredTypeSymbol? selfType, Action<MethodBodyEmitter> emit)
@@ -117,8 +115,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>Emits the <see cref="DefaultStub"/> that only stores the omitted defaults through references.</summary>
-    /// <param name="context">What the method bodies share.</param>
-    /// <param name="callable">The constructor or method.</param>
     /// <param name="selfType">
     /// The type of the object that a method is called on, or <see langword="null"/> for a constructor.
     /// </param>
@@ -729,6 +725,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     protected internal override void VisitTryExpression(BoundTryExpression node)
     {
+        // The region of an empty 'finally' would keep a 'throw' before it from ending the body.
         var @finally = _il.OmitsUnreachable && node.Finally is BoundBlockExpression { Statements: [], Value: null } ? null : node.Finally;
         if (@finally is null && node.Catches.Count == 0)
         {
@@ -1458,7 +1455,6 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// Pushes the arguments of a call that omits some. They are stored in locals first, so that the
     /// <see cref="DefaultStub"/> can store the others there.
     /// </summary>
-    /// <param name="function">The constructor or method that is called.</param>
     /// <param name="declaration">
     /// The one that declares the defaults, which <paramref name="function"/> may override or implement.
     /// </param>
