@@ -5,9 +5,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Binding;
 
-/// <summary>
-/// What an expression before a dot, or the callee of a call, refers to.
-/// </summary>
+/// <summary>What a name or another expression refers to.</summary>
 internal abstract record Meaning;
 
 /// <summary>A value.</summary>
@@ -51,14 +49,17 @@ internal sealed record NamespaceMeaning(string Name) : Meaning
     public Action? ReportUndefined { get; init; }
 }
 
+/// <summary>A local variable or a parameter.</summary>
+internal sealed record LocalMeaning(ValueSymbol Local) : Meaning;
+
 /// <summary>A property, field or constant, which is not a value before it is read.</summary>
 /// <param name="Member">The member.</param>
-/// <param name="Receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
+/// <param name="Receiver">The value whose member it is, or <see langword="null"/> for a static one or one at the top level.</param>
 internal sealed record ValueMemberMeaning(ValueMemberSymbol Member, BoundExpression? Receiver) : Meaning;
 
 /// <summary>The methods of a name, which can only be called.</summary>
 /// <param name="Method">The first of them.</param>
-/// <param name="Receiver">The value whose methods they are, or <see langword="null"/> for static ones.</param>
+/// <param name="Receiver">The value before the dot, or <see langword="null"/> if there is none.</param>
 internal sealed record MethodMeaning(FunctionSymbol Method, BoundExpression? Receiver) : Meaning;
 
 /// <summary>

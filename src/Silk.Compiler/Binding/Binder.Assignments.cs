@@ -169,13 +169,13 @@ internal sealed partial class Binder
                 return BindNameTarget(identifier, context, isRead);
             case MemberAccessExpression { IsSafeNavigation: true } safe:
                 return BindSafeTarget(safe.Target, ResolveSafeTarget(safe.Target, safe.OperatorToken, context, safe.Name), present => ResolveMemberOfValue(safe, TypeOfMembers(new ValueMeaning(present)), present, present, context) is { } resolved
-                    ? BindMemberTarget(safe, resolved, isRead, context)
+                    ? BindMemberTarget(safe, safe.MemberName.Span, resolved, isRead, context)
                     : null);
             case IndexExpression { IsSafeNavigation: true } safe:
                 return BindSafeTarget(safe.Target, ResolveTargetOfSafeSubscript(safe, context), present
                     => BindSubscriptTarget(safe, ResolveSubscriptOf(present, safe, context), isRead, context));
             case MemberAccessExpression member:
-                return ResolveMember(member, memberName: null, context) is { } meaning ? BindMemberTarget(member, meaning, isRead, context) : null;
+                return ResolveMember(member, memberName: null, context) is { } meaning ? BindMemberTarget(member, member.MemberName.Span, meaning, isRead, context) : null;
             case IndexExpression index:
                 return BindSubscriptTarget(index, ResolveSubscript(index, context), isRead, context);
             case SelfExpression self:
@@ -193,18 +193,18 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the target that <paramref name="syntax"/>, which was found to mean <paramref name="meaning"/>, is, or reports why
-    /// it cannot be assigned.
+    /// Binds <paramref name="meaning"/>, which <paramref name="syntax"/> was found to mean, as a target, or reports why it cannot
+    /// be assigned.
     /// </summary>
-    private MemberTarget? BindMemberTarget(MemberAccessExpression syntax, Meaning meaning, bool isRead, BindingContext context)
+    private MemberTarget? BindMemberTarget(Expression syntax, TextSpan name, Meaning meaning, bool isRead, BindingContext context)
     {
         switch (meaning)
         {
-            case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } owner }:
-                return BindPropertyTarget(syntax.MemberName.Span, syntax, property, owner, isRead, context);
+            case ValueMemberMeaning { Member: PropertySymbol property, Receiver: var owner }:
+                return BindPropertyTarget(name, syntax, property, owner, isRead, context);
             case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
                 receiver = OnObjectToSet(assigned, receiver, isRead);
-                return CheckCanAssign(syntax, assigned, receiver, isRead, context) ? TargetOf(assigned, receiver, context) : null;
+                return UseName(syntax, receiver, context, () => CheckCanAssign(name, syntax, assigned, receiver, isRead, context)) ? TargetOf(assigned, receiver, context) : null;
             case NamedType or NamespaceMeaning:
                 ReportNotAValue(meaning, syntax, context);
                 return null;
@@ -362,72 +362,41 @@ internal sealed partial class Binder
 
     private AssignmentTarget? FindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
     {
-        var lookup = LookUpValue(identifier, context);
-        if (lookup is MemberLookup.Unknown)
-            return null;
-
-        switch ((lookup as MemberLookup.Found)?.Member)
+        var meaning = ResolveName(identifier, context);
+        switch (meaning)
         {
-            case VariableSymbol { IsMutable: true } variable:
-                return new VariableTarget(variable);
-            case VariableSymbol { IsLoopVariable: true } variable:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLoopVariable, identifier.Span, variable.Name);
+            case null:
                 return null;
-            case VariableSymbol { IsCatchVariable: true } variable:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToCatchVariable, identifier.Span, variable.Name);
-                return null;
-            case VariableSymbol { HasInitializer: false } variable when !isRead:
+            case LocalMeaning { Local: VariableSymbol variable } when variable.IsMutable || variable is { HasInitializer: false, IsLoopVariable: false, IsCatchVariable: false } && !isRead:
                 return new VariableTarget(variable);
-            case VariableSymbol variable:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLet, identifier.Span, variable.Name);
+            case LocalMeaning { Local: VariableSymbol variable }:
+                _diagnostics.Report(
+                    variable.IsLoopVariable ? DiagnosticDescriptors.Binder.CannotAssignToLoopVariable
+                        : variable.IsCatchVariable ? DiagnosticDescriptors.Binder.CannotAssignToCatchVariable
+                        : DiagnosticDescriptors.Binder.CannotAssignToLet,
+                    identifier.Span, variable.Name);
                 return null;
             // It can be assigned, but was reported at its declaration as not yet supported.
-            case ParameterSymbol { IsRef: true }:
+            case LocalMeaning { Local: ParameterSymbol { IsRef: true } }:
                 return null;
-            case ParameterSymbol parameter:
+            case LocalMeaning { Local: var parameter }:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToParameter, identifier.Span, parameter.Name,
                     context.CanDeclareLocal ? "; copy it into a 'var' first" : "");
                 return null;
-            case PropertySymbol property:
-                _ = TypeOfUsed(property, identifier.Span, context);
-                return TryBindOwner(property, identifier, context, out var self)
-                    ? BindPropertyTarget(identifier.Span, identifier, property, self, isRead, context)
-                    : null;
-            case MetadataValueMember member:
-                return ResolveInheritedMember(member, identifier, context) is { Receiver: var owner }
-                    && CheckCanAssign(identifier.Identifier.Span, identifier, member, owner, isRead, context)
-                    ? TargetOf(member, owner, context)
-                    : null;
-            case BackingFieldSymbol { IsReadOnly: true, Property.Name: var name }:
+            case ValueMemberMeaning { Member: BackingFieldSymbol { IsReadOnly: true, Property.Name: var name } }:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToFieldOfLet, identifier.Span, name);
                 return null;
-            case BackingFieldSymbol { Property: var backed } field:
-                var holder = OwnerOfField(backed, identifier, context);
+            case ValueMemberMeaning { Member: BackingFieldSymbol { Property: var backed } field, Receiver: var holder }:
                 return TypeOfUsed(backed, identifier.Span, context) != TypeSymbol.Error
                     && (holder is null || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, identifier.Span, identifier.Name, identifier, holder, context))
                     ? new MemberTarget(field, holder)
                     : null;
-            case null when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
-            case FunctionSymbol function when !function.IsMethod && ReportNameOfNoMember(identifier.Name, identifier.Span, context):
-                return null;
-            case null when FindTypeOrNamespace(identifier.Name, context.Scope) is { } meaning:
-                ReportNotAValue(meaning, identifier, context);
-                return null;
-            case null:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, identifier, identifier.Span, identifier.Name, context);
+            case MethodMeaning { Method.IsMethod: false } when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
             default:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, identifier.Span);
-                return null;
+                return BindMemberTarget(identifier, identifier.Identifier.Span, meaning, isRead, context);
         }
     }
-
-    /// <summary>
-    /// Checks what the other <c>CheckCanAssign</c> does for <paramref name="member"/>, which <paramref name="syntax"/> names
-    /// after a dot.
-    /// </summary>
-    private bool CheckCanAssign(MemberAccessExpression syntax, MetadataValueMember member, BoundExpression? receiver, bool isRead, BindingContext context)
-        => UseName(syntax, receiver, context, () => CheckCanAssign(syntax.MemberName.Span, syntax, member, receiver, isRead, context));
 
     /// <summary>
     /// Checks that <paramref name="member"/> of <paramref name="receiver"/> can be assigned, and

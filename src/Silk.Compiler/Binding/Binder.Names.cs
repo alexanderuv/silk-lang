@@ -317,6 +317,36 @@ internal sealed partial class Binder
         return null;
     }
 
+    /// <summary>Finds what a simple name means as a value or a method, or reports why it means neither.</summary>
+    private Meaning? ResolveName(IdentifierExpression syntax, BindingContext context)
+    {
+        var lookup = LookUpValue(syntax, context);
+        var found = (lookup as MemberLookup.Found)?.Member;
+        switch (found)
+        {
+            case VariableSymbol or ParameterSymbol:
+                return new LocalMeaning(found);
+            case PropertySymbol property:
+                _ = TypeOfUsed(property, syntax.Identifier.Span, context);
+                return TryBindOwner(property, syntax, context, out var owner) ? new ValueMemberMeaning(property, owner) : null;
+            case MetadataValueMember member:
+                return ResolveInheritedMember(member, syntax, context);
+            case BackingFieldSymbol field:
+                return new ValueMemberMeaning(field, OwnerOfField(field.Property, syntax, context));
+            case FunctionSymbol function:
+                return new MethodMeaning(function, Receiver: null);
+        }
+
+        if (lookup is MemberLookup.Unknown || ReportNameOfNoMember(syntax.Name, syntax.Identifier.Span, context))
+            return null;
+
+        if (FindTypeOrNamespace(syntax.Name, context.Scope) is { } meaning)
+            ReportNotAValue(meaning, syntax, context);
+        else
+            ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax, syntax.Identifier.Span, syntax.Name, context);
+        return null;
+    }
+
     /// <summary>
     /// Reports that a simple name means nothing in an expression, or why what it means cannot be used. Nothing is reported if
     /// the type may inherit a member with that name.
