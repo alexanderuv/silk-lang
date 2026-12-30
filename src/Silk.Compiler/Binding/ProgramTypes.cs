@@ -417,7 +417,7 @@ internal sealed class ProgramTypes(TypeDeclarations declarations, TopLevelScope 
         var listsUnknownTypes = classes.Length > 1 || ListsUnknownTypes(header);
         TypeSymbol baseType = classes is [var first, ..] ? first.Type : listsUnknownTypes ? TypeSymbol.Error : TypeSymbol.Any;
 
-        // One that leads back to the class, or that is final, is reported once every base class is known (see 'CheckSupertypes').
+        // One that leads back to the class is reported by 'HeaderChecks', and one that is final by 'FinalClasses'.
         if (baseType is ClassSymbol listedClass && (!listedClass.MayBeExtended || listedClass.IsOrExtends(type)))
         {
             AddRejectedSupertype(type, listedClass);

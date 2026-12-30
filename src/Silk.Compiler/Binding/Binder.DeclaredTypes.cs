@@ -22,32 +22,6 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Reports those of the <paramref name="declarations"/> that are generic, which is not supported, or have a name that no type can have where they are declared.
-    /// </summary>
-    private void CheckTypeNames(TypeDeclarations declarations)
-    {
-        // Types with the same name and a different number of type parameters are different types.
-        HashSet<(ClassSymbol? DeclaringType, string Name, int Arity)> seen = [];
-        Dictionary<ClassSymbol, Dictionary<string, int>> positions = [];
-        foreach (var type in declarations.InOrder)
-        {
-            var declaration = type.Declaration;
-            if (declaration.TypeParameters is { Span: var span })
-                ReportUnsupported(span, $"A generic {type.KindName}");
-
-            var isDuplicate = !seen.Add((type.DeclaringType, type.Name, declaration.TypeParameters?.Parameters.Count ?? 0));
-            if (type.DeclaringType is { } outer)
-            {
-                if (!positions.TryGetValue(outer, out var members))
-                    positions.Add(outer, members = PositionsOfMembers(outer));
-                isDuplicate |= members.TryGetValue(type.Name, out var member) && member < declaration.Name.Span.Start;
-            }
-
-            CheckTypeName(type, isDuplicate);
-        }
-    }
-
-    /// <summary>
     /// Declares the members that have the name of a type nested beside them as failed, because what such a name means is not known.
     /// </summary>
     private void DeclareMembersNamedLikeTypes()
@@ -57,63 +31,6 @@ internal sealed partial class Binder
             foreach (var name in type.Declaration.NamesOfMembers.Intersect(type.NestedTypes.Select(static nested => nested.Name)))
                 _unknownMembers.Add(type, name);
         }
-    }
-
-    /// <summary>
-    /// Reports that <paramref name="type"/> has a name that no type can have where it is declared.
-    /// </summary>
-    /// <param name="type">The type.</param>
-    /// <param name="isDuplicate">
-    /// Whether an earlier type has the same name and number of type parameters, or an earlier property
-    /// or method the same name.
-    /// </param>
-    private void CheckTypeName(DeclaredTypeSymbol type, bool isDuplicate)
-    {
-        var (name, span) = (type.Name, type.Declaration.Name.Span);
-        if (isDuplicate)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, name);
-        }
-        else if (type.DeclaringType is not { } outer)
-        {
-            if (name == BoundProgram.ClassName)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.TypeNamedProgram, span);
-        }
-        else if (name == outer.Name)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, span, name);
-        }
-        else if (_core.IsNameOfMethodOfAny(name))
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, name, "method", TypeSymbol.Any.Name);
-        }
-    }
-
-    /// <summary>
-    /// Gets where <paramref name="type"/> first declares each name of a property or method that is
-    /// supported. The others have been reported, and it does not matter which names they take. One that implements a member
-    /// of an interface explicitly takes none.
-    /// </summary>
-    private static Dictionary<string, int> PositionsOfMembers(ClassSymbol type)
-    {
-        Dictionary<string, int> positions = new(StringComparer.Ordinal);
-        foreach (var parameter in type.Declaration.PrimaryConstructor?.Parameters ?? [])
-        {
-            if (parameter.IsProperty)
-                Add(parameter.Name);
-        }
-
-        foreach (var member in type.Declaration.Members)
-        {
-            if (member is PropertyDeclaration { ExplicitInterface: null } property)
-                Add(property.Name);
-            else if (member is FunctionDeclaration { ExplicitInterface: null } method && DescribeUnsupportedMember(method, type) is null)
-                Add(method.Name);
-        }
-
-        return positions;
-
-        void Add(Token name) => positions.TryAdd(name.Value as string ?? "", name.Span.Start);
     }
 
     /// <summary>
@@ -723,7 +640,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Checks that <paramref name="modifiers"/>, those of a class or of one of its members, can be combined and fit
     /// the class, or reports those that do not. An <c>open</c> member of a class that cannot be extended is not known
-    /// from here on, and is reported by <see cref="CheckFinalClasses"/>.
+    /// from here on, and is reported by <see cref="FinalClasses.Check"/>.
     /// </summary>
     /// <param name="modifiers">The modifiers, each once.</param>
     /// <param name="target">What they are on.</param>
@@ -755,9 +672,7 @@ internal sealed partial class Binder
 
         if (valid.Find(static modifier => modifier.Kind == ModifierKind.Open) is { } open && !type.MayBeExtended)
         {
-            if (!_openMembersOfFinalClasses.TryGetValue(type, out var openMembers))
-                _openMembersOfFinalClasses.Add(type, openMembers = []);
-            openMembers.Add((member, open.Span));
+            _finalClasses.AddOpenMember(type, member, open.Span);
             _unknownMembers.Add(type, member);
             valid.Remove(open);
         }
