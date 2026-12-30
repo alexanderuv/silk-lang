@@ -395,6 +395,21 @@ public sealed class BinderStructInterfaceTests
             """,
             isError ? [LostByDefaultValue("6:20", "n", "Step", "3:24")] : []);
 
+    /// <summary>It isn't known what the default value runs until the struct chooses one of the two defaults.</summary>
+    [Fact]
+    public void DefaultValueThatCallsOneOfTwoDefaults_IsNotReported()
+        => AssertErrors(
+            $$"""
+            interface A { func G(): Int; func F(n: Int = G()): Int }
+            interface B : A { func Step(); override func G() = 1 }
+            interface C : A { override func G() = 2 }
+            struct S(var N: Int) : B, C {
+            override mutating func Step() { N += 1 }
+            override func F(n: Int) = n }
+            func Main() { S(1).F() }
+            """,
+            "SILK2267 4:27: 'S' inherits 'G' from both 'B' and 'C'; override it to choose one\n2:46: 'B.G' is declared here\n3:33: 'C.G' is declared here");
+
     /// <summary>
     /// What happens to <c>self</c> where it is not the receiver of a member is not followed, so any <c>mutating</c>
     /// implementation of the struct counts, whichever interface it is for and whether the default value reaches it or not.

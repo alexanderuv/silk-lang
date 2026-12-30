@@ -212,7 +212,8 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
-    /// A default runs on a copy of a struct, so one that may call a <c>mutating</c> member is an error.
+    /// A default runs on a copy of a struct, so one that may call a <c>mutating</c> member is an error. Where a call through the
+    /// interface runs another body, converting the struct is no way out.
     /// </summary>
     [Fact]
     public void DefaultThatMayChangeACopyOfAStruct_IsAnError()
@@ -227,9 +228,14 @@ public sealed class DotNetInterfaceTests
                 var s = S("a")
                 s.Greeting
             }
+            struct T(var N: Int) : System.IStepper, System.ILoudStepper {
+                override mutating func Next(by: Int): Any { N += by; return N }
+                func Use(): String = super<System.IStepper>.ShowNext()
+            }
             """,
             "SILK2285 3:26: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; convert 'self' to 'IGreeter' first and use that value",
-            "SILK2285 7:7: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; convert it to 'IGreeter' first and use that value");
+            "SILK2285 7:7: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; convert it to 'IGreeter' first and use that value",
+            "SILK2285 11:49: Calling the default 'IStepper.ShowNext' would change a copy of 'T', because its 'Next' is 'mutating'");
 
     /// <summary>
     /// The default can call the members of the .NET interface that gives it its body, and a default value can call the default.

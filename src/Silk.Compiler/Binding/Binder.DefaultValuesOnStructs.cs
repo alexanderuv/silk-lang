@@ -66,10 +66,10 @@ internal sealed partial class Binder
         if (function.Visibility == Visibility.Private)
             return FindChangeFrom(type, owner);
 
-        return _inherited.FindRunningMember(type, member) switch
+        return _running.Find(type, member) switch
         {
-            { ContainingType: { IsInterface: true } declaring } => FindChangeFrom(type, declaring),
-            MethodSymbol { IsMutating: true } own => own,
+            RunningMember.Default(var declaring, _) => FindChangeFrom(type, declaring),
+            RunningMember.OfClass(MethodSymbol { IsMutating: true } own) => own,
             _ => null, // A getter of a struct never changes it.
         };
     }
@@ -233,15 +233,12 @@ internal sealed partial class Binder
         if (isOnSuper && member.IsAbstract)
             return true;
 
-        var ofInterface = _inherited.FindRunningDefault(type, member);
-        if ((isOnSuper ? member : ofInterface) is not { } running
-            || FindChangeFrom(type, running.ContainingType!) is not { } mutating)
-        {
+        var throughInterface = _running.FindDefaultOn(type, member);
+        if ((isOnSuper ? named : throughInterface?.Declaring) is not { } declaring || FindChangeFrom(type, declaring) is not { } mutating)
             return true;
-        }
 
         // For a default that 'super' reaches, a call through the interface may run a member of the struct or of another interface.
-        var isSameThroughInterface = running == ofInterface && !_inherited.HasMemberLike(type, member);
+        var isSameThroughInterface = throughInterface?.Declaring == declaring;
         var names = new TypeNames([named, type]);
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.DefaultChangesCopy,
@@ -278,10 +275,10 @@ internal sealed partial class Binder
                 pending.Push(extended);
             foreach (var member in next.PublicMembers)
             {
-                if (_inherited.FindRunningMember(type, member) is not { ContainingType: { IsInterface: true } declaring })
+                if (_running.FindDefaultOn(type, member) is not { } running)
                     continue;
 
-                pending.Push(declaring);
+                pending.Push(running.Declaring);
                 foreach (var method in member.Methods.OfType<MetadataMethod>())
                 {
                     foreach (var overriding in OverridesInInterfacesOf(type, method))
