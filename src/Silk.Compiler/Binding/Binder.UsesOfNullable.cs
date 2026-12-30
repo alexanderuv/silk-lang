@@ -39,19 +39,24 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether a call with <paramref name="given"/> as the values of <paramref name="arguments"/>, whose first one is in
-    /// <paramref name="context"/>, means one of <paramref name="candidates"/>, or would without the errors in the arguments, so that it has
-    /// no error itself.
+    /// Gets whether a call with <paramref name="given"/> as the values of <paramref name="arguments"/> has no error of its own. Errors in
+    /// the arguments don't count.
     /// </summary>
     private bool AcceptsOne(Candidates candidates, SeparatedList<Argument> arguments, List<BoundExpression> given, BindingContext context)
     {
-        // An argument of an unknown type still says what it is a member of, also if it has an error.
-        var untyped = BindInOrder(arguments, context, (argument, i, own) => HasNoTypeOfItsOwn(argument, own) || given[i].Type == TypeSymbol.Error && IsFlexible(argument) ? own : null);
-        var resolution = ResolveOnEachType(candidates, onType => ResolveOverload(
-            onType, arguments, given, [.. given.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
-            (i, type) => untyped[i] is { } own ? ConvertsInTrial(arguments[i], type, keepsOperands: false, own) : CanConvert(given[i], type),
-            i => untyped[i] is { } own && HasNoTypeOfItsOwn(arguments[i], own)));
+        var resolution = ResolveOnEachType(candidates, BindInOrder(arguments, context, AsGiven));
         return resolution is { Function: not null } or { FollowsFromErrors: true } or { DependsOnUnknownTypes: true };
+
+        CallArgument AsGiven(Argument argument, int position, BindingContext afterOthers)
+        {
+            var value = given[position];
+            var isUntyped = HasNoTypeOfItsOwn(argument, afterOthers);
+
+            // An argument of an unknown type still says what it is a member of, also if it has an error.
+            return isUntyped || value.Type == TypeSymbol.Error && IsFlexible(argument)
+                ? new(argument, value, [value.Type], type => ConvertsInTrial(argument, type, keepsOperands: false, afterOthers)) { IsUntyped = isUntyped }
+                : SettledArgument(argument, value);
+        }
     }
 
     /// <summary>Gets how the member or element <paramref name="syntax"/> in <paramref name="context"/> is used, or <see langword="null"/> if it is read.</summary>
