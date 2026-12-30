@@ -66,12 +66,11 @@ internal sealed partial class Binder
 
         if (call is not null)
         {
-            var methods = _members.MethodsOf(type, syntax.Name, isStatic: true, context.Scope).SelectMany(static level => level).Where(static method => method.IsStatic).ToList();
-            var mayMeanUnknown = expected is DeclaredTypeSymbol declared && _unknownMembers.MayCall(declared, syntax.Name, isStatic: true);
-            if (methods.Count == 0 || mayMeanUnknown || methods.Exists(method => MayGive(method, expected)))
+            var methods = LookUpMethods(type, syntax.Name, isStatic: true, context.Scope);
+            if (methods.Levels.IsEmpty || methods.MayMeanFailed || methods.MayMissInherited || methods.Functions.Concat(methods.Unusable).Any(method => MayGive(method, expected)))
                 return BindMethodCall(call, syntax, type, receiver: null, context, method => MayGive(method, expected));
 
-            ReportMemberOfOtherType(syntax, expected, methods[0].ReturnType, use, context);
+            ReportMemberOfOtherType(syntax, expected, methods.Functions.First().ReturnType, use, context);
             return error;
         }
 

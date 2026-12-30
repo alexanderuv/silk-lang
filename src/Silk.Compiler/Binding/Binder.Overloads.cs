@@ -1008,6 +1008,15 @@ internal sealed partial class Binder
         /// </summary>
         public TypeLookup? UnresolvedType { get; init; }
 
+        /// <summary>Gets whether the name may mean a member whose declaration failed or is not decided yet, so that none is to be chosen.</summary>
+        public bool MayMeanFailed { get; init; }
+
+        /// <summary>Gets whether nothing of the name is known, not even something that no program can use.</summary>
+        public bool IsEmpty => Levels.IsEmpty && Unusable.IsEmpty;
+
+        /// <summary>Gets whether it is certain that the call can mean nothing that a program can use.</summary>
+        public bool IsKnownToHaveNone => Levels.IsEmpty && !MayMeanFailed && !MayMissInherited && !MayMissConstructors && UnresolvedType is null;
+
         /// <summary>
         /// Gets whether the name may also be that of a method that a class inherits and that is not known,
         /// because it or the type that has it has been reported. That no candidate fits is then not
@@ -1029,10 +1038,6 @@ internal sealed partial class Binder
         /// call or subscript.
         /// </summary>
         public NamedType? CalledOn { get; init; }
-
-        /// <summary>Gets the members of interfaces that the candidates stand for, without those that another member hides.</summary>
-        public IEnumerable<FunctionSymbol> InterfaceMembers
-            => All.Where(static candidate => !candidate.IsHidden).SelectMany(static candidate => candidate.InterfaceMethods);
 
         /// <summary>
         /// Gets the candidate that <paramref name="hider"/>, which hides another one, is or is declared with. If there is none, because it is

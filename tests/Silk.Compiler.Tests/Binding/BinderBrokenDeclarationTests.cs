@@ -45,6 +45,8 @@ public sealed class BinderBrokenDeclarationTests
     [InlineData("interface A { let Make: Any }\ninterface B { let Make: Nope }\ninterface AB : A, B { func U() { Make.Length } }", "func T(x: AB) { x.Make.Length }", "2:25")]
     [InlineData("open class A { let P: Nope = 1 }\nclass AB : A() { let P: Int = 1; func U() { P.Length; self.P.Length } }", "func T(x: AB) { x.P.Length; x.P(1) }", "1:23")]
     [InlineData("open class A { func F(n: Nope): Int = 1 }\nclass AB : A() { let F: Int = 1; func U() { F.Length; F(1); super.F(2).Length } }", "func T(x: AB) { x.F.Length; x.F(true).Length }", "1:26")]
+    [InlineData("open class B { func F(n: Int): Int = 1; func F(n: Nope): Int = 1 }\ninterface I { func F(a: Int, b: Int): Int }", "func T(x: Any) { if x is B && x is I { x.F(1).Length } }", "1:51")]
+    [InlineData("class C : System.Attribute() { func IsDefined(n: Nope): Int = 1 }", "func T() { let a: C = .IsDefined(1) }", "1:50")]
     public void UseOfABrokenMember_HasAnUnknownType(string types, string use, string position)
         => AssertErrors($"{types}\n{use}{Main}", $"SILK2014 {position}: The type 'Nope' could not be found");
 
@@ -236,6 +238,7 @@ public sealed class BinderBrokenDeclarationTests
     [InlineData("interface A : Nope { private var X: Int get() = 1 }\nclass T : A { func U() { super.X; super<A>.X; self.X } }", "1:15")]
     [InlineData("struct S : Nope { override func ToString(): Int = 1; func T() { Print(\"${self} ${ToString()}\"); let n: Int = ToString() } }", "1:12")]
     [InlineData("class S : Nope { override func ToString(): Int = 1; func T() { Print(\"${self} ${ToString()}\") } }", "1:11")]
+    [InlineData("class S : Nope { func F(): Int = 1; func T() { self.F<Int>() } }", "1:11")]
     public void MembersOfATypeWithABrokenHeader_AreNotCompared(string types, string position)
         => AssertErrors($"{types}{Main}", $"SILK2014 {position}: The type 'Nope' could not be found");
 

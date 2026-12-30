@@ -1206,31 +1206,14 @@ internal sealed partial class Binder : IMemberCheckContext
             return new BoundErrorExpression(syntax);
         }
 
-        if (context.EnclosingType is { } enclosing && _unknownMembers.MayMeanFailed(enclosing, name) || context.Scope.MayMeanFailedFunction(name))
-            return BindCallOfFailed(syntax, context);
-
-        var functions = LookupFunctionLevels(name, context);
         var lookup = _types.LookUpType(name, context.Scope);
-        if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
+        var candidates = LookUpFunctions(name, lookup, syntax.Arguments.Count, context);
+        if (candidates.MayMeanFailed)
+            return BindCallOfFailed(syntax, context);
+        if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, lookup, hasFunction: !candidates.IsEmpty))
             return new BoundErrorExpression(syntax);
-
-        // A type that the call cannot create says nothing where a method that is not known may be meant.
-        var mayMeanUnknown = _unknownMembers.MayHide(name, context);
-        if (mayMeanUnknown && lookup is { IsErroneous: false } && !(lookup is { Types: [var only] } && CanCreate(only, syntax.Arguments.Count)))
-            lookup = null;
-
-        // Where the constructors of the type are not known, a call that no function further in accepts may be one of them.
-        var furtherIn = lookup is { IsErroneous: true } unknown
-            ? functions.FindAll(level => level.Level.CompareTo(unknown.Level) < 0)
-            : functions;
-        if (functions.Count > 0 || mayMeanUnknown)
-        {
-            var candidates = lookup is { } sameName ? CandidatesOf(furtherIn, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
-            if (context.EnclosingType is { } type)
-                candidates = CandidatesOn(NamedTypeOf(type), candidates, name, isStatic: false, new UseSite(context.Scope, type));
-
-            return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMeanUnknown }, receiver: null, context);
-        }
+        if (!candidates.IsKnownToHaveNone || !candidates.IsEmpty)
+            return BindCallOfCandidates(syntax, nameSpan, candidates, receiver: null, context);
 
         if (lookup is { } types && (named is MemberLookup.Missing || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
         {

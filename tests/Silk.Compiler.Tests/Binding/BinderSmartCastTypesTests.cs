@@ -157,11 +157,12 @@ public sealed class BinderSmartCastTypesTests
     /// A tested type with a supertype that is not known may have any member, so only that is reported.
     /// </summary>
     [Theory]
-    [InlineData("v is Named && v is Broken")]
-    [InlineData("v is Broken && v is Named")]
-    public void MemberThatATypeMayInheritFromAnUnknownOne_IsNoSecondError(string condition) => AssertErrors(
-        $"interface Broken : Nope {{ }}; interface Named {{ func Tag(): Int }}\nfunc F(v: Any) {{ if {condition} {{ v.Tag(\"s\"); v.Nope; v.Nope() }} }}\nfunc Main() {{ }}",
-        "SILK2014 1:20: The type 'Nope' could not be found");
+    [InlineData("v is Named && v is Broken", "interface Broken : Nope { }", 20)]
+    [InlineData("v is Broken && v is Named", "interface Broken : Nope { }", 20)]
+    [InlineData("v is Named && v is Broken", "open class Broken : Nope { private func Tag(): Int = 1 }", 21)]
+    public void MemberThatATypeMayInheritFromAnUnknownOne_IsNoSecondError(string condition, string broken, int column) => AssertErrors(
+        $"{broken}; interface Named {{ func Tag(): Int }}\nfunc F(v: Any) {{ if {condition} {{ v.Tag(\"s\"); v.Nope; v.Nope() }} }}\nfunc Main() {{ }}",
+        $"SILK2014 1:{column}: The type 'Nope' could not be found");
 
     /// <summary>
     /// A subtype is proved also for a value whose declared type has a supertype that is not known.

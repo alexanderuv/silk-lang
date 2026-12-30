@@ -129,6 +129,15 @@ public sealed class BinderNullableChangeTests
             $"SILK2360 {Line}:16: Cannot change 'v?.Set' in place because its type 'Counter?' is nullable; copy its value to a 'var' with '!!', and change the copy");
 
     /// <summary>
+    /// A <c>?.</c> would not help, so the error doesn't suggest one.
+    /// </summary>
+    [Fact]
+    public void StructInANullable_IsCopied_BesideABrokenOverload()
+        => AssertErrors("struct S { var X: Int = 1; mutating func M() { X = 2 }; mutating func M(n: Nope) { } }\nfunc T(s: S?) { s.M() }\nfunc Main() { }",
+            "SILK2014 1:76: The type 'Nope' could not be found",
+            "SILK2360 2:17: Cannot change 's' in place because its type 'S?' is nullable; copy its value to a 'var' with '!!' or after a null check, and change the copy");
+
+    /// <summary>
     /// A <c>?.</c> helps where no struct changes, or where the error is another one.
     /// </summary>
     [Theory]

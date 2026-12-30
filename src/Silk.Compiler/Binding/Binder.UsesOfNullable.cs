@@ -121,11 +121,7 @@ internal sealed partial class Binder
             value = WithMember(value, member.Name, context.Scope, isCalled);
             if (isCalled)
             {
-                var methods = _members.MethodsOf(NamedTypeOf(value.Type), member.Name, isStatic: false, context.Scope)
-                    .SelectMany(static level => level)
-                    .Where(method => !method.IsStatic && method.Obstacle is null && !IsHiddenFromCalls(method)
-                        && (member.TypeArguments is null || method.Arity > 0))
-                    .ToList();
+                List<FunctionSymbol> methods = [.. LookUpMethods(NamedTypeOf(value.Type), member, isStatic: false, context.Scope, IsCallable).Functions];
                 if (methods is [MetadataMethod first, ..]
                     && methods.TrueForAll(static method => method is MetadataMethod dotNet && dotNet.UsageNotices.Any(static notice => notice.Kind == UsageNoticeKind.ObsoleteAsError)))
                 {
