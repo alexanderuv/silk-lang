@@ -497,8 +497,8 @@ internal sealed partial class Binder
                 case { Accessor: { } accessor } when accessor == accessor.Property.Getter:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.GetterChangesStruct, span, accessor.Property.Name);
                     break;
-                case { Accessor: { } accessor }:
-                    _settersMissingMutating.Add(accessor);
+                case { Accessor: not null }:
+                    _body.RecordMissingMutating();
                     break;
                 case { Nullable: { } nullable }:
                     ReportChangeInNullable(nullable, context);

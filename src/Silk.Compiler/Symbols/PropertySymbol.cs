@@ -174,6 +174,12 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// </summary>
     public DiagnosticNote? NoteOnNull { get; set; }
 
+    /// <summary>
+    /// Gets whether an error hides how the property gets its first value, so that nothing is reported if it seems to have none. It is known
+    /// once the property is declared.
+    /// </summary>
+    public bool HasUnknownInitialization { get; set; }
+
     /// <summary>Gets whether the property is a <c>var</c> and not a <c>let</c>.</summary>
     public bool IsMutable { get; }
 
