@@ -70,7 +70,8 @@ internal sealed class ObjectConstruction(DiagnosticBag diagnostics, BoundDeclare
     }
 
     /// <summary>
-    /// Checks a call of a member of the object. Only a generated accessor doesn't use the whole object.
+    /// Checks a call of a member of the object, which may use the whole object unless it only reads or assigns a
+    /// property.
     /// </summary>
     public void Call(BoundCallExpression call, IAssignedValues assigned)
     {

@@ -5,8 +5,6 @@ using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Analysis;
 
-/// <summary>What <see cref="FlowAnalysis"/> finds out about a program.</summary>
-/// <param name="Diagnostics">What it reports.</param>
 /// <param name="FirstAssignments">
 /// The calls of setters that store in the backing field instead, because they would run an override of a subclass
 /// before the property has a value.

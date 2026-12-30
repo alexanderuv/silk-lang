@@ -23,7 +23,6 @@ internal sealed class EarlyReads
     private readonly List<(PropertySymbol Property, Code Code)> _initializers = [];
     private readonly Dictionary<PropertySymbol, int> _positions = [];
 
-    // Found once it is needed.
     private int[]? _lastNeeded;
 
     /// <summary>
@@ -32,9 +31,7 @@ internal sealed class EarlyReads
     /// </summary>
     public Code CodeOf(Symbol owner) => CollectionsMarshal.GetValueRefOrAddDefault(_code, owner, out _) ??= new Code();
 
-    /// <summary>
-    /// Adds the initializer of a property after those before it, and gets where to record what it runs.
-    /// </summary>
+    /// <summary>Adds the next initializer in source order, and gets where to record what it runs.</summary>
     public Code AddInitializer(PropertySymbol property)
     {
         var code = new Code();

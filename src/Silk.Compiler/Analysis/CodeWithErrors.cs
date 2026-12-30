@@ -119,9 +119,6 @@ internal sealed class CodeWithErrors
         }
     }
 
-    /// <summary>
-    /// Gets the code at a position in a member of <paramref name="type"/>, or in a declaration at the top level.
-    /// </summary>
     private static SyntaxNode? CodeOf(SyntaxNode? member, TypeDeclaration? type, int position)
     {
         return member switch
@@ -137,7 +134,9 @@ internal sealed class CodeWithErrors
         SyntaxNode? At(IEnumerable<SyntaxNode?>? nodes) => nodes?.FirstOrDefault(node => node?.Span.Start <= position && position < node.Span.End);
     }
 
-    /// <summary>Finds the index of the member with a position, or -1 if there is none.</summary>
+    /// <summary>
+    /// Finds the index of the member with a position, or -1 if there is none. The members must be in source order.
+    /// </summary>
     private static int FindLast(ImmutableArray<SyntaxNode> members, int position)
     {
         var (first, end) = (0, members.Length);
@@ -153,7 +152,6 @@ internal sealed class CodeWithErrors
         return first > 0 && position < members[first - 1].Span.End ? first - 1 : -1;
     }
 
-    /// <summary>Finds out whether code has something of an unknown type in it.</summary>
     private sealed class UnknownFinder : BoundTreeWalker
     {
         private bool _isFound;

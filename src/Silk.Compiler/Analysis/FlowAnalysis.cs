@@ -16,11 +16,6 @@ namespace Silk.Compiler.Analysis;
 /// Follows every path through code to find out what can be reached and what is assigned at each point. It runs before
 /// lowering, so that it sees what the source says.
 /// </summary>
-/// <remarks>
-/// Branches split the <see cref="State"/> and join it again. A condition ends in one state where it is true and one where
-/// it is false, and a value that may be null in one where it is null and one where it is not.
-/// A loop is walked without reporting until the state at its head stops changing, and then once more to report.
-/// </remarks>
 internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
 {
     private readonly DiagnosticBag _diagnostics;
@@ -56,7 +51,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     // The state last found at the head of each loop.
     private readonly Dictionary<LoopTarget, State> _heads = new();
 
-    // Innermost on top.
     private readonly Stack<LoopTarget> _enclosingLoops = new();
 
     // Null if what the code uses is not needed.
@@ -70,9 +64,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         _state = start;
     }
 
-    /// <summary>
-    /// Gets the rules for the object that the code creates, or <see langword="null"/> if it creates none.
-    /// </summary>
     private ObjectConstruction? Construction { get; init; }
 
     /// <summary>
@@ -264,7 +255,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return construction;
     }
 
-    /// <summary>Visits the statements of a block. The first one that can't be reached is reported.</summary>
     private void VisitStatements(SyntaxNode? syntax, IReadOnlyList<BoundStatement> statements)
     {
         foreach (var statement in statements)
@@ -296,7 +286,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             _state.Ends.Report(statement, _diagnostics);
     }
 
-    /// <summary>Goes on in a branch, and reports it like a statement if it can't be reached.</summary>
     private void EnterBranch(BoundIfExpression conditional, BoundExpression? branch, State state)
     {
         _state = state;
@@ -403,7 +392,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <summary>Follows a <c>for</c> over a range, which may be empty.</summary>
     protected internal override object? VisitForRangeStatement(BoundForRangeStatement loop)
     {
         Visit(loop.Lower);
@@ -439,7 +427,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
     private static State JoinJumps(State end, List<State> jumps)
         => jumps.Where(static jump => jump.IsReachable).Aggregate(end, State.Join);
 
-    /// <summary>Records the state at a jump. Code after it can't be reached.</summary>
     private void Jump(Dictionary<LoopTarget, List<State>> jumps, LoopTarget target)
     {
         if (_state.IsReachable)
@@ -678,7 +665,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return null;
     }
 
-    /// <summary>Follows a <c>??</c>, whose right operand runs only where the left one is null.</summary>
     protected internal override object? VisitNullCoalescingExpression(BoundNullCoalescingExpression node)
     {
         _state = FollowCoalescing(node, VisitWithOneOutcome).First;
@@ -1235,7 +1221,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         return (whenPresent, mayBeFalseIfPresent ? State.Join(whenNull, whenPresent) : whenNull);
     }
 
-    /// <summary>Returns the outcomes, or the current state for both where they do not differ.</summary>
     private (State WhenNull, State WhenPresent) Split((State WhenNull, State WhenPresent)? outcomes)
         => outcomes ?? (_state.Clone(), _state);
 
@@ -1314,7 +1299,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
             _maybeAssigned = maybeAssigned;
         }
 
-        /// <summary>Gets where the paths end that would get here.</summary>
         public PathEnds Ends { get; }
 
         public bool IsReachable => Ends.IsReachable;
@@ -1324,7 +1308,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         /// <summary>The state that no path gets to. Joining it with one that can be reached gives that one.</summary>
         private static State Unreachable(PathEnds ends) => new(ends, [], []);
 
-        /// <summary>The state after something that never completes.</summary>
         public State End() => Unreachable(Ends.End());
 
         /// <summary>
@@ -1379,8 +1362,6 @@ internal sealed class FlowAnalysis : BoundTreeVisitor<object?>
         }
 
         /// <summary>The state after a path has gone through a <c>finally</c> block.</summary>
-        /// <param name="path">The state before the block.</param>
-        /// <param name="end">The state at the end of the block.</param>
         /// <param name="assigned">What the block assigns anywhere.</param>
         public static State Through(State path, State end, HashSet<ValueSymbol> assigned)
         {

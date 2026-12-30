@@ -18,7 +18,6 @@ internal sealed class PathEnds
 
     private PathEnds(ImmutableHashSet<PathEnd> ends) => _ends = ends;
 
-    /// <summary>Gets the ends at a point that a path gets to: there are none.</summary>
     public static PathEnds None { get; } = new([]);
 
     public bool IsReachable => _ends.IsEmpty;
