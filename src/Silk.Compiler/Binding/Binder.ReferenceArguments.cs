@@ -142,7 +142,7 @@ internal sealed partial class Binder
         (_, BoundParameterExpression { Parameter.IsRef: true }) => true,
         (IdentifierExpression identifier, _) => BindNameTarget(identifier, context, isRead: true) is not null,
         (MemberAccessExpression member, BoundFieldExpression { Field: MetadataField field, Receiver: var receiver })
-            => CheckCanAssign(member, field, receiver, isRead: true, context),
+            => UseName(member, receiver, context, () => CheckCanAssign(member.MemberName.Span, member, field, receiver, isRead: true, context)),
         _ => true,
     };
 

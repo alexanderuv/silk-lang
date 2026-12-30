@@ -1406,54 +1406,31 @@ internal sealed partial class Binder : IMemberCheckContext
     {
         var name = syntax.Name;
         var nameSpan = syntax.Identifier.Span;
-        var lookup = LookUpValue(syntax, context);
-        if (lookup is MemberLookup.Unknown)
-            return new BoundErrorExpression(syntax);
-
-        switch ((lookup as MemberLookup.Found)?.Member)
+        switch (ResolveName(syntax, context))
         {
-            case VariableSymbol variable:
+            case null:
+                return new BoundErrorExpression(syntax);
+            case LocalMeaning { Local: VariableSymbol variable }:
                 return SmartCast(syntax, new BoundVariableExpression(syntax, variable), context);
             // A default is computed in parameter order, so only earlier parameters hold their values.
-            case ParameterSymbol parameter when context.DefaultOf is { } owner && parameter.Ordinal >= owner.Ordinal:
+            case LocalMeaning { Local: ParameterSymbol parameter } when context.DefaultOf is { } owner && parameter.Ordinal >= owner.Ordinal:
                 // One whose type is not known may be named like that type, which the default can use.
                 if (parameter.Type != TypeSymbol.Error)
                     _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultRefersToLaterParameter, nameSpan, owner.Name, parameter.Name);
                 return new BoundErrorExpression(syntax);
-            case ParameterSymbol parameter:
+            case LocalMeaning { Local: ParameterSymbol parameter }:
                 return SmartCast(syntax, new BoundParameterExpression(syntax, parameter), context);
-            case PropertySymbol property:
-                _ = TypeOfUsed(property, nameSpan, context);
-                return TryBindOwner(property, syntax, context, out var self)
-                    ? BindPropertyRead(syntax, property, self, context)
-                    : new BoundErrorExpression(syntax);
-            case MetadataValueMember member:
-                return ResolveInheritedMember(member, syntax, context) is { } inherited
-                    ? BindMemberRead(syntax, nameSpan, inherited, context)
-                    : new BoundErrorExpression(syntax);
-            case BackingFieldSymbol { Property: var property } field:
-                return TypeOfUsed(property, nameSpan, context) == TypeSymbol.Error
-                    ? new BoundErrorExpression(syntax)
-                    : new BoundFieldExpression(syntax, field, OwnerOfField(property, syntax, context));
+            case ValueMemberMeaning { Member: BackingFieldSymbol { Property: var property } field, Receiver: var self }:
+                return TypeOfUsed(property, nameSpan, context) == TypeSymbol.Error ? new BoundErrorExpression(syntax) : new BoundFieldExpression(syntax, field, self);
             // The name may be that of an object that has been reported, unless a function further in has it.
-            case FunctionSymbol when _types.LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level } erroneous
+            case MethodMeaning when _types.LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level } erroneous
                 && LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level.CompareTo(level) >= 0):
                 _ = _writtenTypes.GetOnlyType(_diagnostics, erroneous, nameSpan, context.Scope, HiddenNamesAt(context));
                 return new BoundErrorExpression(syntax);
-            case FunctionSymbol method when method.IsMethod:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
+            case MethodMeaning { Method.IsMethod: false } when ReportNameOfNoMember(name, nameSpan, context):
                 return new BoundErrorExpression(syntax);
-            case null or FunctionSymbol when ReportNameOfNoMember(name, nameSpan, context):
-                return new BoundErrorExpression(syntax);
-            case FunctionSymbol:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, name, "function");
-                return new BoundErrorExpression(syntax);
-            case null when FindTypeOrNamespace(name, context.Scope) is { } meaning:
-                ReportNotAValue(meaning, syntax, context);
-                return new BoundErrorExpression(syntax);
-            default:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax, nameSpan, name, context);
-                return new BoundErrorExpression(syntax);
+            case var member:
+                return BindMemberRead(syntax, nameSpan, member, context);
         }
     }
 

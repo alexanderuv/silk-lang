@@ -590,7 +590,7 @@ internal sealed partial class Binder
                     return false;
                 }
 
-                return BindMemberTarget(member, meaning, isRead: use is { Kind: UseKind.Update }, context) is not null;
+                return BindMemberTarget(member, member.MemberName.Span, meaning, isRead: use is { Kind: UseKind.Update }, context) is not null;
             }
 
             value = ReadMemberAfterDot(member, meaning, context);

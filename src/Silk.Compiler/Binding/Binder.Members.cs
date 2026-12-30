@@ -59,7 +59,7 @@ internal sealed partial class Binder
     {
         switch (meaning)
         {
-            case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } receiver }:
+            case ValueMemberMeaning { Member: PropertySymbol property, Receiver: var receiver }:
                 return BindPropertyRead(syntax, property, receiver, context);
             case ValueMemberMeaning { Member: MetadataValueMember member, Receiver: var receiver }:
                 if (!CheckCanRead(name, member, receiver, context))
@@ -67,8 +67,8 @@ internal sealed partial class Binder
 
                 ReportUsageNotices(member, name, isRead: true, isAssigned: false);
                 return ReadMember(syntax, member, receiver);
-            case MethodMeaning { Method: var method }:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, name, method.DisplayName, "method");
+            case MethodMeaning { Method: var method, Receiver: var owner }:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, name, method.DisplayName, method.IsMethod || owner is not null ? "method" : "function");
                 return new BoundErrorExpression(syntax);
             default:
                 throw new UnreachableException($"Unexpected meaning '{meaning}' of a member.");
