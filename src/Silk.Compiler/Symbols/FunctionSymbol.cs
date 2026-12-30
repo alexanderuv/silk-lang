@@ -22,11 +22,6 @@ internal class FunctionSymbol(
     /// <inheritdoc/>
     public sealed override string Name { get; } = name;
 
-    /// <summary>
-    /// Gets the name of this function in diagnostics.
-    /// </summary>
-    public virtual string DisplayName => Name;
-
     /// <inheritdoc/>
     public override string MemberName => IsConstructor ? "init" : Name;
 

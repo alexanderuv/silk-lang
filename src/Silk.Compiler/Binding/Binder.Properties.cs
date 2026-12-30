@@ -143,7 +143,7 @@ internal sealed partial class Binder
             // The initializer is an error in an interface, so what it means does not matter.
             return type is InterfaceSymbol
                 ? new PropertySymbol(type, syntax, shape, TypeSymbol.Error, explicitName)
-                : new PropertySymbol(type, syntax, shape, InferPropertyType, explicitName);
+                : new PropertySymbol(type, syntax, shape, InferType, explicitName);
         }
 
         var name = explicitName?.Name ?? syntax.Name.Value as string ?? "";
@@ -392,57 +392,25 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Infers the type of <paramref name="property"/> by binding its initializer. The symbol calls
-    /// this on the first read of its type, which may come from inside another body being bound.
+    /// Checks that <paramref name="property"/> can have the type of <paramref name="value"/>, its initializer, or reports to
+    /// <paramref name="diagnostics"/> why not.
     /// </summary>
-    private void InferPropertyType(PropertySymbol property, InferredType type)
+    private static bool CheckCanHold(PropertySymbol property, BoundExpression value, DiagnosticBag diagnostics)
     {
-        _inference.Infer(property, type, isTrial: _body.IsTrial, Bind, TypeOfInitializer);
-
-        (BoundExpression? Value, DiagnosticBag Diagnostics) Bind()
+        if (value.Type is ArrayTypeSymbol && property is { DeclaringType: StructSymbol, HasBackingField: true, MayLackBackingField: false })
         {
-            if (IsTooDeepToInfer(property.GetDeclaration().NestingDepth))
-            {
-                _programDiagnostics.Report(DiagnosticDescriptors.Binder.PropertyTypeInferenceTooDeep, property.NameSpan, property.Name);
-                return (null, _programDiagnostics);
-            }
-
-            var bound = BindInitializer(property);
-            _boundInitializers.Add(property, bound.Value);
-            return bound;
+            // Two of them would be compared by reference.
+            diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, property.NameSpan, "An array property in a struct body");
+            return false;
         }
 
-        TypeSymbol TypeOfInitializer((BoundExpression? Value, DiagnosticBag Diagnostics) initializer)
+        if (value.Type == TypeSymbol.Unit)
         {
-            var (value, diagnostics) = initializer;
-            if (value is null)
-                return TypeSymbol.Error;
-
-            if (value.Type is ArrayTypeSymbol && property is { DeclaringType: StructSymbol, HasBackingField: true, MayLackBackingField: false })
-            {
-                // Two of them would be compared by reference.
-                diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, property.NameSpan, "An array property in a struct body");
-                return TypeSymbol.Error;
-            }
-
-            if (!CheckCanInferFrom(value, property.Name, diagnostics))
-                return TypeSymbol.Error;
-
-            if (value.Type == TypeSymbol.Nothing)
-            {
-                diagnostics.Report(DiagnosticDescriptors.Binder.ExpressionHasNoValue, value.Syntax!.Span, value.Type.Name);
-                return TypeSymbol.Error;
-            }
-
-            if (value.Type == TypeSymbol.Unit)
-            {
-                diagnostics.Report(DiagnosticDescriptors.Binder.UnitProperty, property.NameSpan, property.Name);
-                return TypeSymbol.Error;
-            }
-
-            CheckShownType(diagnostics, property.Name, KnownVisibilityOf(_unknownMembers, property), property.DeclaringType, value.Type, property.NameSpan);
-            return _checks.FitsOverridden(property, value.Type, diagnostics) ? value.Type : TypeSymbol.Error;
+            diagnostics.Report(DiagnosticDescriptors.Binder.UnitProperty, property.NameSpan, property.Name);
+            return false;
         }
+
+        return CheckHasValue(value, diagnostics);
     }
 
     /// <summary>

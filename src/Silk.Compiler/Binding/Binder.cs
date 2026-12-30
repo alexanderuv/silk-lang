@@ -347,7 +347,7 @@ internal sealed partial class Binder : IMemberCheckContext
         {
             // `func F() = expr` infers its return type from expr; block bodies
             // without an annotation return Unit.
-            function = FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, declaringType, explicitName);
+            function = FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferType, declaringType, explicitName);
         }
         else
         {
@@ -465,40 +465,65 @@ internal sealed partial class Binder : IMemberCheckContext
     }
 
     /// <summary>
-    /// Infers the return type of <paramref name="symbol"/>, an expression-bodied function
-    /// without an annotation, by binding it. The symbol calls this on the first read of
-    /// its return type, which may come from inside another body being bound.
+    /// Infers the type of <paramref name="symbol"/>, a function or property, from its body or initializer. The symbol calls this on the
+    /// first read of its type, which may be while another body is bound.
     /// </summary>
-    private void InferReturnType(FunctionSymbol symbol, InferredType returnType)
+    private void InferType(MemberSymbol symbol, InferredType type)
     {
-        var declaration = symbol.GetDeclaration();
-        _inference.Infer(symbol, returnType, isTrial: _body.IsTrial, Bind, TypeOfBody);
-
-        (TypeSymbol? Type, DiagnosticBag Diagnostics) Bind()
+        (int NestingDepth, DiagnosticDescriptor TooDeep, Func<(BoundExpression? Value, DiagnosticBag Diagnostics)> Bind) code = symbol switch
         {
-            if (IsTooDeepToInfer(declaration.NestingDepth))
+            FunctionSymbol function => (function.GetDeclaration().NestingDepth, DiagnosticDescriptors.Binder.ReturnTypeInferenceTooDeep, () => BindToInfer(function)),
+            PropertySymbol property => (property.GetDeclaration().NestingDepth, DiagnosticDescriptors.Binder.PropertyTypeInferenceTooDeep, () => BindToInfer(property)),
+            _ => throw new UnreachableException($"The type of '{symbol.Name}' is not inferred."),
+        };
+        _inference.Infer(symbol, type, isTrial: _body.IsTrial, Bind, TypeOf);
+
+        (BoundExpression? Value, DiagnosticBag Diagnostics) Bind()
+        {
+            if (IsTooDeepToInfer(code.NestingDepth))
             {
-                _programDiagnostics.Report(DiagnosticDescriptors.Binder.ReturnTypeInferenceTooDeep, declaration.Name.Span, symbol.DisplayName);
+                _programDiagnostics.Report(code.TooDeep, NameSpanOf(symbol), symbol.DisplayName);
                 return (null, _programDiagnostics);
             }
 
-            TypeSymbol? type = null;
-            var (function, diagnostics) = BindBody(declaration, () => BindFunction(symbol, out type));
-            _boundFunctions.Add(symbol, function);
-            return (type, diagnostics);
+            return code.Bind();
         }
 
-        TypeSymbol TypeOfBody((TypeSymbol? Type, DiagnosticBag Diagnostics) body)
-        {
-            if (body.Type is not { } type
-                || ReturnedValueOf(_boundFunctions[symbol]) is { } returned && !CheckCanInferFrom(returned, symbol.Name, body.Diagnostics))
-            {
-                return TypeSymbol.Error;
-            }
+        TypeSymbol TypeOf((BoundExpression? Value, DiagnosticBag Diagnostics) bound)
+            => bound.Value is { } value && CheckInferred(symbol, value, bound.Diagnostics) ? value.Type : TypeSymbol.Error;
+    }
 
-            CheckShownType(body.Diagnostics, symbol.Name, KnownVisibilityOf(_unknownMembers, symbol, declaration.Modifiers), symbol.EnclosingType, type, declaration.Name.Span);
-            return _checks.FitsOverridden(symbol, type, body.Diagnostics) ? type : TypeSymbol.Error;
-        }
+    /// <summary>
+    /// Binds <paramref name="function"/>, whose return type is inferred, and keeps it. There is no value if the body has a syntax error or
+    /// the function is abstract.
+    /// </summary>
+    private (BoundExpression? Value, DiagnosticBag Diagnostics) BindToInfer(FunctionSymbol function)
+    {
+        BoundExpression? value = null;
+        var (bound, diagnostics) = BindBody(function.GetDeclaration(), () => BindFunction(function, out value));
+        _boundFunctions.Add(function, bound);
+        return (value, diagnostics);
+    }
+
+    /// <summary>Binds the initializer of <paramref name="property"/>, whose type is inferred, and keeps it.</summary>
+    private (BoundExpression Value, DiagnosticBag Diagnostics) BindToInfer(PropertySymbol property)
+    {
+        var bound = BindInitializer(property);
+        _boundInitializers.Add(property, bound.Value);
+        return bound;
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="symbol"/> can have the type of <paramref name="value"/>, which it is inferred from, or reports to
+    /// <paramref name="diagnostics"/> why not.
+    /// </summary>
+    private bool CheckInferred(MemberSymbol symbol, BoundExpression value, DiagnosticBag diagnostics)
+    {
+        if (!CheckCanInferFrom(value, symbol.Name, diagnostics) || symbol is PropertySymbol property && !CheckCanHold(property, value, diagnostics))
+            return false;
+
+        CheckShownType(diagnostics, _unknownMembers, symbol, value.Type, NameSpanOf(symbol));
+        return _checks.FitsOverridden(symbol, value.Type, diagnostics);
     }
 
     /// <summary>
@@ -515,30 +540,24 @@ internal sealed partial class Binder : IMemberCheckContext
     private bool IsTooDeepToInfer(int depth) => _body.NestingDepth + depth > Nesting.MaxDepth;
 
     /// <summary>
-    /// Reports each function and property found in a cycle of inference, at its name, with
-    /// a note at its first use, in source order, of one in the same cycle: one
-    /// that uses it back, directly or through others. All uses are known once every body
-    /// is bound, so the report does not depend on where inference started.
-    /// There is no note if no use leads back to the symbol.
-    /// The error blames the part of a function, its defaults or its body, the use is in.
-    /// A function whose name is overloaded is named in the note by its parameter types.
+    /// Reports each function and property whose type depends on itself, with a note at its first use of one that leads back to it. This
+    /// runs once every body is bound, so that the report does not depend on where inference started.
     /// </summary>
     private void ReportInferenceCycles()
     {
         foreach (var (symbol, use) in _inference.FindCycles().OrderBy(static found => NameSpanOf(found.Symbol).Start))
         {
-            var (descriptor, name) = symbol switch
+            var descriptor = symbol switch
             {
-                PropertySymbol => (DiagnosticDescriptors.Binder.PropertyTypeCannotBeInferred, symbol.Name),
-                FunctionSymbol function => (
-                    use is { IsInDefault: true } ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred,
-                    function.DisplayName),
+                PropertySymbol => DiagnosticDescriptors.Binder.PropertyTypeCannotBeInferred,
+                FunctionSymbol when use is { IsInDefault: true } => DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault,
+                FunctionSymbol => DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred,
                 _ => throw new UnreachableException($"The type of '{symbol.Name}' is not inferred."),
             };
             ImmutableArray<DiagnosticNote> notes = use is null
                 ? []
                 : [new DiagnosticNote(use.Span, $"'{NameInCycle(symbol)}' {(use.Used is PropertySymbol ? "uses" : "calls")} '{NameInCycle(use.Used)}' here")];
-            _diagnostics.Report(descriptor, NameSpanOf(symbol), notes, name);
+            _diagnostics.Report(descriptor, NameSpanOf(symbol), notes, symbol.DisplayName);
         }
     }
 
@@ -553,13 +572,7 @@ internal sealed partial class Binder : IMemberCheckContext
     /// overloaded, by its signature with parameter types, such as <c>F(Int)</c>.
     /// </summary>
     private string NameInCycle(MemberSymbol symbol)
-    {
-        if (symbol is not FunctionSymbol function)
-            return symbol.Name;
-
-        var isOverloaded = OverloadsOf(function).Skip(1).Any();
-        return isOverloaded ? SignatureWithTypes(function) : function.DisplayName;
-    }
+        => symbol is FunctionSymbol function && OverloadsOf(function).Skip(1).Any() ? SignatureWithTypes(function) : symbol.DisplayName;
 
     /// <summary>
     /// Gets the scope that <paramref name="function"/> is declared in: that of the members of its type,
@@ -576,21 +589,20 @@ internal sealed partial class Binder : IMemberCheckContext
         => function is not ConstructorSymbol { Syntax: null } && function.EnclosingType is { } type ? _types.BodyOf(type) : ScopeOf(function);
 
     /// <summary>
-    /// Binds the defaults and body of <paramref name="symbol"/>. For an expression body without a syntax error,
-    /// <paramref name="bodyType"/> is the type of its expression before any conversion to
-    /// a declared return type; otherwise it is <see langword="null"/>.
+    /// Binds the defaults and body of <paramref name="symbol"/>. If the body is an expression without a syntax error, <paramref name="value"/>
+    /// is what it gives before it is converted to a written return type; otherwise it is <see langword="null"/>.
     /// </summary>
-    private BoundFunction BindFunction(FunctionSymbol symbol, out TypeSymbol? bodyType)
+    private BoundFunction BindFunction(FunctionSymbol symbol, out BoundExpression? value)
     {
         // A body can be bound from inside another body (to infer a return type), so it
         // starts from a context of its own, not the caller's.
         var declaration = symbol.GetDeclaration();
         var defaults = BindDefaultValues(symbol, [.. declaration.Parameters.Select(static parameter => parameter.DefaultValue)]);
         // An abstract method has no body. One that is written has been reported.
-        bodyType = null;
+        value = null;
         var boundBody = symbol is MethodSymbol { IsAbstract: true }
             ? null
-            : BindFunctionBodyStatements(declaration, declaration.Body, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out bodyType);
+            : BindFunctionBodyStatements(declaration, declaration.Body, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out value);
 
         return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults, ConstantsOf(defaults))
         {
@@ -604,12 +616,6 @@ internal sealed partial class Binder : IMemberCheckContext
 
     /// <inheritdoc/>
     bool IMemberCheckContext.PassesUnreported(Func<bool> check) => _body.Try(check) is { Value: true, Diagnostics.HasErrors: false };
-
-    /// <summary>
-    /// Finds the value that the body of <paramref name="function"/> returns if it is an expression.
-    /// </summary>
-    private static BoundExpression? ReturnedValueOf(BoundFunction function)
-        => function.Body?.Statements is [BoundExpressionStatement { Expression: BoundReturnExpression { Value: { } value } }] ? value : null;
 
     private static ImmutableArray<ConstantValue?> ConstantsOf(BoundExpression?[] defaults)
         => [.. defaults.Select(static value => value?.ConstantValue)];
@@ -658,13 +664,13 @@ internal sealed partial class Binder : IMemberCheckContext
 
     /// <summary>
     /// Binds <paramref name="syntax"/>, the body of the function or accessor <paramref name="declaration"/>,
-    /// or <see langword="null"/> if it is missing. For <paramref name="bodyType"/>, see <see cref="BindFunction"/>.
+    /// or <see langword="null"/> if it is missing. For <paramref name="value"/>, see <see cref="BindFunction"/>.
     /// </summary>
-    private BoundBlockStatement BindFunctionBodyStatements(SyntaxNode declaration, FunctionBody? syntax, BindingContext context, out TypeSymbol? bodyType)
+    private BoundBlockStatement BindFunctionBodyStatements(SyntaxNode declaration, FunctionBody? syntax, BindingContext context, out BoundExpression? value)
     {
         var symbol = context.Function;
         BoundBlockStatement body;
-        bodyType = null;
+        value = null;
         if (syntax is not null && _broken.Contains(syntax))
             return NotChecked(syntax);
 
@@ -673,7 +679,7 @@ internal sealed partial class Binder : IMemberCheckContext
             // An inferred return type is the body's own type.
             var use = symbol.IsTypeInferred ? ExpressionUse.Inferring(symbol) : ExpressionUse.Expecting(symbol.ReturnType);
             var expression = BindExpression(exprBody.Expression, context, use);
-            bodyType = expression.Type;
+            value = expression;
 
             // One of type 'Unit' completes, which flow analysis reports for a function that returns 'Nothing'.
             if (!symbol.IsTypeInferred && !(symbol.ReturnType == TypeSymbol.Nothing && expression.Type == TypeSymbol.Unit))
@@ -1952,16 +1958,18 @@ internal sealed partial class Binder : IMemberCheckContext
     }
 
     /// <summary>
-    /// Reports when an expression of type <c>Unit</c> or <c>Nothing</c> is used where a
-    /// value is required. (A <c>Nothing</c> expression can still stand in for a value of
-    /// a known type; see <see cref="BindConversion(BoundExpression, TypeSymbol, Action?)"/>.)
+    /// Checks that <paramref name="expression"/> has a value, or reports that its type is <c>Unit</c> or <c>Nothing</c>. Where a type is
+    /// expected, <c>Nothing</c> can stand in for a value, so the caller handles that first.
     /// </summary>
-    private bool CheckHasValue(BoundExpression expression)
+    private bool CheckHasValue(BoundExpression expression) => CheckHasValue(expression, _diagnostics);
+
+    /// <summary>Checks <paramref name="expression"/> as the other overload does, but reports to <paramref name="diagnostics"/>.</summary>
+    private static bool CheckHasValue(BoundExpression expression, DiagnosticBag diagnostics)
     {
         if (expression.Type != TypeSymbol.Unit && expression.Type != TypeSymbol.Nothing)
             return true;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.ExpressionHasNoValue, expression.Syntax!.Span, expression.Type.Name);
+        diagnostics.Report(DiagnosticDescriptors.Binder.ExpressionHasNoValue, expression.Syntax!.Span, expression.Type.Name);
         return false;
     }
 
