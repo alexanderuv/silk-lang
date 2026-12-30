@@ -5,8 +5,8 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 namespace Silk.Compiler.Lowering;
 
 /// <summary>
-/// Rewrites a lowered program so that a smart-cast value of a value type stays the object that it was taken out of where it is
-/// converted to a reference type, instead of being boxed again: a test never changes which object a value is.
+/// Uses the object that a smart-cast value was taken out of where the value is converted to a reference type, instead
+/// of boxing it again. A test never changes which object a value is.
 /// </summary>
 internal sealed class SmartCastObjects : BoundTreeRewriter
 {
@@ -17,15 +17,11 @@ internal sealed class SmartCastObjects : BoundTreeRewriter
     {
     }
 
-    /// <summary>
-    /// Returns <paramref name="program"/>, which has no errors, with every conversion of such a value rewritten.
-    /// </summary>
     public static LoweredProgram Rewrite(LoweredProgram program) => program.RewriteWith(new SmartCastObjects());
 
     /// <summary>
-    /// Converts <paramref name="value"/>, which is lowered, to <paramref name="type"/>, a reference type, so that a smart-cast value stays
-    /// the object that it is, also as the value of a branch or a block. Returns <see langword="null"/> if it is or ends in no such
-    /// value: a value from a variable of a type <c>T?</c> has no object, and one that the program casts to its value type is a copy.
+    /// Converts a smart-cast value to a reference type as the object that it is, or returns <see langword="null"/> if
+    /// it has none. One that the program casts itself is a copy.
     /// </summary>
     public static BoundExpression? Find(BoundExpression value, TypeSymbol type)
     {
@@ -43,7 +39,7 @@ internal sealed class SmartCastObjects : BoundTreeRewriter
             case BoundNotNullExpression { Operand: var operand } check:
                 return Find(operand, TypeSymbol.Any) is { } tested ? new BoundCastExpression(check.Syntax, new BoundNotNullExpression(check.Syntax, tested), type) : null;
 
-            // That to 'T?', which a branch or a value next to one that may be null has. Any other changes the value.
+            // A conversion to 'T?', as in a branch next to one that may be null. Any other one changes the value.
             case BoundConversionExpression { Type: NullableTypeSymbol { UnderlyingType: var underlying }, Operand: var operand } when operand.Type == underlying:
                 return Find(operand, type);
 
@@ -74,13 +70,9 @@ internal sealed class SmartCastObjects : BoundTreeRewriter
         BoundExpression Convert(BoundExpression branch) => branch.Type.HasValue ? new BoundConversionExpression(branch, type) : branch;
     }
 
-    /// <summary>
-    /// Replaces the conversion of a smart-cast value to a reference type with its object.
-    /// </summary>
     protected internal override BoundNode VisitConversionExpression(BoundConversionExpression node)
         => !node.Type.IsValueType && Find(node.Operand, node.Type) is { } @object ? Visit(@object) : base.VisitConversionExpression(node);
 
-    /// <inheritdoc/>
     protected internal override BoundNode VisitVariableExpression(BoundVariableExpression node)
     {
         _read.Add(node.Variable);
@@ -88,8 +80,8 @@ internal sealed class SmartCastObjects : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Declares the <see cref="VariableSymbol.Object"/> of a local that the lowerer tests for null if the value of the block needs it:
-    /// <c>{ let value = x; ... }</c> becomes <c>{ let object = x; let value = object as T?; ... }</c>.
+    /// Declares a local for the object, if something needs it: <c>{ let value = x; ... }</c> becomes <c>{ let object =
+    /// x; let value = object as T?; ... }</c>.
     /// </summary>
     protected internal override BoundNode VisitBlockExpression(BoundBlockExpression node)
     {

@@ -10,52 +10,22 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 namespace Silk.Compiler.Lowering;
 
 /// <summary>
-/// Rewrites a bound program, function bodies and parameter defaults alike, into the
-/// lowered node set that the emitter handles. It runs after flow analysis and before emitting.
+/// Rewrites a bound program into the fewer kinds of nodes that the emitter knows. Every operand is still evaluated
+/// exactly once, in source order.
 /// </summary>
-/// <remarks>
-/// It rewrites:
-/// <list type="bullet">
-/// <item><c>when</c> into a chain of <c>if</c>s, after storing the subject in its local;</item>
-/// <item><c>for</c> over a range into a counting <c>do-while</c> that never overflows;</item>
-/// <item>a range test into comparisons of its operands, each evaluated once;</item>
-/// <item>a string template, and a chain of <c>String + value</c>, into one flat
-/// concatenation of strings, with each value converted to text explicitly;</item>
-/// <item>a call of the intrinsic <c>Print</c> into one of <c>Console.WriteLine</c> with the text of its argument;</item>
-/// <item>a call of a numeric conversion member, such as <c>ToInt()</c>, into a conversion of its receiver;</item>
-/// <item>a call whose named arguments are out of parameter order into one that passes
-/// them in parameter order, after storing in locals those that must run first;</item>
-/// <item>the receiver of a method that takes its address, unless it is a variable or field that
-/// the method may run on, into a local;</item>
-/// <item>a call that changes a struct read from a property, because the method is <c>mutating</c>
-/// or takes a field of it by reference, into one that uses a copy, which is then stored back;</item>
-/// <item>an argument of an <c>in</c> parameter that has no address to pass into a local;</item>
-/// <item>a test for a nullable type into one for null and one for the type without the <c>?</c>;</item>
-/// <item>a conversion to a nullable value type that also converts the value into one of the value alone, which null skips;</item>
-/// <item>a safe call, and <c>??</c>, into a test of its receiver or left operand, stored in a local, for null;</item>
-/// <item>the operand of <c>!!</c> of a nullable value type, unless it is a local or parameter, into a local;</item>
-/// <item><c>==</c> with a nullable value type or with <c>null</c> into tests for null and a comparison of the values;</item>
-/// <item>the first assignment of a property that a subclass can override, in the code that creates the object, into a store in the
-/// backing field, where a call of the setter would run the override before the subclass has its own properties;</item>
-/// <item>the end of each function body into an explicit <c>return</c>, or, for a
-/// function that returns a value, an unreachable end.</item>
-/// </list>
-/// Every rewrite evaluates the operands it keeps exactly once, in source order.
-/// The passes that need the whole program in lowered form run after that: <see cref="SmartCastObjects"/> and then
-/// <see cref="BranchHoister"/>, whose locals nothing may take apart again.
-/// </remarks>
 internal sealed class Lowerer : BoundTreeRewriter
 {
     private readonly CoreTypes _core;
     private readonly TextConversion _text;
 
-    // Console.WriteLine(String), once a call of Print needs it
+    // Found once a call of 'Print' needs it.
     private MetadataMethod? _writeLine;
 
     // The calls of setters that run as stores in the backing field.
     private readonly FrozenSet<BoundCallExpression> _firstAssignments;
 
-    // The locals that replace those of a safe call or '??' whose value comes from an object, which only the lowered receiver shows.
+    // The locals that replace those of a safe call or '??' whose value comes from an object, which only the lowered
+    // receiver shows.
     private readonly Dictionary<VariableSymbol, VariableSymbol> _valuesOfObjects = [];
 
     private Lowerer(BoundProgram program, FrozenSet<BoundCallExpression> firstAssignments)
@@ -66,14 +36,11 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Returns the types, top-level properties, functions and Main of <paramref name="program"/>, which has no errors, with every body,
-    /// initializer and parameter default lowered, and the <see cref="GeneratedMethods"/> of its types. The
-    /// diagnostics and global scope of the program, which emitting does not use, are not carried over.
+    /// Lowers a program that has no errors, and adds the <see cref="GeneratedMethods"/> of its types.
     /// </summary>
-    /// <param name="program">The program.</param>
     /// <param name="firstAssignments">
-    /// The calls of setters that flow analysis finds to be the first assignments of properties that a subclass can override. Any
-    /// other setter does the same as a store in the field, so its calls stay.
+    /// The calls of setters that become stores in the backing field, because an override would run before the subclass
+    /// has its own properties.
     /// </param>
     public static LoweredProgram Lower(BoundProgram program, FrozenSet<BoundCallExpression> firstAssignments)
     {
@@ -98,7 +65,6 @@ internal sealed class Lowerer : BoundTreeRewriter
         return BranchHoister.Rewrite(SmartCastObjects.Rewrite(rewritten));
     }
 
-    /// <inheritdoc/>
     protected internal override BoundNode VisitErrorExpression(BoundErrorExpression node)
         => throw new UnreachableException("A program with errors is not lowered.");
 
@@ -112,9 +78,8 @@ internal sealed class Lowerer : BoundTreeRewriter
         => [.. callable.Defaults.Select(value => value is null ? null : RewriteExpression(value))];
 
     /// <summary>
-    /// Lowers <paramref name="body"/>, that of <paramref name="function"/>, and ends it explicitly unless it already ends in a
-    /// <c>return</c>: a <c>Unit</c> function may fall off its end, so it returns there;
-    /// no other function may, which flow analysis has checked, so its end is marked unreachable.
+    /// Lowers the body of a function and ends it explicitly. Flow analysis has checked that only a <c>Unit</c> function
+    /// falls off its end.
     /// </summary>
     private BoundBlockStatement LowerBody(BoundBlockStatement body, FunctionSymbol function)
     {
@@ -130,15 +95,13 @@ internal sealed class Lowerer : BoundTreeRewriter
         return new BoundBlockStatement(body.Syntax, [.. body.Statements, end]);
     }
 
-    /// <inheritdoc/>
     protected internal override BoundNode VisitExpressionStatement(BoundExpressionStatement node)
         => node.Expression is BoundCallExpression { Function: AccessorSymbol { Property: var property } } call && _firstAssignments.Contains(call)
             ? new BoundFieldAssignmentStatement(call.Syntax, property.BackingField, call.Receiver, RewriteExpression(call.Arguments[0]))
             : base.VisitExpressionStatement(node);
 
     /// <summary>
-    /// Lowers <c>when</c> to <c>{ let subject = s; if c1 || c2 { a } else if c3 { b } else { e } }</c> (see
-    /// <see cref="BoundWhenExpression.ToConditionals"/>).
+    /// Lowers <c>when</c> to <c>{ let subject = s; if c1 || c2 { a } else if c3 { b } else { e } }</c>.
     /// </summary>
     protected internal override BoundNode VisitWhenExpression(BoundWhenExpression node)
     {
@@ -153,18 +116,17 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers <c>for i in lower...upper { body }</c> (or <c>..&lt;</c>) to a loop that tests
-    /// the end before stepping, so the variable never passes it:
+    /// Lowers a <c>for</c> over a range to a loop that tests the end before it steps, so that the variable never
+    /// overflows. A <c>continue</c> goes to the step.
+    /// </summary>
     /// <code>
     /// {
     ///     i = lower; end = upper
-    ///     if i &lt;= end {                     (i &lt; end for ..&lt;)
-    ///         do { body } while i != end &amp;&amp; { ++i; true }      (..&lt;: { ++i; i &lt; end })
+    ///     if i &lt;= end {
+    ///         do { body } while i != end &amp;&amp; { ++i; true }
     ///     }
     /// }
     /// </code>
-    /// The <c>do-while</c> is the <c>for</c>'s jump target, so <c>continue</c> goes to the step.
-    /// </summary>
     protected internal override BoundNode VisitForRangeStatement(BoundForRangeStatement node)
     {
         var lower = RewriteExpression(node.Lower);
@@ -195,10 +157,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers <c>value in lower...upper</c> to
-    /// <c>{ v = value; lo = lower; hi = upper; v &gt;= lo &amp;&amp; v &lt;= hi }</c>
-    /// (<c>v &lt; hi</c> for <c>..&lt;</c>), and <c>!in</c> to <c>v &lt; lo || v &gt; hi</c>
-    /// (<c>v &gt;= hi</c> for <c>..&lt;</c>).
+    /// Lowers <c>value in lower...upper</c> to <c>{ v = value; lo = lower; hi = upper; v &gt;= lo &amp;&amp; v &lt;= hi
+    /// }</c>.
     /// </summary>
     protected internal override BoundNode VisitRangeTestExpression(BoundRangeTestExpression node)
     {
@@ -225,17 +185,13 @@ internal sealed class Lowerer : BoundTreeRewriter
         return new BoundBlockExpression(syntax, declarations, test);
     }
 
-    /// <summary>
-    /// Lowers a template to the concatenation of the text of its parts, left to right:
-    /// <c>"a$x"</c> becomes <c>Concat("a", text(x))</c>.
-    /// </summary>
+    /// <summary>Lowers <c>"a$x"</c> to <c>Concat("a", text(x))</c>.</summary>
     protected internal override BoundNode VisitStringTemplateExpression(BoundStringTemplateExpression node)
         => Concatenate(node.Syntax, RewriteList(node.Parts));
 
     /// <summary>
-    /// Lowers <c>String + value</c> to the concatenation of both operands' text. A chain
-    /// <c>a + b + c</c>, which is <c>(a + b) + c</c>, becomes one flat
-    /// <c>Concat(a, text(b), text(c))</c>, so a long chain is not copied once per <c>+</c>.
+    /// Lowers <c>a + b + c</c> to one <c>Concat(a, text(b), text(c))</c>, so that a long chain is not copied once per
+    /// <c>+</c>.
     /// </summary>
     protected internal override BoundNode VisitBinaryExpression(BoundBinaryExpression node)
     {
@@ -248,11 +204,11 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers an equality of two operands of value types, of which one or both may be null, to
-    /// <c>{ l = left; r = right; (l is T) == (r is U) &amp;&amp; (l !is T || l as T == r as U) }</c>, and <c>!=</c> to
-    /// <c>(l is T) != (r is U) || (l is T &amp;&amp; l as T != r as U)</c>. If only <c>left</c> may be null, that is
-    /// <c>l is T &amp;&amp; l as T == r</c>, and <c>l !is T || l as T != r</c>. So the values are only compared when there are two.
+    /// Lowers an equality of nullable value types, so that the values are only compared when there are two.
     /// </summary>
+    /// <code>
+    /// { l = left; r = right; (l is T) == (r is U) &amp;&amp; (l !is T || l as T == r as U) }
+    /// </code>
     private BoundBlockExpression LowerNullableEquality(BoundBinaryExpression node, BoundBinaryOperator valueOperator)
     {
         var syntax = node.Syntax;
@@ -291,10 +247,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         }
     }
 
-    /// <summary>
-    /// Lowers an equality with <c>null</c> to a test of the other operand, which calls nothing. That is stored in a local if it
-    /// is of a nullable value type, whose test needs one, or if the operand that is null is more than the literal.
-    /// </summary>
+    /// <summary>Lowers an equality with <c>null</c> to a test of the other operand, which calls nothing.</summary>
     private BoundExpression LowerNullTest(BoundBinaryExpression node)
     {
         var syntax = node.Syntax;
@@ -317,9 +270,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         return statements.Count == 0 ? test : new BoundBlockExpression(syntax, statements, test);
     }
 
-    /// <summary>
-    /// Tests that <paramref name="value"/>, a reference or a variable of a nullable value type, is not null.
-    /// </summary>
+    /// <summary>Tests that a reference, or a variable of a nullable value type, is not null.</summary>
     private static BoundTypeTestExpression IsNotNull(SyntaxNode syntax, BoundExpression value)
         => new(syntax, value, value.Type.IsValueType ? value.Type.NonNullable : TypeSymbol.Any);
 
@@ -327,22 +278,15 @@ internal sealed class Lowerer : BoundTreeRewriter
         => OperatorTable.ApplyUnary(syntax, UnaryOperatorKind.Not, condition) ?? throw new UnreachableException("'Bool' has '!'.");
 
     /// <summary>
-    /// Joins the text of <paramref name="parts"/>, which are already lowered, left to
-    /// right. Each empty block is first replaced by its value; then nested
-    /// concatenations are spliced in and empty string literals are dropped; then each
-    /// part left is converted to text (see <see cref="TextConversion"/>). What remains is one
-    /// <see cref="BoundConcatenationExpression"/>, or, with one part, that part's text,
-    /// or, with none, the empty string.
+    /// Joins the text of the parts, which are already lowered. Nested concatenations become part of this one, and empty
+    /// literals are left out.
     /// </summary>
-    /// <remarks>
-    /// A lone part that already is its text, such as the conditional in <c>"" + (c ? "a" : "b")</c>, is the result.
-    /// </remarks>
     private BoundExpression Concatenate(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)
     {
         var operands = ImmutableArray.CreateBuilder<BoundExpression>(parts.Count);
         foreach (var part in parts)
         {
-            // An empty block is only its value, which is then spliced or dropped like any part. One around a smart-cast value makes it a copy.
+            // An empty block is only its value. One around a smart-cast value makes it a copy, so that stays.
             var value = part;
             while (value is BoundBlockExpression { Statements: [], Value: { } inner } && (value.Syntax is not AsExpression || SmartCastObjects.Find(inner, TypeSymbol.Any) is null))
                 value = inner;
@@ -378,8 +322,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers <c>Print(value)</c> to <c>Console.WriteLine(text(value))</c>, so printing agrees
-    /// with every other conversion of a value to text.
+    /// Lowers <c>Print(value)</c> to <c>Console.WriteLine(text(value))</c>, so that it gives the same text as any other
+    /// conversion.
     /// </summary>
     private BoundCallExpression LowerPrint(BoundCallExpression node)
     {
@@ -392,9 +336,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers a call of a member such as <c>ToInt()</c> to a conversion of the number it is called
-    /// on. A conversion to the number's own type stays one, although it does nothing: unlike a
-    /// variable that holds the number, its result is a value that nothing changes later.
+    /// Lowers a call such as <c>ToInt()</c> to a conversion. One to the same type stays, because its result is a value
+    /// that nothing changes later, unlike a variable.
     /// </summary>
     private BoundConversionExpression LowerNumericConversion(BoundCallExpression node)
     {
@@ -405,9 +348,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers a conversion to a nullable value type <c>U?</c> to ones that the emitter knows. That of a <c>T</c> becomes one to
-    /// <c>U</c> and one to <c>U?</c>, and that of a <c>T?</c> becomes <c>{ let v = value; if v is T { v as T } else { null } }</c>,
-    /// whose branches are converted to <c>U?</c>.
+    /// Lowers a conversion to a nullable value type <c>U?</c> to ones that the emitter knows. That of a <c>T?</c>
+    /// becomes <c>{ let v = value; if v is T { v as T } else { null } }</c>.
     /// </summary>
     protected internal override BoundNode VisitConversionExpression(BoundConversionExpression node)
     {
@@ -456,9 +398,6 @@ internal sealed class Lowerer : BoundTreeRewriter
         BoundVariableExpression Read() => new(syntax, variable);
     }
 
-    /// <summary>
-    /// Lowers <c>a?.b</c> to <c>a</c> tested for null, with <c>b</c> or null as its value, if it has one (see <see cref="IfPresent"/>).
-    /// </summary>
     protected internal override BoundNode VisitSafeCallExpression(BoundSafeCallExpression node)
     {
         var (syntax, type) = (node.Syntax, node.Type);
@@ -476,9 +415,6 @@ internal sealed class Lowerer : BoundTreeRewriter
             new BoundTypedConstantExpression(syntax, value: null, type));
     }
 
-    /// <summary>
-    /// Lowers <c>a ?? b</c> to <c>a</c> tested for null, with its value or <c>b</c> as the value (see <see cref="IfPresent"/>).
-    /// </summary>
     protected internal override BoundNode VisitNullCoalescingExpression(BoundNullCoalescingExpression node)
     {
         var left = RewriteExpression(node.Left);
@@ -487,8 +423,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Returns <paramref name="present"/>, the local for the value of <paramref name="receiver"/>, which is lowered, or if that is taken
-    /// out of an object, a local with its <see cref="VariableSymbol.Object"/> that replaces it in the code lowered from here on.
+    /// Returns the local to use for the value of a safe call or <c>??</c>. If that is taken out of an object, it is a
+    /// new one that also has the object.
     /// </summary>
     private VariableSymbol WithObject(VariableSymbol present, BoundExpression receiver)
     {
@@ -500,16 +436,11 @@ internal sealed class Lowerer : BoundTreeRewriter
         return replacement;
     }
 
-    /// <summary>
-    /// Reads the local that replaces the one of a safe call or <c>??</c>, if there is one (see <see cref="WithObject"/>).
-    /// </summary>
+    /// <summary>Reads the local that <see cref="WithObject"/> put in place of another one.</summary>
     protected internal override BoundNode VisitVariableExpression(BoundVariableExpression node)
         => _valuesOfObjects.TryGetValue(node.Variable, out var replacement) ? new BoundVariableExpression(node.Syntax, replacement) : node;
 
-    /// <summary>
-    /// Stores the operand of <c>a!!</c> in a local if it is of a nullable value type, whose address is needed, and is not in a
-    /// variable that only this code uses: <c>{ let value = a; value!! }</c>.
-    /// </summary>
+    /// <summary>Stores the operand of <c>a!!</c> in a local if its address is needed and it has none.</summary>
     protected internal override BoundNode VisitNotNullExpression(BoundNotNullExpression node)
     {
         var check = (BoundNotNullExpression)base.VisitNotNullExpression(node);
@@ -517,7 +448,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Reads the value of a <c>Nullable&lt;T&gt;</c> that a smart cast has proved to be there from a local, as <c>!!</c> does.
+    /// Reads the value of a <c>Nullable&lt;T&gt;</c> after a smart cast, whose address is needed as for <c>!!</c>.
     /// </summary>
     protected internal override BoundNode VisitCastExpression(BoundCastExpression node)
     {
@@ -526,8 +457,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Returns <paramref name="node"/>, which takes the address of <paramref name="operand"/> if that is a value, or what
-    /// <paramref name="create"/> makes with a local that holds the operand if that is in no variable.
+    /// Returns <paramref name="node"/> if its operand needs no address or has one, and otherwise what
+    /// <paramref name="create"/> makes with a local that holds the operand.
     /// </summary>
     private static BoundExpression InVariable(BoundExpression node, BoundExpression operand, Func<SyntaxNode, BoundExpression, BoundExpression> create)
     {
@@ -540,22 +471,25 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Creates the <see cref="VariableSymbol.Object"/> of a local that holds <paramref name="value"/>, or returns
-    /// <see langword="null"/> if that is not a smart-cast value taken out of an object.
+    /// Creates the local for the object that a smart-cast value was taken out of, or returns <see langword="null"/> if
+    /// there is none.
     /// </summary>
     private static VariableSymbol? ObjectOf(BoundExpression value)
         => SmartCastObjects.Find(value, TypeSymbol.Any) is null ? null : new VariableSymbol("<object>", TypeSymbol.Any);
 
     /// <summary>
-    /// Makes a choice by whether <paramref name="receiver"/>, which is evaluated once, is null. Of a reference type, it is
-    /// <c>{ let present = receiver; if present is Any { then } else { otherwise } }</c>, and of a value type
-    /// <c>{ let value = receiver; if value is T { let present = value as T; then } else { otherwise } }</c>.
+    /// Chooses by whether <paramref name="receiver"/> is null: <c>{ let present = receiver; if present is Any { then }
+    /// else { otherwise } }</c>.
     /// </summary>
-    /// <param name="syntax">The syntax that needs the choice.</param>
-    /// <param name="receiver">The value, of a nullable type unless it is the receiver of a safe call that is not needed.</param>
-    /// <param name="present">The local that <paramref name="then"/> uses for the value, of the type without the <c>?</c>.</param>
-    /// <param name="then">What is evaluated if there is a value.</param>
-    /// <param name="otherwise">What is evaluated for null, of the same type or a jump, or <see langword="null"/> if there is no value.</param>
+    /// <param name="receiver">
+    /// The value, of a nullable type unless it is the receiver of a safe call that is not needed.
+    /// </param>
+    /// <param name="present">
+    /// The local that <paramref name="then"/> uses for the value, of the type without the <c>?</c>.
+    /// </param>
+    /// <param name="otherwise">
+    /// What is evaluated for null, or <see langword="null"/> if the choice has no value.
+    /// </param>
     private static BoundBlockExpression IfPresent(
         SyntaxNode syntax, BoundExpression receiver, VariableSymbol present, BoundExpression then, BoundExpression? otherwise)
     {
@@ -573,29 +507,12 @@ internal sealed class Lowerer : BoundTreeRewriter
                 new BoundIfExpression(syntax, IsNotNull(syntax, new BoundVariableExpression(syntax, tested)), whenPresent, otherwise, otherwise is null ? TypeSymbol.Unit : then.Type));
     }
 
-    /// <summary>
-    /// The syntax of <paramref name="value"/>, which every value converted to text has.
-    /// </summary>
     private static SyntaxNode SyntaxOf(BoundExpression value)
         => value.Syntax ?? throw new UnreachableException("A value converted to text has syntax.");
 
     /// <summary>
-    /// Lowers a call whose arguments are out of parameter order to one that passes them
-    /// in parameter order while still evaluating them in source order; the parameters
-    /// they skip still take their defaults. An argument can be evaluated where its
-    /// parameter is passed only if every argument before it in source order has run by
-    /// then; the others are stored in locals first:
-    /// <c>F(c: x(), a: y(), b: z())</c> becomes <c>{ let c = x(); F(y(), z(), c) }</c>.
-    /// A constant has no effect to order, so it always stays in place, and so does a local
-    /// passed for a <c>ref</c> or <c>out</c> parameter, of which only the address is taken. The
-    /// address of any other variable passed for one is stored in a local that refers to it.
-    /// <para>
-    /// A receiver whose address the method takes is stored in a local when it is not in a place
-    /// that the method may run on (see <see cref="BoundCallExpression.NeedsReceiverCopy"/>).
-    /// Any other receiver is evaluated in place, unless arguments are stored, which must run
-    /// after it.
-    /// </para>
-    /// A call of an intrinsic is replaced instead.
+    /// Lowers a call so that its arguments are in parameter order but still evaluated in source order:
+    /// <c>F(c: x(), a: y())</c> becomes <c>{ let c = x(); F(y(), c) }</c>. A call of an intrinsic is replaced.
     /// </summary>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
     {
@@ -631,8 +548,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Gets whether <paramref name="call"/> calls <c>ToString()</c>, which never gives null, on a value with an
-    /// override that may return null. Those of the primitive types, of enums and of structs without one of their own do not.
+    /// Gets whether this is a call of <c>ToString()</c> that may return null, although its type says that it doesn't.
     /// </summary>
     private static bool MayReturnNullText(BoundCallExpression call)
         => call is { Receiver.Type: var receiver, Function: { Name: "ToString", Parameters: [], ReturnType: var type } function }
@@ -641,8 +557,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             && (receiver is not (PrimitiveTypeSymbol or { IsEnum: true }) || receiver == TypeSymbol.Any);
 
     /// <summary>
-    /// Returns <paramref name="call"/> with its receiver read from a local, whose declaration is
-    /// added to <paramref name="declarations"/>.
+    /// Reads the receiver from a local, whose declaration is added to <paramref name="declarations"/>.
     /// </summary>
     private static BoundCallExpression StoreReceiver(BoundCallExpression call, List<BoundStatement> declarations)
     {
@@ -656,18 +571,16 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Returns <paramref name="node"/>, whose arguments are out of parameter order, with its
-    /// arguments in it, and adds the declarations of the locals that hold those that must run
-    /// first to <paramref name="declarations"/>.
+    /// Puts the arguments in parameter order. Those that must run first are stored in locals, which are added to
+    /// <paramref name="declarations"/>.
     /// </summary>
     private static BoundCallExpression PassInParameterOrder(
         BoundCallExpression node, IReadOnlyList<int> parameterForArgument, List<BoundStatement> declarations)
     {
         var arguments = node.Arguments;
 
-        // The arguments that stay in place run after every stored one, so they are the
-        // longest run at the end of the source, ignoring those without an effect to order,
-        // whose parameters are in order.
+        // The arguments that stay in place run after every stored one. So they are the longest run at the end of the
+        // source whose parameters are in order, not counting those without an effect.
         var inPlace = new bool[arguments.Count];
         var firstInPlaceParameter = int.MaxValue;
         for (var i = arguments.Count - 1; i >= 0; i--)
@@ -689,10 +602,8 @@ internal sealed class Lowerer : BoundTreeRewriter
             }
         }
 
-        // A receiver passed by value is evaluated before the stored arguments, so it is stored
-        // too. One passed by address already is a place, which is read when the call runs, but the
-        // object whose field it may be, or the array and index of the element, are stored. The 'self'
-        // of a class is always the same object, and that of a struct is a variable, also as 'super'.
+        // The receiver is evaluated before the arguments, so it is stored too. One passed by address is a place that is
+        // read when the call runs, so only the object, or the array and index, that it is in are stored.
         if (inPlace.Contains(false) && node.Receiver is { } receiver and not (BoundLiteralExpression or BoundSelfExpression))
         {
             node = node.ReceiverPassing is ReceiverPassing.Reference or ReceiverPassing.Boxed
@@ -719,14 +630,14 @@ internal sealed class Lowerer : BoundTreeRewriter
                 continue;
             }
 
-            // The local has the parameter's type, which an argument of type Nothing lacks. A call
-            // may assign the variable that a reference refers to.
+            // The local has the parameter's type, which an argument of type 'Nothing' lacks. A call may assign the
+            // variable that a reference refers to.
             var variable = new VariableSymbol($"<{parameter.Name}>", parameter.Type, isMutable: parameter.TakesVariable, isReference: parameter.TakesVariable);
             declarations.Add(new BoundVariableDeclaration(syntax, variable, arguments[i]));
             passed.Add((index, new BoundVariableExpression(syntax, variable)));
         }
 
-        // The sort is stable, so the arguments of a vararg parameter keep their order.
+        // The sort is stable, so the arguments of a 'vararg' parameter keep their order.
         (int Parameter, BoundExpression Argument)[] ordered = [.. passed.OrderBy(static argument => argument.Parameter)];
         return node.With(
             [.. ordered.Select(static argument => argument.Argument)],
@@ -735,10 +646,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Returns <paramref name="call"/>, one of a default interface member on a struct, with the arguments that could change
-    /// the struct read from locals, whose declarations are added to <paramref name="declarations"/>. The member runs on a
-    /// copy, which is made after the arguments run. When they are evaluated in place, the JIT of .NET 10 makes
-    /// the copy of a <c>constrained.</c> call before them, unless it optimizes.
+    /// Stores the arguments that could change the struct that a default interface member is called on. The member runs
+    /// on a copy, which the JIT of .NET 10 otherwise makes before the arguments run, unless it optimizes.
     /// </summary>
     private static BoundCallExpression StoreArguments(BoundCallExpression call, List<BoundStatement> declarations)
     {
@@ -754,8 +663,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Returns <paramref name="call"/>, whose arguments are in parameter order, with each one of
-    /// an <c>in</c> parameter that has no address to pass stored in a local when its turn comes.
+    /// Stores each argument of an <c>in</c> parameter that has no address to pass in a local when its turn comes.
     /// </summary>
     private static BoundCallExpression StoreReferencedValues(BoundCallExpression call)
     {
@@ -769,7 +677,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 if (!parameter.IsIn || Places.HasAddress(argument))
                     return argument;
 
-                // The local has the parameter's type, which an argument of type Nothing lacks.
+                // The local has the parameter's type, which an argument of type 'Nothing' lacks.
                 var variable = new VariableSymbol($"<{parameter.Name}>", parameter.Type);
                 return new BoundBlockExpression(
                     syntax, [new BoundVariableDeclaration(syntax, variable, argument)], new BoundVariableExpression(syntax, variable));
@@ -778,15 +686,10 @@ internal sealed class Lowerer : BoundTreeRewriter
         return call.With(arguments, call.ParameterForArgument, call.Receiver);
     }
 
-    /// <summary>
-    /// Compares two locals, each read by a node of its own, so the lowered tree shares no node.
-    /// </summary>
+    /// <summary>Compares two locals, each read by a node of its own, so that the lowered tree shares no node.</summary>
     private static BoundExpression Compare(SyntaxNode syntax, BinaryOperatorKind kind, VariableSymbol left, VariableSymbol right)
         => Binary(syntax, kind, new BoundVariableExpression(syntax, left), new BoundVariableExpression(syntax, right));
 
-    /// <summary>
-    /// Builds <c>++variable</c>.
-    /// </summary>
     private static BoundIncrementExpression Increment(SyntaxNode syntax, VariableSymbol variable)
     {
         var increment = OperatorTable.LookupUnary(UnaryOperatorKind.PrefixIncrement, variable.Type)
@@ -794,11 +697,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         return new BoundIncrementExpression(syntax, variable, increment);
     }
 
-    /// <summary>
-    /// Builds a binary operator through the operator table, which converts the operands
-    /// as the binder's operators do (narrow integers are compared as <c>Int</c>).
-    /// <c>&amp;&amp;</c> and <c>||</c> join conditions (see <see cref="OperatorTable.JoinConditions"/>).
-    /// </summary>
+    /// <summary>Creates a binary operator whose operands are converted as the binder does it.</summary>
     private static BoundExpression Binary(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
     {
         if (kind is BinaryOperatorKind.And or BinaryOperatorKind.Or)
