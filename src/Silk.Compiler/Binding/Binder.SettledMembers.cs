@@ -31,7 +31,7 @@ internal sealed partial class Binder
     /// implemented for that interface only: explicitly (see <see cref="FindExplicitImplementation"/>), or by a .NET interface
     /// that settles a conflict (see <see cref="FindSettlingInterface"/>).
     /// </summary>
-    private bool IsOnlyInInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
+    public bool IsOnlyInInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
         => FindExplicitImplementation(type, member, includesOwn) is not null || FindSettlingInterface(type, member, includesOwn) is not null;
 
     /// <summary>
@@ -47,7 +47,7 @@ internal sealed partial class Binder
     /// The interface, the first if there are several, which is reported (see <see cref="CheckBodiesOfDotNet"/>), or
     /// <see langword="null"/> if there is none, or if a class implements the member.
     /// </returns>
-    private NamedTypeSymbol? FindSettlingInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
+    public NamedTypeSymbol? FindSettlingInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
     {
         if (FindBodyBesideAnother(type, member) is not { } settling)
             return null;
@@ -74,7 +74,7 @@ internal sealed partial class Binder
     /// implement it (see <see cref="FindSettlingInterface"/>).
     /// </summary>
     /// <returns>The interface, the first if there are several, or <see langword="null"/> if there is none.</returns>
-    private NamedTypeSymbol? FindBodyBesideAnother(NamedTypeSymbol type, ValueSymbol member)
+    public NamedTypeSymbol? FindBodyBesideAnother(NamedTypeSymbol type, ValueSymbol member)
     {
         // Few types have such a body, and what comes after this check compares all their interface members.
         if (!type.InterfacesOfObject.Any(inherited => !UnnamedOverridesOf(type, inherited).IsEmpty))
@@ -111,7 +111,7 @@ internal sealed partial class Binder
     /// Gets whether the runtime would take <paramref name="own"/>, a virtual member of <paramref name="type"/> or of a base class,
     /// for one that <see cref="FindSettlingInterface"/> finds a body for.
     /// </summary>
-    private bool IsTakenForSettled(DeclaredTypeSymbol type, ValueSymbol own)
+    public bool IsTakenForSettled(DeclaredTypeSymbol type, ValueSymbol own)
         => type.AllInterfaces.SelectMany(PublicMembersOf)
             .Any(member => HasRuntimeMatch(own, member) && FindSettlingInterface(type, member) is not null);
 

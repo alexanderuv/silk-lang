@@ -24,6 +24,10 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // The members that are like one which a base class or an interface implements explicitly, which their type can implement
+    // again and which they do not implement, with that type. The types of both tell whether that is right.
+    private readonly List<(ValueSymbol Member, DeclaredTypeSymbol Type)> _membersBesideExplicit = [];
+
     private void AddExplicitMember(DeclaredTypeSymbol type, ValueSymbol member, ExplicitTarget target)
     {
         if (target.Interface is not { } @interface)

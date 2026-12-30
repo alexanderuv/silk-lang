@@ -25,10 +25,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The parameters that a call left to the default value of an interface method while a type was being inferred, with where
-    // the call ends, the function that it calls, that method, and the type that the call is made on, which has the interface.
-    private readonly List<(TextSpan Close, FunctionSymbol Function, ParameterSymbol Omitted, FunctionSymbol Defaults, NamedType Type)> _assumedDefaults = [];
-
     /// <summary>
     /// Gets the members <paramref name="name"/> that <paramref name="type"/> inherits from its interfaces, without those that
     /// another interface among them overrides, whatever path they come through. The overrides that an interface
@@ -39,7 +35,7 @@ internal sealed partial class Binder
     /// <param name="name">The name.</param>
     /// <param name="isSuper">Whether they are used on <c>super</c>. They are then those that can run (see <see cref="NamedOnSuper"/>).</param>
     /// <param name="site">The use. An override that the code there cannot use does not hide what it overrides.</param>
-    private List<ValueSymbol> EffectiveMembersOf(NamedTypeSymbol type, string name, bool isSuper, UseSite site)
+    public List<ValueSymbol> EffectiveMembersOf(NamedTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && site.Scope.IsIn(declared));
         var members = InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenInDotNet(type, member));
@@ -62,7 +58,7 @@ internal sealed partial class Binder
     /// which <see cref="IsNamedOnSuper"/> holds: the member itself if the code can use it, and otherwise the one it overrides
     /// that says the most, whose type the code can use.
     /// </summary>
-    private ValueSymbol NamedOnSuper(ValueSymbol member, UseSite site)
+    public ValueSymbol NamedOnSuper(ValueSymbol member, UseSite site)
         => IsVisible(member, site)
             ? member
             : ImplementedBy(member).Where(overridden => IsVisible(overridden, site)).Aggregate((most, other) => HasMoreAccessorsOrMoreSpecificType(other, most) ? other : most);
@@ -71,7 +67,7 @@ internal sealed partial class Binder
     /// Gets those of <paramref name="members"/>, which are members of interfaces, that no other one of them overrides, or
     /// hides, as a <c>new</c> member of C# does.
     /// </summary>
-    private List<ValueSymbol> WithoutOverridden(IEnumerable<ValueSymbol> members)
+    public List<ValueSymbol> WithoutOverridden(IEnumerable<ValueSymbol> members)
     {
         List<ValueSymbol> all = [.. members];
         HashSet<ValueSymbol> overridden = [.. all.SelectMany(ImplementedBy)];
@@ -133,7 +129,7 @@ internal sealed partial class Binder
     /// <see cref="FindMostSpecific"/>, or the first of them if there is none. All those that <paramref name="areDistinct"/>
     /// are kept.
     /// </summary>
-    private List<FunctionSymbol> WithoutRepeated(List<FunctionSymbol> methods, Func<FunctionSymbol, FunctionSymbol, bool> areDistinct)
+    public List<FunctionSymbol> WithoutRepeated(List<FunctionSymbol> methods, Func<FunctionSymbol, FunctionSymbol, bool> areDistinct)
         => methods.FindAll(method =>
         {
             var same = methods.FindAll(other => other == method || MemberSignatures.AreSame(other, method) && !areDistinct(other, method));
@@ -145,39 +141,16 @@ internal sealed partial class Binder
     /// first whose type fits all the others. An indexer must also have the accessors of the others.
     /// </summary>
     /// <returns>The declaration, or <see langword="null"/> if none fits all the others, so that they are not one member.</returns>
-    private FunctionSymbol? FindMostSpecific(IReadOnlyCollection<FunctionSymbol> declarations)
+    public FunctionSymbol? FindMostSpecific(IReadOnlyCollection<FunctionSymbol> declarations)
         => declarations.FirstOrDefault(declaration => FitsAll(declaration, declarations));
 
     /// <summary>
     /// Gets whether a use of <paramref name="declarations"/> can mean <paramref name="declaration"/>, one of them, because it
     /// fits all the others (see <see cref="FindMostSpecific"/>). Several with the same type do.
     /// </summary>
-    private bool FitsAll(FunctionSymbol declaration, IReadOnlyCollection<FunctionSymbol> declarations)
+    public bool FitsAll(FunctionSymbol declaration, IReadOnlyCollection<FunctionSymbol> declarations)
         => declarations.All(other => other == declaration
             || !HaveAmbiguousTypes(declaration, other) && HasAccessorsOf(declaration, other) && !HasMoreAccessorsOrMoreSpecificType(other, declaration));
-
-    /// <summary>
-    /// Gets <paramref name="candidates"/>, the methods or indexers of a value whose type is a .NET one, with those that several
-    /// interfaces declare as one, as <see cref="InterfaceMethodsOf"/> gives them for a type of the program. One that another
-    /// hides still counts for itself where that one does not fit the call.
-    /// </summary>
-    private Candidates WithOneForSeveralInterfaces(Candidates candidates)
-    {
-        ImmutableArray<FunctionSymbol> members = [.. candidates.Levels
-            .SelectMany(static level => level)
-            .Where(static member => member is MetadataFunction { DeclaringType.IsInterface: true, Hiders.IsEmpty: true } && !member.IsStatic)];
-        return members.Length < 2 ? candidates : candidates with
-        {
-            Levels = [.. candidates.Levels.Select(level => WithoutRepeated([.. level], AreDistinct).ToImmutableArray())],
-            InterfaceMembers = members,
-        };
-
-        bool AreDistinct(FunctionSymbol first, FunctionSymbol second)
-            => !members.Contains(first)
-                || !members.Contains(second)
-                || first.HasOtherDefaultsThan(second)
-                || FindMostSpecific([.. members.Where(member => MemberSignatures.AreSame(member, first))]) is null;
-    }
 
     /// <summary>
     /// Finds the methods <paramref name="name"/> without default values that <paramref name="type"/>, a class or struct,
@@ -186,7 +159,7 @@ internal sealed partial class Binder
     /// <see cref="NamedOnSuper"/>) has the values of that too.
     /// </summary>
     /// <returns>The methods, or <see langword="null"/> if there are none.</returns>
-    private Dictionary<FunctionSymbol, FunctionSymbol>? FindInheritedDefaults(NamedType type, string name, UseSite site)
+    public Dictionary<FunctionSymbol, FunctionSymbol>? FindInheritedDefaults(NamedType type, string name, UseSite site)
     {
         if (type.InheritingType is not { IsInterface: false } inheriting)
             return null;
@@ -217,7 +190,7 @@ internal sealed partial class Binder
     /// from its interfaces (see <see cref="DefaultsOnClass"/>). On a plain <c>super</c>, they are those that it has on the base
     /// class, and those of what it implements in the code's type (see <see cref="IsImplementedWithoutOwn"/>).
     /// </summary>
-    private IEnumerable<FunctionSymbol> DefaultsInInterfacesOf(NamedType type, string name)
+    public IEnumerable<FunctionSymbol> DefaultsInInterfacesOf(NamedType type, string name)
     {
         if (type.PlainSuperOf is not { } user)
             return type.InheritingType is { } inheriting ? DefaultsOnClass(inheriting, name) : [];
@@ -310,7 +283,7 @@ internal sealed partial class Binder
     /// member has the default values of the method, or is the one that the call means, is then not known. A call on <c>super</c>
     /// can depend on an error of the base class or of the type that the code is in.
     /// </summary>
-    private bool HasUnfittingMember(NamedType calledOn, string name)
+    public bool HasUnfittingMember(NamedType calledOn, string name)
         => new[] { calledOn.Type, calledOn.PlainSuperOf }.OfType<DeclaredTypeSymbol>()
             .Where(static type => !type.IsInterface)
             .Any(type => InterfaceMembersOf(type, name).OfType<FunctionSymbol>().Any(method => LacksImplementation(type, method)));
@@ -346,7 +319,7 @@ internal sealed partial class Binder
     /// interface, or has a member that cannot implement it, and is reported for that. Once the class implements it, the type
     /// has that implementation, whatever its own interfaces do.
     /// </summary>
-    private bool IsReportedInBaseClass(DeclaredTypeSymbol type, ValueSymbol member)
+    public bool IsReportedInBaseClass(DeclaredTypeSymbol type, ValueSymbol member)
     {
         for (var baseClass = type.CreatableBaseClass; baseClass is not null; baseClass = baseClass.CreatableBaseClass)
         {
@@ -365,7 +338,7 @@ internal sealed partial class Binder
     /// Gets the interface methods <paramref name="name"/> that <paramref name="type"/> has and that can run on <c>super</c>.
     /// One without a body does not count beside one that has a body and the same parameters.
     /// </summary>
-    private List<FunctionSymbol> RunningOnSuper(NamedTypeSymbol type, string name, UseSite site)
+    public List<FunctionSymbol> RunningOnSuper(NamedTypeSymbol type, string name, UseSite site)
     {
         List<FunctionSymbol> methods = [.. EffectiveMembersOf(type, name, isSuper: true, site).OfType<FunctionSymbol>()];
         return methods.FindAll(method => !method.IsAbstract || !methods.Exists(other => !other.IsAbstract && MemberSignatures.AreSame(method, other)));
@@ -377,7 +350,7 @@ internal sealed partial class Binder
     /// cannot see.
     /// </summary>
     /// <returns>The default, or <see langword="null"/> if there is none, so that the struct has to implement the member.</returns>
-    private ValueSymbol? FindRunningDefault(NamedTypeSymbol type, ValueSymbol member)
+    public ValueSymbol? FindRunningDefault(NamedTypeSymbol type, ValueSymbol member)
         => WithoutOverridden(InterfaceMembersToRun(type, member.Name).Where(other => other == member || ImplementedBy(other).Contains(member)))
             .Find(candidate => !IsAbstractIn(type, candidate));
 
@@ -386,7 +359,7 @@ internal sealed partial class Binder
     /// <paramref name="type"/>: the implementation that the struct declares, or a default, either of which can be explicit.
     /// </summary>
     /// <returns>The method or property, or <see langword="null"/> if it is not one that the program declares.</returns>
-    private ValueSymbol? FindRunningMember(NamedTypeSymbol type, ValueSymbol member)
+    public ValueSymbol? FindRunningMember(NamedTypeSymbol type, ValueSymbol member)
         => FindExplicitImplementation(type, member)
             ?? (FindSettlingInterface(type, member) is not null ? member
                 : HasMemberLike(type, member) ? MembersOf(type).FirstOrDefault(own => ImplementedIn(type, own).Contains(member)) : FindRunningDefault(type, member));
@@ -396,7 +369,7 @@ internal sealed partial class Binder
     /// extended interfaces that one member can implement together, or <see langword="null"/> if they are not. On <c>super</c>,
     /// as <paramref name="isSuper"/> says, a call means none of several with a body.
     /// </summary>
-    private FunctionSymbol? FindOneForAll(ImmutableArray<FunctionSymbol> methods, bool isSuper)
+    public FunctionSymbol? FindOneForAll(ImmutableArray<FunctionSymbol> methods, bool isSuper)
         => AreOfSeveralInterfaces(methods)
             && !(isSuper && methods.Any(static method => !method.IsAbstract))
                 ? FindMostSpecific(methods)
@@ -406,7 +379,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="methods"/> are declarations of one method in interfaces, or of one indexer. The static
     /// methods of interfaces are separate ones.
     /// </summary>
-    private bool AreOfSeveralInterfaces(ImmutableArray<FunctionSymbol> methods)
+    public bool AreOfSeveralInterfaces(ImmutableArray<FunctionSymbol> methods)
         => methods.All(method => method.ContainingType is { IsInterface: true } && !method.IsStatic && MemberSignatures.AreSame(method, methods[0]));
 
     /// <summary>
@@ -434,7 +407,7 @@ internal sealed partial class Binder
     /// explicit body, a member that does not fit is unrelated. So is one that the type inherits if Silk cannot declare
     /// <paramref name="member"/> and .NET does not match the two, or not every accessor.
     /// </summary>
-    private bool HasMemberInstead(DeclaredTypeSymbol type, ValueSymbol member)
+    public bool HasMemberInstead(DeclaredTypeSymbol type, ValueSymbol member)
     {
         return HasMemberLike(type, member)
             && !IsOnlyInInterface(type, member)
@@ -479,7 +452,7 @@ internal sealed partial class Binder
     /// Gets whether the .NET base class of <paramref name="type"/> has the interface of <paramref name="member"/> and implements
     /// it. That comes before every body in an interface, whatever members the classes of Silk below it have.
     /// </summary>
-    private bool IsKeptByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
+    public bool IsKeptByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
         => type.HasDotNetInterface(member.ContainingType)
             && SlotsOf(member).All(slot => slot is MetadataMethod method && IsImplementedByDotNet(type, method));
 
@@ -488,7 +461,7 @@ internal sealed partial class Binder
     /// one apart from its interfaces, which wins over it, whether it fits or not. No program can name every one of
     /// a .NET base class.
     /// </summary>
-    private bool HasMemberLike(NamedTypeSymbol type, ValueSymbol member)
+    public bool HasMemberLike(NamedTypeSymbol type, ValueSymbol member)
     {
         if (type is not DeclaredTypeSymbol declared)
             return FindMemberLike(type, member) is not null;
@@ -505,7 +478,7 @@ internal sealed partial class Binder
     /// declare itself, whether it fits or not: it inherits one from its base classes, or the compiler generates one. An
     /// interface never does.
     /// </summary>
-    private bool InheritsMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
+    public bool InheritsMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
         => member is FunctionSymbol method
             ? type.FindGeneratedMethods(method.Name).Concat(InheritedMethodsOf(type, method.Name)).Any(inherited => CanBeLike(inherited, method, type))
             : PropertiesToInheritOf(type, member.Name).Any();

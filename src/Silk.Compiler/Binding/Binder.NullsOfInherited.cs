@@ -33,7 +33,7 @@ internal sealed partial class Binder
     /// <param name="type">The class.</param>
     /// <param name="inherited">The method or accessor.</param>
     /// <param name="member">The method or accessor of an interface, which has the .NET parameters of <paramref name="inherited"/>.</param>
-    private FunctionSymbol FindRunningFor(DeclaredTypeSymbol type, MetadataMethod inherited, FunctionSymbol member)
+    public FunctionSymbol FindRunningFor(DeclaredTypeSymbol type, MetadataMethod inherited, FunctionSymbol member)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
             return inherited;
@@ -62,7 +62,7 @@ internal sealed partial class Binder
     /// overrides one of the two, null must not reach a method that takes none.
     /// </summary>
     /// <returns>The method, or <see langword="null"/> if it fits.</returns>
-    private FunctionSymbol? FindUnlikeFor(DeclaredTypeSymbol type, MetadataMethod inherited, FunctionSymbol member)
+    public FunctionSymbol? FindUnlikeFor(DeclaredTypeSymbol type, MetadataMethod inherited, FunctionSymbol member)
     {
         var running = FindRunningFor(type, inherited, member);
         var fits = !IsOfOtherLanguage(member) || member is not MetadataMethod slot ? MemberSignatures.TakeSameNulls(running, member)
@@ -75,7 +75,7 @@ internal sealed partial class Binder
     /// <paramref name="slot"/> that takes no null where that does, and an interface of Silk that the type has overrides that. The member
     /// of Silk is then left to its default or to the type.
     /// </summary>
-    private static bool IsReplacedInSilk(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, MetadataMethod slot)
+    public static bool IsReplacedInSilk(DeclaredTypeSymbol type, MetadataTypeSymbol dotNet, MetadataMethod slot)
         => IsOverriddenInSilk(type, slot) && dotNet.FindPublicRunFor(slot) is { } run && MemberSignatures.RefusesNull(run, slot);
 
     /// <summary>
@@ -84,7 +84,7 @@ internal sealed partial class Binder
     /// that has the interface has been looked at itself. A struct inherits no such method, and an own one is an error.
     /// </summary>
     /// <returns>Each with the method of the class, and what a bridge calls, or <see langword="null"/> if none can.</returns>
-    private IEnumerable<(FunctionSymbol Slot, FunctionSymbol Method, FunctionSymbol? Body)> DefaultsLikeMethods(DeclaredTypeSymbol type)
+    public IEnumerable<(FunctionSymbol Slot, FunctionSymbol Method, FunctionSymbol? Body)> DefaultsLikeMethods(DeclaredTypeSymbol type)
     {
         if (type is not ClassSymbol @class)
             yield break;

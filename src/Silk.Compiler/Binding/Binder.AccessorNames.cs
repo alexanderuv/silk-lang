@@ -29,7 +29,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> has the interface of <paramref name="member"/> only from its .NET base class, and the
     /// runtime takes a member of the other kind for it (see <see cref="FindTakenOfOtherKind"/>), which is reported.
     /// </summary>
-    private bool IsTakenOfOtherKind(DeclaredTypeSymbol type, ValueSymbol member)
+    public bool IsTakenOfOtherKind(DeclaredTypeSymbol type, ValueSymbol member)
         => type.InterfacesOfDotNetBase.Except(type.AllInterfaces).Contains(member.ContainingType)
             && MethodsOf(member).OfType<MetadataMethod>().Any(slot => FindTakenOfOtherKind(type, slot) is not null);
 
@@ -44,7 +44,7 @@ internal sealed partial class Binder
     /// implementation (see <see cref="BridgesToDefaultsOfDotNetBase"/>). One that the base class has only because of a member
     /// which it leaves out changes nothing, so that the class is an error as in one program.
     /// </returns>
-    private FunctionSymbol? FindTakenOfOtherKind(DeclaredTypeSymbol type, MetadataMethod slot)
+    public FunctionSymbol? FindTakenOfOtherKind(DeclaredTypeSymbol type, MetadataMethod slot)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase }
             || dotNetBase.Implements(slot)
@@ -75,7 +75,7 @@ internal sealed partial class Binder
     /// The two, or <see langword="null"/> if there are none, if the type implements <paramref name="member"/> or keeps what its
     /// .NET base class has for it (see <see cref="IsKeptFromLibrary"/>), or if something has been reported about it.
     /// </returns>
-    private (FunctionSymbol Slot, FunctionSymbol Found)? FindMatchOfOtherKind(DeclaredTypeSymbol type, ValueSymbol member)
+    public (FunctionSymbol Slot, FunctionSymbol Found)? FindMatchOfOtherKind(DeclaredTypeSymbol type, ValueSymbol member)
     {
         // Those of an override in an interface are called through what it overrides.
         foreach (var slot in MethodsOf(member).Where(static slot => slot.CalledThrough.IsEmpty))
@@ -104,7 +104,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> leaves <paramref name="member"/>, one of an interface, to its .NET base class, which
     /// implements it and whose implementation the runtime finds.
     /// </summary>
-    private bool IsLeftToDotNet(DeclaredTypeSymbol type, ValueSymbol member) => IsImplementedByDotNet(type, member) && !RunsOtherKind(type, member);
+    public bool IsLeftToDotNet(DeclaredTypeSymbol type, ValueSymbol member) => IsImplementedByDotNet(type, member) && !RunsOtherKind(type, member);
 
     /// <summary>
     /// Gets whether the runtime would take a method for an accessor of <paramref name="member"/>, one of an interface that
@@ -116,7 +116,7 @@ internal sealed partial class Binder
     /// Finds the method that the runtime would take for <paramref name="slot"/>, a method or accessor of an interface that
     /// <paramref name="type"/> has, if only one of the two is an accessor.
     /// </summary>
-    private FunctionSymbol? FindRunningOfOtherKind(DeclaredTypeSymbol type, FunctionSymbol slot)
+    public FunctionSymbol? FindRunningOfOtherKind(DeclaredTypeSymbol type, FunctionSymbol slot)
     {
         if (FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is not { } running || running.IsSpecialName == slot.IsSpecialName)
             return null;
@@ -139,7 +139,7 @@ internal sealed partial class Binder
     /// Gets the public methods and accessors of <paramref name="type"/> and its base classes, the closest first, that have the
     /// .NET name and signature of <paramref name="slot"/>, a method or accessor of an interface.
     /// </summary>
-    private IEnumerable<FunctionSymbol> FunctionsLike(DeclaredTypeSymbol type, FunctionSymbol slot)
+    public IEnumerable<FunctionSymbol> FunctionsLike(DeclaredTypeSymbol type, FunctionSymbol slot)
     {
         for (var current = type; current is not null; current = current.BaseClass)
         {
@@ -161,7 +161,7 @@ internal sealed partial class Binder
     /// Gets the methods and accessors that <paramref name="type"/> declares under <paramref name="name"/>, their name in .NET. The
     /// type of a property is inferred if it is needed.
     /// </summary>
-    private IEnumerable<FunctionSymbol> FunctionsNamed(DeclaredTypeSymbol type, string name)
+    public IEnumerable<FunctionSymbol> FunctionsNamed(DeclaredTypeSymbol type, string name)
     {
         foreach (var method in type.Methods.Where(method => method.Name == name))
             yield return method;

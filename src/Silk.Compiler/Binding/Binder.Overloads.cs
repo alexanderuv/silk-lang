@@ -566,6 +566,29 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets <paramref name="candidates"/>, the methods or indexers of a value whose type is a .NET one, with those that several
+    /// interfaces declare as one, as <see cref="InterfaceMethodsOf"/> gives them for a type of the program. One that another
+    /// hides still counts for itself where that one does not fit the call.
+    /// </summary>
+    private Candidates WithOneForSeveralInterfaces(Candidates candidates)
+    {
+        ImmutableArray<FunctionSymbol> members = [.. candidates.Levels
+            .SelectMany(static level => level)
+            .Where(static member => member is MetadataFunction { DeclaringType.IsInterface: true, Hiders.IsEmpty: true } && !member.IsStatic)];
+        return members.Length < 2 ? candidates : candidates with
+        {
+            Levels = [.. candidates.Levels.Select(level => WithoutRepeated([.. level], AreDistinct).ToImmutableArray())],
+            InterfaceMembers = members,
+        };
+
+        bool AreDistinct(FunctionSymbol first, FunctionSymbol second)
+            => !members.Contains(first)
+                || !members.Contains(second)
+                || first.HasOtherDefaultsThan(second)
+                || FindMostSpecific([.. members.Where(member => MemberSignatures.AreSame(member, first))]) is null;
+    }
+
+    /// <summary>
     /// Gets the candidates on <c>super</c> that accept the arguments, by level, without the abstract methods of interfaces if
     /// a default is among them at any level. On <c>super&lt;T&gt;</c>, the methods that the interface <c>T</c>
     /// declares are at another level than those that it inherits.

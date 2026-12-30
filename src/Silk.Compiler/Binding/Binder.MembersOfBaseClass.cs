@@ -25,6 +25,11 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
+    /// What the errors call a .NET event.
+    /// </summary>
+    public const string EventKindName = "event";
+
+    /// <summary>
     /// Finds the closest member that <paramref name="type"/> inherits and that <paramref name="member"/>, a method,
     /// property or nested type of it, would hide: one with the same name, except that a method hides only a
     /// method with the same parameter types, and that a nested type can have the name of another. What is nullable in the parameters
@@ -37,7 +42,7 @@ internal sealed partial class Binder
     /// The type that declares the member, the member itself if it is a method or property, or a nested type of the program, and its
     /// kind, or <see langword="null"/> if there is none.
     /// </returns>
-    private (TypeSymbol Declaring, Symbol? Member, string Kind)? FindMemberHiddenBy(DeclaredTypeSymbol type, Symbol member)
+    public (TypeSymbol Declaring, Symbol? Member, string Kind)? FindMemberHiddenBy(DeclaredTypeSymbol type, Symbol member)
     {
         const string Method = "method";
         const string Type = "type";
@@ -115,7 +120,7 @@ internal sealed partial class Binder
     /// name. An interface declares no nested types. A member of the kind of the inherited one implements it instead, or must be marked
     /// <c>override</c> to do so.
     /// </summary>
-    private bool IsHiddenInInterface(ValueSymbol inherited, Symbol member)
+    public bool IsHiddenInInterface(ValueSymbol inherited, Symbol member)
         => member is TypeSymbol || inherited is FunctionSymbol != member is FunctionSymbol;
 
     /// <summary>
@@ -134,13 +139,13 @@ internal sealed partial class Binder
     /// <inheritdoc cref="IsInherited(MethodSymbol, DeclaredTypeSymbol)"/>
     /// <param name="property">The property.</param>
     /// <param name="type">The type that inherits it.</param>
-    private bool IsInherited(PropertySymbol property, DeclaredTypeSymbol type) => IsInherited(property.Visibility, property.DeclaringType!, type);
+    public bool IsInherited(PropertySymbol property, DeclaredTypeSymbol type) => IsInherited(property.Visibility, property.DeclaringType!, type);
 
     /// <summary>
     /// Finds the closest method that <paramref name="type"/> inherits from a base class and that .NET cannot tell from
     /// <paramref name="method"/>, one of that type: their parameters differ at most in what may be null.
     /// </summary>
-    private FunctionSymbol? FindInheritedInDotNet(MethodSymbol method, DeclaredTypeSymbol type)
+    public FunctionSymbol? FindInheritedInDotNet(MethodSymbol method, DeclaredTypeSymbol type)
         => InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => MemberSignatures.HaveSameParameters(inherited, method, LookupLevels.Of(type)));
 
     /// <summary>
@@ -148,7 +153,7 @@ internal sealed partial class Binder
     /// without those that it cannot use (see <see cref="IsInherited(MethodSymbol, DeclaredTypeSymbol)"/>). The .NET ones that a subclass in another
     /// assembly cannot use are not among them either.
     /// </summary>
-    private IEnumerable<FunctionSymbol> InheritedMethodsOf(DeclaredTypeSymbol type, string name)
+    public IEnumerable<FunctionSymbol> InheritedMethodsOf(DeclaredTypeSymbol type, string name)
     {
         var bases = _types.HierarchyOf(NamedTypeOf(type)).Skip(1);
         // A .NET class is there with those that it extends itself.
@@ -169,7 +174,7 @@ internal sealed partial class Binder
     /// a value of it is already one of the other, without boxing or a <c>Nullable</c>. A struct that
     /// <see cref="ProgramTypes.ListsClass"/> may be meant to be a class.
     /// </summary>
-    private bool IsSubtypeForOverride(TypeSymbol actual, TypeSymbol expected)
+    public bool IsSubtypeForOverride(TypeSymbol actual, TypeSymbol expected)
         => actual.HasValue && (!actual.IsValueType || _types.ListsClass(actual.NonNullable)) && (_core.IsSubtypeWithNull(actual, expected) || _types.MayDeriveFrom(actual, expected));
 
     /// <summary>
