@@ -25,7 +25,7 @@ FILE = re.compile(r"(?P<usings>(?:using (?:static )?[\w.]+;\n)*)\n?namespace (?P
 EMPTY_PART = re.compile(r"(?:[a-z]+ )*partial (?:class|struct) \w+(?:<[^>\n]*>)?\n")
 SIGNATURE = re.compile(r"    (?:(?:public|internal|protected|private|static|override|virtual|abstract|sealed|async|readonly|unsafe|new) )*"
                        r"(?!(?:class|struct|record|interface|enum|delegate|event|const|extern|partial|return|public|internal|private|protected|static)\b)"
-                       r"(?:[\w.]+(?:<[^()=;{]*>)?|\([^()=;{]*\))[?\[\]]* \w+(?:<[\w, ]+>)?\(.*")
+                       r"(?:[\w.]+(?:<[^()=;{]*(?:\([^()=;{]*\)[^()=;{]*)?>)?|\([^()=;{]*\))[?\[\]]* \w+(?:<[\w, ]+>)?\(.*")
 NOT_PLAIN = re.compile(r'"""|@"|@\$"|/\*|\r|^\s*#', re.M)
 
 
